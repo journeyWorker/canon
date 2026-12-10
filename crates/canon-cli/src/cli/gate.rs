@@ -56,7 +56,12 @@ pub struct GateInstallHooksArgs {
     #[arg(long, default_value = "canon tasks done", value_name = "TEXT")]
     pub command: String,
     /// Hook timeout in seconds
-    #[arg(long = "hook-timeout", id = "hook-timeout", default_value_t = 30, value_name = "N")]
+    #[arg(
+        long = "hook-timeout",
+        id = "hook-timeout",
+        default_value_t = 30,
+        value_name = "N"
+    )]
     pub timeout: u32,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,

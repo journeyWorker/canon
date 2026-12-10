@@ -34,10 +34,31 @@ fn pointer(option: &str) -> String {
 }
 
 /// The 14 options that took an id in 0.30, with the places they were on.
-const NOUNS: [&str; 14] = ["actor", "session", "project", "change", "run", "task", "subject", "scenario", "skill", "parent-run", "evaluator", "review", "plugin", "contradicting-trajectory"];
+const NOUNS: [&str; 14] = [
+    "actor",
+    "session",
+    "project",
+    "change",
+    "run",
+    "task",
+    "subject",
+    "scenario",
+    "skill",
+    "parent-run",
+    "evaluator",
+    "review",
+    "plugin",
+    "contradicting-trajectory",
+];
 
 fn canon(repo: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).env("CANON_ACTOR", "canon").env_remove("CANON_ROLE").current_dir(repo).output().expect("spawn canon")
+    hermetic::canon()
+        .args(args)
+        .env("CANON_ACTOR", "canon")
+        .env_remove("CANON_ROLE")
+        .current_dir(repo)
+        .output()
+        .expect("spawn canon")
 }
 
 fn stdout(out: &Output) -> String {
@@ -49,18 +70,40 @@ fn stderr(out: &Output) -> String {
 }
 
 fn json(out: &Output) -> Value {
-    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("one JSON document ({e}): {}{}", stdout(out), stderr(out)))
+    serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|e| panic!("one JSON document ({e}): {}{}", stdout(out), stderr(out)))
 }
 
 fn ok(repo: &Path, args: &[&str]) -> Output {
     let out = canon(repo, args);
-    assert!(out.status.success(), "canon {args:?}: {}{}", stdout(&out), stderr(&out));
+    assert!(
+        out.status.success(),
+        "canon {args:?}: {}{}",
+        stdout(&out),
+        stderr(&out)
+    );
     out
 }
 
 fn git(repo: &Path, args: &[&str]) {
-    let out = Command::new("git").args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]).args(args).current_dir(repo).output().expect("spawn git");
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = Command::new("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(repo)
+        .output()
+        .expect("spawn git");
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 /// Every `--<noun>-id` of the 14 nouns in `text`, as spelled.
@@ -70,10 +113,17 @@ fn old_spellings(text: &str) -> Vec<String> {
     let mut at = 0;
     while let Some(pos) = text[at..].find("--") {
         let start = at + pos;
-        let before_ok = start == 0 || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'-');
-        let end = text[start + 2..].find(|c: char| !(c.is_ascii_lowercase() || c == '-')).map_or(text.len(), |n| start + 2 + n);
+        let before_ok =
+            start == 0 || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'-');
+        let end = text[start + 2..]
+            .find(|c: char| !(c.is_ascii_lowercase() || c == '-'))
+            .map_or(text.len(), |n| start + 2 + n);
         let word = &text[start..end];
-        if before_ok && word.strip_suffix("-id").is_some_and(|stem| NOUNS.contains(&stem.trim_start_matches("--"))) {
+        if before_ok
+            && word
+                .strip_suffix("-id")
+                .is_some_and(|stem| NOUNS.contains(&stem.trim_start_matches("--")))
+        {
             found.push(word.to_string());
         }
         at = (start + 2).min(text.len());
@@ -85,11 +135,34 @@ fn old_spellings(text: &str) -> Vec<String> {
 fn repo_with_change() -> TempDir {
     let dir = tempfile::tempdir().unwrap();
     git(dir.path(), &["init", "-q"]);
-    ok(dir.path(), &["init", "--repo", ".", "--no-policy", "--no-harness"]);
-    ok(dir.path(), &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(dir.path(), &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(
+        dir.path(),
+        &["init", "--repo", ".", "--no-policy", "--no-harness"],
+    );
+    ok(
+        dir.path(),
+        &[
+            "subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo",
+        ],
+    );
+    ok(
+        dir.path(),
+        &[
+            "changes",
+            "create",
+            "--id",
+            "add-login",
+            "--subject",
+            "demo",
+            "--title",
+            "Add login",
+        ],
+    );
     let brief_path = dir.path().join(".canon/changes/add-login/brief.md");
-    let brief = std::fs::read_to_string(&brief_path).unwrap().replace("## User flow\n", "## User flow\n\n1. F1 The visitor submits credentials → lands on the catalog.\n");
+    let brief = std::fs::read_to_string(&brief_path).unwrap().replace(
+        "## User flow\n",
+        "## User flow\n\n1. F1 The visitor submits credentials → lands on the catalog.\n",
+    );
     std::fs::write(&brief_path, brief).unwrap();
     git(dir.path(), &["add", "-A"]);
     git(dir.path(), &["commit", "-q", "-m", "x"]);
@@ -144,7 +217,10 @@ fn usage_error(out: &Output) -> Value {
 
 fn unchanged(repo: &Path, before: &BTreeMap<PathBuf, Option<Vec<u8>>>, what: &str) {
     let changed = harness::changed(before, &harness::tree(repo));
-    let changed: Vec<_> = changed.iter().filter(|p| !p.to_string_lossy().contains(".canon/audit")).collect();
+    let changed: Vec<_> = changed
+        .iter()
+        .filter(|p| !p.to_string_lossy().contains(".canon/audit"))
+        .collect();
     assert!(changed.is_empty(), "{what} wrote {changed:?}");
 }
 
@@ -154,7 +230,9 @@ fn options_by_name() -> BTreeMap<String, Vec<String>> {
     for leaf in harness::leaves() {
         for option in harness::options(leaf) {
             if let Some(name) = option["name"].as_str() {
-                out.entry(harness::kebab(name)).or_default().push(harness::path_of(leaf));
+                out.entry(harness::kebab(name))
+                    .or_default()
+                    .push(harness::path_of(leaf));
             }
         }
     }
@@ -171,9 +249,16 @@ fn masked(text: &str) -> String {
         let bare = word.strip_suffix(suffix).unwrap_or(word).to_string();
         let word_text = std::mem::replace(word, bare);
         let digits = word.len();
-        let timestamp = digits >= 20 && word.as_bytes()[4] == b'-' && word.contains('T') && word.ends_with('Z');
-        let ulid = digits == 26 && word.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
-        let digest = (digits >= 40 || digits == 8) && word.chars().all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'));
+        let timestamp =
+            digits >= 20 && word.as_bytes()[4] == b'-' && word.contains('T') && word.ends_with('Z');
+        let ulid = digits == 26
+            && word
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+        let digest = (digits >= 40 || digits == 8)
+            && word
+                .chars()
+                .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'));
         out.push_str(&if timestamp {
             format!("<time>{suffix}")
         } else if ulid {
@@ -199,9 +284,13 @@ fn masked(text: &str) -> String {
 
 fn stored_records(repo: &Path, tier: &str, kind: &str) -> Vec<Value> {
     let dir = repo.join(format!(".canon/{tier}/kind={kind}"));
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir).map_or_default(|d| d.flatten().map(|e| e.path()).collect());
+    let mut files: Vec<PathBuf> =
+        std::fs::read_dir(&dir).map_or_default(|d| d.flatten().map(|e| e.path()).collect());
     files.sort();
-    files.iter().map(|f| serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap()).collect()
+    files
+        .iter()
+        .map(|f| serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap())
+        .collect()
 }
 
 // ── F1 ───────────────────────────────────────────────────────────────────
@@ -211,11 +300,24 @@ fn stored_records(repo: &Path, tier: &str, kind: &str) -> Vec<Value> {
 fn context_capability_47_every_id_option_is_the_bare_noun() {
     let by_name = options_by_name();
     for noun in &NOUNS {
-        let leaves = by_name.get(*noun).unwrap_or_else(|| panic!("no command takes --{noun}"));
+        let leaves = by_name
+            .get(*noun)
+            .unwrap_or_else(|| panic!("no command takes --{noun}"));
         assert!(!leaves.is_empty(), "--{noun} is on no command");
-        assert!(!by_name.contains_key(&format!("{noun}-id")), "--{noun}-id is still an option of {:?}", by_name.get(&format!("{noun}-id")));
+        assert!(
+            !by_name.contains_key(&format!("{noun}-id")),
+            "--{noun}-id is still an option of {:?}",
+            by_name.get(&format!("{noun}-id"))
+        );
     }
-    assert!(by_name.keys().all(|name| !name.ends_with("-id")), "{:?}", by_name.keys().filter(|n| n.ends_with("-id")).collect::<Vec<_>>());
+    assert!(
+        by_name.keys().all(|name| !name.ends_with("-id")),
+        "{:?}",
+        by_name
+            .keys()
+            .filter(|n| n.ends_with("-id"))
+            .collect::<Vec<_>>()
+    );
 }
 
 /// The 0.30 fixture's records must keep their IDs and ID-suffixed ledger keys after the ATIP/2 spelling cutover.
@@ -224,14 +326,22 @@ fn context_capability_47_the_bare_spelling_preserves_durable_record_identity() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
     git(repo, &["init", "-q"]);
-    ok(repo, &["init", "--repo", ".", "--no-policy", "--no-harness"]);
-    for line in include_str!("fixtures/cli-ids-030/lines.txt").lines().filter(|line| !line.is_empty() && !line.starts_with('#')) {
+    ok(
+        repo,
+        &["init", "--repo", ".", "--no-policy", "--no-harness"],
+    );
+    for line in include_str!("fixtures/cli-ids-030/lines.txt")
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    {
         let words = harness::words(line);
         let args: Vec<&str> = words.iter().map(String::as_str).collect();
         match args.as_slice() {
             ["git", tail @ ..] => git(repo, tail),
             ["rm", file] => std::fs::remove_file(repo.join(file)).unwrap(),
-            _ => { ok(repo, &args); }
+            _ => {
+                ok(repo, &args);
+            }
         }
     }
 
@@ -242,7 +352,13 @@ fn context_capability_47_the_bare_spelling_preserves_durable_record_identity() {
         records.into_iter().next().unwrap()
     };
     let subject = one("subject");
-    assert_eq!((subject["subject_id"].as_str(), subject["actor"]["session_id"].as_str()), (Some("demo"), Some("s-1")));
+    assert_eq!(
+        (
+            subject["subject_id"].as_str(),
+            subject["actor"]["session_id"].as_str()
+        ),
+        (Some("demo"), Some("s-1"))
+    );
     assert_eq!(one("change")["change_id"], "add-login");
     let scenario = one("scenario");
     let identity = serde_json::json!(["root", "demo.login.01"]);
@@ -261,9 +377,14 @@ fn context_capability_47_the_bare_spelling_preserves_durable_record_identity() {
     let review = one("review");
     assert_eq!(common(&review), identity);
     assert_eq!(review["actor"]["session_id"], "s-3");
-    assert!(review["review_id"].as_str().is_some_and(|id| id.len() == 26));
+    assert!(review["review_id"]
+        .as_str()
+        .is_some_and(|id| id.len() == 26));
     let finding = one("finding");
-    assert_eq!(serde_json::json!([finding["change_id"], finding["round"], finding["seq"]]), serde_json::json!(["add-login", 1, 1]));
+    assert_eq!(
+        serde_json::json!([finding["change_id"], finding["round"], finding["seq"]]),
+        serde_json::json!(["add-login", 1, 1])
+    );
     assert_eq!(finding["actor"]["session_id"], "s-2");
     let divergence = one("divergence");
     assert_eq!(common(&divergence), identity);
@@ -272,12 +393,33 @@ fn context_capability_47_the_bare_spelling_preserves_durable_record_identity() {
 
 /// context.capability.48: the id-suffixed spelling on the same line exits 2 and writes nothing.
 #[test]
-fn context_capability_48_the_old_change_spelling_on_the_same_line_exits_2_and_the_ledger_is_unchanged() {
+fn context_capability_48_the_old_change_spelling_on_the_same_line_exits_2_and_the_ledger_is_unchanged(
+) {
     let dir = repo_with_change();
     let repo = dir.path();
-    let args = ["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--introduced-unknown", "--actor", "rev-1", "--summary", "s", "--json"];
+    let args = [
+        "findings",
+        "create",
+        "--change",
+        "add-login",
+        "--round",
+        "1",
+        "--seq",
+        "1",
+        "--severity",
+        "note",
+        "--introduced-unknown",
+        "--actor",
+        "rev-1",
+        "--summary",
+        "s",
+        "--json",
+    ];
     let before = harness::tree(repo);
-    let old: Vec<&str> = args.iter().map(|a| if *a == "--change" { "--change-id" } else { *a }).collect();
+    let old: Vec<&str> = args
+        .iter()
+        .map(|a| if *a == "--change" { "--change-id" } else { *a })
+        .collect();
     let body = usage_error(&canon(repo, &old));
     assert_eq!(body["error"]["field"], "/changeId", "{body}");
     assert_eq!(
@@ -299,20 +441,47 @@ fn context_capability_49_every_removed_id_spelling_is_a_usage_error_naming_the_b
     let repo = dir.path();
     let before = harness::tree(repo);
     let mut exercised = 0;
-    for row in canon_cli::removed_028::ROWS.iter().filter(|row| row.since == canon_cli::removed_028::V31) {
+    for row in canon_cli::removed_028::ROWS
+        .iter()
+        .filter(|row| row.since == canon_cli::removed_028::V31)
+    {
         for scope in row.scope {
             let leaf: Vec<&str> = scope.split(' ').collect();
             let joined = format!("{}=value", row.old);
-            for (form, tail) in [("space", vec![row.old, "value"]), ("equals", vec![joined.as_str()]), ("missing value", vec![row.old])] {
+            for (form, tail) in [
+                ("space", vec![row.old, "value"]),
+                ("equals", vec![joined.as_str()]),
+                ("missing value", vec![row.old]),
+            ] {
                 let mut args = leaf.clone();
                 args.extend(tail);
                 args.push("--json");
                 let body = usage_error(&canon(repo, &args));
-                assert_eq!(body["error"]["field"], pointer(row.old), "{scope} {form}: {body}");
-                assert!(body["error"]["expected"].as_array().unwrap().contains(&serde_json::json!(pointer(row.new).trim_start_matches('/'))), "{scope} {form}: {body}");
+                assert_eq!(
+                    body["error"]["field"],
+                    pointer(row.old),
+                    "{scope} {form}: {body}"
+                );
+                assert!(
+                    body["error"]["expected"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&serde_json::json!(pointer(row.new).trim_start_matches('/'))),
+                    "{scope} {form}: {body}"
+                );
                 let line = hint_line(&body);
-                assert!(body["error"]["hint"]["text"].as_str().unwrap_or_default().contains(&format!("`{}`", row.new)), "{scope} {form}: the hint names {}: {body}", row.new);
-                assert!(old_spellings(&line.join(" ")).is_empty(), "{scope} {form}: {line:?}");
+                assert!(
+                    body["error"]["hint"]["text"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .contains(&format!("`{}`", row.new)),
+                    "{scope} {form}: the hint names {}: {body}",
+                    row.new
+                );
+                assert!(
+                    old_spellings(&line.join(" ")).is_empty(),
+                    "{scope} {form}: {line:?}"
+                );
                 exercised += 1;
             }
         }
@@ -323,13 +492,46 @@ fn context_capability_49_every_removed_id_spelling_is_a_usage_error_naming_the_b
 
 /// context.capability.50: not an option, not removed; a command that never had it gets the ordinary error; 0.28's `--task` runs again.
 #[test]
-fn context_capability_50_a_token_after_the_separator_or_an_option_value_is_never_read_as_an_old_id_spelling() {
+fn context_capability_50_a_token_after_the_separator_or_an_option_value_is_never_read_as_an_old_id_spelling(
+) {
     let dir = repo_with_change();
     let repo = dir.path();
     for args in [
-        &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--bogus", "--json", "--", "--change-id"][..],
-        &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--bogus", "--lane", "--change-id", "--json"],
-        &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--bogus", "--lane=--actor-id", "--json"],
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "demo.login.01",
+            "--title",
+            "A",
+            "--bogus",
+            "--json",
+            "--",
+            "--change-id",
+        ][..],
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "demo.login.01",
+            "--title",
+            "A",
+            "--bogus",
+            "--lane",
+            "--change-id",
+            "--json",
+        ],
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "demo.login.01",
+            "--title",
+            "A",
+            "--bogus",
+            "--lane=--actor-id",
+            "--json",
+        ],
     ] {
         let refused = usage_error(&canon(repo, args));
         assert_eq!(refused["error"]["field"], "/bogus", "{args:?}: {refused}");
@@ -338,41 +540,123 @@ fn context_capability_50_a_token_after_the_separator_or_an_option_value_is_never
     let never = usage_error(&canon(repo, &["status", "--actor-id", "x", "--json"]));
     assert_eq!(never["error"]["field"], "/actorId", "{never}");
     // The spelling 0.28 removed is valid again: the line reaches the command, which checks the task itself.
-    let task = canon(repo, &["runs", "create", "--role", "implementer", "--task", "add-login#1", "--regime", "implementer/canon/search/abcdef", "--json"]);
+    let task = canon(
+        repo,
+        &[
+            "runs",
+            "create",
+            "--role",
+            "implementer",
+            "--task",
+            "add-login#1",
+            "--regime",
+            "implementer/canon/search/abcdef",
+            "--json",
+        ],
+    );
     let said = stdout(&task);
     assert_eq!(task.status.code(), Some(2), "{said}{}", stderr(&task));
-    assert_eq!(json(&task)["error"]["code"], "TASK_NOT_FOUND", "the line ran and the command checked the task: {said}");
+    assert_eq!(
+        json(&task)["error"]["code"],
+        "TASK_NOT_FOUND",
+        "the line ran and the command checked the task: {said}"
+    );
 }
 
 /// context.capability.51: several old spellings are refused once; the hint line runs as printed.
 #[test]
-fn context_capability_51_a_line_with_several_old_id_spellings_is_refused_once_and_its_hint_line_runs() {
+fn context_capability_51_a_line_with_several_old_id_spellings_is_refused_once_and_its_hint_line_runs(
+) {
     let dir = repo_with_change();
     let repo = dir.path();
-    let typed = ["scenarios", "create", "--id", "demo.login.01", "--title", "One", "--subject-id", "demo", "--change-id=add-login", "--flow", "F1", "--case", "happy", "--actor-id", "impl-1", "--session-id", "s-1", "--project-id", "root", "--json"];
+    let typed = [
+        "scenarios",
+        "create",
+        "--id",
+        "demo.login.01",
+        "--title",
+        "One",
+        "--subject-id",
+        "demo",
+        "--change-id=add-login",
+        "--flow",
+        "F1",
+        "--case",
+        "happy",
+        "--actor-id",
+        "impl-1",
+        "--session-id",
+        "s-1",
+        "--project-id",
+        "root",
+        "--json",
+    ];
     let before = harness::tree(repo);
     let body = usage_error(&canon(repo, &typed));
-    assert_eq!(body["error"]["field"], "/subjectId", "the message names the first spelling in the line: {body}");
+    assert_eq!(
+        body["error"]["field"], "/subjectId",
+        "the message names the first spelling in the line: {body}"
+    );
     let line = hint_line(&body);
     assert!(old_spellings(&line.join(" ")).is_empty(), "{line:?}");
-    assert_eq!(body["error"]["hint"]["arguments"]["change"], "add-login", "{body}");
+    assert_eq!(
+        body["error"]["hint"]["arguments"]["change"], "add-login",
+        "{body}"
+    );
     unchanged(repo, &before, "the refused line");
     let refs: Vec<&str> = line.iter().map(String::as_str).collect();
     ok(repo, &refs);
-    let feature = std::fs::read_to_string(repo.join(".canon/specs/kind=feature/area=demo/login.feature")).unwrap();
-    assert!(feature.contains("@flow:add-login.F1") && feature.contains("@case:happy"), "{feature}");
+    let feature =
+        std::fs::read_to_string(repo.join(".canon/specs/kind=feature/area=demo/login.feature"))
+            .unwrap();
+    assert!(
+        feature.contains("@flow:add-login.F1") && feature.contains("@case:happy"),
+        "{feature}"
+    );
 
     // A value that moved into an operand in 0.28 on the same line, before and after a renamed option: the error names
     // the first spelling typed, and the hint applies both, so it runs as printed.
     for (typed, first) in [
-        (&["subjects", "adopt", "--change-id", "add-login", "--subject-id", "demo", "--json"][..], "--change-id"),
-        (&["subjects", "unadopt", "--subject-id", "demo", "--change-id", "add-login", "--json"], "--subject-id"),
+        (
+            &[
+                "subjects",
+                "adopt",
+                "--change-id",
+                "add-login",
+                "--subject-id",
+                "demo",
+                "--json",
+            ][..],
+            "--change-id",
+        ),
+        (
+            &[
+                "subjects",
+                "unadopt",
+                "--subject-id",
+                "demo",
+                "--change-id",
+                "add-login",
+                "--json",
+            ],
+            "--subject-id",
+        ),
     ] {
         let before = harness::tree(repo);
         let body = usage_error(&canon(repo, typed));
         assert_eq!(body["error"]["field"], pointer(first), "{typed:?}: {body}");
         let line = hint_line(&body);
-        assert_eq!((body["error"]["hint"]["operation"].as_str(), &body["error"]["hint"]["arguments"]), (Some(format!("{}.{}", typed[0], typed[1]).as_str()), &serde_json::json!({"id": "demo", "change": "add-login"})), "{typed:?}: {body}");
+        assert_eq!(
+            (
+                body["error"]["hint"]["operation"].as_str(),
+                &body["error"]["hint"]["arguments"]
+            ),
+            (
+                Some(format!("{}.{}", typed[0], typed[1]).as_str()),
+                &serde_json::json!({"id": "demo", "change": "add-login"})
+            ),
+            "{typed:?}: {body}"
+        );
         unchanged(repo, &before, "the refused line");
         let refs: Vec<&str> = line.iter().map(String::as_str).collect();
         ok(repo, &refs);
@@ -383,49 +667,131 @@ fn context_capability_51_a_line_with_several_old_id_spellings_is_refused_once_an
 
 /// context.capability.52: the document with the bare keys and the flags write the same bytes.
 #[test]
-fn context_capability_52_an_input_document_keyed_by_the_bare_option_names_writes_what_the_flags_write() {
+fn context_capability_52_an_input_document_keyed_by_the_bare_option_names_writes_what_the_flags_write(
+) {
     let flags = repo_with_change();
     let document = repo_with_change();
     let (a, b) = (flags.path(), document.path());
-    let scenario_flags = ["scenarios", "create", "--id", "demo.login.01", "--title", "One", "--subject", "demo", "--case", "happy", "--flow", "F1", "--change", "add-login", "--actor", "impl-1", "--session", "s-1", "--json"];
+    let scenario_flags = [
+        "scenarios",
+        "create",
+        "--id",
+        "demo.login.01",
+        "--title",
+        "One",
+        "--subject",
+        "demo",
+        "--case",
+        "happy",
+        "--flow",
+        "F1",
+        "--change",
+        "add-login",
+        "--actor",
+        "impl-1",
+        "--session",
+        "s-1",
+        "--json",
+    ];
     let scenario_doc = r#"{"id":"demo.login.01","title":"One","subject":"demo","case":"happy","flow":"F1","change":"add-login","actor":"impl-1","session":"s-1"}"#;
     let out_a = ok(a, &scenario_flags);
-    let out_b = ok(b, &["scenarios", "create", "--input", scenario_doc, "--json"]);
-    let norm = |out: &Output, repo: &Path| masked(&stdout(out).replace(&*repo.to_string_lossy(), "<repo>"));
+    let out_b = ok(
+        b,
+        &["scenarios", "create", "--input", scenario_doc, "--json"],
+    );
+    let norm = |out: &Output, repo: &Path| {
+        masked(&stdout(out).replace(&*repo.to_string_lossy(), "<repo>"))
+    };
     assert_eq!(norm(&out_a, a), norm(&out_b, b));
-    let read = |repo: &Path| masked(&std::fs::read_to_string(repo.join(".canon/specs/kind=feature/area=demo/login.feature")).unwrap());
+    let read = |repo: &Path| {
+        masked(
+            &std::fs::read_to_string(
+                repo.join(".canon/specs/kind=feature/area=demo/login.feature"),
+            )
+            .unwrap(),
+        )
+    };
     assert_eq!(read(a), read(b));
 
     let (flags, document) = (repo_with_roots(&["root"]), repo_with_roots(&["root"]));
     let (a, b) = (flags.path(), document.path());
-    let evidence_flags = ["evidence", "add", "--project", "root", "--scenario", "cart.add.01", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "impl-1", "--session", "s-1", "--json"];
+    let evidence_flags = [
+        "evidence",
+        "add",
+        "--project",
+        "root",
+        "--scenario",
+        "cart.add.01",
+        "--class",
+        "test-run",
+        "--ref",
+        "npm test",
+        "--role",
+        "implementer",
+        "--actor",
+        "impl-1",
+        "--session",
+        "s-1",
+        "--json",
+    ];
     let evidence_doc = r#"{"project":"root","scenario":"cart.add.01","class":"test-run","ref":"npm test","role":"implementer","actor":"impl-1","session":"s-1"}"#;
     let out_a = ok(a, &evidence_flags);
     let out_b = ok(b, &["evidence", "add", "--input", evidence_doc, "--json"]);
     assert_eq!(norm(&out_a, a), norm(&out_b, b));
     ok(a, &["gate", "promote"]);
     ok(b, &["gate", "promote"]);
-    let record = |repo: &Path| masked(&serde_json::to_string(&stored_records(repo, "ledger", "evidence")[0]).unwrap());
+    let record = |repo: &Path| {
+        masked(&serde_json::to_string(&stored_records(repo, "ledger", "evidence")[0]).unwrap())
+    };
     assert_eq!(record(a), record(b));
-    let keys: Vec<String> = stored_records(a, "ledger", "evidence")[0].as_object().unwrap().keys().cloned().collect();
-    assert!(keys.contains(&"scenario_id".to_string()) && keys.contains(&"project_id".to_string()), "{keys:?}");
-    let data_keys: Vec<String> = json(&out_a)["data"].as_object().map_or_default(|o| o.keys().cloned().collect());
-    assert!(data_keys.iter().all(|k| !NOUNS.contains(&k.as_str()) || k == "actor"), "the report JSON keeps the keys it had: {data_keys:?}");
+    let keys: Vec<String> = stored_records(a, "ledger", "evidence")[0]
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect();
+    assert!(
+        keys.contains(&"scenario_id".to_string()) && keys.contains(&"project_id".to_string()),
+        "{keys:?}"
+    );
+    let data_keys: Vec<String> = json(&out_a)["data"]
+        .as_object()
+        .map_or_default(|o| o.keys().cloned().collect());
+    assert!(
+        data_keys
+            .iter()
+            .all(|k| !NOUNS.contains(&k.as_str()) || k == "actor"),
+        "the report JSON keeps the keys it had: {data_keys:?}"
+    );
 }
 
 /// context.capability.53: a second element with an old key refuses the whole batch.
 #[test]
-fn context_capability_53_a_batch_whose_second_element_keeps_an_old_id_key_is_refused_and_writes_nothing() {
+fn context_capability_53_a_batch_whose_second_element_keeps_an_old_id_key_is_refused_and_writes_nothing(
+) {
     let dir = repo_with_roots(&["root"]);
     let repo = dir.path();
     let before = harness::tree(repo);
     let doc = r#"[{"scenario":"cart.add.01","project":"root","class":"test-run","ref":"npm test","role":"implementer"},{"scenarioId":"cart.add.01","project":"root","class":"test-run","ref":"npm test again","role":"implementer"}]"#;
     let out = canon(repo, &["evidence", "add", "--input", doc, "--json"]);
-    assert_eq!(out.status.code(), Some(2), "{}{}", stdout(&out), stderr(&out));
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "{}{}",
+        stdout(&out),
+        stderr(&out)
+    );
     let body = json(&out);
     assert_eq!(body["error"]["code"], "INPUT_INVALID", "{body}");
     assert_eq!(body["error"]["field"], "/1/scenarioId", "{body}");
-    assert!(body["error"]["expected"].as_array().unwrap().iter().any(|k| k == "scenario"), "{body}");
+    assert!(
+        body["error"]["expected"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|k| k == "scenario"),
+        "{body}"
+    );
     assert_eq!(body["error"]["suggestions"][0], "scenario", "{body}");
     unchanged(repo, &before, "a refused batch, its first element included");
     // The same batch with the bare key writes both.
@@ -439,13 +805,30 @@ fn context_capability_53_a_batch_whose_second_element_keeps_an_old_id_key_is_ref
     let before = harness::tree(repo);
     let doc = r#"[{"id":"demo.login.01","title":"One","subject":"demo"},{"id":"demo.login.02","title":"Two","subjectId":"demo"}]"#;
     let out = canon(repo, &["scenarios", "create", "--input", doc, "--json"]);
-    assert_eq!(out.status.code(), Some(2), "{}{}", stdout(&out), stderr(&out));
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "{}{}",
+        stdout(&out),
+        stderr(&out)
+    );
     let body = json(&out);
     assert_eq!(body["error"]["code"], "INPUT_INVALID", "{body}");
     assert_eq!(body["error"]["field"], "/1/subjectId", "{body}");
-    assert!(body["error"]["expected"].as_array().unwrap().iter().any(|k| k == "subject"), "{body}");
+    assert!(
+        body["error"]["expected"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|k| k == "subject"),
+        "{body}"
+    );
     assert_eq!(body["error"]["suggestions"][0], "subject", "{body}");
-    unchanged(repo, &before, "a refused scenario batch, its first element included");
+    unchanged(
+        repo,
+        &before,
+        "a refused scenario batch, its first element included",
+    );
 }
 
 // ── F4 ───────────────────────────────────────────────────────────────────
@@ -456,8 +839,25 @@ fn context_capability_54_with_two_spec_roots_a_missing_project_is_refused_in_the
     let dir = repo_with_roots(&["game", "ui"]);
     let repo = dir.path();
     let before = harness::tree(repo);
-    let out = canon(repo, &["features", "create", "--id", "cart.extra", "--title", "Extra", "--json"]);
-    assert_eq!(out.status.code(), Some(2), "{}{}", stdout(&out), stderr(&out));
+    let out = canon(
+        repo,
+        &[
+            "features",
+            "create",
+            "--id",
+            "cart.extra",
+            "--title",
+            "Extra",
+            "--json",
+        ],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "{}{}",
+        stdout(&out),
+        stderr(&out)
+    );
     let body = json(&out);
     assert_eq!(body["error"]["code"], "SPEC_ROOT_REQUIRED", "{body}");
     let message = body["error"]["message"].as_str().unwrap();
@@ -469,24 +869,99 @@ fn context_capability_54_with_two_spec_roots_a_missing_project_is_refused_in_the
 
 /// context.capability.55: an unknown root and an unknown review.
 #[test]
-fn context_capability_55_an_unknown_project_root_and_an_unknown_finding_review_are_refused_naming_the_new_options() {
+fn context_capability_55_an_unknown_project_root_and_an_unknown_finding_review_are_refused_naming_the_new_options(
+) {
     let dir = repo_with_roots(&["root"]);
     let repo = dir.path();
     let before = harness::tree(repo);
-    let out = canon(repo, &["evidence", "add", "--project", "nope", "--scenario", "cart.add.01", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--json"]);
-    assert_eq!(out.status.code(), Some(2), "{}{}", stdout(&out), stderr(&out));
+    let out = canon(
+        repo,
+        &[
+            "evidence",
+            "add",
+            "--project",
+            "nope",
+            "--scenario",
+            "cart.add.01",
+            "--class",
+            "test-run",
+            "--ref",
+            "npm test",
+            "--role",
+            "implementer",
+            "--json",
+        ],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "{}{}",
+        stdout(&out),
+        stderr(&out)
+    );
     let body = json(&out);
     assert_eq!(body["error"]["code"], "SPEC_ROOT_NOT_FOUND", "{body}");
     assert_eq!(body["error"]["field"], "/project", "{body}");
-    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("`--project root`"), "{body}");
+    assert!(
+        body["error"]["hint"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("`--project root`"),
+        "{body}"
+    );
     unchanged(repo, &before, "a refused evidence add");
-    ok(repo, &["evidence", "add", "--project", "root", "--scenario", "cart.add.01", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--json"]);
+    ok(
+        repo,
+        &[
+            "evidence",
+            "add",
+            "--project",
+            "root",
+            "--scenario",
+            "cart.add.01",
+            "--class",
+            "test-run",
+            "--ref",
+            "npm test",
+            "--role",
+            "implementer",
+            "--json",
+        ],
+    );
 
     let dir = repo_with_change();
     let repo = dir.path();
     let before = harness::tree(repo);
-    let out = canon(repo, &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--introduced-unknown", "--actor", "rev", "--summary", "s", "--review", "01ARZ3NDEKTSV4RRFFQ69G5FAV", "--json"]);
-    assert_eq!(out.status.code(), Some(2), "{}{}", stdout(&out), stderr(&out));
+    let out = canon(
+        repo,
+        &[
+            "findings",
+            "create",
+            "--change",
+            "add-login",
+            "--round",
+            "1",
+            "--seq",
+            "1",
+            "--severity",
+            "note",
+            "--introduced-unknown",
+            "--actor",
+            "rev",
+            "--summary",
+            "s",
+            "--review",
+            "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "--json",
+        ],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "{}{}",
+        stdout(&out),
+        stderr(&out)
+    );
     let body = json(&out);
     assert_eq!(body["error"]["field"], "/review", "{body}");
     assert!(old_spellings(&body.to_string()).is_empty(), "{body}");
@@ -505,8 +980,15 @@ fn command_lines(text: &str) -> Vec<Vec<String>> {
                 }
             }
             Value::Object(map) => {
-                if matches!((map.get("operation"), map.get("arguments")), (Some(Value::String(_)), Some(Value::Object(_)))) {
-                    out.push(std::iter::once("canon".to_string()).chain(step::argv(value)).collect());
+                if matches!(
+                    (map.get("operation"), map.get("arguments")),
+                    (Some(Value::String(_)), Some(Value::Object(_)))
+                ) {
+                    out.push(
+                        std::iter::once("canon".to_string())
+                            .chain(step::argv(value))
+                            .collect(),
+                    );
                 }
                 for v in map.values() {
                     walk(v, strings, out);
@@ -521,7 +1003,13 @@ fn command_lines(text: &str) -> Vec<Vec<String>> {
         walk(&doc, &mut strings, &mut out);
     }
     for s in &strings {
-        out.extend(s.split('`').skip(1).step_by(2).filter(|span| span.starts_with("canon ")).map(harness::words));
+        out.extend(
+            s.split('`')
+                .skip(1)
+                .step_by(2)
+                .filter(|span| span.starts_with("canon "))
+                .map(harness::words),
+        );
     }
     out
 }
@@ -530,14 +1018,18 @@ fn command_lines(text: &str) -> Vec<Vec<String>> {
 /// at a blank line) that start with `canon `, a `\` continuation joined, a redirect, a pipe or a two-space comment
 /// column cut off, and a `$(...)` substitution one word.
 fn help_examples(text: &str) -> Vec<Vec<String>> {
-    let Some((_, examples)) = text.split_once("Examples:") else { return Vec::new() };
+    let Some((_, examples)) = text.split_once("Examples:") else {
+        return Vec::new();
+    };
     let mut joined: Vec<String> = Vec::new();
     let mut continued = false;
     for line in examples.lines().map(str::trim) {
         if line.is_empty() && !joined.is_empty() {
             break;
         }
-        let (body, continues) = line.strip_suffix('\\').map_or((line, false), |body| (body.trim_end(), true));
+        let (body, continues) = line
+            .strip_suffix('\\')
+            .map_or((line, false), |body| (body.trim_end(), true));
         if continued {
             if let Some(last) = joined.last_mut() {
                 last.push(' ');
@@ -553,7 +1045,11 @@ fn help_examples(text: &str) -> Vec<Vec<String>> {
     joined
         .iter()
         .map(|line| {
-            let line = [" > ", " | ", " && ", "  "].iter().fold(line.as_str(), |line, cut| line.split(cut).next().unwrap_or_default());
+            let line = [" > ", " | ", " && ", "  "]
+                .iter()
+                .fold(line.as_str(), |line, cut| {
+                    line.split(cut).next().unwrap_or_default()
+                });
             let mut out = String::new();
             let mut rest = line;
             while let Some(at) = rest.find("$(") {
@@ -582,7 +1078,9 @@ fn parse_line(root: &clap::Command, words: &[String]) -> Result<(), String> {
         }
         path_len += 1;
     }
-    let placeholder = words.iter().any(|w| w.contains('<') || w.contains('[') || w.contains('…') || w.contains("..."));
+    let placeholder = words
+        .iter()
+        .any(|w| w.contains('<') || w.contains('[') || w.contains('…') || w.contains("..."));
     if !placeholder && path_len < words.len() {
         return match root.clone().try_get_matches_from(words) {
             Ok(_) => Ok(()),
@@ -611,7 +1109,10 @@ fn context_capability_56_every_command_line_canon_generates_uses_the_bare_spelli
     for leaf in harness::leaves() {
         let argv = harness::example_argv(leaf);
         assert!(old_spellings(&argv.join(" ")).is_empty(), "{argv:?}");
-        if let Err(e) = root.clone().try_get_matches_from(std::iter::once("canon".to_string()).chain(argv.clone())) {
+        if let Err(e) = root
+            .clone()
+            .try_get_matches_from(std::iter::once("canon".to_string()).chain(argv.clone()))
+        {
             panic!("the example `{}` does not parse: {e}", argv.join(" "));
         }
         let path = harness::path_of(leaf);
@@ -624,26 +1125,105 @@ fn context_capability_56_every_command_line_canon_generates_uses_the_bare_spelli
     // under the starter policy (the gate reports that scenario), and of one with two spec roots.
     let dir = repo_with_change();
     let repo = dir.path();
-    ok(repo, &["scenarios", "create", "--id", "demo.login.01", "--title", "One", "--subject", "demo", "--change", "add-login", "--flow", "F1", "--case", "happy"]);
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "demo.login.01",
+            "--title",
+            "One",
+            "--subject",
+            "demo",
+            "--change",
+            "add-login",
+            "--flow",
+            "F1",
+            "--case",
+            "happy",
+        ],
+    );
     let gated = tempfile::tempdir().unwrap();
     git(gated.path(), &["init", "-q"]);
     ok(gated.path(), &["init", "--repo", ".", "--no-harness"]);
-    ok(gated.path(), &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(gated.path(), &["scenarios", "create", "--id", "demo.login.01", "--title", "One", "--subject", "demo", "--case", "happy"]);
+    ok(
+        gated.path(),
+        &[
+            "subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo",
+        ],
+    );
+    ok(
+        gated.path(),
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "demo.login.01",
+            "--title",
+            "One",
+            "--subject",
+            "demo",
+            "--case",
+            "happy",
+        ],
+    );
     let two = repo_with_roots(&["game", "ui"]);
     let generated: Vec<(&str, Vec<&str>)> = vec![
         ("repo", vec!["status", "--json"]),
         ("repo", vec!["status"]),
         ("repo", vec!["briefs", "check", "add-login", "--json"]),
-        ("repo", vec!["evidence", "add", "--scenario", "demo.login.01", "--class", "test-run", "--ref", "r", "--role", "implementer", "--json"]),
-        ("repo", vec!["subjects", "move", "demo", "--to", "shipped", "--json"]),
-        ("repo", vec!["findings", "create", "--change-id", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor-id", "r", "--summary", "s", "--json"]),
+        (
+            "repo",
+            vec![
+                "evidence",
+                "add",
+                "--scenario",
+                "demo.login.01",
+                "--class",
+                "test-run",
+                "--ref",
+                "r",
+                "--role",
+                "implementer",
+                "--json",
+            ],
+        ),
+        (
+            "repo",
+            vec!["subjects", "move", "demo", "--to", "shipped", "--json"],
+        ),
+        (
+            "repo",
+            vec![
+                "findings",
+                "create",
+                "--change-id",
+                "add-login",
+                "--round",
+                "1",
+                "--seq",
+                "1",
+                "--severity",
+                "note",
+                "--actor-id",
+                "r",
+                "--summary",
+                "s",
+                "--json",
+            ],
+        ),
         ("policy", vec!["gate", "check", "--json"]),
         ("policy", vec!["gate", "check"]),
         ("policy", vec!["status", "--json"]),
         ("two roots", vec!["status", "--json"]),
         ("two roots", vec!["gate", "check", "--json"]),
-        ("two roots", vec!["features", "create", "--id", "a.b", "--title", "T", "--json"]),
+        (
+            "two roots",
+            vec![
+                "features", "create", "--id", "a.b", "--title", "T", "--json",
+            ],
+        ),
     ];
     for (which, args) in &generated {
         let at = match *which {
@@ -652,14 +1232,21 @@ fn context_capability_56_every_command_line_canon_generates_uses_the_bare_spelli
             _ => two.path(),
         };
         let out = canon(at, args);
-        texts.push((format!("{which}: {}", args.join(" ")), format!("{}{}", stdout(&out), stderr(&out))));
+        texts.push((
+            format!("{which}: {}", args.join(" ")),
+            format!("{}{}", stdout(&out), stderr(&out)),
+        ));
     }
     let mut parsed: BTreeMap<String, usize> = BTreeMap::new();
     let mut problems = Vec::new();
     for (what, text) in &texts {
         // A refusal of a typed old spelling names it; the command lines it prints spell none.
         if old_spellings(what).is_empty() {
-            assert!(old_spellings(text).is_empty(), "{what} spells {:?}", old_spellings(text));
+            assert!(
+                old_spellings(text).is_empty(),
+                "{what} spells {:?}",
+                old_spellings(text)
+            );
         }
         let lines: Vec<Vec<String>> = if what.ends_with("--help") {
             help_examples(text)
@@ -667,17 +1254,35 @@ fn context_capability_56_every_command_line_canon_generates_uses_the_bare_spelli
             command_lines(text)
         };
         for words in lines {
-            assert!(old_spellings(&words.join(" ")).is_empty(), "{what}: {words:?}");
+            assert!(
+                old_spellings(&words.join(" ")).is_empty(),
+                "{what}: {words:?}"
+            );
             match parse_line(&root, &words) {
                 Ok(()) => *parsed.entry(what.clone()).or_default() += 1,
                 Err(e) => problems.push(format!("{what}: {e}\n    {}", words.join(" "))),
             }
         }
     }
-    assert!(problems.is_empty(), "{} generated line(s) do not parse:\n{}", problems.len(), problems.join("\n"));
+    assert!(
+        problems.is_empty(),
+        "{} generated line(s) do not parse:\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
     // Each kind of output gave lines to parse: the next steps, the violations' remedies, the refusals' hints.
-    for what in ["repo: status --json", "policy: gate check --json", "policy: gate check", "repo: evidence add", "repo: findings create", "two roots: features create"] {
-        assert!(parsed.iter().any(|(k, n)| k.starts_with(what) && *n > 0), "no command line parsed from `{what}`: {parsed:?}");
+    for what in [
+        "repo: status --json",
+        "policy: gate check --json",
+        "policy: gate check",
+        "repo: evidence add",
+        "repo: findings create",
+        "two roots: features create",
+    ] {
+        assert!(
+            parsed.iter().any(|(k, n)| k.starts_with(what) && *n > 0),
+            "no command line parsed from `{what}`: {parsed:?}"
+        );
     }
 }
 
@@ -689,18 +1294,31 @@ fn context_capability_57_the_schema_shows_no_option_ending_in_id() {
     for leaf in harness::leaves() {
         for option in harness::options(leaf) {
             let name = harness::kebab(option["name"].as_str().unwrap());
-            assert!(!name.ends_with("-id"), "{} has --{name}", harness::path_of(leaf));
-            assert!(option.get("aliases").is_none(), "{}: {option}", harness::path_of(leaf));
+            assert!(
+                !name.ends_with("-id"),
+                "{} has --{name}",
+                harness::path_of(leaf)
+            );
+            assert!(
+                option.get("aliases").is_none(),
+                "{}: {option}",
+                harness::path_of(leaf)
+            );
         }
     }
 }
 
 fn walk(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            if path.file_name().is_some_and(|n| n == "node_modules" || n == "dist" || n == ".astro") {
+            if path
+                .file_name()
+                .is_some_and(|n| n == "node_modules" || n == "dist" || n == ".astro")
+            {
                 continue;
             }
             walk(&path, ext, out);
@@ -722,8 +1340,18 @@ fn context_capability_59_the_spec_corpus_names_no_id_option_spelling_and_format_
             let old = old_spellings(&std::fs::read_to_string(file).unwrap());
             assert!(old.is_empty(), "{} spells {old:?}", file.display());
         }
-        let out = hermetic::canon().args(["format", &root.join(corpus).to_string_lossy()]).env_remove("CANON_ROLE").current_dir(&root).output().expect("spawn canon");
-        assert!(out.status.success(), "canon format {corpus}: {}{}", stdout(&out), stderr(&out));
+        let out = hermetic::canon()
+            .args(["format", &root.join(corpus).to_string_lossy()])
+            .env_remove("CANON_ROLE")
+            .current_dir(&root)
+            .output()
+            .expect("spawn canon");
+        assert!(
+            out.status.success(),
+            "canon format {corpus}: {}{}",
+            stdout(&out),
+            stderr(&out)
+        );
     }
 }
 
@@ -750,7 +1378,13 @@ fn write_feature(repo: &Path, text: &str) {
 
 fn gate(repo: &Path, exit: i32) -> String {
     let out = canon(repo, &["gate", "check"]);
-    assert_eq!(out.status.code(), Some(exit), "{}{}", stdout(&out), stderr(&out));
+    assert_eq!(
+        out.status.code(),
+        Some(exit),
+        "{}{}",
+        stdout(&out),
+        stderr(&out)
+    );
     format!("{}{}", stdout(&out), stderr(&out))
 }
 
@@ -764,23 +1398,100 @@ fn context_capability_60_a_rewritten_scenario_without_a_new_review_is_reported_b
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "x"]);
     std::fs::create_dir_all(repo.join(".canon")).unwrap();
-    std::fs::write(repo.join(".canon/policy.yaml"), "spec_coverage:\n  require_review:\n    scope: []\n").unwrap();
+    std::fs::write(
+        repo.join(".canon/policy.yaml"),
+        "spec_coverage:\n  require_review:\n    scope: []\n",
+    )
+    .unwrap();
     write_feature(repo, BASE);
-    let evidence = ["evidence", "add", "--scenario", "cart.add.01", "--project", "root", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "impl-agent"];
+    let evidence = [
+        "evidence",
+        "add",
+        "--scenario",
+        "cart.add.01",
+        "--project",
+        "root",
+        "--class",
+        "test-run",
+        "--ref",
+        "npm test",
+        "--role",
+        "implementer",
+        "--actor",
+        "impl-agent",
+    ];
     ok(repo, &evidence);
     ok(repo, &["gate", "promote"]);
-    let review = ["reviews", "scenario", "cart.add.01", "--project", "root", "--original-spec-ref", FEATURE_PATH, "--actor", "reviewer-2", "--role", "reviewer", "--session", "sess-review"];
+    let review = [
+        "reviews",
+        "scenario",
+        "cart.add.01",
+        "--project",
+        "root",
+        "--original-spec-ref",
+        FEATURE_PATH,
+        "--actor",
+        "reviewer-2",
+        "--role",
+        "reviewer",
+        "--session",
+        "sess-review",
+    ];
     ok(repo, &review);
     gate(repo, 0);
 
     // The step text is rewritten from the old option to the bare one.
-    write_feature(repo, &BASE.replace("`canon evidence add --scenario-id` records the evidence", "`canon evidence add --scenario` records the evidence"));
+    write_feature(
+        repo,
+        &BASE.replace(
+            "`canon evidence add --scenario-id` records the evidence",
+            "`canon evidence add --scenario` records the evidence",
+        ),
+    );
     let stale = gate(repo, 1);
-    assert!(stale.contains("unreviewed-promotion cart.add.01"), "{stale}");
+    assert!(
+        stale.contains("unreviewed-promotion cart.add.01"),
+        "{stale}"
+    );
 
     // New evidence and a review from another session make it clean.
-    ok(repo, &["evidence", "add", "--scenario", "cart.add.01", "--project", "root", "--class", "test-run", "--ref", "npm test again", "--role", "implementer", "--actor", "impl-agent"]);
+    ok(
+        repo,
+        &[
+            "evidence",
+            "add",
+            "--scenario",
+            "cart.add.01",
+            "--project",
+            "root",
+            "--class",
+            "test-run",
+            "--ref",
+            "npm test again",
+            "--role",
+            "implementer",
+            "--actor",
+            "impl-agent",
+        ],
+    );
     ok(repo, &["gate", "promote"]);
-    ok(repo, &["reviews", "scenario", "cart.add.01", "--project", "root", "--original-spec-ref", FEATURE_PATH, "--actor", "reviewer-3", "--role", "reviewer", "--session", "sess-review-2"]);
+    ok(
+        repo,
+        &[
+            "reviews",
+            "scenario",
+            "cart.add.01",
+            "--project",
+            "root",
+            "--original-spec-ref",
+            FEATURE_PATH,
+            "--actor",
+            "reviewer-3",
+            "--role",
+            "reviewer",
+            "--session",
+            "sess-review-2",
+        ],
+    );
     gate(repo, 0);
 }

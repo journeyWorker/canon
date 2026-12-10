@@ -31,7 +31,11 @@ pub enum PolicyLevel {
 }
 
 impl PolicyLevel {
-    pub const ALL: [PolicyLevel; 3] = [PolicyLevel::Light, PolicyLevel::Standard, PolicyLevel::Strict];
+    pub const ALL: [PolicyLevel; 3] = [
+        PolicyLevel::Light,
+        PolicyLevel::Standard,
+        PolicyLevel::Strict,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -81,11 +85,13 @@ const RAISE: &str = "  # To raise the level, uncomment what the next level adds 
 ";
 
 /// The `delegation:` example every starter policy ends with, commented out (0.46): canon writes no entry, the owner does, and approves the policy.
-pub const DELEGATION_DOC: &str = "\n# To let an agent role approve briefs while you are away, uncomment this and run `canon policy approve --approver <who>`:\n# delegation:\n#   - approver: <your name>          # who delegates; written into the delegated `Approved:` line\n#     to: orchestrator               # one canon role\n#     acts: [brief-approve]          # the one act of this release\n#     requires: clean-plan-review    # the latest plan review of the brief is an approve with no open blocker\n";
+pub const DELEGATION_DOC: &str = "\n# To let an agent role approve briefs while you are away, uncomment this and run `canon policy approve --approver <who>`:\n# delegation:\n#   - approver: <your name>          # who delegates; written into the delegated `Approved:` line\n#     to: orchestrator               # one canon role\n#     acts: [brief-approve]          # the one act of this release\n#     requires: clean-plan-review    # the latest plan review of the brief is an approve with no open blocker\n#     # Optional (0.53), all of them must hold for a brief; a brief outside them goes to a human:\n#     untouched: [deletion, contact, hands, money]  # the brief's frontmatter `touches` holds none of these (a brief with no `touches` is outside)\n#     kinds: [feature, chore]        # the brief's kind\n#     when: {cel: '\"my-subject\" in record.subject_ids'}  # over the brief's Change record: only record.change_id and record.subject_ids\n";
 
 /// Comment every line of `text` out (`  # ` after the indent).
 fn commented(text: &str) -> String {
-    text.lines().map(|line| format!("  # {}\n", line.trim_start())).collect()
+    text.lines()
+        .map(|line| format!("  # {}\n", line.trim_start()))
+        .collect()
 }
 
 /// The starter `.canon/policy.yaml` for `level`. Every level parses with
@@ -134,18 +140,32 @@ fn level_from_comment(text: &str) -> Option<PolicyLevel> {
 
 /// The level `spec_coverage` matches exactly, if any.
 fn level_from_sections(policy: &PolicyResolution) -> Option<PolicyLevel> {
-    let Some(SpecCoverage::Active { require_evidence: true, scope, exclude_lanes, require_cases, require_review, require_audit: None, require_ci_run: None }) = &policy.spec_coverage
+    let Some(SpecCoverage::Active {
+        require_evidence: true,
+        scope,
+        exclude_lanes,
+        require_cases,
+        require_review,
+        require_audit: None,
+        require_ci_run: None,
+    }) = &policy.spec_coverage
     else {
         return None;
     };
     if !scope.is_empty() || !exclude_lanes.is_empty() {
         return None;
     }
-    let default_review = RequireReview { scope: RequireReview::DEFAULT_SCOPE.to_vec(), distinct_actor: true, block_on_findings: true };
+    let default_review = RequireReview {
+        scope: RequireReview::DEFAULT_SCOPE.to_vec(),
+        distinct_actor: true,
+        block_on_findings: true,
+    };
     match (require_cases.as_slice(), require_review) {
         ([], None) => Some(PolicyLevel::Light),
         ([case], None) if case == "failure" => Some(PolicyLevel::Standard),
-        ([case], Some(review)) if case == "failure" && *review == default_review => Some(PolicyLevel::Strict),
+        ([case], Some(review)) if case == "failure" && *review == default_review => {
+            Some(PolicyLevel::Strict)
+        }
         _ => None,
     }
 }
@@ -154,7 +174,11 @@ fn level_from_sections(policy: &PolicyResolution) -> Option<PolicyLevel> {
 /// `.canon/policy.yaml` is absent; otherwise the level line's level, else
 /// the level the sections match, else `custom`.
 pub fn detect(repo: &Path, policy: &PolicyResolution) -> Option<&'static str> {
-    if policy.diagnostics.iter().any(|d| matches!(d, PolicyDiagnostic::Missing { .. })) {
+    if policy
+        .diagnostics
+        .iter()
+        .any(|d| matches!(d, PolicyDiagnostic::Missing { .. }))
+    {
         return None;
     }
     let text = canon_store::eio::read_to_string(repo.join(paths::POLICY_FILE)).unwrap_or_default();
@@ -191,9 +215,16 @@ mod tests {
     fn every_starter_level_loads_clean_and_is_inferred_from_its_sections_alone() {
         for level in PolicyLevel::ALL {
             let text = starter_policy(level);
-            assert!(text.starts_with(&format!("# canon policy level: {}\n", level.as_str())), "{text}");
+            assert!(
+                text.starts_with(&format!("# canon policy level: {}\n", level.as_str())),
+                "{text}"
+            );
             let (dir, policy) = resolve(&text);
-            assert!(policy.diagnostics.is_empty(), "{level:?}: {:?}", policy.diagnostics);
+            assert!(
+                policy.diagnostics.is_empty(),
+                "{level:?}: {:?}",
+                policy.diagnostics
+            );
             assert_eq!(level_from_sections(&policy), Some(level), "{text}");
             assert_eq!(detect(dir.path(), &policy), Some(level.as_str()));
         }
@@ -201,7 +232,8 @@ mod tests {
 
     #[test]
     fn the_level_line_wins_and_an_unknown_level_line_falls_back_to_the_sections() {
-        let body = starter_policy(PolicyLevel::Strict).replacen("# canon policy level: strict\n", "", 1);
+        let body =
+            starter_policy(PolicyLevel::Strict).replacen("# canon policy level: strict\n", "", 1);
         let (dir, policy) = resolve(&format!("# canon policy level: light\n{body}"));
         assert_eq!(detect(dir.path(), &policy), Some("light"));
         let (dir, policy) = resolve(&format!("# canon policy level: extreme\n{body}"));

@@ -27,7 +27,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use schemars::{JsonSchema, SchemaGenerator, json_schema};
+use schemars::{json_schema, JsonSchema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -58,8 +58,11 @@ impl HandoffState {
     pub fn can_transition_to(self, next: HandoffState) -> bool {
         matches!(
             (self, next),
-            (HandoffState::Pending, HandoffState::InProgress) |
-(HandoffState::InProgress, HandoffState::Done | HandoffState::Abandoned)
+            (HandoffState::Pending, HandoffState::InProgress)
+                | (
+                    HandoffState::InProgress,
+                    HandoffState::Done | HandoffState::Abandoned
+                )
         )
     }
 
@@ -143,7 +146,10 @@ impl HandoffTemplate for GihoekTemplate {
         let obj = fields.as_object();
 
         for field in GIHOEK_REQUIRED_STRING_FIELDS {
-            let ok = obj.and_then(|o| o.get(field)).and_then(|v| v.as_str()).is_some_and(|s| !s.trim().is_empty());
+            let ok = obj
+                .and_then(|o| o.get(field))
+                .and_then(|v| v.as_str())
+                .is_some_and(|s| !s.trim().is_empty());
             if !ok {
                 violations.push(EvidenceViolation::new(
                     FailureClass::InvalidHandoffBody,
@@ -165,7 +171,11 @@ impl HandoffTemplate for GihoekTemplate {
             ));
         }
 
-        if violations.is_empty() { Ok(()) } else { Err(violations) }
+        if violations.is_empty() {
+            Ok(())
+        } else {
+            Err(violations)
+        }
     }
 
     fn render(&self, fields: &serde_json::Value) -> String {
@@ -174,7 +184,14 @@ impl HandoffTemplate for GihoekTemplate {
         let criteria = fields
             .get(GIHOEK_ACCEPTANCE_FIELD)
             .and_then(|v| v.as_array())
-            .map_or_default(|items| items.iter().filter_map(|v| v.as_str()).map(|s| format!("- {s}")).collect::<Vec<_>>().join("\n"));
+            .map_or_default(|items| {
+                items
+                    .iter()
+                    .filter_map(|v| v.as_str())
+                    .map(|s| format!("- {s}"))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            });
         format!("# {title}\n\n{summary}\n\n## Acceptance Criteria\n\n{criteria}\n")
     }
 }
@@ -202,7 +219,9 @@ pub struct TemplateRegistry {
 
 impl TemplateRegistry {
     pub fn new() -> Self {
-        Self { templates: BTreeMap::new() }
+        Self {
+            templates: BTreeMap::new(),
+        }
     }
 
     pub fn register(&mut self, template: Box<dyn HandoffTemplate>) -> &mut Self {
@@ -215,9 +234,13 @@ impl TemplateRegistry {
     /// template compiled into the binary but not listed in this repo's
     /// `canon.yaml` is treated as unregistered here (design D5's
     /// "registered for a given consumer repo").
-    pub fn from_manifest(canon_yaml: &str, available: Vec<Box<dyn HandoffTemplate>>) -> Result<Self, serde_yaml::Error> {
+    pub fn from_manifest(
+        canon_yaml: &str,
+        available: Vec<Box<dyn HandoffTemplate>>,
+    ) -> Result<Self, serde_yaml::Error> {
         let manifest: HandoffTemplatesManifest = serde_yaml::from_str(canon_yaml)?;
-        let active: std::collections::HashSet<String> = manifest.handoff_templates.into_iter().collect();
+        let active: std::collections::HashSet<String> =
+            manifest.handoff_templates.into_iter().collect();
         let mut registry = Self::new();
         for template in available {
             if active.contains(template.domain().as_str()) {
@@ -243,10 +266,13 @@ impl TemplateRegistry {
             ));
         };
         template.validate(&body.fields).map_err(|violations| {
-            violations
-                .into_iter()
-                .next()
-                .unwrap_or_else(|| EvidenceViolation::new(FailureClass::InvalidHandoffBody, body.domain.as_str(), "invalid body"))
+            violations.into_iter().next().unwrap_or_else(|| {
+                EvidenceViolation::new(
+                    FailureClass::InvalidHandoffBody,
+                    body.domain.as_str(),
+                    "invalid body",
+                )
+            })
         })
     }
 
@@ -265,7 +291,9 @@ impl TemplateRegistry {
     }
 
     pub fn render_body(&self, body: &HandoffBody) -> Option<String> {
-        self.templates.get(&body.domain).map(|t| t.render(&body.fields))
+        self.templates
+            .get(&body.domain)
+            .map(|t| t.render(&body.fields))
     }
 }
 
@@ -383,7 +411,16 @@ pub struct HandoffFields {
 
 impl Handoff {
     pub fn new(fields: HandoffFields) -> Self {
-        let HandoffFields { envelope, id, chain_id, parent_handoff_id, seq, title, openspec_change_slug, body } = fields;
+        let HandoffFields {
+            envelope,
+            id,
+            chain_id,
+            parent_handoff_id,
+            seq,
+            title,
+            openspec_change_slug,
+            body,
+        } = fields;
         debug_assert_eq!(envelope.kind, RecordKind::Handoff);
         Self {
             envelope,
@@ -429,7 +466,12 @@ impl Handoff {
     /// disallows — in particular, `done`/`abandoned` → anything
     /// (handoff-state-machine spec, "An invalid state transition is
     /// rejected").
-    pub fn transition_to(&mut self, next: HandoffState, at: DateTime<Utc>, claimed_by: Option<&str>) -> Result<(), EvidenceViolation> {
+    pub fn transition_to(
+        &mut self,
+        next: HandoffState,
+        at: DateTime<Utc>,
+        claimed_by: Option<&str>,
+    ) -> Result<(), EvidenceViolation> {
         if !self.state.can_transition_to(next) {
             return Err(EvidenceViolation::new(
                 FailureClass::InvalidStateTransition,
@@ -464,11 +506,19 @@ mod tests {
     use crate::envelope::Actor;
 
     fn sample_envelope() -> Envelope {
-        Envelope::current(RecordKind::Handoff, Utc::now(), Actor::new("codex-cli", RoleId::parse("implementer").unwrap()))
+        Envelope::current(
+            RecordKind::Handoff,
+            Utc::now(),
+            Actor::new("codex-cli", RoleId::parse("implementer").unwrap()),
+        )
     }
 
     fn sample_body(fields: serde_json::Value) -> HandoffBody {
-        HandoffBody { domain: DomainId::parse("기획").unwrap(), template_version: 1, fields }
+        HandoffBody {
+            domain: DomainId::parse("기획").unwrap(),
+            template_version: 1,
+            fields,
+        }
     }
 
     fn valid_gihoek_fields() -> serde_json::Value {
@@ -486,11 +536,30 @@ mod tests {
 
     #[test]
     fn handoff_round_trips_and_carries_full_envelope() {
-        let handoff = Handoff::new(HandoffFields { envelope: sample_envelope(), id: HandoffId::parse("20260710-1432-fix-the-thing-a1b2").unwrap(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "topic".into(), openspec_change_slug: Some(ChangeId::parse("s1-state-model-join-spine").unwrap()), body: sample_body(valid_gihoek_fields()) });
+        let handoff = Handoff::new(HandoffFields {
+            envelope: sample_envelope(),
+            id: HandoffId::parse("20260710-1432-fix-the-thing-a1b2").unwrap(),
+            chain_id: Uuid::new_v4(),
+            parent_handoff_id: None,
+            seq: 1,
+            title: "topic".into(),
+            openspec_change_slug: Some(ChangeId::parse("s1-state-model-join-spine").unwrap()),
+            body: sample_body(valid_gihoek_fields()),
+        });
         let json = serde_json::to_value(&handoff).unwrap();
         // The donor-mapped columns are unconditional: every one of them
         // always reaches the wire, `null` included.
-        for column in ["id", "state", "chain_id", "parent_handoff_id", "seq", "claimed_by", "openspec_change_slug", "tags", "title"] {
+        for column in [
+            "id",
+            "state",
+            "chain_id",
+            "parent_handoff_id",
+            "seq",
+            "claimed_by",
+            "openspec_change_slug",
+            "tags",
+            "title",
+        ] {
             assert!(json.get(column).is_some(), "missing column {column}");
         }
         // The canon-only endpoints (s37-execution-graph-topology) are the
@@ -500,12 +569,21 @@ mod tests {
         // handoff's bytes, and therefore its content digest, unchanged.
         // They appear only once a caller types the edge.
         for endpoint in ["from_role", "to_role"] {
-            assert!(json.get(endpoint).is_none(), "an unset `{endpoint}` must never reach the wire");
+            assert!(
+                json.get(endpoint).is_none(),
+                "an unset `{endpoint}` must never reach the wire"
+            );
         }
-        let typed = handoff.clone().with_roles(Some(RoleId::parse("implementer").unwrap()), Some(RoleId::parse("reviewer").unwrap()));
+        let typed = handoff.clone().with_roles(
+            Some(RoleId::parse("implementer").unwrap()),
+            Some(RoleId::parse("reviewer").unwrap()),
+        );
         let typed_json = serde_json::to_value(&typed).unwrap();
         for endpoint in ["from_role", "to_role"] {
-            assert!(typed_json.get(endpoint).is_some(), "a typed `{endpoint}` must reach the wire");
+            assert!(
+                typed_json.get(endpoint).is_some(),
+                "a typed `{endpoint}` must reach the wire"
+            );
         }
         assert_eq!(json.get("state").unwrap(), "pending");
         let round_tripped: Handoff = serde_json::from_value(json).unwrap();
@@ -517,8 +595,20 @@ mod tests {
     /// free strings, so a round trip also proves the grammar holds.
     #[test]
     fn a_handoff_with_both_role_endpoints_round_trips() {
-        let handoff = Handoff::new(HandoffFields { envelope: sample_envelope(), id: HandoffId::parse("20260710-1432-fix-the-thing-a1b2").unwrap(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "topic".into(), openspec_change_slug: None, body: sample_body(valid_gihoek_fields()) })
-        .with_roles(Some(RoleId::parse("implementer").unwrap()), Some(RoleId::parse("reviewer").unwrap()));
+        let handoff = Handoff::new(HandoffFields {
+            envelope: sample_envelope(),
+            id: HandoffId::parse("20260710-1432-fix-the-thing-a1b2").unwrap(),
+            chain_id: Uuid::new_v4(),
+            parent_handoff_id: None,
+            seq: 1,
+            title: "topic".into(),
+            openspec_change_slug: None,
+            body: sample_body(valid_gihoek_fields()),
+        })
+        .with_roles(
+            Some(RoleId::parse("implementer").unwrap()),
+            Some(RoleId::parse("reviewer").unwrap()),
+        );
 
         let json = serde_json::to_value(&handoff).unwrap();
         assert_eq!(json.get("from_role").unwrap(), "implementer");
@@ -526,8 +616,14 @@ mod tests {
 
         let round_tripped: Handoff = serde_json::from_value(json).unwrap();
         assert_eq!(handoff, round_tripped);
-        assert_eq!(round_tripped.from_role.as_ref().map(RoleId::as_str), Some("implementer"));
-        assert_eq!(round_tripped.to_role.as_ref().map(RoleId::as_str), Some("reviewer"));
+        assert_eq!(
+            round_tripped.from_role.as_ref().map(RoleId::as_str),
+            Some("implementer")
+        );
+        assert_eq!(
+            round_tripped.to_role.as_ref().map(RoleId::as_str),
+            Some("reviewer")
+        );
     }
 
     /// The additive-field bar (s37-execution-graph-topology): the
@@ -541,8 +637,20 @@ mod tests {
     /// `null` keys, so this asserts absence rather than `null`.
     #[test]
     fn a_legacy_handoff_with_no_role_endpoints_still_constructs_and_round_trips() {
-        let handoff = Handoff::new(HandoffFields { envelope: sample_envelope(), id: HandoffId::parse("20260710-1432-fix-the-thing-a1b2").unwrap(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "topic".into(), openspec_change_slug: None, body: sample_body(valid_gihoek_fields()) });
-        assert_eq!(handoff.from_role, None, "Handoff::new leaves the endpoints unset — only with_roles sets them");
+        let handoff = Handoff::new(HandoffFields {
+            envelope: sample_envelope(),
+            id: HandoffId::parse("20260710-1432-fix-the-thing-a1b2").unwrap(),
+            chain_id: Uuid::new_v4(),
+            parent_handoff_id: None,
+            seq: 1,
+            title: "topic".into(),
+            openspec_change_slug: None,
+            body: sample_body(valid_gihoek_fields()),
+        });
+        assert_eq!(
+            handoff.from_role, None,
+            "Handoff::new leaves the endpoints unset — only with_roles sets them"
+        );
         assert_eq!(handoff.to_role, None);
         assert_eq!(
             handoff.envelope.schema,
@@ -552,12 +660,19 @@ mod tests {
 
         let json = serde_json::to_value(&handoff).unwrap();
         let obj = json.as_object().unwrap();
-        assert!(!obj.contains_key("from_role"), "an endpoint-less handoff must reserialize without the key: {json}");
-        assert!(!obj.contains_key("to_role"), "an endpoint-less handoff must reserialize without the key: {json}");
+        assert!(
+            !obj.contains_key("from_role"),
+            "an endpoint-less handoff must reserialize without the key: {json}"
+        );
+        assert!(
+            !obj.contains_key("to_role"),
+            "an endpoint-less handoff must reserialize without the key: {json}"
+        );
 
         // The same bytes a pre-s37 writer would have produced, fed back
         // in: `#[serde(default)]` supplies `None` for both absent keys.
-        let legacy: Handoff = serde_json::from_value(json).expect("a pre-s37 row with neither key must still deserialize");
+        let legacy: Handoff = serde_json::from_value(json)
+            .expect("a pre-s37 row with neither key must still deserialize");
         assert_eq!(handoff, legacy);
     }
 
@@ -572,9 +687,17 @@ mod tests {
     #[test]
     fn every_field_maps_to_a_handoffs_ts_column() {
         let schema = serde_json::to_value(schemars::schema_for!(Handoff)).unwrap();
-        let properties = schema.pointer("/properties").and_then(|v| v.as_object()).expect("schema has properties");
-        let required: std::collections::HashSet<&str> =
-            schema.pointer("/required").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_str()).collect();
+        let properties = schema
+            .pointer("/properties")
+            .and_then(|v| v.as_object())
+            .expect("schema has properties");
+        let required: std::collections::HashSet<&str> = schema
+            .pointer("/required")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str())
+            .collect();
 
         // (column, drizzle type, notNull-with-no-default) — from handoffs.ts's
         // own `pgTable` definition. `tags` is `.notNull()` but carries a
@@ -597,7 +720,10 @@ mod tests {
         ];
 
         for (column, drizzle_type, not_null_no_default) in columns {
-            assert!(properties.contains_key(*column), "Handoff has no field mapping to handoffs.ts column `{column}`");
+            assert!(
+                properties.contains_key(*column),
+                "Handoff has no field mapping to handoffs.ts column `{column}`"
+            );
             assert_eq!(
                 required.contains(column),
                 *not_null_no_default,
@@ -619,7 +745,10 @@ mod tests {
         // what makes them additive (a donor-written or pre-s37 row
         // deserializes without them and needs no `schema` bump).
         for canon_only in ["from_role", "to_role"] {
-            assert!(properties.contains_key(canon_only), "Handoff lost its canon-only `{canon_only}` edge endpoint");
+            assert!(
+                properties.contains_key(canon_only),
+                "Handoff lost its canon-only `{canon_only}` edge endpoint"
+            );
             assert!(!required.contains(canon_only), "Handoff.{canon_only} must stay optional — a required endpoint would break every donor-written row");
             assert!(
                 !columns.iter().any(|(column, ..)| *column == canon_only),
@@ -634,8 +763,10 @@ mod tests {
     #[test]
     fn registers_gihoek_from_the_repos_own_canon_yaml() {
         let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let canon_yaml = std::fs::read_to_string(repo_root.join("canon.yaml")).expect("repo root canon.yaml");
-        let registry = TemplateRegistry::from_manifest(&canon_yaml, vec![Box::new(GihoekTemplate)]).unwrap();
+        let canon_yaml =
+            std::fs::read_to_string(repo_root.join("canon.yaml")).expect("repo root canon.yaml");
+        let registry =
+            TemplateRegistry::from_manifest(&canon_yaml, vec![Box::new(GihoekTemplate)]).unwrap();
         assert!(registry.is_registered(&DomainId::parse("기획").unwrap()));
     }
 
@@ -647,36 +778,82 @@ mod tests {
             (HandoffState::Done, "done"),
             (HandoffState::Abandoned, "abandoned"),
         ] {
-            assert_eq!(serde_json::to_string(&state).unwrap(), format!("\"{wire}\""));
+            assert_eq!(
+                serde_json::to_string(&state).unwrap(),
+                format!("\"{wire}\"")
+            );
         }
     }
 
     #[test]
     fn valid_transitions_succeed_and_stamp_timestamps() {
-        let mut handoff = Handoff::new(HandoffFields { envelope: sample_envelope(), id: HandoffId::parse("20260710-1432-fix-the-thing-a1b2").unwrap(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "topic".into(), openspec_change_slug: None, body: sample_body(valid_gihoek_fields()) });
+        let mut handoff = Handoff::new(HandoffFields {
+            envelope: sample_envelope(),
+            id: HandoffId::parse("20260710-1432-fix-the-thing-a1b2").unwrap(),
+            chain_id: Uuid::new_v4(),
+            parent_handoff_id: None,
+            seq: 1,
+            title: "topic".into(),
+            openspec_change_slug: None,
+            body: sample_body(valid_gihoek_fields()),
+        });
         let now = Utc::now();
-        handoff.transition_to(HandoffState::InProgress, now, Some("session-1")).unwrap();
+        handoff
+            .transition_to(HandoffState::InProgress, now, Some("session-1"))
+            .unwrap();
         assert_eq!(handoff.state, HandoffState::InProgress);
         assert_eq!(handoff.claimed_at, Some(now));
-        handoff.transition_to(HandoffState::Done, now, None).unwrap();
+        handoff
+            .transition_to(HandoffState::Done, now, None)
+            .unwrap();
         assert_eq!(handoff.state, HandoffState::Done);
         assert_eq!(handoff.completed_at, Some(now));
     }
 
     #[test]
     fn terminal_states_reject_transitions_back_to_pending_or_in_progress() {
-        let mut handoff = Handoff::new(HandoffFields { envelope: sample_envelope(), id: HandoffId::parse("20260710-1432-fix-the-thing-a1b2").unwrap(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "topic".into(), openspec_change_slug: None, body: sample_body(valid_gihoek_fields()) });
+        let mut handoff = Handoff::new(HandoffFields {
+            envelope: sample_envelope(),
+            id: HandoffId::parse("20260710-1432-fix-the-thing-a1b2").unwrap(),
+            chain_id: Uuid::new_v4(),
+            parent_handoff_id: None,
+            seq: 1,
+            title: "topic".into(),
+            openspec_change_slug: None,
+            body: sample_body(valid_gihoek_fields()),
+        });
         let now = Utc::now();
-        handoff.transition_to(HandoffState::InProgress, now, None).unwrap();
-        handoff.transition_to(HandoffState::Done, now, None).unwrap();
+        handoff
+            .transition_to(HandoffState::InProgress, now, None)
+            .unwrap();
+        handoff
+            .transition_to(HandoffState::Done, now, None)
+            .unwrap();
 
-        let err = handoff.transition_to(HandoffState::Pending, now, None).unwrap_err();
+        let err = handoff
+            .transition_to(HandoffState::Pending, now, None)
+            .unwrap_err();
         assert_eq!(err.class, FailureClass::InvalidStateTransition);
 
-        let mut abandoned = Handoff::new(HandoffFields { envelope: sample_envelope(), id: HandoffId::parse("20260710-1432-other-topic-c3d4").unwrap(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "topic".into(), openspec_change_slug: None, body: sample_body(valid_gihoek_fields()) });
-        abandoned.transition_to(HandoffState::InProgress, now, None).unwrap();
-        abandoned.transition_to(HandoffState::Abandoned, now, None).unwrap();
-        let err = abandoned.transition_to(HandoffState::InProgress, now, None).unwrap_err();
+        let mut abandoned = Handoff::new(HandoffFields {
+            envelope: sample_envelope(),
+            id: HandoffId::parse("20260710-1432-other-topic-c3d4").unwrap(),
+            chain_id: Uuid::new_v4(),
+            parent_handoff_id: None,
+            seq: 1,
+            title: "topic".into(),
+            openspec_change_slug: None,
+            body: sample_body(valid_gihoek_fields()),
+        });
+        abandoned
+            .transition_to(HandoffState::InProgress, now, None)
+            .unwrap();
+        abandoned
+            .transition_to(HandoffState::Abandoned, now, None)
+            .unwrap();
+        let err = abandoned
+            .transition_to(HandoffState::InProgress, now, None)
+            .unwrap_err();
         assert_eq!(err.class, FailureClass::InvalidStateTransition);
     }
 
@@ -702,20 +879,53 @@ mod tests {
     #[test]
     fn unregistered_domain_is_rejected_before_write() {
         let registry = registry_with_gihoek();
-        let body = HandoffBody { domain: DomainId::parse("no-such-domain").unwrap(), template_version: 1, fields: valid_gihoek_fields() };
+        let body = HandoffBody {
+            domain: DomainId::parse("no-such-domain").unwrap(),
+            template_version: 1,
+            fields: valid_gihoek_fields(),
+        };
         let err = registry.validate_body(&body).unwrap_err();
         assert_eq!(err.class, FailureClass::UnregisteredHandoffDomain);
     }
 
     #[test]
     fn two_domains_expose_identical_state_machine_fields() {
-        let a = Handoff::new(HandoffFields { envelope: sample_envelope(), id: HandoffId::parse("20260710-1432-a-topic-a1b2").unwrap(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "a".into(), openspec_change_slug: None, body: sample_body(valid_gihoek_fields()) });
+        let a = Handoff::new(HandoffFields {
+            envelope: sample_envelope(),
+            id: HandoffId::parse("20260710-1432-a-topic-a1b2").unwrap(),
+            chain_id: Uuid::new_v4(),
+            parent_handoff_id: None,
+            seq: 1,
+            title: "a".into(),
+            openspec_change_slug: None,
+            body: sample_body(valid_gihoek_fields()),
+        });
         let mut other_body_fields = valid_gihoek_fields();
         other_body_fields["title"] = serde_json::json!("different domain body");
-        let b = Handoff::new(HandoffFields { envelope: sample_envelope(), id: HandoffId::parse("20260710-1432-b-topic-c3d4").unwrap(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "b".into(), openspec_change_slug: None, body: HandoffBody { domain: DomainId::parse("디자인").unwrap(), template_version: 1, fields: other_body_fields } });
+        let b = Handoff::new(HandoffFields {
+            envelope: sample_envelope(),
+            id: HandoffId::parse("20260710-1432-b-topic-c3d4").unwrap(),
+            chain_id: Uuid::new_v4(),
+            parent_handoff_id: None,
+            seq: 1,
+            title: "b".into(),
+            openspec_change_slug: None,
+            body: HandoffBody {
+                domain: DomainId::parse("디자인").unwrap(),
+                template_version: 1,
+                fields: other_body_fields,
+            },
+        });
         let a_json = serde_json::to_value(&a).unwrap();
         let b_json = serde_json::to_value(&b).unwrap();
-        for column in ["state", "chain_id", "parent_handoff_id", "seq", "claimed_by", "openspec_change_slug"] {
+        for column in [
+            "state",
+            "chain_id",
+            "parent_handoff_id",
+            "seq",
+            "claimed_by",
+            "openspec_change_slug",
+        ] {
             assert_eq!(
                 a_json.as_object().unwrap().contains_key(column),
                 b_json.as_object().unwrap().contains_key(column),

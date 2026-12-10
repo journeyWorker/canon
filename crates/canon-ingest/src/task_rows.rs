@@ -96,7 +96,9 @@ const COVERS_PREFIX: &str = "[covers:";
 /// document the moment a second reader looks at it, so this is the
 /// standardized mandatory-break set instead of canon's implementation
 /// detail.
-pub const ROW_LINE_BREAKS: [char; 7] = ['\u{000A}', '\u{000B}', '\u{000C}', '\u{000D}', '\u{0085}', '\u{2028}', '\u{2029}'];
+pub const ROW_LINE_BREAKS: [char; 7] = [
+    '\u{000A}', '\u{000B}', '\u{000C}', '\u{000D}', '\u{0085}', '\u{2028}', '\u{2029}',
+];
 
 /// The FIRST [`ROW_LINE_BREAKS`] character in `text` — its byte offset
 /// and the character itself, so a caller's refusal can name exactly
@@ -109,7 +111,8 @@ pub const ROW_LINE_BREAKS: [char; 7] = ['\u{000A}', '\u{000B}', '\u{000C}', '\u{
 /// carries — a refusal message is a diff-stable fact, not a set-order
 /// artifact.
 pub fn first_row_line_break(text: &str) -> Option<(usize, char)> {
-    text.char_indices().find(|(_, c)| ROW_LINE_BREAKS.contains(c))
+    text.char_indices()
+        .find(|(_, c)| ROW_LINE_BREAKS.contains(c))
 }
 
 /// A row's scheduling annotation, immediately after the row's id token
@@ -215,14 +218,20 @@ fn split_first_token(s: &str) -> Option<(&str, &str)> {
 
 fn parse_annotation(rest: &str) -> (Option<Annotation>, &str) {
     if let Some(after) = rest.strip_prefix(DROPPED_MARKER) {
-        return (Some(Annotation::Dropped), after.strip_prefix(' ').unwrap_or(after));
+        return (
+            Some(Annotation::Dropped),
+            after.strip_prefix(' ').unwrap_or(after),
+        );
     }
     if let Some(after_prefix) = rest.strip_prefix(DEFERRED_PREFIX) {
         if let Some(close_idx) = after_prefix.find(DEFERRED_SUFFIX) {
             let to = &after_prefix[..close_idx];
             let after = &after_prefix[close_idx + DEFERRED_SUFFIX.len()..];
             if !to.is_empty() {
-                return (Some(Annotation::Deferred { to: to.to_string() }), after.strip_prefix(' ').unwrap_or(after));
+                return (
+                    Some(Annotation::Deferred { to: to.to_string() }),
+                    after.strip_prefix(' ').unwrap_or(after),
+                );
             }
         }
     }
@@ -281,7 +290,12 @@ fn extract_covers(text: &str) -> (String, Vec<ScenarioId>, Vec<String>, Option<S
         }
     }
     let raw = trimmed[start..].to_string();
-    (trimmed[..start].trim_end().to_string(), refs, malformed, Some(raw))
+    (
+        trimmed[..start].trim_end().to_string(),
+        refs,
+        malformed,
+        Some(raw),
+    )
 }
 
 /// Write a `[covers: …]` segment for `refs` — the FALLBACK
@@ -327,14 +341,28 @@ pub fn parse_line(line: &str) -> Option<TaskRow> {
     let (annotation, rest) = parse_annotation(rest);
     let (title_and_covers, evidence) = if checked {
         match rest.find(EVIDENCE_MARKER) {
-            Some(i) => (&rest[..i], Some(rest[i + EVIDENCE_MARKER.len()..].to_string())),
+            Some(i) => (
+                &rest[..i],
+                Some(rest[i + EVIDENCE_MARKER.len()..].to_string()),
+            ),
             None => (rest, None),
         }
     } else {
         (rest, None)
     };
-    let (title, scenario_refs, malformed_scenario_refs, covers_raw) = extract_covers(title_and_covers);
-    Some(TaskRow { indent: indent.to_string(), id: id.to_string(), checked, annotation, title, scenario_refs, malformed_scenario_refs, covers_raw, evidence })
+    let (title, scenario_refs, malformed_scenario_refs, covers_raw) =
+        extract_covers(title_and_covers);
+    Some(TaskRow {
+        indent: indent.to_string(),
+        id: id.to_string(),
+        checked,
+        annotation,
+        title,
+        scenario_refs,
+        malformed_scenario_refs,
+        covers_raw,
+        evidence,
+    })
 }
 
 /// Write one [`TaskRow`] back to its canonical line — the exact inverse
@@ -389,7 +417,10 @@ pub fn format_line(row: &TaskRow) -> String {
 /// `<change_id>#<n>` string through `TaskId::parse` so the S1 grammar
 /// stays the single source of truth for the FULL key.
 pub fn is_task_number(token: &str) -> bool {
-    !token.is_empty() && token.split('.').all(|seg| !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_digit()))
+    !token.is_empty()
+        && token
+            .split('.')
+            .all(|seg| !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Derive a row's full `task_id` (`<change_id>#<n>`, S1 join spine) —
@@ -435,7 +466,12 @@ pub fn task_id_for(change_id: &ChangeId, row_id: &str) -> Option<TaskId> {
 /// itself is (design s17 D5's "two readers, one join"): the resolution
 /// and drop semantics must never drift between dialects, only the
 /// per-dialect grammar that produces `refs` may differ.
-pub fn resolve_declared_deps(change_id: &ChangeId, self_id: &TaskId, refs: &[String], known: &BTreeSet<String>) -> (Vec<TaskId>, Vec<String>) {
+pub fn resolve_declared_deps(
+    change_id: &ChangeId,
+    self_id: &TaskId,
+    refs: &[String],
+    known: &BTreeSet<String>,
+) -> (Vec<TaskId>, Vec<String>) {
     let mut resolved: Vec<TaskId> = Vec::new();
     let mut unresolvable: Vec<String> = Vec::new();
     for raw in refs {
@@ -500,7 +536,10 @@ pub(crate) fn word_start_boundary(bytes: &[u8], i: usize) -> bool {
 /// resolves those correctly on its own (`task` against `tasks 1.1`
 /// fails the boundary, so `tasks` still matches).
 pub(crate) fn word_at(bytes: &[u8], i: usize, words: &[&str]) -> Option<usize> {
-    words.iter().find_map(|word| (bytes[i..].starts_with(word.as_bytes()) && !is_word_byte_at(bytes, i + word.len())).then_some(word.len()))
+    words.iter().find_map(|word| {
+        (bytes[i..].starts_with(word.as_bytes()) && !is_word_byte_at(bytes, i + word.len()))
+            .then_some(word.len())
+    })
 }
 
 /// Advance past ASCII whitespace from `i`.
@@ -519,7 +558,10 @@ pub(crate) fn skip_ws(bytes: &[u8], mut i: usize) -> usize {
 /// a token that could never resolve.
 pub(crate) fn number_token_at(bytes: &[u8], i: usize) -> Option<(String, usize)> {
     let mut end = i;
-    while bytes.get(end).is_some_and(|b| b.is_ascii_digit() || *b == b'.') {
+    while bytes
+        .get(end)
+        .is_some_and(|b| b.is_ascii_digit() || *b == b'.')
+    {
         end += 1;
     }
     let mut token_end = end;
@@ -542,7 +584,9 @@ pub(crate) fn list_separator(bytes: &[u8], i: usize) -> Option<usize> {
     let start = skip_ws(bytes, i);
     match bytes.get(start).copied() {
         Some(b',' | b'/' | b'+' | b'&') => Some(start + 1),
-        _ if bytes[start..].starts_with(b"and") && !is_word_byte_at(bytes, start + 3) => Some(start + 3),
+        _ if bytes[start..].starts_with(b"and") && !is_word_byte_at(bytes, start + 3) => {
+            Some(start + 3)
+        }
         _ => None,
     }
 }
@@ -559,7 +603,10 @@ mod tests {
     #[test]
     fn row_line_breaks_is_the_unicode_mandatory_break_set() {
         let codepoints: Vec<u32> = ROW_LINE_BREAKS.iter().copied().map(u32::from).collect();
-        assert_eq!(codepoints, vec![0x000A, 0x000B, 0x000C, 0x000D, 0x0085, 0x2028, 0x2029]);
+        assert_eq!(
+            codepoints,
+            vec![0x000A, 0x000B, 0x000C, 0x000D, 0x0085, 0x2028, 0x2029]
+        );
     }
 
     /// Every member is detected, at the byte offset where it starts —
@@ -569,7 +616,11 @@ mod tests {
     fn first_row_line_break_finds_every_member_at_its_byte_offset() {
         for separator in ROW_LINE_BREAKS {
             let text = format!("héllo{separator}forged");
-            assert_eq!(first_row_line_break(&text), Some((6, separator)), "separator {separator:?}");
+            assert_eq!(
+                first_row_line_break(&text),
+                Some((6, separator)),
+                "separator {separator:?}"
+            );
         }
     }
 
@@ -585,7 +636,10 @@ mod tests {
     /// dashes, and tabs — is never mistaken for a line break.
     #[test]
     fn first_row_line_break_accepts_ordinary_row_content() {
-        assert_eq!(first_row_line_break("cargo test -p canon-cli — ✅ 42 passed\tclean"), None);
+        assert_eq!(
+            first_row_line_break("cargo test -p canon-cli — ✅ 42 passed\tclean"),
+            None
+        );
         assert_eq!(first_row_line_break(""), None);
     }
 
@@ -598,7 +652,10 @@ mod tests {
         assert!(row.checked);
         assert_eq!(row.annotation, None);
         assert_eq!(row.title, "Implement the checkbox parser");
-        assert_eq!(row.evidence.as_deref(), Some("https://example.com/org/repo/pull/482 merged"));
+        assert_eq!(
+            row.evidence.as_deref(),
+            Some("https://example.com/org/repo/pull/482 merged")
+        );
     }
 
     #[test]
@@ -607,7 +664,10 @@ mod tests {
         assert_eq!(row.id, "2.1");
         assert!(row.checked);
         assert_eq!(row.title, "Ship the thing");
-        assert_eq!(row.evidence, None, "no ` — ✅ ` marker present, so no evidence — never a crash");
+        assert_eq!(
+            row.evidence, None,
+            "no ` — ✅ ` marker present, so no evidence — never a crash"
+        );
     }
 
     #[test]
@@ -622,10 +682,17 @@ mod tests {
 
     #[test]
     fn parse_line_reads_a_deferred_row() {
-        let row = parse_line("- [ ] 1.3 **DEFERRED to §2.1** Backfill the legacy schema shim (blocked)").unwrap();
+        let row =
+            parse_line("- [ ] 1.3 **DEFERRED to §2.1** Backfill the legacy schema shim (blocked)")
+                .unwrap();
         assert_eq!(row.id, "1.3");
         assert!(!row.checked);
-        assert_eq!(row.annotation, Some(Annotation::Deferred { to: "2.1".to_string() }));
+        assert_eq!(
+            row.annotation,
+            Some(Annotation::Deferred {
+                to: "2.1".to_string()
+            })
+        );
         assert_eq!(row.title, "Backfill the legacy schema shim (blocked)");
         assert_eq!(row.evidence, None);
     }
@@ -685,7 +752,10 @@ mod tests {
         let row = parse_line(line).expect("recognized done row");
         assert!(row.checked);
         assert_eq!(row.title, "Implement canon tasks done");
-        assert_eq!(row.evidence.as_deref(), Some("cargo test -p canon-gate: 40 passed"));
+        assert_eq!(
+            row.evidence.as_deref(),
+            Some("cargo test -p canon-gate: 40 passed")
+        );
         assert_eq!(format_line(&row), line);
     }
 
@@ -693,7 +763,12 @@ mod tests {
     fn round_trips_a_deferred_row() {
         let line = "- [ ] 3.5 **DEFERRED to §4.2** Ship the CLI wiring";
         let row = parse_line(line).expect("recognized deferred row");
-        assert_eq!(row.annotation, Some(Annotation::Deferred { to: "4.2".to_string() }));
+        assert_eq!(
+            row.annotation,
+            Some(Annotation::Deferred {
+                to: "4.2".to_string()
+            })
+        );
         assert_eq!(row.title, "Ship the CLI wiring");
         assert_eq!(format_line(&row), line);
     }
@@ -721,7 +796,13 @@ mod tests {
         let line = "- [x] 3.2 Implement the widget renderer [covers: wall.render.01, wall.render.02] — ✅ crates/app/src/widget.rs";
         let row = parse_line(line).expect("recognized covers row");
         assert_eq!(row.title, "Implement the widget renderer");
-        assert_eq!(row.scenario_refs, vec![ScenarioId::parse("wall.render.01").unwrap(), ScenarioId::parse("wall.render.02").unwrap()]);
+        assert_eq!(
+            row.scenario_refs,
+            vec![
+                ScenarioId::parse("wall.render.01").unwrap(),
+                ScenarioId::parse("wall.render.02").unwrap()
+            ]
+        );
         assert!(row.malformed_scenario_refs.is_empty());
         assert_eq!(row.evidence.as_deref(), Some("crates/app/src/widget.rs"));
         assert_eq!(format_line(&row), line);
@@ -731,9 +812,17 @@ mod tests {
     fn round_trips_a_covers_and_deferred_row() {
         let line = "- [ ] 4.1 **DEFERRED to §5** Wire the audio bus [covers: wall.audio.03]";
         let row = parse_line(line).expect("recognized deferred+covers row");
-        assert_eq!(row.annotation, Some(Annotation::Deferred { to: "5".to_string() }));
+        assert_eq!(
+            row.annotation,
+            Some(Annotation::Deferred {
+                to: "5".to_string()
+            })
+        );
         assert_eq!(row.title, "Wire the audio bus");
-        assert_eq!(row.scenario_refs, vec![ScenarioId::parse("wall.audio.03").unwrap()]);
+        assert_eq!(
+            row.scenario_refs,
+            vec![ScenarioId::parse("wall.audio.03").unwrap()]
+        );
         assert_eq!(format_line(&row), line);
     }
 
@@ -749,20 +838,42 @@ mod tests {
         let line = "- [ ] 5.1 Cover several scenarios [covers: wall.render.01, not-a-scenario-id, wall.render.02]";
         let row = parse_line(line).expect("recognized covers row despite one malformed token");
         assert_eq!(row.title, "Cover several scenarios");
-        assert_eq!(row.scenario_refs, vec![ScenarioId::parse("wall.render.01").unwrap(), ScenarioId::parse("wall.render.02").unwrap()]);
-        assert_eq!(row.malformed_scenario_refs, vec!["not-a-scenario-id".to_string()]);
+        assert_eq!(
+            row.scenario_refs,
+            vec![
+                ScenarioId::parse("wall.render.01").unwrap(),
+                ScenarioId::parse("wall.render.02").unwrap()
+            ]
+        );
+        assert_eq!(
+            row.malformed_scenario_refs,
+            vec!["not-a-scenario-id".to_string()]
+        );
         // The malformed token, and the original interleaved order, must
         // survive byte-identically on rewrite (s20 Decision 2 review).
-        assert_eq!(format_line(&row), line, "format_line must never drop an operator-authored malformed covers token");
+        assert_eq!(
+            format_line(&row),
+            line,
+            "format_line must never drop an operator-authored malformed covers token"
+        );
     }
 
     #[test]
-    fn format_line_never_drops_a_malformed_covers_token_even_when_only_malformed_tokens_are_present() {
+    fn format_line_never_drops_a_malformed_covers_token_even_when_only_malformed_tokens_are_present(
+    ) {
         let line = "- [ ] 5.4 Cover nothing real [covers: not-a-scenario-id, also-not-one]";
-        let row = parse_line(line).expect("recognized covers row despite every token being malformed");
+        let row =
+            parse_line(line).expect("recognized covers row despite every token being malformed");
         assert!(row.scenario_refs.is_empty());
-        assert_eq!(row.malformed_scenario_refs, vec!["not-a-scenario-id".to_string(), "also-not-one".to_string()]);
-        assert_eq!(format_line(&row), line, "an all-malformed covers bracket must still round-trip verbatim");
+        assert_eq!(
+            row.malformed_scenario_refs,
+            vec!["not-a-scenario-id".to_string(), "also-not-one".to_string()]
+        );
+        assert_eq!(
+            format_line(&row),
+            line,
+            "an all-malformed covers bracket must still round-trip verbatim"
+        );
     }
 
     #[test]
@@ -808,7 +919,8 @@ mod tests {
     #[test]
     fn task_id_for_derives_the_change_id_hash_n_key() {
         let change_id = ChangeId::parse("add-widget").unwrap();
-        let task_id = task_id_for(&change_id, "1.2").expect("valid change_id + numeric row id derives a task_id");
+        let task_id = task_id_for(&change_id, "1.2")
+            .expect("valid change_id + numeric row id derives a task_id");
         assert_eq!(task_id.as_str(), "add-widget#1.2");
     }
 
@@ -824,7 +936,13 @@ mod tests {
     #[test]
     fn marker_text_round_trips_through_parse_annotation() {
         assert_eq!(Annotation::Dropped.marker_text(), "**DROPPED**");
-        assert_eq!(Annotation::Deferred { to: "4.2".to_string() }.marker_text(), "**DEFERRED to §4.2**");
+        assert_eq!(
+            Annotation::Deferred {
+                to: "4.2".to_string()
+            }
+            .marker_text(),
+            "**DEFERRED to §4.2**"
+        );
     }
 
     // ── resolve_declared_deps (s37 execution-graph-topology) ──
@@ -839,8 +957,20 @@ mod tests {
         let self_id = task_id_for(&change_id, "6.3").unwrap();
         let known = known_rows(&["6.1", "6.2", "6.3"]);
 
-        let (resolved, unresolvable) = resolve_declared_deps(&change_id, &self_id, &["6.2".to_string(), "6.1".to_string()], &known);
-        assert_eq!(resolved.iter().map(canon_model::TaskId::as_str).collect::<Vec<_>>(), vec!["add-widget#6.2", "add-widget#6.1"], "first-seen order, never re-sorted");
+        let (resolved, unresolvable) = resolve_declared_deps(
+            &change_id,
+            &self_id,
+            &["6.2".to_string(), "6.1".to_string()],
+            &known,
+        );
+        assert_eq!(
+            resolved
+                .iter()
+                .map(canon_model::TaskId::as_str)
+                .collect::<Vec<_>>(),
+            vec!["add-widget#6.2", "add-widget#6.1"],
+            "first-seen order, never re-sorted"
+        );
         assert!(unresolvable.is_empty());
     }
 
@@ -850,8 +980,20 @@ mod tests {
         let self_id = task_id_for(&change_id, "1.1").unwrap();
         let known = known_rows(&["1.1", "1.2"]);
 
-        let (resolved, unresolvable) = resolve_declared_deps(&change_id, &self_id, &["1.2".to_string(), "9.9".to_string()], &known);
-        assert_eq!(resolved.iter().map(canon_model::TaskId::as_str).collect::<Vec<_>>(), vec!["add-widget#1.2"], "the well-formed sibling still resolves");
+        let (resolved, unresolvable) = resolve_declared_deps(
+            &change_id,
+            &self_id,
+            &["1.2".to_string(), "9.9".to_string()],
+            &known,
+        );
+        assert_eq!(
+            resolved
+                .iter()
+                .map(canon_model::TaskId::as_str)
+                .collect::<Vec<_>>(),
+            vec!["add-widget#1.2"],
+            "the well-formed sibling still resolves"
+        );
         assert_eq!(unresolvable, vec!["9.9".to_string()], "the unresolvable token is handed back for a named diagnostic, never silently swallowed");
     }
 
@@ -861,16 +1003,32 @@ mod tests {
         let self_id = task_id_for(&change_id, "2.1").unwrap();
         let known = known_rows(&["2.1", "2.4"]);
 
-        let (resolved, unresolvable) = resolve_declared_deps(&change_id, &self_id, &["2.1".to_string(), "2.4".to_string(), "2.4".to_string()], &known);
-        assert_eq!(resolved.iter().map(canon_model::TaskId::as_str).collect::<Vec<_>>(), vec!["add-widget#2.4"], "a repeated reference is carried once");
-        assert!(unresolvable.is_empty(), "a row citing its own number is not an operator mistake, so never a diagnostic");
+        let (resolved, unresolvable) = resolve_declared_deps(
+            &change_id,
+            &self_id,
+            &["2.1".to_string(), "2.4".to_string(), "2.4".to_string()],
+            &known,
+        );
+        assert_eq!(
+            resolved
+                .iter()
+                .map(canon_model::TaskId::as_str)
+                .collect::<Vec<_>>(),
+            vec!["add-widget#2.4"],
+            "a repeated reference is carried once"
+        );
+        assert!(
+            unresolvable.is_empty(),
+            "a row citing its own number is not an operator mistake, so never a diagnostic"
+        );
     }
 
     #[test]
     fn resolve_declared_deps_over_no_refs_is_an_empty_vec_and_no_diagnostic() {
         let change_id = ChangeId::parse("add-widget").unwrap();
         let self_id = task_id_for(&change_id, "1.1").unwrap();
-        let (resolved, unresolvable) = resolve_declared_deps(&change_id, &self_id, &[], &known_rows(&["1.1"]));
+        let (resolved, unresolvable) =
+            resolve_declared_deps(&change_id, &self_id, &[], &known_rows(&["1.1"]));
         assert!(resolved.is_empty());
         assert!(unresolvable.is_empty());
     }

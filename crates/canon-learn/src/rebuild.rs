@@ -38,7 +38,10 @@ pub fn rebuild_namespace(
 ) -> Result<Vec<StrategyItem>, LearnError> {
     let trajectories = trajectory_store.query_by_regime_key(regime_key)?;
     let existing = strategy_store.query_by_regime_key(regime_key)?;
-    let prior: HashMap<_, _> = existing.into_iter().map(|item| (item.id, (item.lifecycle, item.demotion))).collect();
+    let prior: HashMap<_, _> = existing
+        .into_iter()
+        .map(|item| (item.id, (item.lifecycle, item.demotion)))
+        .collect();
     strategy_store.delete_for_regime_key(regime_key)?;
 
     let mut items = distill_namespace(regime_key, &trajectories);
@@ -66,12 +69,28 @@ mod tests {
     use crate::trajectory::Trajectory;
 
     fn regime() -> RegimeKey {
-        RegimeKey::parse(canon_model::ids::regime_key("dev", "repo", "auth", "abc123")).unwrap()
+        RegimeKey::parse(canon_model::ids::regime_key(
+            "dev", "repo", "auth", "abc123",
+        ))
+        .unwrap()
     }
 
     fn trajectory(task: &str) -> Trajectory {
-        let verdict = VerdictRow { role: RoleId::parse("dev").unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate };
-        Trajectory::new(TrajectoryId::new(), regime(), task, "ctx", vec![verdict], Utc::now(), vec![]).unwrap()
+        let verdict = VerdictRow {
+            role: RoleId::parse("dev").unwrap(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        };
+        Trajectory::new(
+            TrajectoryId::new(),
+            regime(),
+            task,
+            "ctx",
+            vec![verdict],
+            Utc::now(),
+            vec![],
+        )
+        .unwrap()
     }
 
     #[test]
@@ -86,18 +105,33 @@ mod tests {
 
         // Snapshot every raw trajectory FILE's bytes before rebuild.
         let file_bytes_before = read_all_files_sorted(&traj_root);
-        assert_eq!(file_bytes_before.len(), 2, "fixture wrote two trajectory files");
+        assert_eq!(
+            file_bytes_before.len(),
+            2,
+            "fixture wrote two trajectory files"
+        );
 
         let first_pass = rebuild_namespace(&trajectory_store, &strategy_store, &regime()).unwrap();
-        assert_eq!(first_pass.len(), 2, "one strategy item per trajectory's single verdict");
+        assert_eq!(
+            first_pass.len(),
+            2,
+            "one strategy item per trajectory's single verdict"
+        );
 
         let file_bytes_after_first_rebuild = read_all_files_sorted(&traj_root);
-        assert_eq!(file_bytes_before, file_bytes_after_first_rebuild, "rebuild must never touch raw trajectory bytes");
+        assert_eq!(
+            file_bytes_before, file_bytes_after_first_rebuild,
+            "rebuild must never touch raw trajectory bytes"
+        );
 
         // Rebuilding again must delete-and-redistill the strategy layer
         // (not accumulate duplicates) while STILL never touching raw.
         let second_pass = rebuild_namespace(&trajectory_store, &strategy_store, &regime()).unwrap();
-        assert_eq!(second_pass.len(), 2, "re-derived from the same two retained trajectories");
+        assert_eq!(
+            second_pass.len(),
+            2,
+            "re-derived from the same two retained trajectories"
+        );
         assert_eq!(
             strategy_store.query_by_regime_key(&regime()).unwrap().len(),
             2,
@@ -105,7 +139,10 @@ mod tests {
         );
 
         let file_bytes_after_second_rebuild = read_all_files_sorted(&traj_root);
-        assert_eq!(file_bytes_before, file_bytes_after_second_rebuild, "second rebuild also never touches raw trajectory bytes");
+        assert_eq!(
+            file_bytes_before, file_bytes_after_second_rebuild,
+            "second rebuild also never touches raw trajectory bytes"
+        );
     }
 
     #[test]
@@ -138,13 +175,22 @@ mod tests {
         // The `Run.injected_guidance` snapshot a dispatch would have
         // recorded: strategy ids, frozen at retrieval time.
         let injected: Vec<crate::ids::StrategyId> =
-            rebuild_namespace(&trajectory_store, &strategy_store, &regime()).unwrap().iter().map(|i| i.id).collect();
+            rebuild_namespace(&trajectory_store, &strategy_store, &regime())
+                .unwrap()
+                .iter()
+                .map(|i| i.id)
+                .collect();
         assert_eq!(injected.len(), 2, "fixture distilled two strategies");
 
         // A routine later `canon ingest-records` over the same regime.
         rebuild_namespace(&trajectory_store, &strategy_store, &regime()).unwrap();
 
-        let current: Vec<crate::ids::StrategyId> = strategy_store.query_by_regime_key(&regime()).unwrap().iter().map(|i| i.id).collect();
+        let current: Vec<crate::ids::StrategyId> = strategy_store
+            .query_by_regime_key(&regime())
+            .unwrap()
+            .iter()
+            .map(|i| i.id)
+            .collect();
         for id in &injected {
             assert!(current.contains(id), "recorded StrategyRef {id} no longer resolves after a rebuild — `retrieved`/`applied` would fall to 0");
         }
@@ -165,9 +211,17 @@ mod tests {
         trajectory_store.append(&trajectory("first task")).unwrap();
         rebuild_namespace(&trajectory_store, &strategy_store, &regime()).unwrap();
 
-        let promoted = strategy_store.query_by_regime_key(&regime()).unwrap().remove(0).id;
-        strategy_store.set_lifecycle(&promoted, StrategyLifecycle::Active).unwrap();
-        let promotion = crate::promotion::promote_strategy(&strategy_store, &promoted, git_tier.path()).unwrap();
+        let promoted = strategy_store
+            .query_by_regime_key(&regime())
+            .unwrap()
+            .remove(0)
+            .id;
+        strategy_store
+            .set_lifecycle(&promoted, StrategyLifecycle::Active)
+            .unwrap();
+        let promotion =
+            crate::promotion::promote_strategy(&strategy_store, &promoted, git_tier.path())
+                .unwrap();
         assert!(promotion.path.exists(), "promotion wrote its git-tier file");
 
         rebuild_namespace(&trajectory_store, &strategy_store, &regime()).unwrap();
@@ -177,7 +231,9 @@ mod tests {
             "the promoted id {promoted} must still name a distilled row, or its git-tier file is orphaned"
         );
         assert_eq!(
-            crate::promotion::plan_promotion(&strategy_store, &promoted, git_tier.path()).unwrap().path,
+            crate::promotion::plan_promotion(&strategy_store, &promoted, git_tier.path())
+                .unwrap()
+                .path,
             promotion.path,
             "re-promoting after a rebuild must target the same git-tier file, never a second one"
         );
@@ -216,11 +272,16 @@ mod tests {
         let mut paths = Vec::new();
         collect_files(root, &mut paths);
         paths.sort();
-        paths.into_iter().map(|p| std::fs::read(p).unwrap()).collect()
+        paths
+            .into_iter()
+            .map(|p| std::fs::read(p).unwrap())
+            .collect()
     }
 
     fn collect_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {

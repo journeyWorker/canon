@@ -70,9 +70,16 @@ mod tests {
     fn trust_required_keys_become_the_evidence_kind_domain() {
         let tmp = tempfile::TempDir::new().unwrap();
         std::fs::create_dir_all(tmp.path().join(".canon")).unwrap();
-        std::fs::write(tmp.path().join(".canon/policy.yaml"), "trust_required:\n  test-run: agent\n  manual-review: human\n").unwrap();
+        std::fs::write(
+            tmp.path().join(".canon/policy.yaml"),
+            "trust_required:\n  test-run: agent\n  manual-review: human\n",
+        )
+        .unwrap();
         let mut kinds = evidence_kind_domain(tmp.path());
         kinds.sort();
-        assert_eq!(kinds, vec!["manual-review".to_string(), "test-run".to_string()]);
+        assert_eq!(
+            kinds,
+            vec!["manual-review".to_string(), "test-run".to_string()]
+        );
     }
 }

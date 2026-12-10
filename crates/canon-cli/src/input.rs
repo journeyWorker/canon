@@ -88,15 +88,25 @@ impl<R: Serialize + JsonSchema> Report for BatchReport<R> {
 /// The destructive leaves bind one plan (O16), `dashboard` serves until it is stopped, and a `remote` leaf is one exchange
 /// with the canon server or the records repository about the repository as a whole (`login` reads its token on stdin).
 pub fn batch_supported(path: &str) -> bool {
-    crate::schema::meta_for(path).is_some_and(|m| m.effect == crate::schema::Effect::Write) && path != "dashboard" && !path.starts_with("remote ")
+    crate::schema::meta_for(path).is_some_and(|m| m.effect == crate::schema::Effect::Write)
+        && path != "dashboard"
+        && !path.starts_with("remote ")
 }
 
 /// Whether `arg` reads an integer (its value parser is one of Rust's integer types).
 pub fn is_integer(arg: &Arg) -> bool {
     let id = arg.get_value_parser().type_id();
-    [ValueParser::from(value_parser!(u8)), ValueParser::from(value_parser!(u16)), ValueParser::from(value_parser!(u32)), ValueParser::from(value_parser!(u64)), ValueParser::from(value_parser!(usize)), ValueParser::from(value_parser!(i32)), ValueParser::from(value_parser!(i64))]
-        .iter()
-        .any(|parser| parser.type_id() == id)
+    [
+        ValueParser::from(value_parser!(u8)),
+        ValueParser::from(value_parser!(u16)),
+        ValueParser::from(value_parser!(u32)),
+        ValueParser::from(value_parser!(u64)),
+        ValueParser::from(value_parser!(usize)),
+        ValueParser::from(value_parser!(i32)),
+        ValueParser::from(value_parser!(i64)),
+    ]
+    .iter()
+    .any(|parser| parser.type_id() == id)
 }
 
 // ---------------------------------------------------------------- field pointers
@@ -120,7 +130,12 @@ pub fn field_for_body(field: &str) -> std::borrow::Cow<'_, str> {
         return atip::pointer([atip::id::camel_case(long).as_str()]).into();
     }
     let bare = field.trim_matches(|c| matches!(c, '<' | '>' | '[' | ']' | '.'));
-    if let Some((_, name)) = OPERANDS.get().into_iter().flatten().find(|(value_name, name)| value_name == bare || name == bare) {
+    if let Some((_, name)) = OPERANDS
+        .get()
+        .into_iter()
+        .flatten()
+        .find(|(value_name, name)| value_name == bare || name == bare)
+    {
         return atip::pointer([name.as_str()]).into();
     }
     atip::pointer([atip::id::camel_case(&bare.to_lowercase().replace('_', "-")).as_str()]).into()
@@ -139,7 +154,9 @@ pub enum Read {
 
 /// The command `words` name under `root`.
 fn node<'a>(root: &'a Command, words: &[String]) -> Option<&'a Command> {
-    words.iter().try_fold(root, |node, word| node.find_subcommand(word))
+    words
+        .iter()
+        .try_fold(root, |node, word| node.find_subcommand(word))
 }
 
 /// ATIP-0034 3.2 steps 1 to 5 for the parse `first` of the relaxed tree `relaxed` (built): the operation the words resolve to,
@@ -147,21 +164,49 @@ fn node<'a>(root: &'a Command, words: &[String]) -> Option<&'a Command> {
 pub fn read(root: &Command, relaxed: &Command, first: &ArgMatches, program: OsString) -> Read {
     let json = atip::argv_wants_json();
     let leaf = atip::help::leaf(relaxed, first);
-    let label = std::iter::once("canon").chain(leaf.words.iter().map(String::as_str)).collect::<Vec<_>>().join(" ");
+    let label = std::iter::once("canon")
+        .chain(leaf.words.iter().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join(" ");
     let fail = |error: CliError, label: &str| {
         crate::run::entry::record_context(root, first);
         Read::Exit(ExitCode::from(error.emit(label, json)))
     };
-    let operation = match atip::help::require_operation(crate::spec::structure().for_crate(), &leaf.words) {
-        Ok(operation) => operation,
-        Err((_, error)) => return fail(error, &label),
-    };
+    let operation =
+        match atip::help::require_operation(crate::spec::structure().for_crate(), &leaf.words) {
+            Ok(operation) => operation,
+            Err((_, error)) => return fail(error, &label),
+        };
     let Some(spec) = crate::spec::input_spec(&operation) else {
-        return fail(crate::cli_error::failed("INTERNAL", format!("canon hit a bug: `{operation}` has no catalog entry")).hint(atip::Hint::text("report it with the command line you ran")), &label);
+        return fail(
+            crate::cli_error::failed(
+                "INTERNAL",
+                format!("canon hit a bug: `{operation}` has no catalog entry"),
+            )
+            .hint(atip::Hint::text("report it with the command line you ran")),
+            &label,
+        );
     };
-    let _ = OPERANDS.set(leaf.command.get_positionals().map(|arg| (crate::arg_rules::value_name(arg), atip::id::clap_argument_name(arg))).collect());
+    let _ = OPERANDS.set(
+        leaf.command
+            .get_positionals()
+            .map(|arg| {
+                (
+                    crate::arg_rules::value_name(arg),
+                    atip::id::clap_argument_name(arg),
+                )
+            })
+            .collect(),
+    );
     let Some(real) = node(root, &leaf.words) else {
-        return fail(crate::cli_error::failed("INTERNAL", format!("canon hit a bug: `{label}` is no command of the tree")).hint(atip::Hint::text("report it with the command line you ran")), &label);
+        return fail(
+            crate::cli_error::failed(
+                "INTERNAL",
+                format!("canon hit a bug: `{label}` is no command of the tree"),
+            )
+            .hint(atip::Hint::text("report it with the command line you ran")),
+            &label,
+        );
     };
     let wants_json = leaf.matches.get_flag("json");
     match atip::input::read(&spec, leaf.command, leaf.matches, &atip::Process) {
@@ -170,12 +215,28 @@ pub fn read(root: &Command, relaxed: &Command, first: &ArgMatches, program: OsSt
         Err(error) => fail(error, &label),
         Ok(atip::Received::One(request)) => {
             crate::call::record(&operation, &request);
-            Read::One(std::iter::once(program).chain(render(real, &leaf.words, &request.carried(), wants_json).into_iter().map(OsString::from)).collect())
+            Read::One(
+                std::iter::once(program)
+                    .chain(
+                        render(real, &leaf.words, &request.carried(), wants_json)
+                            .into_iter()
+                            .map(OsString::from),
+                    )
+                    .collect(),
+            )
         }
         Ok(atip::Received::Batch(requests)) => {
             crate::run::entry::record_context(root, first);
             crate::json_out::set_batch_input(true);
-            Read::Exit(run_batch(root, real, &leaf.words, &label, &requests, wants_json, json))
+            Read::Exit(run_batch(
+                root,
+                real,
+                &leaf.words,
+                &label,
+                &requests,
+                wants_json,
+                json,
+            ))
         }
     }
 }
@@ -183,7 +244,12 @@ pub fn read(root: &Command, relaxed: &Command, first: &ArgMatches, program: OsSt
 /// The command line of the request `arguments` of the leaf `leaf` (whose words are `words`): every argument as the flag
 /// clap reads (`--name=value` once per value, a boolean `true` as `--name`, a count as that many flags), the operands after
 /// `--` in their order, and `--json` when the call asked for it.
-pub fn render(leaf: &Command, words: &[String], arguments: &Map<String, Value>, json: bool) -> Vec<String> {
+pub fn render(
+    leaf: &Command,
+    words: &[String],
+    arguments: &Map<String, Value>,
+    json: bool,
+) -> Vec<String> {
     let text = |value: &Value| match value {
         Value::String(text) => text.clone(),
         other => other.to_string(),
@@ -191,8 +257,13 @@ pub fn render(leaf: &Command, words: &[String], arguments: &Map<String, Value>, 
     let mut line: Vec<String> = words.to_vec();
     let mut operands: Vec<(usize, Vec<String>)> = Vec::new();
     for arg in leaf.get_arguments() {
-        let Some(value) = arguments.get(&atip::id::clap_argument_name(arg)) else { continue };
-        let repeatable = matches!(arg.get_action(), ArgAction::Append) || arg.get_num_args().is_some_and(|range| range.max_values() > 1);
+        let Some(value) = arguments.get(&atip::id::clap_argument_name(arg)) else {
+            continue;
+        };
+        let repeatable = matches!(arg.get_action(), ArgAction::Append)
+            || arg
+                .get_num_args()
+                .is_some_and(|range| range.max_values() > 1);
         let values: Vec<String> = match value {
             Value::Array(items) if repeatable => items.iter().map(text).collect(),
             other => vec![text(other)],
@@ -208,7 +279,12 @@ pub fn render(leaf: &Command, words: &[String], arguments: &Map<String, Value>, 
                     line.push(format!("--{long}"));
                 }
             }
-            ArgAction::Count => line.extend(std::iter::repeat_n(format!("--{long}"), value.as_u64().map_or(0, |n| usize::try_from(n).unwrap_or(0)))),
+            ArgAction::Count => line.extend(std::iter::repeat_n(
+                format!("--{long}"),
+                value
+                    .as_u64()
+                    .map_or(0, |n| usize::try_from(n).unwrap_or(0)),
+            )),
             _ => line.extend(values.into_iter().map(|value| format!("--{long}={value}"))),
         }
     }
@@ -227,7 +303,10 @@ pub fn render(leaf: &Command, words: &[String], arguments: &Map<String, Value>, 
 
 /// `error` of the batch item at `index`: its `field` under `/<index>` (`/2/scenario`), or `/<index>` for the item as a whole.
 fn at_item(error: CliError, index: usize) -> CliError {
-    let field = format!("/{index}{}", error.field_pointer().map_or_default(field_for_body));
+    let field = format!(
+        "/{index}{}",
+        error.field_pointer().map_or_default(field_for_body)
+    );
     error.field(field)
 }
 
@@ -238,8 +317,21 @@ fn error_of(envelope: &Value, index: usize) -> CliError {
     let body = &envelope["error"];
     let row = body["code"].as_str().and_then(crate::cli_error::code_info);
     let code = row.map_or("INTERNAL", |info| info.code);
-    let mut error = crate::cli_error::failed(code, body["message"].as_str().unwrap_or("the element failed without a message")).hint(atip::Hint::text(body["hint"]["text"].as_str().unwrap_or("run the element on its own to see its output")));
-    if let Some(reason) = row.zip(body["reason"].as_str()).and_then(|(info, reason)| info.find_reason(reason)) {
+    let mut error = crate::cli_error::failed(
+        code,
+        body["message"]
+            .as_str()
+            .unwrap_or("the element failed without a message"),
+    )
+    .hint(atip::Hint::text(
+        body["hint"]["text"]
+            .as_str()
+            .unwrap_or("run the element on its own to see its output"),
+    ));
+    if let Some(reason) = row
+        .zip(body["reason"].as_str())
+        .and_then(|(info, reason)| info.find_reason(reason))
+    {
         error = error.reason(reason.reason);
     }
     if let Some(field) = body["field"].as_str() {
@@ -271,14 +363,32 @@ fn spawn(exe: &std::path::Path, argv: &[String], remote_child: bool) -> Child {
         command.env(crate::remote::BATCH_CHILD_ENV, "1");
     }
     match command.output() {
-        Ok(out) => Child { exit: out.status.code().unwrap_or(-1), envelope: serde_json::from_slice(&out.stdout).ok(), stderr: String::from_utf8_lossy(&out.stderr).trim().to_string() },
-        Err(e) => Child { exit: -1, envelope: None, stderr: format!("could not start canon: {e}") },
+        Ok(out) => Child {
+            exit: out.status.code().unwrap_or(-1),
+            envelope: serde_json::from_slice(&out.stdout).ok(),
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        },
+        Err(e) => Child {
+            exit: -1,
+            envelope: None,
+            stderr: format!("could not start canon: {e}"),
+        },
     }
 }
 
 /// The error of a child that produced no failure document: a bug in canon, whatever the element was.
 fn crashed(child: &Child) -> CliError {
-    let message = if child.stderr.is_empty() { format!("the element's run ended with exit {} and no error document", child.exit) } else { format!("the element's run ended with exit {}: {}", child.exit, child.stderr) };
+    let message = if child.stderr.is_empty() {
+        format!(
+            "the element's run ended with exit {} and no error document",
+            child.exit
+        )
+    } else {
+        format!(
+            "the element's run ended with exit {}: {}",
+            child.exit, child.stderr
+        )
+    };
     crate::cli_error::failed("INTERNAL", message).hint(atip::Hint::text("run the element on its own to see its output, and report what it prints at https://github.com/journeyWorker/canon/issues"))
 }
 
@@ -291,14 +401,33 @@ fn incomplete(element: &CliError, index: usize) -> CliError {
 
 /// Preflights every item of the batch `requests` of the leaf `leaf` (its words `words`, under the real tree `root`), then runs
 /// them in order, each as a child process.
-fn run_batch(root: &Command, leaf: &Command, words: &[String], label: &str, requests: &[atip::input::Request], wants_json: bool, json: bool) -> ExitCode {
+fn run_batch(
+    root: &Command,
+    leaf: &Command,
+    words: &[String],
+    label: &str,
+    requests: &[atip::input::Request],
+    wants_json: bool,
+    json: bool,
+) -> ExitCode {
     let refuse = |error: CliError| ExitCode::from(error.emit(label, json));
     let exe = match std::env::current_exe() {
         Ok(exe) => exe,
-        Err(e) => return refuse(crate::cli_error::failed("INTERNAL", format!("canon cannot find its own executable to run the batch: {e}")).hint(atip::Hint::text("run the elements one by one instead"))),
+        Err(e) => {
+            return refuse(
+                crate::cli_error::failed(
+                    "INTERNAL",
+                    format!("canon cannot find its own executable to run the batch: {e}"),
+                )
+                .hint(atip::Hint::text("run the elements one by one instead")),
+            )
+        }
     };
     // `--fields` is read against the output the request selects, and the output of a batch declares none (ATIP-0030 1.1).
-    if requests.iter().any(|request| request.given.contains_key("fields")) {
+    if requests
+        .iter()
+        .any(|request| request.given.contains_key("fields"))
+    {
         return refuse(crate::cli_error::refused("INPUT_INVALID", format!("`{label}` takes no `--fields` with a batch: the output of a batch declares no fields")).reason("UNKNOWN_ARGUMENT").field("/fields").expected(crate::spec::argument_names(&words.join("."))).hint(atip::Hint::text("drop `--fields`, or run one element at a time with it")));
     }
     // Preflight: the validators of every item before the first write. They read no state, so an item may name an object an
@@ -309,13 +438,23 @@ fn run_batch(root: &Command, leaf: &Command, words: &[String], label: &str, requ
         // A child inherits the same environment and defaults. Rendering those as explicit flags instead changes
         // request constraints and validators, e.g. an inherited CANON_ACTOR is not an explicit --actor.
         let line = render(leaf, words, &request.given, true);
-        let parsed = match root.clone().try_get_matches_from(std::iter::once("canon".to_string()).chain(line.iter().cloned())) {
+        let parsed = match root
+            .clone()
+            .try_get_matches_from(std::iter::once("canon".to_string()).chain(line.iter().cloned()))
+        {
             Ok(parsed) => parsed,
-            Err(error) => return refuse(at_item(crate::run::entry::usage_parts(&error, root).1, index)),
+            Err(error) => {
+                return refuse(at_item(
+                    crate::run::entry::usage_parts(&error, root).1,
+                    index,
+                ))
+            }
         };
         let mut matches = parsed.clone();
         if let Ok(cli) = crate::cli::Cli::from_arg_matches_mut(&mut matches) {
-            if let Some((_, error)) = crate::validators::refusal(&cli, root, &parsed, &request.given) {
+            if let Some((_, error)) =
+                crate::validators::refusal(&cli, root, &parsed, &request.given)
+            {
                 return refuse(at_item(error, index));
             }
         }
@@ -345,23 +484,45 @@ fn run_batch(root: &Command, leaf: &Command, words: &[String], label: &str, requ
     let mut failure: Option<CliError> = None;
     for (index, line) in lines.iter().enumerate() {
         if failure.is_some() {
-            report.push(BatchItem { index, status: ItemStatus::Skipped, data: None, error: None });
+            report.push(BatchItem {
+                index,
+                status: ItemStatus::Skipped,
+                data: None,
+                error: None,
+            });
             continue;
         }
         let child = spawn(&exe, line, remote);
         match &child.envelope {
             Some(envelope) if envelope["ok"] == true && child.exit == 0 => {
                 // `unchanged` is a member of the report, or of `meta.x-canon` for a report that cannot take one.
-                let unchanged = envelope["data"]["unchanged"] == true || envelope["meta"]["x-canon"]["unchanged"] == true;
-                let status = if unchanged { ItemStatus::Unchanged } else { ItemStatus::Written };
-                report.push(BatchItem { index, status, data: Some(envelope["data"].clone()), error: None });
+                let unchanged = envelope["data"]["unchanged"] == true
+                    || envelope["meta"]["x-canon"]["unchanged"] == true;
+                let status = if unchanged {
+                    ItemStatus::Unchanged
+                } else {
+                    ItemStatus::Written
+                };
+                report.push(BatchItem {
+                    index,
+                    status,
+                    data: Some(envelope["data"].clone()),
+                    error: None,
+                });
             }
             envelope => {
                 let error = match envelope {
                     Some(envelope) if envelope["ok"] == false => error_of(envelope, index),
                     _ => crashed(&child),
                 };
-                report.push(BatchItem { index, status: ItemStatus::Failed, data: None, error: Some(serde_json::to_value(error.body()).expect("an error body serializes")) });
+                report.push(BatchItem {
+                    index,
+                    status: ItemStatus::Failed,
+                    data: None,
+                    error: Some(
+                        serde_json::to_value(error.body()).expect("an error body serializes"),
+                    ),
+                });
                 failure = Some(incomplete(&error, index));
             }
         }
@@ -374,16 +535,18 @@ fn run_batch(root: &Command, leaf: &Command, words: &[String], label: &str, requ
     }
     if wants_json || json {
         let data = BatchReport { items: report };
-        return match &failure {
-            Some(error) => ExitCode::from(error.emit_with_data(label, true, &data)),
-            None => {
-                crate::json_out::data(label, &data);
-                crate::remote::write::end_for_call(ExitCode::SUCCESS)
-            }
+        return if let Some(error) = &failure {
+            ExitCode::from(error.emit_with_data(label, true, &data))
+        } else {
+            crate::json_out::data(label, &data);
+            crate::remote::write::end_for_call(ExitCode::SUCCESS)
         };
     }
     for item in &report {
-        let status = serde_json::to_value(item.status).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+        let status = serde_json::to_value(item.status)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_default();
         println!("{label}: [{}] {status}", item.index);
     }
     match failure {
@@ -406,13 +569,29 @@ mod tests {
     fn atip_midway_08_an_element_that_stopped_midway_keeps_its_code_and_reason_in_its_item_error() {
         let child = json!({"ok": false, "error": {"code": "INIT_INCOMPLETE", "reason": "SKILLS_SOURCE_NOT_FOUND", "message": "wrote canon.yaml, then the install was refused", "retryable": false}});
         let element = error_of(&child, 0);
-        assert_eq!((element.code(), element.reason_name(), element.exit(), element.retryable()), ("INIT_INCOMPLETE", Some("SKILLS_SOURCE_NOT_FOUND"), 1, false));
+        assert_eq!(
+            (
+                element.code(),
+                element.reason_name(),
+                element.exit(),
+                element.retryable()
+            ),
+            ("INIT_INCOMPLETE", Some("SKILLS_SOURCE_NOT_FOUND"), 1, false)
+        );
         assert_eq!(element.field_pointer(), Some("/0"));
         let batch = incomplete(&element, 0);
         assert_eq!((batch.code(), batch.exit()), ("BATCH_INCOMPLETE", 1));
-        assert!(batch.message().contains("INIT_INCOMPLETE"), "{}", batch.message());
+        assert!(
+            batch.message().contains("INIT_INCOMPLETE"),
+            "{}",
+            batch.message()
+        );
         let made_up = json!({"ok": false, "error": {"code": "INIT_INCOMPLETE", "reason": "MADE_UP", "message": "m", "retryable": false}});
-        assert_eq!(error_of(&made_up, 0).reason_name(), None, "an unregistered reason is dropped, so the item error stays one the registry holds");
+        assert_eq!(
+            error_of(&made_up, 0).reason_name(),
+            None,
+            "an unregistered reason is dropped, so the item error stays one the registry holds"
+        );
     }
 
     #[test]

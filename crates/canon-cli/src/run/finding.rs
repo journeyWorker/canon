@@ -1,6 +1,6 @@
 //! `canon findings` — the handlers of the group.
 
-use crate::cli::finding::{FindingCommand, FindingAddArgs, FindingCloseArgs, FindingListArgs};
+use crate::cli::finding::{FindingAddArgs, FindingCloseArgs, FindingCommand, FindingListArgs};
 use std::process::ExitCode;
 
 pub fn run(cmd: FindingCommand) -> ExitCode {
@@ -29,42 +29,87 @@ pub fn run(cmd: FindingCommand) -> ExitCode {
         }) => {
             crate::role::warn_if_unknown(&role, &crate::context::resolve_repo_root(&repo));
             ExitCode::from(crate::finding::run_add(
-            &repo,
-            &crate::finding::FindingArgs {
-                change_id,
-                rev: rev.rev,
-                round,
-                seq,
-                severity,
-                disposition,
-                reviewer: actor_id.clone(),
-                summary,
-                resolution_rev,
-                introduced_rev,
-                introduced_unknown,
-                review_id,
-                file_ref,
-                scenario_ids,
-                actor_id,
-                role,
-                session_id,
-                promote: promote.flag(),
-                json,
-            },
-        ))
+                &repo,
+                &crate::finding::FindingArgs {
+                    change_id,
+                    rev: rev.rev,
+                    round,
+                    seq,
+                    severity,
+                    disposition,
+                    reviewer: actor_id.clone(),
+                    summary,
+                    resolution_rev,
+                    introduced_rev,
+                    introduced_unknown,
+                    review_id,
+                    file_ref,
+                    scenario_ids,
+                    actor_id,
+                    role,
+                    session_id,
+                    promote: promote.flag(),
+                    json,
+                },
+            ))
         }
-        FindingCommand::Close(FindingCloseArgs { key: crate::finding::FindingKey { change_id, round, seq }, disposition, resolution_rev, reason, actor_id, role, session_id, promote, repo, json, .. }) => {
+        FindingCommand::Close(FindingCloseArgs {
+            key:
+                crate::finding::FindingKey {
+                    change_id,
+                    round,
+                    seq,
+                },
+            disposition,
+            resolution_rev,
+            reason,
+            actor_id,
+            role,
+            session_id,
+            promote,
+            repo,
+            json,
+            ..
+        }) => {
             if let Some(role) = &role {
                 crate::role::warn_if_unknown(role, &crate::context::resolve_repo_root(&repo));
             }
             ExitCode::from(crate::finding::run_close(
                 &repo,
-                &crate::finding::FindingCloseArgs { change_id, round, seq, disposition, resolution_rev, reason, actor_id, role, session_id, promote: promote.flag(), json },
+                &crate::finding::FindingCloseArgs {
+                    change_id,
+                    round,
+                    seq,
+                    disposition,
+                    resolution_rev,
+                    reason,
+                    actor_id,
+                    role,
+                    session_id,
+                    promote: promote.flag(),
+                    json,
+                },
             ))
         }
-        FindingCommand::List(FindingListArgs { change_id, open, json, repo, page, fields }) => {
+        FindingCommand::List(FindingListArgs {
+            change_id,
+            open,
+            json,
+            repo,
+            page,
+            fields,
+        }) => {
             let fields = crate::cli::fields_text(&fields);
-            ExitCode::from(crate::finding::run_list(&repo, &crate::finding::FindingListArgs { change_id, open, json, page: page.page(), fields }))
+            ExitCode::from(crate::finding::run_list(
+                &repo,
+                &crate::finding::FindingListArgs {
+                    change_id,
+                    open,
+                    json,
+                    page: page.page(),
+                    fields,
+                },
+            ))
         }
     }
 }

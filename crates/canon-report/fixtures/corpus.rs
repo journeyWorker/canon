@@ -20,27 +20,37 @@
 // Shared across three separate `tests/*.rs` binaries; each only
 // exercises a subset of these documented expected-value constants —
 // never truly dead, just per-binary partially unused.
-#![expect(dead_code, reason = "shared across several tests/*.rs binaries; each uses only a subset of these constants")]
-
+#![expect(
+    dead_code,
+    reason = "shared across several tests/*.rs binaries; each uses only a subset of these constants"
+)]
 
 use std::path::Path;
 
 use canon_ingest::verdict::{Becomes, Polarity, VerdictRow};
-use canon_model::evidence::RawRecord;
-use canon_learn::store::{ParquetStrategyStore, ParquetTrajectoryStore, StrategyStore, TrajectoryStore};
-use canon_learn::strategy::{DemotionEvidence, StrategyItem as LearnStrategyItem, StrategyItemFields as LearnStrategyItemFields};
+use canon_learn::store::{
+    ParquetStrategyStore, ParquetTrajectoryStore, StrategyStore, TrajectoryStore,
+};
+use canon_learn::strategy::{
+    DemotionEvidence, StrategyItem as LearnStrategyItem,
+    StrategyItemFields as LearnStrategyItemFields,
+};
 use canon_learn::trajectory::Trajectory as LearnTrajectory;
 use canon_learn::verdict_outcome::{TrajectoryVerdict, VerdictOutcome};
 use canon_model::envelope::{Actor, Envelope, RecordKind};
-use canon_model::ids::{ChangeId, ProjectId, RegimeKey, RoleId, RunId, ScenarioId, Sha, SessionId, SubjectId, TaskId, TotalOrder};
+use canon_model::evidence::RawRecord;
+use canon_model::ids::{
+    ChangeId, ProjectId, RegimeKey, RoleId, RunId, ScenarioId, SessionId, Sha, SubjectId, TaskId,
+    TotalOrder,
+};
 use canon_model::records::DivergenceFields;
 use canon_model::records::{
-    Divergence, DivergenceStatus, EvidenceRecord, EvidenceVerdict, Finding, FindingSeverity, Review, ProvenanceRef, Run, RunStatus, StrategyRef, Subject,
-    SubjectStatus, Task, TaskStatus,
+    Divergence, DivergenceStatus, EvidenceRecord, EvidenceVerdict, Finding, FindingSeverity,
+    ProvenanceRef, Review, Run, RunStatus, StrategyRef, Subject, SubjectStatus, Task, TaskStatus,
 };
+use canon_report::roots::Roots;
 use canon_store::git_tier::GitTier;
 use canon_store::tier::Tier;
-use canon_report::roots::Roots;
 use chrono::{DateTime, TimeZone, Utc};
 use serde_json::json;
 
@@ -49,15 +59,21 @@ fn at(y: i32, m: u32, d: u32, h: u32) -> DateTime<Utc> {
 }
 
 fn at_min(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(y, m, d, h, min, 0).single().expect("fixed fixture timestamp is valid")
+    Utc.with_ymd_and_hms(y, m, d, h, min, 0)
+        .single()
+        .expect("fixed fixture timestamp is valid")
 }
 
 fn actor(agent_id: &str, role: &str) -> Actor {
-    Actor::new(agent_id, RoleId::parse(role).expect("fixture role is a valid kebab-slug"))
+    Actor::new(
+        agent_id,
+        RoleId::parse(role).expect("fixture role is a valid kebab-slug"),
+    )
 }
 
 fn regime(role: &str) -> RegimeKey {
-    RegimeKey::parse(canon_model::ids::regime_key(role, "acme", "auth", "abc123")).expect("fixture regime_key is well-formed")
+    RegimeKey::parse(canon_model::ids::regime_key(role, "acme", "auth", "abc123"))
+        .expect("fixture regime_key is well-formed")
 }
 
 fn project_id() -> ProjectId {
@@ -71,8 +87,10 @@ fn project_id() -> ProjectId {
 /// record but no evidence at all (not covered).
 pub mod trust_matrix {
     pub const CHANGE_ID: &str = "s9-fixture";
-    pub const TASK_1_COVERED_GREEN: (&str, bool, bool, &str) = ("s9-fixture#1", true, true, "agentA");
-    pub const TASK_2_COVERED_NOT_GREEN: (&str, bool, bool, &str) = ("s9-fixture#2", true, false, "agentB");
+    pub const TASK_1_COVERED_GREEN: (&str, bool, bool, &str) =
+        ("s9-fixture#1", true, true, "agentA");
+    pub const TASK_2_COVERED_NOT_GREEN: (&str, bool, bool, &str) =
+        ("s9-fixture#2", true, false, "agentB");
     pub const TASK_3_NOT_COVERED: &str = "s9-fixture#3";
 }
 
@@ -299,30 +317,74 @@ pub mod review_rounds {
     pub const OTHER_CHANGE_ID: &str = "s9-fixture-other";
     /// Round 1's reviewed COMMIT — the only round in this corpus whose
     /// reviewed state was committed at all.
-    pub const ROUND_1_REVIEWED_SHA: &str =
-        "cccccccccccccccccccccccccccccccccccccccc";
+    pub const ROUND_1_REVIEWED_SHA: &str = "cccccccccccccccccccccccccccccccccccccccc";
     /// Round 1 `seq 1`'s `resolution_sha`: the commit round 2 `seq 1`
     /// names as its introducing commit, which is the ONLY edge in this
     /// corpus the fix-of-fix join admits.
-    pub const ROUND_1_RESOLUTION_SHA: &str =
-        "dddddddddddddddddddddddddddddddddddddddd";
+    pub const ROUND_1_RESOLUTION_SHA: &str = "dddddddddddddddddddddddddddddddddddddddd";
     /// A sourced introducing commit that is no finding's
     /// `resolution_sha` — round 2 `seq 2`'s.
-    pub const UNMATCHED_INTRODUCED_BY_SHA: &str =
-        "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+    pub const UNMATCHED_INTRODUCED_BY_SHA: &str = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
     /// Round 3's finding is `fixed_by` this commit AND names it as its
     /// own `introduced_by` — the self-match a non-strict comparison
     /// would count.
-    pub const ROUND_3_SELF_SHA: &str =
-        "ffffffffffffffffffffffffffffffffffffffff";
+    pub const ROUND_3_SELF_SHA: &str = "ffffffffffffffffffffffffffffffffffffffff";
 
     // (findings, blocker, should_fix, note, open, fixed, rejected,
     //  deferred, fix_of_fix, introduced_by_sourced,
     //  introduced_by_unsourced)
-    pub const ROUND_1: Row = Row { findings: 2, blocker: 1, should_fix: 0, note: 1, open: 0, fixed: 1, rejected: 1, deferred: 0, fix_of_fix: 0, sourced: 0, unsourced: 2 };
-    pub const ROUND_2: Row = Row { findings: 3, blocker: 1, should_fix: 1, note: 1, open: 2, fixed: 0, rejected: 0, deferred: 1, fix_of_fix: 1, sourced: 2, unsourced: 1 };
-    pub const ROUND_3: Row = Row { findings: 1, blocker: 1, should_fix: 0, note: 0, open: 0, fixed: 1, rejected: 0, deferred: 0, fix_of_fix: 0, sourced: 1, unsourced: 0 };
-    pub const OTHER_ROUND_1: Row = Row { findings: 1, blocker: 0, should_fix: 0, note: 1, open: 1, fixed: 0, rejected: 0, deferred: 0, fix_of_fix: 0, sourced: 1, unsourced: 0 };
+    pub const ROUND_1: Row = Row {
+        findings: 2,
+        blocker: 1,
+        should_fix: 0,
+        note: 1,
+        open: 0,
+        fixed: 1,
+        rejected: 1,
+        deferred: 0,
+        fix_of_fix: 0,
+        sourced: 0,
+        unsourced: 2,
+    };
+    pub const ROUND_2: Row = Row {
+        findings: 3,
+        blocker: 1,
+        should_fix: 1,
+        note: 1,
+        open: 2,
+        fixed: 0,
+        rejected: 0,
+        deferred: 1,
+        fix_of_fix: 1,
+        sourced: 2,
+        unsourced: 1,
+    };
+    pub const ROUND_3: Row = Row {
+        findings: 1,
+        blocker: 1,
+        should_fix: 0,
+        note: 0,
+        open: 0,
+        fixed: 1,
+        rejected: 0,
+        deferred: 0,
+        fix_of_fix: 0,
+        sourced: 1,
+        unsourced: 0,
+    };
+    pub const OTHER_ROUND_1: Row = Row {
+        findings: 1,
+        blocker: 0,
+        should_fix: 0,
+        note: 1,
+        open: 1,
+        fixed: 0,
+        rejected: 0,
+        deferred: 0,
+        fix_of_fix: 0,
+        sourced: 1,
+        unsourced: 0,
+    };
 
     /// One expected `mart_review_rounds` row's every count, so a test
     /// asserts the WHOLE row rather than the three columns it happens
@@ -362,28 +424,46 @@ fn build_git_tier(git_root: &Path) {
     // ── trust matrix: 3 tasks, 2 evidence records ──────────────────
     tier.write(
         &Task::new(
-            Envelope::current(RecordKind::Task, at(2026, 1, 1, 9), Actor::new_unattributed("fixture")),
+            Envelope::current(
+                RecordKind::Task,
+                at(2026, 1, 1, 9),
+                Actor::new_unattributed("fixture"),
+            ),
             TaskId::parse("s9-fixture#1").unwrap(),
             "task one",
             TaskStatus::Done,
             Some("faithful evidence recorded".into()),
         )
-        .with_scenario_refs(vec![ScenarioId::parse(scope_status::FULLY_GREEN_SCENARIO_ID).unwrap()]),
+        .with_scenario_refs(vec![ScenarioId::parse(
+            scope_status::FULLY_GREEN_SCENARIO_ID,
+        )
+        .unwrap()]),
     )
     .unwrap();
     tier.write(
         &Task::new(
-            Envelope::current(RecordKind::Task, at(2026, 1, 1, 9), Actor::new_unattributed("fixture")),
+            Envelope::current(
+                RecordKind::Task,
+                at(2026, 1, 1, 9),
+                Actor::new_unattributed("fixture"),
+            ),
             TaskId::parse("s9-fixture#2").unwrap(),
             "task two",
             TaskStatus::Done,
             Some("divergent evidence recorded".into()),
         )
-        .with_scenario_refs(vec![ScenarioId::parse(scope_status::UNAUTHORED_SCENARIO_ID).unwrap()]),
+        .with_scenario_refs(vec![ScenarioId::parse(
+            scope_status::UNAUTHORED_SCENARIO_ID,
+        )
+        .unwrap()]),
     )
     .unwrap();
     tier.write(&Task::new(
-        Envelope::current(RecordKind::Task, at(2026, 1, 1, 9), Actor::new_unattributed("fixture")),
+        Envelope::current(
+            RecordKind::Task,
+            at(2026, 1, 1, 9),
+            Actor::new_unattributed("fixture"),
+        ),
         TaskId::parse("s9-fixture#3").unwrap(),
         "task three",
         TaskStatus::Open,
@@ -392,7 +472,12 @@ fn build_git_tier(git_root: &Path) {
     .unwrap();
 
     tier.write(&EvidenceRecord::new(
-        Envelope::new(1, RecordKind::Evidence, at(2026, 1, 2, 10), actor("agentA", "dev")),
+        Envelope::new(
+            1,
+            RecordKind::Evidence,
+            at(2026, 1, 2, 10),
+            actor("agentA", "dev"),
+        ),
         Some(TaskId::parse("s9-fixture#1").unwrap()),
         None,
         None,
@@ -400,7 +485,12 @@ fn build_git_tier(git_root: &Path) {
     ))
     .unwrap();
     tier.write(&EvidenceRecord::new(
-        Envelope::new(1, RecordKind::Evidence, at(2026, 1, 2, 11), actor("agentB", "dev")),
+        Envelope::new(
+            1,
+            RecordKind::Evidence,
+            at(2026, 1, 2, 11),
+            actor("agentB", "dev"),
+        ),
         Some(TaskId::parse("s9-fixture#2").unwrap()),
         None,
         None,
@@ -415,7 +505,10 @@ fn build_git_tier(git_root: &Path) {
     // and so is absent from `mart_scope_status` entirely.
     tier.write_namespaced(
         "porting.coverage",
-        &["root".to_string(), scope_status::FULLY_GREEN_SCENARIO_ID.to_string()],
+        &[
+            "root".to_string(),
+            scope_status::FULLY_GREEN_SCENARIO_ID.to_string(),
+        ],
         RawRecord(json!({
             "schema": 1,
             "kind": "porting.coverage",
@@ -429,13 +522,48 @@ fn build_git_tier(git_root: &Path) {
     .unwrap();
 
     // ── review burn-down: 1 divergence opened day 1, 1 resolved day 3 ──
-    tier.write(&Divergence::new(DivergenceFields { envelope: Envelope::new(1, RecordKind::Divergence, at(2026, 1, 1, 12), actor("reviewer1", "reviewer")), project_id: project_id(), scenario_id: ScenarioId::parse("s9.fixture.01").unwrap(), sha: Sha::parse("a".repeat(40)).unwrap(), status: DivergenceStatus::Open, run_seq: TotalOrder::new(1), round: 1, reviewer: "reviewer1".into(), detail: "opened for fixture".into() }))
+    tier.write(&Divergence::new(DivergenceFields {
+        envelope: Envelope::new(
+            1,
+            RecordKind::Divergence,
+            at(2026, 1, 1, 12),
+            actor("reviewer1", "reviewer"),
+        ),
+        project_id: project_id(),
+        scenario_id: ScenarioId::parse("s9.fixture.01").unwrap(),
+        sha: Sha::parse("a".repeat(40)).unwrap(),
+        status: DivergenceStatus::Open,
+        run_seq: TotalOrder::new(1),
+        round: 1,
+        reviewer: "reviewer1".into(),
+        detail: "opened for fixture".into(),
+    }))
     .unwrap();
-    tier.write(&Divergence::new(DivergenceFields { envelope: Envelope::new(1, RecordKind::Divergence, at(2026, 1, 3, 12), actor("reviewer1", "reviewer")), project_id: project_id(), scenario_id: ScenarioId::parse("s9.fixture.02").unwrap(), sha: Sha::parse("b".repeat(40)).unwrap(), status: DivergenceStatus::Resolved, run_seq: TotalOrder::new(1), round: 1, reviewer: "reviewer1".into(), detail: "resolved for fixture".into() }))
+    tier.write(&Divergence::new(DivergenceFields {
+        envelope: Envelope::new(
+            1,
+            RecordKind::Divergence,
+            at(2026, 1, 3, 12),
+            actor("reviewer1", "reviewer"),
+        ),
+        project_id: project_id(),
+        scenario_id: ScenarioId::parse("s9.fixture.02").unwrap(),
+        sha: Sha::parse("b".repeat(40)).unwrap(),
+        status: DivergenceStatus::Resolved,
+        run_seq: TotalOrder::new(1),
+        round: 1,
+        reviewer: "reviewer1".into(),
+        detail: "resolved for fixture".into(),
+    }))
     .unwrap();
 
     tier.write(&Review::new(
-        Envelope::new(1, RecordKind::Review, at(2026, 1, 2, 12), actor("reviewer1", "reviewer")),
+        Envelope::new(
+            1,
+            RecordKind::Review,
+            at(2026, 1, 2, 12),
+            actor("reviewer1", "reviewer"),
+        ),
         project_id(),
         ScenarioId::parse("s9.fixture.01").unwrap(),
         "reviewer1",
@@ -451,46 +579,101 @@ fn build_git_tier(git_root: &Path) {
     // this corpus — the multi-version fold is pinned separately by
     // `tests/multi_version_fold.rs`, which builds its own corpus for
     // it.
-    let finding_envelope = |h: u32, min: u32| Envelope::current(RecordKind::Finding, at_min(2026, 1, 5, h, min), actor("reviewer1", "reviewer"));
+    let finding_envelope = |h: u32, min: u32| {
+        Envelope::current(
+            RecordKind::Finding,
+            at_min(2026, 1, 5, h, min),
+            actor("reviewer1", "reviewer"),
+        )
+    };
     let change = || ChangeId::parse(review_rounds::CHANGE_ID).unwrap();
     let sha = |hex: &str| Sha::parse(hex.to_string()).unwrap();
 
     // Round 1 — the one round whose reviewed state was COMMITTED.
     tier.write(
-        &Finding::new(finding_envelope(9, 0), change(), 1, 1, FindingSeverity::Blocker, "reviewer1", "round 1 blocker, later fixed")
-            .reviewing_sha(sha(review_rounds::ROUND_1_REVIEWED_SHA))
-            .fixed_by(sha(review_rounds::ROUND_1_RESOLUTION_SHA)),
+        &Finding::new(
+            finding_envelope(9, 0),
+            change(),
+            1,
+            1,
+            FindingSeverity::Blocker,
+            "reviewer1",
+            "round 1 blocker, later fixed",
+        )
+        .reviewing_sha(sha(review_rounds::ROUND_1_REVIEWED_SHA))
+        .fixed_by(sha(review_rounds::ROUND_1_RESOLUTION_SHA)),
     )
     .unwrap();
     tier.write(
-        &Finding::new(finding_envelope(9, 1), change(), 1, 2, FindingSeverity::Note, "reviewer1", "round 1 note, rejected")
-            .reviewing_sha(sha(review_rounds::ROUND_1_REVIEWED_SHA))
-            .rejected(),
+        &Finding::new(
+            finding_envelope(9, 1),
+            change(),
+            1,
+            2,
+            FindingSeverity::Note,
+            "reviewer1",
+            "round 1 note, rejected",
+        )
+        .reviewing_sha(sha(review_rounds::ROUND_1_REVIEWED_SHA))
+        .rejected(),
     )
     .unwrap();
 
     // Round 2 — reviewed an uncommitted worktree, so no `reviewed_sha`
     // on ANY of its findings. All three `introduced_by` shapes.
     tier.write(
-        &Finding::new(finding_envelope(10, 0), change(), 2, 1, FindingSeverity::ShouldFix, "reviewer1", "defect in round 1's fix")
-            .with_introduced_by(sha(review_rounds::ROUND_1_RESOLUTION_SHA)),
+        &Finding::new(
+            finding_envelope(10, 0),
+            change(),
+            2,
+            1,
+            FindingSeverity::ShouldFix,
+            "reviewer1",
+            "defect in round 1's fix",
+        )
+        .with_introduced_by(sha(review_rounds::ROUND_1_RESOLUTION_SHA)),
     )
     .unwrap();
     tier.write(
-        &Finding::new(finding_envelope(10, 1), change(), 2, 2, FindingSeverity::Note, "reviewer1", "sourced to a commit no finding resolved")
-            .with_introduced_by(sha(review_rounds::UNMATCHED_INTRODUCED_BY_SHA))
-            .deferred(),
+        &Finding::new(
+            finding_envelope(10, 1),
+            change(),
+            2,
+            2,
+            FindingSeverity::Note,
+            "reviewer1",
+            "sourced to a commit no finding resolved",
+        )
+        .with_introduced_by(sha(review_rounds::UNMATCHED_INTRODUCED_BY_SHA))
+        .deferred(),
     )
     .unwrap();
-    tier.write(&Finding::new(finding_envelope(10, 2), change(), 2, 3, FindingSeverity::Blocker, "reviewer1", "introducing commit could not be sourced")).unwrap();
+    tier.write(&Finding::new(
+        finding_envelope(10, 2),
+        change(),
+        2,
+        3,
+        FindingSeverity::Blocker,
+        "reviewer1",
+        "introducing commit could not be sourced",
+    ))
+    .unwrap();
 
     // Round 3 — names its OWN closing commit as its introducing
     // commit. Strict `(round, seq)` is the only thing keeping this out
     // of `fix_of_fix`.
     tier.write(
-        &Finding::new(finding_envelope(11, 0), change(), 3, 1, FindingSeverity::Blocker, "reviewer1", "its own resolution is its own introducing commit")
-            .with_introduced_by(sha(review_rounds::ROUND_3_SELF_SHA))
-            .fixed_by(sha(review_rounds::ROUND_3_SELF_SHA)),
+        &Finding::new(
+            finding_envelope(11, 0),
+            change(),
+            3,
+            1,
+            FindingSeverity::Blocker,
+            "reviewer1",
+            "its own resolution is its own introducing commit",
+        )
+        .with_introduced_by(sha(review_rounds::ROUND_3_SELF_SHA))
+        .fixed_by(sha(review_rounds::ROUND_3_SELF_SHA)),
     )
     .unwrap();
 
@@ -515,7 +698,12 @@ fn build_git_tier(git_root: &Path) {
     let session_id = SessionId::parse(run_observability::SESSION_ID).unwrap();
 
     let mut run = Run::new(
-        Envelope::new(1, RecordKind::Run, at(2026, 1, 4, 10), Actor::new_unattributed(run_observability::CLIENT)),
+        Envelope::new(
+            1,
+            RecordKind::Run,
+            at(2026, 1, 4, 10),
+            Actor::new_unattributed(run_observability::CLIENT),
+        ),
         RunId::new(),
         Some(session_id),
         None,
@@ -523,7 +711,11 @@ fn build_git_tier(git_root: &Path) {
         at(2026, 1, 4, 9),
         Some(at(2026, 1, 4, 10)),
     );
-    run.injected_guidance = vec![StrategyRef::new(dev_strategy_active_id(), "dev strategy", "content")];
+    run.injected_guidance = vec![StrategyRef::new(
+        dev_strategy_active_id(),
+        "dev strategy",
+        "content",
+    )];
     tier.write(&run).unwrap();
 
     // ── flywheel funnel's negative case (s40 `plan-vs-actual-diff`,
@@ -533,7 +725,12 @@ fn build_git_tier(git_root: &Path) {
     // real repo sits in until `canon runs end` runs. `retrieved`
     // counts it, `applied` must not. Deliberately session-less.
     let mut unfinished_run = Run::new(
-        Envelope::new(1, RecordKind::Run, at(2026, 1, 4, 11), Actor::new_unattributed(run_observability::CLIENT)),
+        Envelope::new(
+            1,
+            RecordKind::Run,
+            at(2026, 1, 4, 11),
+            Actor::new_unattributed(run_observability::CLIENT),
+        ),
         RunId::new(),
         None,
         None,
@@ -541,7 +738,11 @@ fn build_git_tier(git_root: &Path) {
         at(2026, 1, 4, 11),
         None,
     );
-    unfinished_run.injected_guidance = vec![StrategyRef::new(content_strategy_id(), "content strategy", "content")];
+    unfinished_run.injected_guidance = vec![StrategyRef::new(
+        content_strategy_id(),
+        "content strategy",
+        "content",
+    )];
     tier.write(&unfinished_run).unwrap();
 
     // ── flywheel funnel's ATTRIBUTION case (s42
@@ -554,7 +755,12 @@ fn build_git_tier(git_root: &Path) {
     // run 0 exactly like `content`; `applied = 1` for `reviewer` is
     // therefore attributable to nothing but the stamped trajectory.
     let mut attributed_run = Run::new(
-        Envelope::new(1, RecordKind::Run, at(2026, 1, 4, 12), Actor::new_unattributed(run_observability::CLIENT)),
+        Envelope::new(
+            1,
+            RecordKind::Run,
+            at(2026, 1, 4, 12),
+            Actor::new_unattributed(run_observability::CLIENT),
+        ),
         reviewer_run_id(),
         None,
         None,
@@ -562,7 +768,11 @@ fn build_git_tier(git_root: &Path) {
         at(2026, 1, 4, 12),
         None,
     );
-    attributed_run.injected_guidance = vec![StrategyRef::new(reviewer_strategy_id(), "reviewer strategy", "content")];
+    attributed_run.injected_guidance = vec![StrategyRef::new(
+        reviewer_strategy_id(),
+        "reviewer strategy",
+        "content",
+    )];
     tier.write(&attributed_run).unwrap();
 
     // ── flywheel funnel's PRECEDENCE case (s42
@@ -574,7 +784,12 @@ fn build_git_tier(git_root: &Path) {
     // assertion rather than a vacuous one on this corpus. Both are
     // session-less.
     let mut fixer_attributed_run = Run::new(
-        Envelope::new(1, RecordKind::Run, at(2026, 1, 4, 13), Actor::new_unattributed(run_observability::CLIENT)),
+        Envelope::new(
+            1,
+            RecordKind::Run,
+            at(2026, 1, 4, 13),
+            Actor::new_unattributed(run_observability::CLIENT),
+        ),
         fixer_run_id(),
         None,
         None,
@@ -582,11 +797,20 @@ fn build_git_tier(git_root: &Path) {
         at(2026, 1, 4, 13),
         None,
     );
-    fixer_attributed_run.injected_guidance = vec![StrategyRef::new(fixer_strategy_id(), "fixer strategy", "content")];
+    fixer_attributed_run.injected_guidance = vec![StrategyRef::new(
+        fixer_strategy_id(),
+        "fixer strategy",
+        "content",
+    )];
     tier.write(&fixer_attributed_run).unwrap();
 
     let mut fixer_terminal_run = Run::new(
-        Envelope::new(1, RecordKind::Run, at(2026, 1, 4, 14), Actor::new_unattributed(run_observability::CLIENT)),
+        Envelope::new(
+            1,
+            RecordKind::Run,
+            at(2026, 1, 4, 14),
+            Actor::new_unattributed(run_observability::CLIENT),
+        ),
         RunId::new(),
         None,
         None,
@@ -594,7 +818,11 @@ fn build_git_tier(git_root: &Path) {
         at(2026, 1, 4, 14),
         Some(at(2026, 1, 4, 15)),
     );
-    fixer_terminal_run.injected_guidance = vec![StrategyRef::new(fixer_strategy_id(), "fixer strategy", "content")];
+    fixer_terminal_run.injected_guidance = vec![StrategyRef::new(
+        fixer_strategy_id(),
+        "fixer strategy",
+        "content",
+    )];
     tier.write(&fixer_terminal_run).unwrap();
 
     // ── mart_subjects: one `dev`-domain subject (status `building`)
@@ -609,7 +837,12 @@ fn build_git_tier(git_root: &Path) {
     // excludes it too. Dated 2026-01-02 (an already-present
     // review-burndown day) so the burn-down's last row stays 2026-01-03.
     tier.write(&EvidenceRecord::new(
-        Envelope::new(1, RecordKind::Evidence, at(2026, 1, 2, 13), actor("agentA", "dev")),
+        Envelope::new(
+            1,
+            RecordKind::Evidence,
+            at(2026, 1, 2, 13),
+            actor("agentA", "dev"),
+        ),
         None,
         Some(ScenarioId::parse(subjects::COVERED_SCENARIO_ID).unwrap()),
         None,
@@ -623,9 +856,17 @@ fn build_git_tier(git_root: &Path) {
     // `porting.coverage` overlay row, so the mart's full-pair coverage
     // join resolves for the fully-green scenario and honestly misses
     // for the unauthored one.
-    for scenario_id in [scope_status::FULLY_GREEN_SCENARIO_ID, scope_status::UNAUTHORED_SCENARIO_ID] {
+    for scenario_id in [
+        scope_status::FULLY_GREEN_SCENARIO_ID,
+        scope_status::UNAUTHORED_SCENARIO_ID,
+    ] {
         let mut scenario = canon_model::Scenario::new(
-            Envelope::new(1, RecordKind::Scenario, at(2026, 1, 5, 8), actor("canon", "dev")),
+            Envelope::new(
+                1,
+                RecordKind::Scenario,
+                at(2026, 1, 5, 8),
+                actor("canon", "dev"),
+            ),
             canon_model::ProjectId::parse(scope_status::FULLY_GREEN_SPEC_PROJECT_ID).unwrap(),
             ScenarioId::parse(scenario_id).unwrap(),
             "fixture scenario",
@@ -637,7 +878,12 @@ fn build_git_tier(git_root: &Path) {
     }
 
     tier.write(&Subject::new(
-        Envelope::new(1, RecordKind::Subject, at(2026, 1, 5, 9), actor("planner1", "planner")),
+        Envelope::new(
+            1,
+            RecordKind::Subject,
+            at(2026, 1, 5, 9),
+            actor("planner1", "planner"),
+        ),
         SubjectId::parse(subjects::SUBJECT_ID).unwrap(),
         subjects::TITLE,
         "fixture product unit",
@@ -702,16 +948,47 @@ fn build_learn_store(learn_root: &Path) {
 
     // ── role memory: dev (1 active + 1 demoted), content (1 active) ──
     strategy_store
-        .append(&LearnStrategyItem::new(LearnStrategyItemFields { id: dev_strategy_active_id(), regime_key: regime("dev"), role: RoleId::parse("dev").unwrap(), title: "dev strategy (active)".into(), description: "d".into(), content: "content".into(), source_trajectory_ids: vec![dev_trajectory_1_id()], recorded_at: at(2026, 1, 3, 9) }))
+        .append(&LearnStrategyItem::new(LearnStrategyItemFields {
+            id: dev_strategy_active_id(),
+            regime_key: regime("dev"),
+            role: RoleId::parse("dev").unwrap(),
+            title: "dev strategy (active)".into(),
+            description: "d".into(),
+            content: "content".into(),
+            source_trajectory_ids: vec![dev_trajectory_1_id()],
+            recorded_at: at(2026, 1, 3, 9),
+        }))
         .unwrap();
     strategy_store
         .append(
-            &LearnStrategyItem::new(LearnStrategyItemFields { id: dev_strategy_demoted_id(), regime_key: regime("dev"), role: RoleId::parse("dev").unwrap(), title: "dev strategy (demoted)".into(), description: "d".into(), content: "content".into(), source_trajectory_ids: vec![dev_trajectory_2_id()], recorded_at: at(2026, 1, 3, 10) })
-            .with_demotion(DemotionEvidence::new(dev_trajectory_2_id(), "contradicted by a later trajectory", at(2026, 1, 3, 11))),
+            &LearnStrategyItem::new(LearnStrategyItemFields {
+                id: dev_strategy_demoted_id(),
+                regime_key: regime("dev"),
+                role: RoleId::parse("dev").unwrap(),
+                title: "dev strategy (demoted)".into(),
+                description: "d".into(),
+                content: "content".into(),
+                source_trajectory_ids: vec![dev_trajectory_2_id()],
+                recorded_at: at(2026, 1, 3, 10),
+            })
+            .with_demotion(DemotionEvidence::new(
+                dev_trajectory_2_id(),
+                "contradicted by a later trajectory",
+                at(2026, 1, 3, 11),
+            )),
         )
         .unwrap();
     strategy_store
-        .append(&LearnStrategyItem::new(LearnStrategyItemFields { id: content_strategy_id(), regime_key: regime("content"), role: RoleId::parse("content").unwrap(), title: "content strategy (active)".into(), description: "d".into(), content: "content".into(), source_trajectory_ids: vec![content_trajectory_id()], recorded_at: at(2026, 1, 3, 9) }))
+        .append(&LearnStrategyItem::new(LearnStrategyItemFields {
+            id: content_strategy_id(),
+            regime_key: regime("content"),
+            role: RoleId::parse("content").unwrap(),
+            title: "content strategy (active)".into(),
+            description: "d".into(),
+            content: "content".into(),
+            source_trajectory_ids: vec![content_trajectory_id()],
+            recorded_at: at(2026, 1, 3, 9),
+        }))
         .unwrap();
 
     // ── flywheel funnel: dev (2 trajectories / 3 verdict rows), content
@@ -727,7 +1004,11 @@ fn build_learn_store(learn_root: &Path) {
                 regime("dev"),
                 "fix the bug",
                 "context",
-                vec![VerdictRow { role: RoleId::parse("dev").unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate }],
+                vec![VerdictRow {
+                    role: RoleId::parse("dev").unwrap(),
+                    polarity: Polarity::Success,
+                    becomes: Becomes::StrategyCandidate,
+                }],
                 at(2026, 1, 3, 8),
                 vec![],
             )
@@ -743,8 +1024,16 @@ fn build_learn_store(learn_root: &Path) {
                 "attempt that regressed",
                 "context",
                 vec![
-                    VerdictRow { role: RoleId::parse("dev").unwrap(), polarity: Polarity::Failure, becomes: Becomes::GuardrailCandidate },
-                    VerdictRow { role: RoleId::parse("dev").unwrap(), polarity: Polarity::Corrective, becomes: Becomes::GuardrailWhatTheSampleCaught },
+                    VerdictRow {
+                        role: RoleId::parse("dev").unwrap(),
+                        polarity: Polarity::Failure,
+                        becomes: Becomes::GuardrailCandidate,
+                    },
+                    VerdictRow {
+                        role: RoleId::parse("dev").unwrap(),
+                        polarity: Polarity::Corrective,
+                        becomes: Becomes::GuardrailWhatTheSampleCaught,
+                    },
                 ],
                 at(2026, 1, 3, 8),
                 vec![],
@@ -760,7 +1049,11 @@ fn build_learn_store(learn_root: &Path) {
                 regime("content"),
                 "copy edit",
                 "context",
-                vec![VerdictRow { role: RoleId::parse("content").unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate }],
+                vec![VerdictRow {
+                    role: RoleId::parse("content").unwrap(),
+                    polarity: Polarity::Success,
+                    becomes: Becomes::StrategyCandidate,
+                }],
                 at(2026, 1, 3, 8),
                 vec![],
             )
@@ -782,7 +1075,16 @@ fn build_learn_store(learn_root: &Path) {
     // task 3.1 asked for and could not express, because
     // `canon_learn::Trajectory` carried no run id at all.
     strategy_store
-        .append(&LearnStrategyItem::new(LearnStrategyItemFields { id: reviewer_strategy_id(), regime_key: regime("reviewer"), role: RoleId::parse("reviewer").unwrap(), title: "reviewer strategy (active)".into(), description: "d".into(), content: "content".into(), source_trajectory_ids: vec![reviewer_trajectory_id()], recorded_at: at(2026, 1, 3, 9) }))
+        .append(&LearnStrategyItem::new(LearnStrategyItemFields {
+            id: reviewer_strategy_id(),
+            regime_key: regime("reviewer"),
+            role: RoleId::parse("reviewer").unwrap(),
+            title: "reviewer strategy (active)".into(),
+            description: "d".into(),
+            content: "content".into(),
+            source_trajectory_ids: vec![reviewer_trajectory_id()],
+            recorded_at: at(2026, 1, 3, 9),
+        }))
         .unwrap();
     trajectory_store
         .append(
@@ -791,7 +1093,11 @@ fn build_learn_store(learn_root: &Path) {
                 regime("reviewer"),
                 "review the change",
                 "context",
-                vec![VerdictRow { role: RoleId::parse("reviewer").unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate }],
+                vec![VerdictRow {
+                    role: RoleId::parse("reviewer").unwrap(),
+                    polarity: Polarity::Success,
+                    becomes: Becomes::StrategyCandidate,
+                }],
                 at(2026, 1, 3, 8),
                 vec![],
             )
@@ -807,7 +1113,16 @@ fn build_learn_store(learn_root: &Path) {
     // a `Succeeded` run with no trajectory of its own. Attribution wins,
     // so this strategy is counted once — see `flywheel_funnel`'s own doc.
     strategy_store
-        .append(&LearnStrategyItem::new(LearnStrategyItemFields { id: fixer_strategy_id(), regime_key: regime("fixer"), role: RoleId::parse("fixer").unwrap(), title: "fixer strategy (active)".into(), description: "d".into(), content: "content".into(), source_trajectory_ids: vec![fixer_trajectory_id()], recorded_at: at(2026, 1, 3, 9) }))
+        .append(&LearnStrategyItem::new(LearnStrategyItemFields {
+            id: fixer_strategy_id(),
+            regime_key: regime("fixer"),
+            role: RoleId::parse("fixer").unwrap(),
+            title: "fixer strategy (active)".into(),
+            description: "d".into(),
+            content: "content".into(),
+            source_trajectory_ids: vec![fixer_trajectory_id()],
+            recorded_at: at(2026, 1, 3, 9),
+        }))
         .unwrap();
     trajectory_store
         .append(
@@ -816,7 +1131,11 @@ fn build_learn_store(learn_root: &Path) {
                 regime("fixer"),
                 "remediate the finding",
                 "context",
-                vec![VerdictRow { role: RoleId::parse("fixer").unwrap(), polarity: Polarity::Corrective, becomes: Becomes::GuardrailWhatTheSampleCaught }],
+                vec![VerdictRow {
+                    role: RoleId::parse("fixer").unwrap(),
+                    polarity: Polarity::Corrective,
+                    becomes: Becomes::GuardrailWhatTheSampleCaught,
+                }],
                 at(2026, 1, 3, 8),
                 vec![],
             )

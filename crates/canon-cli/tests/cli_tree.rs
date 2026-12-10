@@ -16,17 +16,32 @@ fn the_clap_tree_is_well_formed() {
 /// usage error and never a runnable command.
 #[test]
 fn no_group_is_runnable() {
-    fn walk(cmd: &clap::Command, path: &mut Vec<String>, groups: &mut usize, problems: &mut Vec<String>) {
-        let subs: Vec<&clap::Command> = cmd.get_subcommands().filter(|c| c.get_name() != "help").collect();
+    fn walk(
+        cmd: &clap::Command,
+        path: &mut Vec<String>,
+        groups: &mut usize,
+        problems: &mut Vec<String>,
+    ) {
+        let subs: Vec<&clap::Command> = cmd
+            .get_subcommands()
+            .filter(|c| c.get_name() != "help")
+            .collect();
         if !subs.is_empty() {
             *groups += 1;
             if path.as_slice() == ["canon", "skills"] {
-                let out = hermetic::canon().args(["skills", "--json"]).output().expect("spawn canon");
+                let out = hermetic::canon()
+                    .args(["skills", "--json"])
+                    .output()
+                    .expect("spawn canon");
                 assert_eq!(out.status.code(), Some(2));
-                let body: serde_json::Value = serde_json::from_slice(&out.stdout).expect("a JSON refusal");
+                let body: serde_json::Value =
+                    serde_json::from_slice(&out.stdout).expect("a JSON refusal");
                 assert_eq!(body["error"]["code"], "OPERATION_REQUIRED");
             } else if !cmd.is_subcommand_required_set() {
-                problems.push(format!("`{}` is a group that is not subcommand_required", path.join(" ")));
+                problems.push(format!(
+                    "`{}` is a group that is not subcommand_required",
+                    path.join(" ")
+                ));
             }
         }
         for sub in subs {
@@ -76,7 +91,9 @@ fn every_leaf_has_its_rows_in_every_table_and_no_row_is_an_orphan() {
             problems.push(format!("`{leaf}` has no error-code row (schema_codes.rs)"));
         }
         if !report_rows.iter().any(|row| row.command == leaf) {
-            problems.push(format!("`{leaf}` has no report schema row (reports::report_schemas)"));
+            problems.push(format!(
+                "`{leaf}` has no report schema row (reports::report_schemas)"
+            ));
         }
     }
     for row in META {
@@ -85,10 +102,17 @@ fn every_leaf_has_its_rows_in_every_table_and_no_row_is_an_orphan() {
         }
     }
     let catalog = &canon_cli::spec::projection().catalog;
-    let operations: std::collections::BTreeSet<_> = catalog.operations.keys().map(|id| canon_cli::spec::path_of(id)).collect();
+    let operations: std::collections::BTreeSet<_> = catalog
+        .operations
+        .keys()
+        .map(|id| canon_cli::spec::path_of(id))
+        .collect();
     for row in &report_rows {
         if !operations.contains(row.command) {
-            problems.push(format!("report schema row {} names `{}`, which is no operation", row.name, row.command));
+            problems.push(format!(
+                "report schema row {} names `{}`, which is no operation",
+                row.name, row.command
+            ));
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
@@ -127,19 +151,36 @@ fn meta_reaches_the_row_of_every_leaf() {
     let leaves = schema::leaf_paths(&cli::command());
     assert!(!leaves.is_empty());
     for leaf in &leaves {
-        let example = schema::example_for(leaf).unwrap_or_else(|| panic!("`{leaf}` has no example"));
-        let cli = Cli::try_parse_from(words(example)).unwrap_or_else(|e| panic!("`{example}` does not parse: {e}"));
-        assert_eq!(meta(&cli.command).path, leaf, "`{example}` reached the wrong row");
+        let example =
+            schema::example_for(leaf).unwrap_or_else(|| panic!("`{leaf}` has no example"));
+        let cli = Cli::try_parse_from(words(example))
+            .unwrap_or_else(|e| panic!("`{example}` does not parse: {e}"));
+        assert_eq!(
+            meta(&cli.command).path,
+            leaf,
+            "`{example}` reached the wrong row"
+        );
     }
 }
 
 /// Bare `canon briefs` ran in 0.27 as `canon brief`; it is now `OPERATION_REQUIRED` (a group is never runnable) whose hint names `briefs get`.
 #[test]
 fn bare_brief_is_a_usage_error_naming_brief_show() {
-    let out = hermetic::canon().args(["briefs", "--json"]).output().expect("spawn canon");
+    let out = hermetic::canon()
+        .args(["briefs", "--json"])
+        .output()
+        .expect("spawn canon");
     assert_eq!(out.status.code(), Some(2));
     let body: serde_json::Value = serde_json::from_slice(&out.stdout).expect("a JSON error");
     assert_eq!(body["error"]["code"], "OPERATION_REQUIRED");
-    assert_eq!(body["error"]["expected"], serde_json::json!(["briefs.approve", "briefs.check", "briefs.get"]));
-    assert!(body["error"]["hint"]["text"].as_str().is_some_and(|hint| hint.contains("canon briefs get")), "{body}");
+    assert_eq!(
+        body["error"]["expected"],
+        serde_json::json!(["briefs.approve", "briefs.check", "briefs.get"])
+    );
+    assert!(
+        body["error"]["hint"]["text"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("canon briefs get")),
+        "{body}"
+    );
 }

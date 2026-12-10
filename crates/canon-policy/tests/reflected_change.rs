@@ -44,11 +44,20 @@ fn schema_after() -> Schema {
 fn a_field_added_to_the_schema_appears_in_bindings_for_with_no_second_edit() {
     let before = bindings_for_test_registry(RecordKind::Run, schema_before());
     assert!(before.record_fields.contains_key("kind"));
-    assert!(!before.record_fields.contains_key("severity"), "the 'before' schema fixture must not already declare `severity`");
+    assert!(
+        !before.record_fields.contains_key("severity"),
+        "the 'before' schema fixture must not already declare `severity`"
+    );
 
     let after = bindings_for_test_registry(RecordKind::Run, schema_after());
-    assert!(after.record_fields.contains_key("kind"), "pre-existing field must still be present");
-    assert!(after.record_fields.contains_key("severity"), "the field added to the schema must appear in bindings_for's output");
+    assert!(
+        after.record_fields.contains_key("kind"),
+        "pre-existing field must still be present"
+    );
+    assert!(
+        after.record_fields.contains_key("severity"),
+        "the field added to the schema must appear in bindings_for's output"
+    );
 
     // The version fingerprint (task 2.3) must change alongside the field
     // set — a `BindingSet` snapshot is reproducible for, and tied to, a

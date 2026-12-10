@@ -21,7 +21,18 @@ pub fn check(root: &Command, matches: &ArgMatches) -> Option<(String, CliError)>
         return None;
     }
     let label = format!("canon {}", words.join(" "));
-    let args = command.get_positionals().chain(command.get_arguments().filter(|arg| !arg.is_positional())).filter(|arg| !matches!(arg.get_action(), clap::ArgAction::Help | clap::ArgAction::HelpShort | clap::ArgAction::HelpLong | clap::ArgAction::Version));
+    let args = command
+        .get_positionals()
+        .chain(command.get_arguments().filter(|arg| !arg.is_positional()))
+        .filter(|arg| {
+            !matches!(
+                arg.get_action(),
+                clap::ArgAction::Help
+                    | clap::ArgAction::HelpShort
+                    | clap::ArgAction::HelpLong
+                    | clap::ArgAction::Version
+            )
+        });
     for arg in args {
         let id = arg.get_id().as_str();
         if leaf.try_contains_id(id).ok() != Some(true) {
@@ -29,13 +40,29 @@ pub fn check(root: &Command, matches: &ArgMatches) -> Option<(String, CliError)>
         }
         let Some(long) = arg.get_long() else { continue };
         let judge: fn(&str) -> Result<(), String> = if long == "approval-at" {
-            |text| crate::timestamp::parse_date_time(text).map(|_| ()).map_err(|error| error.to_string())
+            |text| {
+                crate::timestamp::parse_date_time(text)
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+            }
         } else if super::value_name(arg) == "TIMESTAMP" {
-            |text| crate::timestamp::parse(text).map(|_| ()).map_err(|error| error.to_string())
+            |text| {
+                crate::timestamp::parse(text)
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+            }
         } else if long == "surface-ref" {
-            |text| crate::evidence::parse_surface_ref(text).map(|_| ()).map_err(|error| error.to_string())
+            |text| {
+                crate::evidence::parse_surface_ref(text)
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+            }
         } else if long == "introduced-rev" {
-            |text| crate::finding::parse_introduced_rev(text).map(|_| ()).map_err(|error| error.to_string())
+            |text| {
+                crate::finding::parse_introduced_rev(text)
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+            }
         } else {
             continue;
         };
@@ -43,9 +70,16 @@ pub fn check(root: &Command, matches: &ArgMatches) -> Option<(String, CliError)>
             if let Err(broken) = judge(&raw.to_string_lossy()) {
                 // The refusal names the argument and the rule it breaks, never the value (ATIP-0006 1.1): the caller has the value, and
                 // the judges' texts say only the rule (a leap second's names canon's reading of the instant, not the value).
-                let error = crate::cli_error::refused("INPUT_INVALID", format!("the value of `--{long}` breaks its rule: {broken}")).hint(atip::Hint::text(format!("`canon schema {} --json` lists the validators of the command", words.join("."))))
-                    .field(atip::pointer([atip::id::clap_argument_name(arg).as_str()]))
-                    .reason("INVALID_VALUE");
+                let error = crate::cli_error::refused(
+                    "INPUT_INVALID",
+                    format!("the value of `--{long}` breaks its rule: {broken}"),
+                )
+                .hint(atip::Hint::text(format!(
+                    "`canon schema {} --json` lists the validators of the command",
+                    words.join(".")
+                )))
+                .field(atip::pointer([atip::id::clap_argument_name(arg).as_str()]))
+                .reason("INVALID_VALUE");
                 return Some((label, error));
             }
         }

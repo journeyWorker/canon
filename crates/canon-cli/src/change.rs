@@ -41,13 +41,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use canon_ingest::{native_plan_adapter, PlanSourceHandle};
+use canon_model::{paths, Change, ChangeId, SubjectId, SubjectStatus};
 use schemars::JsonSchema;
 use serde::Serialize;
-use canon_model::{paths, Change, ChangeId, SubjectId, SubjectStatus};
 
+use crate::brief_template::ChangeKind;
 use crate::cli_error::CliErrorExt as _;
 use crate::context::resolve_repo_root;
-use crate::brief_template::ChangeKind;
 
 /// `brief.md`: the PRD brief or, for a chore, the chore brief
 /// ([`crate::brief_template`], 0.19 D1/D5, 0.31): empty `##` sections under
@@ -59,7 +59,10 @@ fn brief_md(kind: ChangeKind, title: &str) -> String {
 
 /// `path` relative to `repo` for output, or as-is when it is not under it.
 fn display_rel(path: &Path, repo: &Path) -> String {
-    path.strip_prefix(repo).unwrap_or(path).display().to_string()
+    path.strip_prefix(repo)
+        .unwrap_or(path)
+        .display()
+        .to_string()
 }
 
 /// A directory this command created and removes again unless
@@ -99,14 +102,26 @@ fn first_missing_ancestor(dir: &Path) -> PathBuf {
 /// the native `canon` plan adapter: the one `Change` it yields is
 /// exactly what `canon ingest-plans` would import from the published
 /// dir.
-fn stage_change(staging: &Path, slug: &ChangeId, kind: ChangeKind, title: &str) -> Result<Change, String> {
+fn stage_change(
+    staging: &Path,
+    slug: &ChangeId,
+    kind: ChangeKind,
+    title: &str,
+) -> Result<Change, String> {
     let dir = staging.join(slug.as_str());
-    fs::create_dir_all(&dir).map_err(|e| format!("failed to create the staging dir `{}`: {e}", dir.display()))?;
-    fs::write(dir.join("brief.md"), brief_md(kind, title)).map_err(|e| format!("failed to stage `brief.md`: {e}"))?;
+    fs::create_dir_all(&dir)
+        .map_err(|e| format!("failed to create the staging dir `{}`: {e}", dir.display()))?;
+    fs::write(dir.join("brief.md"), brief_md(kind, title))
+        .map_err(|e| format!("failed to stage `brief.md`: {e}"))?;
     let entry = native_plan_adapter();
-    let outcome = entry.adapter.parse(&PlanSourceHandle::Path(staging.to_path_buf()));
+    let outcome = entry
+        .adapter
+        .parse(&PlanSourceHandle::Path(staging.to_path_buf()));
     if !outcome.malformed.is_empty() {
-        return Err(format!("the written change did not parse: {:?}", outcome.malformed));
+        return Err(format!(
+            "the written change did not parse: {:?}",
+            outcome.malformed
+        ));
     }
     outcome
         .changes
@@ -134,7 +149,14 @@ impl crate::reports::Report for ChangeNewReport<'_> {
 /// `canon changes create` (module doc). Exit `0` written + adopted, `2`
 /// refused with nothing changed (a store that cannot be written is
 /// `WRITE_DENIED` or `WRITE_INVALID`), `1` a write that began and failed.
-pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: ChangeKind, title: &str, json: bool) -> u8 {
+pub fn run_new(
+    repo: &Path,
+    slug: &ChangeId,
+    subject_id: &SubjectId,
+    kind: ChangeKind,
+    title: &str,
+    json: bool,
+) -> u8 {
     let repo = resolve_repo_root(repo);
     // The brief no longer carries the language, but a `canon.yaml` canon cannot read is still refused here.
     if let Err(e) = crate::language::configured(&repo) {
@@ -150,7 +172,7 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
         }
         Ok((Some(subject), None)) => subject,
         Err(e) => {
-            return crate::read_cause::repo_error(e.clone()).emit("canon changes create", json);
+            return crate::read_cause::repo_error(e).emit("canon changes create", json);
         }
     };
 
@@ -159,39 +181,79 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
     let archived = changes.join("archive").join(slug.as_str());
     if dir.exists() || archived.exists() {
         let existing = if dir.exists() { &dir } else { &archived };
-        return crate::cli_error::refused("CHANGE_EXISTS", format!("`{}` already exists; pick another slug", display_rel(existing, &repo))).hint(atip::Hint::text("pick another slug for `canon changes create`, or keep working in the existing change")).emit("canon changes create", json);
+        return crate::cli_error::refused(
+            "CHANGE_EXISTS",
+            format!(
+                "`{}` already exists; pick another slug",
+                display_rel(existing, &repo)
+            ),
+        )
+        .hint(atip::Hint::text(
+            "pick another slug for `canon changes create`, or keep working in the existing change",
+        ))
+        .emit("canon changes create", json);
     }
 
-    let staging_path = repo.join(paths::CANON_DIR).join(format!("change-new-{}-{}", slug.as_str(), std::process::id()));
+    let staging_path = repo.join(paths::CANON_DIR).join(format!(
+        "change-new-{}-{}",
+        slug.as_str(),
+        std::process::id()
+    ));
     // Where the change and its staging copy will be written: refused before either is created.
-    if let Some(code) = crate::write_mode::refuse_unwritable(&[&dir, &staging_path], "canon changes create", json) {
+    if let Some(code) =
+        crate::write_mode::refuse_unwritable(&[&dir, &staging_path], "canon changes create", json)
+    {
         return code;
     }
     // The adoption writes the subject and the change record: their stores must take them before the change dir exists.
-    if let Some(code) = crate::write_mode::refuse_unwritable_kinds(&crate::context::resolve_canon_yaml(&repo), &[canon_model::envelope::RecordKind::Subject, canon_model::envelope::RecordKind::Change], "canon changes create", json) {
+    if let Some(code) = crate::write_mode::refuse_unwritable_kinds(
+        &crate::context::resolve_canon_yaml(&repo),
+        &[
+            canon_model::envelope::RecordKind::Subject,
+            canon_model::envelope::RecordKind::Change,
+        ],
+        "canon changes create",
+        json,
+    ) {
         return code;
     }
     let staging = Created(Some(first_missing_ancestor(&staging_path)));
     let change = match stage_change(&staging_path, slug, kind, title) {
         Ok(change) => change,
         Err(e) => {
-            return crate::cli_error::refused("CHANGE_ARGUMENT_INVALID", e.clone()).hint(atip::Hint::text("`canon schema changes.create` lists the accepted arguments and their forms")).emit("canon changes create", json);
+            return crate::cli_error::refused("CHANGE_ARGUMENT_INVALID", e)
+                .hint(atip::Hint::text(
+                    "`canon schema changes.create` lists the accepted arguments and their forms",
+                ))
+                .emit("canon changes create", json);
         }
     };
 
     let published = Created(Some(first_missing_ancestor(&dir)));
-    let publish = fs::create_dir_all(&changes).and_then(|()| fs::rename(staging_path.join(slug.as_str()), &dir));
+    let publish = fs::create_dir_all(&changes)
+        .and_then(|()| fs::rename(staging_path.join(slug.as_str()), &dir));
     if let Err(e) = publish {
-        return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", display_rel(&dir, &repo))).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon changes create", json);
+        return crate::cli_error::refused(
+            "WRITE_FAILED",
+            format!("failed to create `{}`: {e}", display_rel(&dir, &repo)),
+        )
+        .hint(atip::Hint::text(
+            "check that the path is writable and the disk has room, then run the command again",
+        ))
+        .emit("canon changes create", json);
     }
     drop(staging);
 
     let shipped = subject.status == SubjectStatus::Shipped;
-    let warnings: Vec<crate::json_out::Warning> = crate::brief::adoption_warning(&repo, &subject, slug)
-        .into_iter()
-        .collect();
+    let warnings: Vec<crate::json_out::Warning> =
+        crate::brief::adoption_warning(&repo, &subject, slug)
+            .into_iter()
+            .collect();
     if let Err(e) = crate::subject::persist_adoption(&repo, change, subject) {
-        let repair = format!("canon ingest-plans && {}", crate::subject::adopt_command(slug, subject_id));
+        let repair = format!(
+            "canon ingest-plans && {}",
+            crate::subject::adopt_command(slug, subject_id)
+        );
         if e.subject_written {
             // The subject record exists and cannot be taken back; the
             // change dir stays so the repair can import it.
@@ -201,9 +263,15 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
         let error = if let Some(refusal) = e.unavailable {
             refusal
         } else if e.subject_written {
-            crate::cli_error::refused("CHANGE_ADOPTION_INCOMPLETE", message).reason("WRITE_FAILED").hint(atip::Hint::text(format!("finish the adoption: run `{repair}`")))
+            crate::cli_error::refused("CHANGE_ADOPTION_INCOMPLETE", message)
+                .reason("WRITE_FAILED")
+                .hint(atip::Hint::text(format!(
+                    "finish the adoption: run `{repair}`"
+                )))
         } else {
-            crate::cli_error::refused("WRITE_FAILED", message).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again"))
+            crate::cli_error::refused("WRITE_FAILED", message).hint(atip::Hint::text(
+                "check that the path is writable and the disk has room, then run the command again",
+            ))
         };
         return error.emit("canon changes create", json);
     }
@@ -246,7 +314,16 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
         &crate::next::Scope::Change(slug.as_str().to_string()),
         false,
         json,
-        &ChangeNewReport { id: slug.as_str(), change_id: slug.as_str(), subject_id: subject_id.as_str(), brief: &brief },
-        crate::next::Extras { meta: crate::json_out::warnings_meta(&warnings), steps: extra });
+        &ChangeNewReport {
+            id: slug.as_str(),
+            change_id: slug.as_str(),
+            subject_id: subject_id.as_str(),
+            brief: &brief,
+        },
+        crate::next::Extras {
+            meta: crate::json_out::warnings_meta(&warnings),
+            steps: extra,
+        },
+    );
     0
 }

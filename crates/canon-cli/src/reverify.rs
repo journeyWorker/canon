@@ -43,9 +43,12 @@
 
 use std::path::Path;
 
-use canon_gate::freshness::{latest_evidence, scenario_evidence, scenarios_without_evidence_after_on_code};
+use canon_gate::freshness::{
+    latest_evidence, scenario_evidence, scenarios_without_evidence_after_on_code,
+};
 use canon_gate::review_gate::{
-    active_require_review, batch_commands, change_review_gap, fixed_blockers, is_reverify, is_scoped_reverify, reverify_remedy, reverify_scenarios, scoped_reverify_remedy,
+    active_require_review, batch_commands, change_review_gap, fixed_blockers, is_reverify,
+    is_scoped_reverify, reverify_remedy, reverify_scenarios, scoped_reverify_remedy,
 };
 use canon_gate::spec_coverage::subject_change_ids;
 use canon_gate::{FailureClass, GateContext, Violation};
@@ -82,19 +85,46 @@ pub struct Gap {
 
 impl Gap {
     fn pairs(&self) -> Vec<(&str, &str)> {
-        self.scenarios.iter().map(|(project, id)| (project.as_str(), id.as_str())).collect()
+        self.scenarios
+            .iter()
+            .map(|(project, id)| (project.as_str(), id.as_str()))
+            .collect()
     }
 
     /// The gap of `scenarios` after `trigger`, with its commands built from `ctx`.
-    fn new(repo: &Path, ctx: &GateContext, trigger: String, since: DateTime<Utc>, scenarios: Vec<(String, String)>, scoped: bool, chore: Option<ChangeId>) -> Self {
-        let pairs: Vec<(&str, &str)> = scenarios.iter().map(|(project, id)| (project.as_str(), id.as_str())).collect();
+    fn new(
+        repo: &Path,
+        ctx: &GateContext,
+        trigger: String,
+        since: DateTime<Utc>,
+        scenarios: Vec<(String, String)>,
+        scoped: bool,
+        chore: Option<ChangeId>,
+    ) -> Self {
+        let pairs: Vec<(&str, &str)> = scenarios
+            .iter()
+            .map(|(project, id)| (project.as_str(), id.as_str()))
+            .collect();
         let multi_root = multi_root(repo);
         let (commands, remedy) = if scoped {
             (Vec::new(), scoped_reverify_remedy(&pairs))
         } else {
-            (batch_commands(ctx, &pairs, multi_root), reverify_remedy(ctx, &pairs, multi_root))
+            (
+                batch_commands(ctx, &pairs, multi_root),
+                reverify_remedy(ctx, &pairs, multi_root),
+            )
         };
-        Gap { trigger, since, scenarios, scoped, commands, chore, hits: Vec::new(), exempt: Vec::new(), remedy }
+        Gap {
+            trigger,
+            since,
+            scenarios,
+            scoped,
+            commands,
+            chore,
+            hits: Vec::new(),
+            exempt: Vec::new(),
+            remedy,
+        }
     }
 
     /// The `canon evidence add` step this gap names: the batch for the
@@ -124,7 +154,9 @@ impl Gap {
 
     /// The project to pass to `--project`.
     pub fn project(&self) -> &str {
-        self.scenarios.first().map_or("<root>", |(project, _)| project.as_str())
+        self.scenarios
+            .first()
+            .map_or("<root>", |(project, _)| project.as_str())
     }
 
     /// The step's text for `subject` in `canon status`.
@@ -148,23 +180,39 @@ impl Gap {
         // Scenarios with the same scope and the same changed paths are one group.
         let mut groups: Vec<(&str, &[String], Vec<&str>)> = Vec::new();
         for hit in &self.hits {
-            match groups.iter_mut().find(|(key, paths, _)| *key == hit.key && *paths == hit.paths.as_slice()) {
+            match groups
+                .iter_mut()
+                .find(|(key, paths, _)| *key == hit.key && *paths == hit.paths.as_slice())
+            {
                 Some((_, _, scenarios)) => scenarios.push(&hit.scenario),
                 None => groups.push((&hit.key, &hit.paths, vec![&hit.scenario])),
             }
         }
         for (key, paths, scenarios) in groups {
-            let shown = scenarios.iter().take(3).map(|s| format!("`{s}`")).collect::<Vec<_>>().join(", ");
+            let shown = scenarios
+                .iter()
+                .take(3)
+                .map(|s| format!("`{s}`"))
+                .collect::<Vec<_>>()
+                .join(", ");
             let scenarios = match scenarios.len().saturating_sub(3) {
                 0 => shown,
                 more => format!("{shown}, … {more} more"),
             };
-            let first = paths.iter().take(PATHS_SHOWN).map(|p| format!("`{p}`")).collect::<Vec<_>>().join(", ");
+            let first = paths
+                .iter()
+                .take(PATHS_SHOWN)
+                .map(|p| format!("`{p}`"))
+                .collect::<Vec<_>>()
+                .join(", ");
             let more = match paths.len().saturating_sub(PATHS_SHOWN) {
                 0 => String::new(),
                 more => format!(", … {more} more"),
             };
-            note.push_str(&format!("; {scenarios} changed in scope `{key}`: {} path(s) ({first}{more})", paths.len()));
+            note.push_str(&format!(
+                "; {scenarios} changed in scope `{key}`: {} path(s) ({first}{more})",
+                paths.len()
+            ));
         }
         if !self.exempt.is_empty() {
             let mut keys = self.exempt.clone();
@@ -207,12 +255,19 @@ fn chore_approvals(repo: &Path, ctx: &GateContext, subject: &Subject) -> Vec<Cho
         .into_iter()
         .filter_map(|change| {
             let text = std::fs::read_to_string(crate::brief::canon_brief(repo, &change)?).ok()?;
-            if !crate::brief_check::is_chore(&text) || !crate::brief::approval_in(repo, &change, &text).approved() {
+            if !crate::brief_check::is_chore(&text)
+                || !crate::brief::approval_in(repo, &change, &text).approved()
+            {
                 return None;
             }
             let line = canon_ingest::markdown::field(&text, "Approved:")?;
             let at = crate::brief::approved_at(line)?;
-            Some(ChoreApproval { change, at, digest: crate::brief::brief_spec_digest(&text), tree: crate::brief::approval_tree(line).map(str::to_string) })
+            Some(ChoreApproval {
+                change,
+                at,
+                digest: crate::brief::brief_spec_digest(&text),
+                tree: crate::brief::approval_tree(line).map(str::to_string),
+            })
         })
         .collect()
 }
@@ -226,7 +281,12 @@ pub fn scope_warnings(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMemo) 
         return Vec::new();
     }
     let files = code_tree.files(repo);
-    scopes.warnings(files, canon_gate::spec_coverage::latest_scenarios(ctx).into_iter().map(|s| &s.scenario_id))
+    scopes.warnings(
+        files,
+        canon_gate::spec_coverage::latest_scenarios(ctx)
+            .into_iter()
+            .map(|s| &s.scenario_id),
+    )
 }
 
 /// The paths that changed between an evidence record's code tree and now, when that is known.
@@ -254,21 +314,34 @@ pub struct CodeTreeMemo {
 impl CodeTreeMemo {
     /// A memo that computes the tree on first use.
     pub fn lazy() -> Self {
-        Self { tree: std::cell::OnceCell::new(), differ: std::cell::OnceCell::new(), changed: std::cell::RefCell::default(), files: std::cell::OnceCell::new(), live: std::cell::RefCell::default() }
+        Self {
+            tree: std::cell::OnceCell::new(),
+            differ: std::cell::OnceCell::new(),
+            changed: std::cell::RefCell::default(),
+            files: std::cell::OnceCell::new(),
+            live: std::cell::RefCell::default(),
+        }
     }
 
     /// A memo for a tree the command already computed.
     pub fn known(tree: Option<String>) -> Self {
-        Self { tree: std::cell::OnceCell::from(tree), ..Self::lazy() }
+        Self {
+            tree: std::cell::OnceCell::from(tree),
+            ..Self::lazy()
+        }
     }
 
     /// The code tree now, computed on first use.
     pub fn get(&self, repo: &Path) -> Option<&str> {
-        self.tree.get_or_init(|| crate::git_rev::code_tree(repo, None).ok().map(|c| c.tree)).as_deref()
+        self.tree
+            .get_or_init(|| crate::git_rev::code_tree(repo, None).ok().map(|c| c.tree))
+            .as_deref()
     }
 
     fn differ(&self, repo: &Path) -> Option<&crate::git_rev::TreeDiffer> {
-        self.differ.get_or_init(|| crate::git_rev::TreeDiffer::new(repo).ok()).as_ref()
+        self.differ
+            .get_or_init(|| crate::git_rev::TreeDiffer::new(repo).ok())
+            .as_ref()
     }
 
     /// The paths that changed between the code tree `recorded` of commit `sha` and the
@@ -278,14 +351,22 @@ impl CodeTreeMemo {
         if let Some(known) = self.changed.borrow().get(&key) {
             return known.clone();
         }
-        let found = self.differ(repo).and_then(|differ| differ.changed_since(sha, recorded)).map(std::rc::Rc::new);
+        let found = self
+            .differ(repo)
+            .and_then(|differ| differ.changed_since(sha, recorded))
+            .map(std::rc::Rc::new);
         self.changed.borrow_mut().insert(key, found.clone());
         found
     }
 
     /// The files of the working tree's code, for the checks of the scope declarations.
     pub fn files(&self, repo: &Path) -> Option<&[String]> {
-        self.files.get_or_init(|| self.differ(repo).and_then(crate::git_rev::TreeDiffer::files)).as_deref()
+        self.files
+            .get_or_init(|| {
+                self.differ(repo)
+                    .and_then(crate::git_rev::TreeDiffer::files)
+            })
+            .as_deref()
     }
 
     /// Whether the scope `key` stands: one of its patterns matches a file of the code tree
@@ -304,19 +385,37 @@ impl CodeTreeMemo {
 /// that is the current code tree (0.37): `canon status` says so on the chore's
 /// line. The tree is computed only for an approval that recorded one.
 pub fn tree_unchanged(repo: &Path, code_tree: &CodeTreeMemo, change: &ChangeId) -> bool {
-    let Some(text) = crate::brief::canon_brief(repo, change).and_then(|path| std::fs::read_to_string(path).ok()) else { return false };
-    if !crate::brief_check::is_chore(&text) || !crate::brief::approval_in(repo, change, &text).approved() {
+    let Some(text) =
+        crate::brief::canon_brief(repo, change).and_then(|path| std::fs::read_to_string(path).ok())
+    else {
+        return false;
+    };
+    if !crate::brief_check::is_chore(&text)
+        || !crate::brief::approval_in(repo, change, &text).approved()
+    {
         return false;
     }
-    let Some(recorded) = canon_ingest::markdown::field(&text, "Approved:").and_then(crate::brief::approval_tree) else { return false };
+    let Some(recorded) =
+        canon_ingest::markdown::field(&text, "Approved:").and_then(crate::brief::approval_tree)
+    else {
+        return false;
+    };
     code_tree.get(repo) == Some(recorded)
 }
 
 /// Every unmet chore trigger of `subject`. A chore whose approval recorded
 /// the code tree that is the current one (0.37) triggers nothing: the code is
 /// as the approval saw it, whatever tree the scenarios' evidence is on.
-pub fn chore_gaps(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMemo, subject: &Subject) -> Vec<Gap> {
-    judged(repo, ctx, code_tree, subject).into_iter().filter_map(|j| j.gap).collect()
+pub fn chore_gaps(
+    repo: &Path,
+    ctx: &GateContext,
+    code_tree: &CodeTreeMemo,
+    subject: &Subject,
+) -> Vec<Gap> {
+    judged(repo, ctx, code_tree, subject)
+        .into_iter()
+        .filter_map(|j| j.gap)
+        .collect()
 }
 
 /// A scenario a chore asks evidence for although it is scoped (0.38): paths that
@@ -348,29 +447,57 @@ enum Scoped {
     Changed(ScopeHit),
 }
 
-fn scoped(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMemo, scopes: &crate::code_scopes::CodeScopes, scenario: &Scenario) -> Scoped {
-    let Some((key, patterns)) = scopes.of(&scenario.scenario_id) else { return Scoped::Unscoped };
+fn scoped(
+    repo: &Path,
+    ctx: &GateContext,
+    code_tree: &CodeTreeMemo,
+    scopes: &crate::code_scopes::CodeScopes,
+    scenario: &Scenario,
+) -> Scoped {
+    let Some((key, patterns)) = scopes.of(&scenario.scenario_id) else {
+        return Scoped::Unscoped;
+    };
     // A key none of whose patterns matches a file of the code tree declares no scope (fail closed: a misspelt pattern never exempts).
     if !code_tree.key_live(repo, key, patterns) {
         return Scoped::Unscoped;
     }
     let evidence = scenario_evidence(ctx, scenario);
-    let Some(latest) = latest_evidence(&evidence) else { return Scoped::Unscoped };
-    let (Some(sha), Some(tree)) = (latest.evidence_sha.as_ref(), latest.code_tree.as_deref()) else { return Scoped::Unscoped };
-    let Some(changed) = code_tree.changed(repo, sha.as_str(), tree) else { return Scoped::Unscoped };
+    let Some(latest) = latest_evidence(&evidence) else {
+        return Scoped::Unscoped;
+    };
+    let (Some(sha), Some(tree)) = (latest.evidence_sha.as_ref(), latest.code_tree.as_deref())
+    else {
+        return Scoped::Unscoped;
+    };
+    let Some(changed) = code_tree.changed(repo, sha.as_str(), tree) else {
+        return Scoped::Unscoped;
+    };
     let globs = crate::code_scopes::compile(patterns);
-    let inside: Vec<String> = changed.iter().filter(|path| globs.iter().any(|glob| glob.matches(path))).cloned().collect();
+    let inside: Vec<String> = changed
+        .iter()
+        .filter(|path| globs.iter().any(|glob| glob.matches(path)))
+        .cloned()
+        .collect();
     if inside.is_empty() {
         Scoped::Exempt(key.to_string())
     } else {
-        Scoped::Changed(ScopeHit { scenario: scenario.scenario_id.as_str().to_string(), key: key.to_string(), paths: inside })
+        Scoped::Changed(ScopeHit {
+            scenario: scenario.scenario_id.as_str().to_string(),
+            key: key.to_string(),
+            paths: inside,
+        })
     }
 }
 
 /// The one rule behind [`chore_gaps`] and [`chore_exemptions`] (0.38): the 0.37
 /// set of scenarios a chore asks evidence for, less each scenario with a code
 /// scope whose paths changed since its latest evidence lie all outside it.
-fn judged(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMemo, subject: &Subject) -> Vec<Judged> {
+fn judged(
+    repo: &Path,
+    ctx: &GateContext,
+    code_tree: &CodeTreeMemo,
+    subject: &Subject,
+) -> Vec<Judged> {
     let approvals = chore_approvals(repo, ctx, subject);
     if approvals.is_empty() {
         return Vec::new();
@@ -382,35 +509,67 @@ fn judged(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMemo, subject: &Su
     approvals
         .into_iter()
         .filter(|approval| !approval.saw(current))
-        .map(|ChoreApproval { change, at: since, .. }| {
-            let mut needed: Vec<(String, String)> = Vec::new();
-            let mut hits = Vec::new();
-            let mut exempt = Vec::new();
-            for scenario in scenarios_without_evidence_after_on_code(ctx, &subject.subject_id, since, current) {
-                match scoped(repo, ctx, code_tree, &scopes, scenario) {
-                    Scoped::Exempt(key) => exempt.push(key),
-                    Scoped::Changed(hit) => {
-                        hits.push(hit);
-                        needed.push((scenario.project_id.as_str().to_string(), scenario.scenario_id.as_str().to_string()));
+        .map(
+            |ChoreApproval {
+                 change, at: since, ..
+             }| {
+                let mut needed: Vec<(String, String)> = Vec::new();
+                let mut hits = Vec::new();
+                let mut exempt = Vec::new();
+                for scenario in scenarios_without_evidence_after_on_code(
+                    ctx,
+                    &subject.subject_id,
+                    since,
+                    current,
+                ) {
+                    match scoped(repo, ctx, code_tree, &scopes, scenario) {
+                        Scoped::Exempt(key) => exempt.push(key),
+                        Scoped::Changed(hit) => {
+                            hits.push(hit);
+                            needed.push((
+                                scenario.project_id.as_str().to_string(),
+                                scenario.scenario_id.as_str().to_string(),
+                            ));
+                        }
+                        Scoped::Unscoped => needed.push((
+                            scenario.project_id.as_str().to_string(),
+                            scenario.scenario_id.as_str().to_string(),
+                        )),
                     }
-                    Scoped::Unscoped => needed.push((scenario.project_id.as_str().to_string(), scenario.scenario_id.as_str().to_string())),
                 }
-            }
-            let gap = (!needed.is_empty()).then(|| {
-                let mut gap = Gap::new(repo, ctx, format!("chore change `{}` approved", change.as_str()), since, needed, false, Some(change.clone()));
-                gap.hits = hits;
-                gap.exempt = exempt.clone();
-                gap
-            });
-            Judged { change, gap, exempt }
-        })
+                let gap = (!needed.is_empty()).then(|| {
+                    let mut gap = Gap::new(
+                        repo,
+                        ctx,
+                        format!("chore change `{}` approved", change.as_str()),
+                        since,
+                        needed,
+                        false,
+                        Some(change.clone()),
+                    );
+                    gap.hits = hits;
+                    gap.exempt.clone_from(&exempt);
+                    gap
+                });
+                Judged {
+                    change,
+                    gap,
+                    exempt,
+                }
+            },
+        )
         .collect()
 }
 
 /// The scenarios an approved chore of `subject` does not ask evidence for by code scope (0.38),
 /// per chore: how many, and by which `code_scopes` keys, sorted. `canon status` says it on the
 /// chore's line and `canon gate check` as an advisory.
-pub fn chore_exemptions(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMemo, subject: &Subject) -> Vec<(ChangeId, usize, Vec<String>)> {
+pub fn chore_exemptions(
+    repo: &Path,
+    ctx: &GateContext,
+    code_tree: &CodeTreeMemo,
+    subject: &Subject,
+) -> Vec<(ChangeId, usize, Vec<String>)> {
     judged(repo, ctx, code_tree, subject)
         .into_iter()
         .filter(|j| !j.exempt.is_empty())
@@ -435,17 +594,42 @@ fn multi_root(repo: &Path) -> bool {
 /// policy asks no one to review. A chore that asks for no evidence because its
 /// approval saw the current code tree (0.37) needs a review of that code
 /// ([`change_review_gap`]'s `on_tree`).
-pub fn chore_review_gaps(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMemo, subject: &Subject) -> Vec<(ChangeId, String)> {
-    let Some((rr, _)) = active_require_review(ctx).filter(|(rr, _)| rr.covers(SubjectStatus::Shipped)) else { return Vec::new() };
+pub fn chore_review_gaps(
+    repo: &Path,
+    ctx: &GateContext,
+    code_tree: &CodeTreeMemo,
+    subject: &Subject,
+) -> Vec<(ChangeId, String)> {
+    let Some((rr, _)) =
+        active_require_review(ctx).filter(|(rr, _)| rr.covers(SubjectStatus::Shipped))
+    else {
+        return Vec::new();
+    };
     let approvals = chore_approvals(repo, ctx, subject);
     // Computed only for an approval that recorded a tree.
-    let current = approvals.iter().any(|approval| approval.tree.is_some()).then(|| code_tree.get(repo)).flatten();
+    let current = approvals
+        .iter()
+        .any(|approval| approval.tree.is_some())
+        .then(|| code_tree.get(repo))
+        .flatten();
     approvals
         .into_iter()
         .filter(|approval| !reviewed_scenario_by_scenario_since(ctx, subject, approval.at))
         .filter_map(|approval| {
-            let on_tree = if approval.saw(current) { approval.tree.as_deref() } else { None };
-            change_review_gap(ctx, subject, &approval.change, &approval.digest, rr.distinct_actor, on_tree).map(|why| (approval.change.clone(), why))
+            let on_tree = if approval.saw(current) {
+                approval.tree.as_deref()
+            } else {
+                None
+            };
+            change_review_gap(
+                ctx,
+                subject,
+                &approval.change,
+                &approval.digest,
+                rr.distinct_actor,
+                on_tree,
+            )
+            .map(|why| (approval.change.clone(), why))
         })
         .collect()
 }
@@ -457,12 +641,19 @@ pub fn chore_review_gaps(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMem
 /// reviewed before 0.23, so a repo upgraded with such a chore shipped
 /// stays green; the per-scenario reviews' own independence and currency
 /// are the scenario rule's.
-fn reviewed_scenario_by_scenario_since(ctx: &GateContext, subject: &Subject, since: DateTime<Utc>) -> bool {
+fn reviewed_scenario_by_scenario_since(
+    ctx: &GateContext,
+    subject: &Subject,
+    since: DateTime<Utc>,
+) -> bool {
     let reviews = canon_gate::review_gate::current_reviews(ctx);
     let evidenced: Vec<_> = canon_gate::spec_coverage::subject_scenarios(ctx, &subject.subject_id)
         .into_iter()
         .filter_map(|scenario| {
-            let latest = canon_gate::freshness::scenario_evidence(ctx, scenario).into_iter().map(|e| e.envelope.at).max()?;
+            let latest = canon_gate::freshness::scenario_evidence(ctx, scenario)
+                .into_iter()
+                .map(|e| e.envelope.at)
+                .max()?;
             Some((scenario, latest))
         })
         .collect();
@@ -481,16 +672,45 @@ fn reviewed_scenario_by_scenario_since(ctx: &GateContext, subject: &Subject, sin
 /// Every unmet trigger of `subject`, for `canon status`: the chore
 /// triggers and, when `require_review.block_on_findings` is on, the
 /// fixed blockers on its changes.
-pub fn gaps(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMemo, subject: &Subject) -> Vec<Gap> {
+pub fn gaps(
+    repo: &Path,
+    ctx: &GateContext,
+    code_tree: &CodeTreeMemo,
+    subject: &Subject,
+) -> Vec<Gap> {
     let mut gaps = chore_gaps(repo, ctx, code_tree, subject);
     if active_require_review(ctx).is_some_and(|(rr, _)| rr.block_on_findings) {
         let changes = subject_change_ids(ctx, subject);
-        for fixed in fixed_blockers(ctx).into_iter().filter(|f| changes.contains(&f.finding.change_id)) {
-            let scenarios: Vec<(String, String)> =
-                fixed.unmet(ctx, &subject.subject_id).into_iter().map(|s| (s.project_id.as_str().to_string(), s.scenario_id.as_str().to_string())).collect();
+        for fixed in fixed_blockers(ctx)
+            .into_iter()
+            .filter(|f| changes.contains(&f.finding.change_id))
+        {
+            let scenarios: Vec<(String, String)> = fixed
+                .unmet(ctx, &subject.subject_id)
+                .into_iter()
+                .map(|s| {
+                    (
+                        s.project_id.as_str().to_string(),
+                        s.scenario_id.as_str().to_string(),
+                    )
+                })
+                .collect();
             if !scenarios.is_empty() {
                 let f = fixed.finding;
-                gaps.push(Gap::new(repo, ctx, format!("blocker finding {}#{}.{} was closed fixed", f.change_id.as_str(), f.round, f.seq), fixed.closed, scenarios, fixed.is_scoped(), None));
+                gaps.push(Gap::new(
+                    repo,
+                    ctx,
+                    format!(
+                        "blocker finding {}#{}.{} was closed fixed",
+                        f.change_id.as_str(),
+                        f.round,
+                        f.seq
+                    ),
+                    fixed.closed,
+                    scenarios,
+                    fixed.is_scoped(),
+                    None,
+                ));
             }
         }
     }
@@ -499,14 +719,25 @@ pub fn gaps(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMemo, subject: &
 
 /// The `verifying → shipped` violations of the chore trigger: one
 /// `uncovered-cell` per unapproved-by-evidence chore, naming `subject`.
-pub fn chore_violations(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMemo, subject: &Subject) -> Vec<Violation> {
-    let reviews = chore_review_gaps(repo, ctx, code_tree, subject).into_iter().map(|(change, why)| {
-        Violation::new(
-            FailureClass::UnreviewedPromotion,
-            subject.subject_id.as_str(),
-            format!("chore change `{}` approved: {why}; {}", change.as_str(), chore_review_remedy(&change))
-        )
-    });
+pub fn chore_violations(
+    repo: &Path,
+    ctx: &GateContext,
+    code_tree: &CodeTreeMemo,
+    subject: &Subject,
+) -> Vec<Violation> {
+    let reviews = chore_review_gaps(repo, ctx, code_tree, subject)
+        .into_iter()
+        .map(|(change, why)| {
+            Violation::new(
+                FailureClass::UnreviewedPromotion,
+                subject.subject_id.as_str(),
+                format!(
+                    "chore change `{}` approved: {why}; {}",
+                    change.as_str(),
+                    chore_review_remedy(&change)
+                ),
+            )
+        });
     chore_gaps(repo, ctx, code_tree, subject)
         .into_iter()
         .map(|gap| {
@@ -541,7 +772,13 @@ pub fn chore_review_remedy(change: &ChangeId) -> String {
 /// report paths, [`Gap::commands`]) and what follows it, or, when every such
 /// refusal is for a finding that names its scenarios, the per-scenario
 /// command.
-pub fn hint(repo: &Path, ctx: Option<&GateContext>, code_tree: &CodeTreeMemo, subject: &Subject, violations: &[&Violation]) -> Option<String> {
+pub fn hint(
+    repo: &Path,
+    ctx: Option<&GateContext>,
+    code_tree: &CodeTreeMemo,
+    subject: &Subject,
+    violations: &[&Violation],
+) -> Option<String> {
     let reverify: Vec<&&Violation> = violations.iter().filter(|v| is_reverify(v)).collect();
     if reverify.is_empty() {
         return None;
@@ -555,17 +792,28 @@ pub fn hint(repo: &Path, ctx: Option<&GateContext>, code_tree: &CodeTreeMemo, su
         [one] => format!("record the suite again for the scenarios named: `{one}`"),
         many => format!("record the suite again for the scenarios named, once per spec root: {}", many.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join("; ")),
     };
-    let review = chore_review_commands(repo, ctx, subject).first().map_or_else(
-        String::new,
-        |change| format!("; a chore also needs its change-level review (`canon reviews change {change}`)"),
-    );
+    let review = chore_review_commands(repo, ctx, subject)
+        .first()
+        .map_or_else(String::new, |change| {
+            format!(
+                "; a chore also needs its change-level review (`canon reviews change {change}`)"
+            )
+        });
     Some(format!("{how}; reviews stay current while a scenario's verdict and checks are unchanged{review}, then ship"))
 }
 
 /// The batch commands of every whole-suite gap of `subject`, each once.
-pub fn batch_commands_of(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMemo, subject: &Subject) -> Vec<String> {
+pub fn batch_commands_of(
+    repo: &Path,
+    ctx: &GateContext,
+    code_tree: &CodeTreeMemo,
+    subject: &Subject,
+) -> Vec<String> {
     let mut commands: Vec<String> = Vec::new();
-    for gap in gaps(repo, ctx, code_tree, subject).into_iter().filter(|g| !g.scoped) {
+    for gap in gaps(repo, ctx, code_tree, subject)
+        .into_iter()
+        .filter(|g| !g.scoped)
+    {
         for command in gap.commands {
             if !commands.contains(&command) {
                 commands.push(command);
@@ -577,5 +825,10 @@ pub fn batch_commands_of(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMem
 
 /// The chore changes of `subject` whose approval is on record, by slug.
 fn chore_review_commands(repo: &Path, ctx: Option<&GateContext>, subject: &Subject) -> Vec<String> {
-    ctx.map_or_default(|ctx| chore_approvals(repo, ctx, subject).into_iter().map(|approval| approval.change.as_str().to_string()).collect())
+    ctx.map_or_default(|ctx| {
+        chore_approvals(repo, ctx, subject)
+            .into_iter()
+            .map(|approval| approval.change.as_str().to_string())
+            .collect()
+    })
 }

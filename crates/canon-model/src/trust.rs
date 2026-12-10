@@ -36,7 +36,11 @@ pub enum TrustLifecycle {
 }
 
 impl TrustLifecycle {
-    pub const ALL: [TrustLifecycle; 3] = [TrustLifecycle::Draft, TrustLifecycle::Reviewed, TrustLifecycle::Ratified];
+    pub const ALL: [TrustLifecycle; 3] = [
+        TrustLifecycle::Draft,
+        TrustLifecycle::Reviewed,
+        TrustLifecycle::Ratified,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -67,11 +71,19 @@ pub struct FlaggedOverlay {
 
 impl FlaggedOverlay {
     pub fn clear() -> Self {
-        Self { flagged: false, flagged_by: None, flagged_at: None }
+        Self {
+            flagged: false,
+            flagged_by: None,
+            flagged_at: None,
+        }
     }
 
     pub fn set(by: Actor, at: chrono::DateTime<chrono::Utc>) -> Self {
-        Self { flagged: true, flagged_by: Some(by), flagged_at: Some(at) }
+        Self {
+            flagged: true,
+            flagged_by: Some(by),
+            flagged_at: Some(at),
+        }
     }
 }
 
@@ -85,7 +97,10 @@ mod tests {
         for lifecycle in TrustLifecycle::ALL {
             let json = serde_json::to_value(lifecycle).unwrap();
             assert_eq!(json, serde_json::json!(lifecycle.as_str()));
-            assert_eq!(TrustLifecycle::from_str_exact(lifecycle.as_str()), Some(lifecycle));
+            assert_eq!(
+                TrustLifecycle::from_str_exact(lifecycle.as_str()),
+                Some(lifecycle)
+            );
         }
     }
 

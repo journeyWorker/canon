@@ -30,7 +30,9 @@ use serde::{Deserialize, Serialize};
 /// decision 9). Renaming a variant's [`FailureClass::as_str`] value is
 /// a coordinated migration (fixtures + hooks in the same change) —
 /// never a silent rename.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "kebab-case")]
 pub enum FailureClass {
     /// A policy-derived required cell has no evidence record at all
@@ -182,7 +184,11 @@ pub struct Violation {
 
 impl Violation {
     pub fn new(class: FailureClass, subject: impl Into<String>, detail: impl Into<String>) -> Self {
-        Self { class, subject: subject.into(), detail: detail.into() }
+        Self {
+            class,
+            subject: subject.into(),
+            detail: detail.into(),
+        }
     }
 
     /// The grep-stable wire line: `"{class} {subject} — {detail}"`
@@ -217,7 +223,10 @@ mod tests {
         let from_enum: Vec<&str> = FailureClass::ALL.iter().map(|c| c.as_str()).collect();
         assert_eq!(from_enum, FAILURE_CLASSES.to_vec());
         for &s in &FAILURE_CLASSES {
-            assert_eq!(FailureClass::from_str_exact(s).map(FailureClass::as_str), Some(s));
+            assert_eq!(
+                FailureClass::from_str_exact(s).map(FailureClass::as_str),
+                Some(s)
+            );
         }
         assert_eq!(FailureClass::from_str_exact("not-a-real-class"), None);
     }
@@ -235,16 +244,33 @@ mod tests {
 
     #[test]
     fn violation_line_matches_parity_wire_format() {
-        let v = Violation::new(FailureClass::UncoveredCell, "world.place-lock.02", "no evidence record for this cell");
-        assert_eq!(v.line(), "uncovered-cell world.place-lock.02 — no evidence record for this cell");
-        assert_eq!(v.pair(), (FailureClass::UncoveredCell, "world.place-lock.02".to_string()));
+        let v = Violation::new(
+            FailureClass::UncoveredCell,
+            "world.place-lock.02",
+            "no evidence record for this cell",
+        );
+        assert_eq!(
+            v.line(),
+            "uncovered-cell world.place-lock.02 — no evidence record for this cell"
+        );
+        assert_eq!(
+            v.pair(),
+            (
+                FailureClass::UncoveredCell,
+                "world.place-lock.02".to_string()
+            )
+        );
     }
 
     #[test]
     fn all_has_exactly_eleven_classes_no_duplicates() {
         let mut seen = std::collections::HashSet::new();
         for class in FailureClass::ALL {
-            assert!(seen.insert(class.as_str()), "duplicate failure class: {}", class.as_str());
+            assert!(
+                seen.insert(class.as_str()),
+                "duplicate failure class: {}",
+                class.as_str()
+            );
         }
         assert_eq!(seen.len(), 11);
     }

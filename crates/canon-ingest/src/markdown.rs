@@ -40,11 +40,18 @@ pub fn field_index(text: &str, key: &str) -> Option<usize> {
 /// other byte, line endings included, is kept.
 pub fn without_field(text: &str, key: &str) -> String {
     let dropped: Vec<usize> = field_lines(text, key).map(|(index, _)| index).collect();
-    text.split_inclusive('\n').enumerate().filter(|(index, _)| !dropped.contains(index)).map(|(_, line)| line).collect()
+    text.split_inclusive('\n')
+        .enumerate()
+        .filter(|(index, _)| !dropped.contains(index))
+        .map(|(_, line)| line)
+        .collect()
 }
 
 /// Every line [`field`] reads for `key`, with its 0-based line index.
-fn field_lines<'t, 'k>(text: &'t str, key: &'k str) -> impl Iterator<Item = (usize, &'t str)> + use<'t, 'k> {
+fn field_lines<'t, 'k>(
+    text: &'t str,
+    key: &'k str,
+) -> impl Iterator<Item = (usize, &'t str)> + use<'t, 'k> {
     let mut fence: Option<(char, usize)> = None;
     let mut in_comment = false;
     text.lines().enumerate().filter_map(move |(index, line)| {
@@ -54,14 +61,21 @@ fn field_lines<'t, 'k>(text: &'t str, key: &'k str) -> impl Iterator<Item = (usi
                     fence = Some((ch, run));
                     return None;
                 }
-                (Some((open_ch, open_run)), Some((ch, run, true))) if ch == open_ch && run >= open_run => {
+                (Some((open_ch, open_run)), Some((ch, run, true)))
+                    if ch == open_ch && run >= open_run =>
+                {
                     fence = None;
                     return None;
                 }
                 (Some(_), _) => return None,
                 (None, None) => {}
             }
-            if let Some(value) = line.trim_start().strip_prefix(key).map(str::trim).filter(|rest| !rest.is_empty()) {
+            if let Some(value) = line
+                .trim_start()
+                .strip_prefix(key)
+                .map(str::trim)
+                .filter(|rest| !rest.is_empty())
+            {
                 in_comment = comment_open_after(line, in_comment);
                 return Some((index, value));
             }

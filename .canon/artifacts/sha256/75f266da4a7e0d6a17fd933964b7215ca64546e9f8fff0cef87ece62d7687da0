@@ -1,0 +1,42 @@
+   Compiling canon-cli v0.52.1 (/scratch/review053/crates/canon-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.64s
+────────────
+ Nextest run ID 502a16d9-b01a-495d-9dab-1c87efef8c29 with nextest profile: default
+    Starting 1 test across 1 binary (534 tests skipped)
+        FAIL [   0.029s] (1/1) canon-cli evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once
+  stdout ───
+
+    running 1 test
+    test evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once ... FAILED
+
+    failures:
+
+    failures:
+        evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 534 filtered out; finished in 0.01s
+
+  stderr ───
+
+    thread 'evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once' (2530790) panicked at crates/canon-cli/src/evidence_attach.rs:1953:9:
+    assertion `left == right` failed
+      left: [("cart.add.01 adds \"a\" & 'b' AB", "cart > totals", Passed), ("cart.add.02 two\nlines, one literal break", "cart", Passed), ("cart.add.03 fails <1>", "cart", Failed), ("cart.add.04 skipped", "cart", Skipped), ("cart.add.05 error & skip", "", Failed), ("a <b>", "cart", Passed)]
+     right: [("cart.add.01 adds \"a\" & 'b' AB", "cart > totals", Passed), ("cart.add.02 two\nlines, one literal break", "cart", Passed), ("cart.add.03 fails <1>", "cart", Failed), ("cart.add.04 skipped", "cart", Skipped), ("cart.add.05 error & skip", "", Failed), ("a &lt;b&gt;", "cart", Passed)]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [   0.035s] 1 test run: 0 passed, 1 failed, 534 skipped
+        FAIL [   0.029s] (1/1) canon-cli evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once
+error: test run failed
+
+=== mr21_attribute_second_unescape: MUTATED exit=100
+=== mr21_attribute_second_unescape: reverted; git status --short: ''
+   Compiling canon-cli v0.52.1 (/scratch/review053/crates/canon-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.45s
+────────────
+ Nextest run ID f516a253-6a1b-4445-9f9c-231ea5860d8d with nextest profile: default
+    Starting 1 test across 1 binary (534 tests skipped)
+        PASS [   0.025s] (1/1) canon-cli evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once
+────────────
+     Summary [   0.031s] 1 test run: 1 passed, 534 skipped
+=== mr21_attribute_second_unescape: REVERTED exit=0

@@ -38,9 +38,17 @@ mod tests {
     #[test]
     fn policy_file_keeps_arbitrary_content_alongside_envelope() {
         let mut content = BTreeMap::new();
-        content.insert("platforms_active".to_string(), serde_json::json!(["macos", "web-chrome"]));
+        content.insert(
+            "platforms_active".to_string(),
+            serde_json::json!(["macos", "web-chrome"]),
+        );
         let file = PolicyFile {
-            envelope: FamilyEnvelope::new(1, PolicyKind::Policy, Utc::now(), Actor::new_unattributed("canon-fmt")),
+            envelope: FamilyEnvelope::new(
+                1,
+                PolicyKind::Policy,
+                Utc::now(),
+                Actor::new_unattributed("canon-fmt"),
+            ),
             content,
         };
         let json = serde_json::to_value(&file).unwrap();

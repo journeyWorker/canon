@@ -23,7 +23,9 @@ use std::any::TypeId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-use atip::doc::{Constraint, Effect, Level, On, OperationDoc, Output, TreeDoc, Validator, ValueType};
+use atip::doc::{
+    Constraint, Effect, Level, On, OperationDoc, Output, TreeDoc, Validator, ValueType,
+};
 use atip::{ArgRow, Catalog, Collection, Op, Projection, Table};
 use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Command};
@@ -90,7 +92,6 @@ pub const INTERNAL_ENV: &[&str] = &[
     "CANON_WITNESS_DIR",
 ];
 
-
 /// Every `CANON_*` variable the spec names.
 pub fn env_var_names() -> impl Iterator<Item = &'static str> {
     ENV_VARS.iter().map(|v| v.name)
@@ -156,7 +157,15 @@ const DEFAULT_NOTES: &[(&str, &str, &str)] = &[
 ];
 
 fn default_note(command: &str, name: &str) -> Option<&'static str> {
-    DEFAULT_NOTES.iter().find(|(scope, known, _)| *scope == command && *known == name).or_else(|| DEFAULT_NOTES.iter().find(|(scope, known, _)| *scope == "*" && *known == name)).map(|(_, _, note)| *note)
+    DEFAULT_NOTES
+        .iter()
+        .find(|(scope, known, _)| *scope == command && *known == name)
+        .or_else(|| {
+            DEFAULT_NOTES
+                .iter()
+                .find(|(scope, known, _)| *scope == "*" && *known == name)
+        })
+        .map(|(_, _, note)| *note)
 }
 
 /// The collections (ATIP-0018 1.2), in the order the tree lists them, a parent before its child: `(name, singleton, parent)`.
@@ -223,17 +232,36 @@ pub const REQUIRED: &[(&str, &[&str])] = &[
     ("context-packs create", &["manifest"]),
     ("context-packs get", &["id"]),
     ("context-packs verify", &["id"]),
-    ("divergences accept", &["scenarios", "reason", "tracking", "actor"]),
+    (
+        "divergences accept",
+        &["scenarios", "reason", "tracking", "actor"],
+    ),
     ("divergences add", &["scenario", "actor"]),
-    ("divergences defer", &["scenario", "actor", "reason", "expiry"]),
+    (
+        "divergences defer",
+        &["scenario", "actor", "reason", "expiry"],
+    ),
     ("divergences resolve", &["scenario", "actor"]),
     ("evidence add-all", &["report"]),
     ("evidence approval-payload", &["approver", "approvalAt"]),
-    ("evidence audit", &["scenario", "ref", "evaluator", "evaluatorVersion", "evaluatorDigest", "auditResult"]),
+    (
+        "evidence audit",
+        &[
+            "scenario",
+            "ref",
+            "evaluator",
+            "evaluatorVersion",
+            "evaluatorDigest",
+            "auditResult",
+        ],
+    ),
     ("export", &["kind"]),
     ("features create", &["id", "title"]),
     ("findings close", &["id", "disposition"]),
-    ("findings create", &["change", "round", "seq", "severity", "actor", "summary"]),
+    (
+        "findings create",
+        &["change", "round", "seq", "severity", "actor", "summary"],
+    ),
     ("findings list", &["change"]),
     ("plugins sync", &["id"]),
     ("policy approve", &["approver"]),
@@ -248,16 +276,25 @@ pub const REQUIRED: &[(&str, &[&str])] = &[
     ("remote logout", &["url"]),
     ("report snapshot", &["dir"]),
     ("retrieve", &["forRole"]),
-    ("reviews brief", &["change", "actor", "round", "verdict", "digest"]),
+    (
+        "reviews brief",
+        &["change", "actor", "round", "verdict", "digest"],
+    ),
     ("reviews change", &["change", "actor"]),
     ("reviews scenario", &["scenarios", "actor"]),
     ("runs create", &["regime"]),
     ("runs end", &["id", "runOutcome"]),
     ("scenarios create", &["id", "title"]),
     ("search", &["text"]),
-    ("strategies approval-payload", &["id", "evaluation", "approver", "approvalAt"]),
+    (
+        "strategies approval-payload",
+        &["id", "evaluation", "approver", "approvalAt"],
+    ),
     ("strategies promote", &["id"]),
-    ("strategies rollback", &["id", "reason", "actor", "signatureFile", "approvalAt"]),
+    (
+        "strategies rollback",
+        &["id", "reason", "actor", "signatureFile", "approvalAt"],
+    ),
     ("subjects adopt", &["id", "change"]),
     ("subjects create", &["id", "domain", "title"]),
     ("subjects get", &["id"]),
@@ -299,8 +336,14 @@ pub fn built_root() -> Command {
 /// `skills` collection.
 fn leaves(root: &Command) -> Vec<(String, &Command)> {
     let mut out = Vec::new();
-    for cmd in root.get_subcommands().filter(|cmd| !matches!(cmd.get_name(), "help" | "schema" | "skills")) {
-        let subs: Vec<&Command> = cmd.get_subcommands().filter(|sub| sub.get_name() != "help").collect();
+    for cmd in root
+        .get_subcommands()
+        .filter(|cmd| !matches!(cmd.get_name(), "help" | "schema" | "skills"))
+    {
+        let subs: Vec<&Command> = cmd
+            .get_subcommands()
+            .filter(|sub| sub.get_name() != "help")
+            .collect();
         if subs.is_empty() {
             out.push((cmd.get_name().to_string(), cmd));
         }
@@ -313,10 +356,26 @@ fn leaves(root: &Command) -> Vec<(String, &Command)> {
 
 /// clap's `--help` and `--version`, and the transport flags `--json` and `--input` (ATIP-0033 4): no argument of an operation.
 fn is_transport(arg: &Arg) -> bool {
-    matches!(arg.get_action(), ArgAction::Help | ArgAction::HelpShort | ArgAction::HelpLong | ArgAction::Version) || (!arg.is_positional() && matches!(arg.get_long(), Some("json" | "input")))
+    matches!(
+        arg.get_action(),
+        ArgAction::Help | ArgAction::HelpShort | ArgAction::HelpLong | ArgAction::Version
+    ) || (!arg.is_positional() && matches!(arg.get_long(), Some("json" | "input")))
 }
 
-const INTEGERS: [fn() -> TypeId; 12] = [TypeId::of::<i8>, TypeId::of::<i16>, TypeId::of::<i32>, TypeId::of::<i64>, TypeId::of::<u8>, TypeId::of::<u16>, TypeId::of::<u32>, TypeId::of::<u64>, TypeId::of::<isize>, TypeId::of::<usize>, TypeId::of::<i128>, TypeId::of::<u128>];
+const INTEGERS: [fn() -> TypeId; 12] = [
+    TypeId::of::<i8>,
+    TypeId::of::<i16>,
+    TypeId::of::<i32>,
+    TypeId::of::<i64>,
+    TypeId::of::<u8>,
+    TypeId::of::<u16>,
+    TypeId::of::<u32>,
+    TypeId::of::<u64>,
+    TypeId::of::<isize>,
+    TypeId::of::<usize>,
+    TypeId::of::<i128>,
+    TypeId::of::<u128>,
+];
 
 fn parses_integer(arg: &Arg) -> bool {
     let id = arg.get_value_parser().type_id();
@@ -329,8 +388,15 @@ fn is_custom_parser(arg: &Arg) -> bool {
     let parser = arg.get_value_parser();
     let id = parser.type_id();
     let float = id == TypeId::of::<f32>() || id == TypeId::of::<f64>();
-    let builtin = matches!(format!("{parser:?}").as_str(), "ValueParser::string" | "ValueParser::os_string" | "ValueParser::path_buf");
-    arg.get_action().takes_values() && arg.get_possible_values().is_empty() && !parses_integer(arg) && !float && !builtin
+    let builtin = matches!(
+        format!("{parser:?}").as_str(),
+        "ValueParser::string" | "ValueParser::os_string" | "ValueParser::path_buf"
+    );
+    arg.get_action().takes_values()
+        && arg.get_possible_values().is_empty()
+        && !parses_integer(arg)
+        && !float
+        && !builtin
 }
 
 /// The name canon's argument tables (`crate::arg_rules`) key an argument by: its long option, or the operand's own name.
@@ -340,14 +406,19 @@ fn table_name(arg: &Arg) -> String {
 
 /// The catalog name of the argument the tables call `name` in `cmd`.
 fn catalog_name(cmd: &Command, name: &str) -> String {
-    cmd.get_arguments().find(|arg| arg.get_long() == Some(name) || table_name(arg) == name).map_or_else(|| name.to_string(), atip::id::clap_argument_name)
+    cmd.get_arguments()
+        .find(|arg| arg.get_long() == Some(name) || table_name(arg) == name)
+        .map_or_else(|| name.to_string(), atip::id::clap_argument_name)
 }
 
 /// The table's row for the argument `arg` of `path`: the type of a parser of canon's own, the domain, the note of a default
 /// computed at run time, and `required`. `None` when the table says nothing of it.
 fn arg_row(path: &str, arg: &Arg) -> Built<Option<ArgRow>> {
     let name = atip::id::clap_argument_name(arg);
-    let value_name = arg.get_value_names().and_then(<[clap::builder::Str]>::first).map(ToString::to_string);
+    let value_name = arg
+        .get_value_names()
+        .and_then(<[clap::builder::Str]>::first)
+        .map(ToString::to_string);
     let mut row = ArgRow::new();
     let mut said = false;
     if is_custom_parser(arg) {
@@ -357,12 +428,16 @@ fn arg_row(path: &str, arg: &Arg) -> Built<Option<ArgRow>> {
         said = true;
     }
     if arg.get_action().takes_values() && arg.get_possible_values().is_empty() {
-        if let Some(domain) = crate::arg_rules::domain_for(path, &table_name(arg), value_name.as_deref()) {
+        if let Some(domain) =
+            crate::arg_rules::domain_for(path, &table_name(arg), value_name.as_deref())
+        {
             row = row.domain(domain.domain.to_value());
             said = true;
         }
     }
-    let required = REQUIRED.iter().any(|(command, names)| *command == path && names.contains(&name.as_str()));
+    let required = REQUIRED
+        .iter()
+        .any(|(command, names)| *command == path && names.contains(&name.as_str()));
     if required {
         row = row.required(true);
         said = true;
@@ -378,25 +453,43 @@ fn arg_row(path: &str, arg: &Arg) -> Built<Option<ArgRow>> {
 /// Whether two constraints state one relation: the same rule over the same arguments.
 fn same_relation(a: &Constraint, b: &Constraint) -> bool {
     let set = |names: &[String]| names.iter().cloned().collect::<BTreeSet<String>>();
-    a.rule == b.rule && set(&a.names) == set(&b.names) && a.when == b.when && set(&a.targets) == set(&b.targets)
+    a.rule == b.rule
+        && set(&a.names) == set(&b.names)
+        && a.when == b.when
+        && set(&a.targets) == set(&b.targets)
 }
 
 /// A rule of canon's argument tables as the catalog's constraint, its arguments by their catalog names.
 fn constraint_of(cmd: &Command, rule: &crate::arg_rules::Rule) -> Built<Constraint> {
     use atip::doc::Rule as RuleKind;
-    let names = |list: &[&str]| list.iter().map(|name| catalog_name(cmd, name)).collect::<Vec<_>>();
-    let conditional = || rule.when.ok_or_else(|| format!("a `{:?}` rule names no condition", rule.kind));
+    let names = |list: &[&str]| {
+        list.iter()
+            .map(|name| catalog_name(cmd, name))
+            .collect::<Vec<_>>()
+    };
+    let conditional = || {
+        rule.when
+            .ok_or_else(|| format!("a `{:?}` rule names no condition", rule.kind))
+    };
     let mut constraint = match rule.kind {
         RuleKind::AtLeastOne => Constraint::at_least_one(names(rule.names)),
         RuleKind::ExactlyOne => Constraint::exactly_one(names(rule.names)),
         RuleKind::AtMostOne => Constraint::at_most_one(names(rule.names)),
         RuleKind::Requires => {
             let when = conditional()?;
-            Constraint::requires(catalog_name(cmd, when.name), when.values.iter().map(|value| json!(value)).collect(), names(rule.then))
+            Constraint::requires(
+                catalog_name(cmd, when.name),
+                when.values.iter().map(|value| json!(value)).collect(),
+                names(rule.then),
+            )
         }
         RuleKind::Forbids => {
             let when = conditional()?;
-            Constraint::forbids(catalog_name(cmd, when.name), when.values.iter().map(|value| json!(value)).collect(), names(rule.then))
+            Constraint::forbids(
+                catalog_name(cmd, when.name),
+                when.values.iter().map(|value| json!(value)).collect(),
+                names(rule.then),
+            )
         }
     };
     constraint.code = rule.code.map(str::to_string);
@@ -409,11 +502,15 @@ fn constraint_of(cmd: &Command, rule: &crate::arg_rules::Rule) -> Built<Constrai
 /// place: one built tree reads every line, as cloning it per line cost most of a call (0.52, #180).
 fn document_of(root: &mut Command, line: &str) -> Built<Value> {
     let words = crate::shell::split_argv(line);
-    let matches = root.try_get_matches_from_mut(&words).map_err(|error| format!("`{line}` does not parse: {}", error.kind()))?;
+    let matches = root
+        .try_get_matches_from_mut(&words)
+        .map_err(|error| format!("`{line}` does not parse: {}", error.kind()))?;
     let root: &Command = root;
     let (mut cmd, mut leaf): (&Command, &ArgMatches) = (root, &matches);
     while let Some((name, sub)) = leaf.subcommand() {
-        cmd = cmd.find_subcommand(name).ok_or_else(|| format!("`{line}`: no command `{name}`"))?;
+        cmd = cmd
+            .find_subcommand(name)
+            .ok_or_else(|| format!("`{line}`: no command `{name}`"))?;
         leaf = sub;
     }
     let mut document = Map::new();
@@ -426,8 +523,16 @@ fn document_of(root: &mut Command, line: &str) -> Built<Value> {
             ArgAction::SetTrue => Value::Bool(true),
             ArgAction::Count => json!(leaf.get_count(id)),
             _ => {
-                let typed: Vec<Value> = leaf.get_raw(id).into_iter().flatten().map(|raw| typed_value(arg, &raw.to_string_lossy())).collect();
-                let repeatable = matches!(arg.get_action(), ArgAction::Append) || arg.get_num_args().is_some_and(|range| range.max_values() > 1);
+                let typed: Vec<Value> = leaf
+                    .get_raw(id)
+                    .into_iter()
+                    .flatten()
+                    .map(|raw| typed_value(arg, &raw.to_string_lossy()))
+                    .collect();
+                let repeatable = matches!(arg.get_action(), ArgAction::Append)
+                    || arg
+                        .get_num_args()
+                        .is_some_and(|range| range.max_values() > 1);
                 if repeatable {
                     Value::Array(typed)
                 } else {
@@ -450,12 +555,36 @@ fn typed_value(arg: &Arg, raw: &str) -> Value {
 }
 
 /// The output `output` of `path` as the catalog declares it, with the `fields` read off its schema.
-fn output_of(path: &str, output: &OutputMeta, schema_version: &str, fields: Option<atip::doc::Fields>) -> Built<Output> {
+fn output_of(
+    path: &str,
+    output: &OutputMeta,
+    schema_version: &str,
+    fields: Option<atip::doc::Fields>,
+) -> Built<Output> {
     let schema_ref = atip::doc::schema_ref(output.report);
     let when = output.when.map(str::to_string);
     Ok(match output.kind {
-        OutputKind::Report => Output::Report { schema_ref, schema_version: schema_version.to_string(), batch: false, when, fields },
-        OutputKind::Artifact => Output::Artifact { schema_ref, media_type: output.media_type.ok_or_else(|| format!("`{path}`: the artifact `{}` names no media type", output.report))?.to_string(), schema_version: schema_version.to_string(), when },
+        OutputKind::Report => Output::Report {
+            schema_ref,
+            schema_version: schema_version.to_string(),
+            batch: false,
+            when,
+            fields,
+        },
+        OutputKind::Artifact => Output::Artifact {
+            schema_ref,
+            media_type: output
+                .media_type
+                .ok_or_else(|| {
+                    format!(
+                        "`{path}`: the artifact `{}` names no media type",
+                        output.report
+                    )
+                })?
+                .to_string(),
+            schema_version: schema_version.to_string(),
+            when,
+        },
     })
 }
 
@@ -481,18 +610,30 @@ fn stub() -> Value {
 /// `relaxed` is the tree of the first parse ([`crate::arg_rules::relaxed::tree`]): a validator's `rejects` are values its own
 /// parser would refuse, so they are read there.
 fn op_of(root: &mut Command, relaxed: &mut Command, path: &str, stage: Stage) -> Built<Op> {
-    let example = document_of(root, example_for(path).ok_or_else(|| format!("`{path}` has no example"))?)?;
-    let cmd = path.split(' ').try_fold(&*root, |node, word| node.find_subcommand(word)).ok_or_else(|| format!("`{path}` is no command of the tree"))?;
-    let meta = meta_for(path).ok_or_else(|| format!("`{path}` has no row in the metadata table"))?;
+    let example = document_of(
+        root,
+        example_for(path).ok_or_else(|| format!("`{path}` has no example"))?,
+    )?;
+    let cmd = path
+        .split(' ')
+        .try_fold(&*root, |node, word| node.find_subcommand(word))
+        .ok_or_else(|| format!("`{path}` is no command of the tree"))?;
+    let meta =
+        meta_for(path).ok_or_else(|| format!("`{path}` has no row in the metadata table"))?;
     let facts = facts_for(path).ok_or_else(|| format!("`{path}` has no row in the facts table"))?;
-    let idempotency = || facts.idempotency.ok_or_else(|| format!("`{path}` writes and declares no idempotency"));
+    let idempotency = || {
+        facts
+            .idempotency
+            .ok_or_else(|| format!("`{path}` writes and declares no idempotency"))
+    };
     let mut op = match meta.effect {
         Effect::Read => Op::read(),
         Effect::Write => Op::write(idempotency()?),
         Effect::Destructive => Op::destructive(idempotency()?),
     };
     // a records write is one commit pushed to the server in remote mode (0.51): its note says so
-    let pushes = (crate::remote::class_of(path) == Some(crate::remote::Class::Record)).then_some(crate::remote::PUSH_NOTE);
+    let pushes = (crate::remote::class_of(path) == Some(crate::remote::Class::Record))
+        .then_some(crate::remote::PUSH_NOTE);
     let note = match (meta.effect_note, pushes) {
         (Some(own), Some(push)) => Some(format!("{own}; {push}")),
         (own, push) => own.or(push).map(str::to_string),
@@ -502,10 +643,17 @@ fn op_of(root: &mut Command, relaxed: &mut Command, path: &str, stage: Stage) ->
     }
     if let Some((_, verb)) = path.split_once(' ') {
         if !atip::id::is_standard_verb(verb) {
-            op = op.on(if ITEM_ACTIONS.contains(&path) { On::Item } else { On::Collection });
+            op = op.on(if ITEM_ACTIONS.contains(&path) {
+                On::Item
+            } else {
+                On::Collection
+            });
         }
     }
-    let args: Vec<&Arg> = cmd.get_arguments().filter(|arg| !is_transport(arg) && !arg.is_global_set()).collect();
+    let args: Vec<&Arg> = cmd
+        .get_arguments()
+        .filter(|arg| !is_transport(arg) && !arg.is_global_set())
+        .collect();
     for arg in &args {
         if let Some(row) = arg_row(path, arg)? {
             op = op.argument(atip::id::clap_argument_name(arg), row);
@@ -514,11 +662,20 @@ fn op_of(root: &mut Command, relaxed: &mut Command, path: &str, stage: Stage) ->
     let mut schemas = Map::new();
     // A report's schema, or the stand-in for it; built once, as it is the most of what an operation costs.
     let schema_of = |name: &str| -> Built<(String, Value)> {
-        let report = crate::reports::rows_of(path).find(|report| report.name() == name).ok_or_else(|| format!("`{path}` names the report `{name}`, which has no schema"))?;
-        let schema = if stage == Stage::Full || crate::fields::declares(path, name) { report.schema().schema } else { stub() };
+        let report = crate::reports::rows_of(path)
+            .find(|report| report.name() == name)
+            .ok_or_else(|| format!("`{path}` names the report `{name}`, which has no schema"))?;
+        let schema = if stage == Stage::Full || crate::fields::declares(path, name) {
+            report.schema().schema
+        } else {
+            stub()
+        };
         Ok((report.schema_version().to_string(), schema))
     };
-    let add = |name: &str, schema: Value, schemas: &mut Map<String, Value>| atip::project::add_schema(schemas, name, schema).map_err(|problem| format!("`{path}`: {problem}"));
+    let add = |name: &str, schema: Value, schemas: &mut Map<String, Value>| {
+        atip::project::add_schema(schemas, name, schema)
+            .map_err(|problem| format!("`{path}`: {problem}"))
+    };
     for output in facts.outputs {
         let (version, schema) = schema_of(output.report)?;
         let fields = crate::fields::doc_for(path, output.report, &schema);
@@ -526,16 +683,28 @@ fn op_of(root: &mut Command, relaxed: &mut Command, path: &str, stage: Stage) ->
         op = op.output(output_of(path, output, &version, fields)?);
     }
     if crate::input::batch_supported(path) {
-        let name = crate::reports::batch_output_name(path).ok_or_else(|| format!("`{path}` takes a batch and has no batch report"))?;
+        let name = crate::reports::batch_output_name(path)
+            .ok_or_else(|| format!("`{path}` takes a batch and has no batch report"))?;
         let (version, schema) = schema_of(&name)?;
         add(&name, schema, &mut schemas)?;
-        op = op.output(Output::Report { schema_ref: atip::doc::schema_ref(&name), schema_version: version, batch: true, when: Some(BATCH_WHEN.to_string()), fields: None }).batch(crate::input::MAX_ELEMENTS as u64);
+        op = op
+            .output(Output::Report {
+                schema_ref: atip::doc::schema_ref(&name),
+                schema_version: version,
+                batch: true,
+                when: Some(BATCH_WHEN.to_string()),
+                fields: None,
+            })
+            .batch(crate::input::MAX_ELEMENTS as u64);
     }
     op = op.schemas(schemas).max_bytes(crate::input::MAX_BYTES);
     let mut codes: BTreeSet<&str> = error_codes(path).into_iter().collect();
     codes.extend(crate::arg_rules::codes_for(path));
     op = op.errors(codes);
-    let reported = atip::constraint::clap_constraints(cmd, &|arg| (!is_transport(arg)).then(|| atip::id::clap_argument_name(arg))).map_err(|shape| format!("`{path}`: {shape}"))?;
+    let reported = atip::constraint::clap_constraints(cmd, &|arg| {
+        (!is_transport(arg)).then(|| atip::id::clap_argument_name(arg))
+    })
+    .map_err(|shape| format!("`{path}`: {shape}"))?;
     for rule in crate::arg_rules::rules_of(cmd, path) {
         let constraint = constraint_of(cmd, &rule)?;
         if !reported.iter().any(|held| same_relation(held, &constraint)) {
@@ -543,9 +712,25 @@ fn op_of(root: &mut Command, relaxed: &mut Command, path: &str, stage: Stage) ->
         }
     }
     for validator in crate::arg_rules::validators_for(path) {
-        let rejects = validator.rejects.iter().map(|line| document_of(relaxed, line)).collect::<Built<Vec<_>>>()?;
-        let arguments = validator.arguments.iter().map(|name| catalog_name(cmd, name)).collect();
-        op = op.validator(Validator { arguments, code: validator.code.to_string(), description: validator.description.to_string(), extensions: BTreeMap::new() }, rejects);
+        let rejects = validator
+            .rejects
+            .iter()
+            .map(|line| document_of(relaxed, line))
+            .collect::<Built<Vec<_>>>()?;
+        let arguments = validator
+            .arguments
+            .iter()
+            .map(|name| catalog_name(cmd, name))
+            .collect();
+        op = op.validator(
+            Validator {
+                arguments,
+                code: validator.code.to_string(),
+                description: validator.description.to_string(),
+                extensions: BTreeMap::new(),
+            },
+            rejects,
+        );
     }
     op = op.example(example);
     Ok(op.extension("x-canon", json!({ "roles": meta.roles_value() })))
@@ -568,7 +753,39 @@ fn table_at(root: &mut Command, stage: Stage) -> Built<Table> {
         .guides(crate::guide::names().iter().copied())
         .extension("x-canon", json!({ "rolesForm": crate::schema::ROLES_FORM }));
     for name in [
-        "repo", "as", "relayedVia", "reason", "approver", "actor", "manifest", "session", "project", "note", "rev", "round", "detail", "role", "promote", "noPromote", "commandResult", "run", "report", "maxArtifactMib", "overrideReason", "resolutionRev", "specRoot", "reviewerProvider", "reviewerModel", "reviewerHarness", "upstreamRef", "originalSpecRef", "reviewOutcome", "artifact", "skillsSource", "harness", "noHarness",
+        "repo",
+        "as",
+        "relayedVia",
+        "reason",
+        "approver",
+        "actor",
+        "manifest",
+        "session",
+        "project",
+        "note",
+        "rev",
+        "round",
+        "detail",
+        "role",
+        "promote",
+        "noPromote",
+        "commandResult",
+        "run",
+        "report",
+        "maxArtifactMib",
+        "overrideReason",
+        "resolutionRev",
+        "specRoot",
+        "reviewerProvider",
+        "reviewerModel",
+        "reviewerHarness",
+        "upstreamRef",
+        "originalSpecRef",
+        "reviewOutcome",
+        "artifact",
+        "skillsSource",
+        "harness",
+        "noHarness",
     ] {
         table = table.share(name);
     }
@@ -600,7 +817,9 @@ pub fn try_projection() -> Built<Projection> {
 
 fn project_at(stage: Stage) -> Built<Projection> {
     let mut root = built_root();
-    table_at(&mut root, stage)?.project(&root).map_err(|problem| problem.to_string())
+    table_at(&mut root, stage)?
+        .project(&root)
+        .map_err(|problem| problem.to_string())
 }
 
 /// The whole catalog, report schemas included, built once per process: what a `canon schema` answer, the plan of `--fields`
@@ -610,7 +829,11 @@ fn project_at(stage: Stage) -> Built<Projection> {
 /// When the tree or a table is incomplete: a defect of this build, which `tests/cli_spec.rs` finds.
 pub fn projection() -> &'static Projection {
     static PROJECTION: OnceLock<Projection> = OnceLock::new();
-    PROJECTION.get_or_init(|| try_projection().unwrap_or_else(|problem| panic!("the catalog is built from tables the tests keep whole: {problem}")))
+    PROJECTION.get_or_init(|| {
+        try_projection().unwrap_or_else(|problem| {
+            panic!("the catalog is built from tables the tests keep whole: {problem}")
+        })
+    })
 }
 
 /// The catalog without the report schemas: its tree, collection and operation documents and its two registries are the
@@ -654,7 +877,11 @@ impl Structure {
 }
 
 /// The catalog's structure, built once per process: what every call reads before and after its handler runs.
-static STRUCTURE: std::sync::LazyLock<Structure> = std::sync::LazyLock::new(|| Structure(project_at(Stage::Structure).unwrap_or_else(|problem| panic!("the catalog is built from tables the tests keep whole: {problem}"))));
+static STRUCTURE: std::sync::LazyLock<Structure> = std::sync::LazyLock::new(|| {
+    Structure(project_at(Stage::Structure).unwrap_or_else(|problem| {
+        panic!("the catalog is built from tables the tests keep whole: {problem}")
+    }))
+});
 
 /// [`STRUCTURE`].
 ///
@@ -672,29 +899,54 @@ struct OperationSpec {
     input: atip::doc::InputDoc,
 }
 
-static OPERATION_SPECS: std::sync::LazyLock<BTreeMap<String, OperationSpec>> = std::sync::LazyLock::new(|| {
-    let structure = structure();
-    let catalog = structure.for_crate();
-    structure
-        .operations()
-        .iter()
-        .map(|doc| {
-            let item = catalog.operation(&doc.operation).is_some_and(|operation| catalog.is_item_operation(operation));
-            let arguments = atip::input::full_arguments(&doc.arguments, &doc.outputs, &structure.tree().arguments, item, true);
-            (doc.operation.clone(), OperationSpec { arguments, constraints: doc.constraints.clone(), input: doc.input })
-        })
-        .collect()
-});
+static OPERATION_SPECS: std::sync::LazyLock<BTreeMap<String, OperationSpec>> =
+    std::sync::LazyLock::new(|| {
+        let structure = structure();
+        let catalog = structure.for_crate();
+        structure
+            .operations()
+            .iter()
+            .map(|doc| {
+                let item = catalog
+                    .operation(&doc.operation)
+                    .is_some_and(|operation| catalog.is_item_operation(operation));
+                let arguments = atip::input::full_arguments(
+                    &doc.arguments,
+                    &doc.outputs,
+                    &structure.tree().arguments,
+                    item,
+                    true,
+                );
+                (
+                    doc.operation.clone(),
+                    OperationSpec {
+                        arguments,
+                        constraints: doc.constraints.clone(),
+                        input: doc.input,
+                    },
+                )
+            })
+            .collect()
+    });
 
 /// The request processing of the operation `id` (ATIP-0034 3.2), or none for an id the catalog lacks.
 pub fn input_spec(id: &str) -> Option<atip::input::Spec<'static>> {
     let (operation, spec) = OPERATION_SPECS.get_key_value(id)?;
-    Some(atip::input::Spec { operation, arguments: &spec.arguments, constraints: &spec.constraints, input: spec.input, errors: crate::cli_error::all_codes(), catalog: structure().for_crate() })
+    Some(atip::input::Spec {
+        operation,
+        arguments: &spec.arguments,
+        constraints: &spec.constraints,
+        input: spec.input,
+        errors: crate::cli_error::all_codes(),
+        catalog: structure().for_crate(),
+    })
 }
 
 /// The full set of input argument names for an argument refusal.
 pub(crate) fn argument_names(id: &str) -> impl Iterator<Item = &'static str> {
-    input_spec(id).into_iter().flat_map(|spec| spec.arguments.iter().map(|argument| argument.name.as_str()))
+    input_spec(id)
+        .into_iter()
+        .flat_map(|spec| spec.arguments.iter().map(|argument| argument.name.as_str()))
 }
 
 /// A `schema` answer as the role `role` (`--as`) reads it: a tree or a collection lists only the operations whose
@@ -702,7 +954,11 @@ pub(crate) fn argument_names(id: &str) -> impl Iterator<Item = &'static str> {
 /// names the role in `x-canon.as`. Every other answer is the same for every caller. `None`: a collection that holds no
 /// operation of the role.
 pub fn for_role(mut data: Value, role: Role) -> Option<Value> {
-    let keep = |entry: &Value| entry["operation"].as_str().is_some_and(|id| roles_of(id).contains(&role));
+    let keep = |entry: &Value| {
+        entry["operation"]
+            .as_str()
+            .is_some_and(|id| roles_of(id).contains(&role))
+    };
     let retain = |doc: &mut Value| {
         if let Some(operations) = doc["operations"].as_array_mut() {
             operations.retain(keep);
@@ -711,11 +967,32 @@ pub fn for_role(mut data: Value, role: Role) -> Option<Value> {
     match data["kind"].as_str() {
         Some("tree") => {
             retain(&mut data);
-            let mut held: BTreeSet<String> = data["operations"].as_array().into_iter().flatten().filter_map(|entry| atip::id::split(entry["operation"].as_str()?).0.map(str::to_string)).collect();
+            let mut held: BTreeSet<String> = data["operations"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| {
+                    atip::id::split(entry["operation"].as_str()?)
+                        .0
+                        .map(str::to_string)
+                })
+                .collect();
             if let Some(collections) = data["collections"].as_array_mut() {
-                let parents: Vec<String> = collections.iter().filter(|collection| collection["collection"].as_str().is_some_and(|name| held.contains(name))).filter_map(|collection| collection["parent"].as_str().map(str::to_string)).collect();
+                let parents: Vec<String> = collections
+                    .iter()
+                    .filter(|collection| {
+                        collection["collection"]
+                            .as_str()
+                            .is_some_and(|name| held.contains(name))
+                    })
+                    .filter_map(|collection| collection["parent"].as_str().map(str::to_string))
+                    .collect();
                 held.extend(parents);
-                collections.retain(|collection| collection["collection"].as_str().is_some_and(|name| held.contains(name)));
+                collections.retain(|collection| {
+                    collection["collection"]
+                        .as_str()
+                        .is_some_and(|name| held.contains(name))
+                });
             }
         }
         Some("collection") => {
@@ -756,7 +1033,6 @@ fn records() -> Value {
     json!({ "kinds": kinds, "families": families })
 }
 
-
 /// The whole spec: the `schema` answers of the catalog ([`projection`]), the tree, every collection, every operation and its
 /// `schemas` answer, and the two registries, with what the catalog has no member for (the environment, the removed spellings,
 /// the record kinds).
@@ -765,7 +1041,11 @@ fn records() -> Value {
 /// As [`projection`].
 pub fn generate() -> Value {
     let catalog = &projection().catalog;
-    let answer = |selector: &str| catalog.schema_answer(&Map::from_iter([(selector.to_string(), Value::Bool(true))])).expect("a registry answers");
+    let answer = |selector: &str| {
+        catalog
+            .schema_answer(&Map::from_iter([(selector.to_string(), Value::Bool(true))]))
+            .expect("a registry answers")
+    };
     let root = crate::cli::command();
     json!({
         "_doNotEdit": "GENERATED from the clap tree and the tables beside it: do not edit. Regenerate with `CANON_BLESS_CLI_SPEC=1 cargo test -p canon-cli --test cli_spec`.",

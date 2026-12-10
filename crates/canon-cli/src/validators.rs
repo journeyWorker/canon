@@ -13,14 +13,14 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value};
 
-use crate::cli::{Cli, Command};
 use crate::cli::brief::BriefCommand;
 use crate::cli::change::ChangeCommand;
-use crate::cli::DivergenceCliCommand;
 use crate::cli::evidence::EvidenceCommand;
 use crate::cli::finding::FindingCommand;
 use crate::cli::policy::PolicyCommand;
 use crate::cli::review::ReviewCommand;
+use crate::cli::DivergenceCliCommand;
+use crate::cli::{Cli, Command};
 use crate::cli_error::{CliError, CliErrorExt as _};
 
 /// The first parse of `args`: on the relaxed tree (built), which requires nothing and reads a value with a domain as text
@@ -38,7 +38,8 @@ pub fn parse(args: Vec<std::ffi::OsString>) -> Result<(clap::Command, clap::ArgM
                 return Err(code);
             }
             // The failure that comes first on the line answers, though clap judged a value later than it (`--seq x --bogus`).
-            let error = crate::arg_rules::relaxed::earlier_failure(&relaxed, &args, &error).unwrap_or(error);
+            let error = crate::arg_rules::relaxed::earlier_failure(&relaxed, &args, &error)
+                .unwrap_or(error);
             Err(crate::run::entry::usage_error(&error))
         }
     }
@@ -46,28 +47,61 @@ pub fn parse(args: Vec<std::ffi::OsString>) -> Result<(clap::Command, clap::ArgM
 
 /// The catalog name of the argument the tables call `name` in `node`.
 fn catalog_name(node: &clap::Command, name: &str) -> String {
-    node.get_arguments().find(|arg| arg.get_long() == Some(name) || crate::arg_rules::name_of(arg) == name).map_or_else(|| atip::id::camel_case(name), atip::id::clap_argument_name)
+    node.get_arguments()
+        .find(|arg| arg.get_long() == Some(name) || crate::arg_rules::name_of(arg) == name)
+        .map_or_else(|| atip::id::camel_case(name), atip::id::clap_argument_name)
 }
 
 /// `error`, a refusal of a validator of `path` (whose command is `node`), with the reason and the `field` the module docs
 /// say. `given` is what the request gave.
-fn as_validator(error: CliError, node: &clap::Command, path: &str, given: &Map<String, Value>) -> CliError {
+fn as_validator(
+    error: CliError,
+    node: &clap::Command,
+    path: &str,
+    given: &Map<String, Value>,
+) -> CliError {
     if error.code() != "INPUT_INVALID" {
         return error;
     }
-    let field = error.field_pointer().map(|field| crate::input::field_for_body(field).trim_start_matches('/').to_string());
+    let field = error.field_pointer().map(|field| {
+        crate::input::field_for_body(field)
+            .trim_start_matches('/')
+            .to_string()
+    });
     let validators = crate::arg_rules::validators_for(path);
-    let arguments: Vec<Vec<String>> = validators.iter().filter(|validator| validator.code == "INPUT_INVALID").map(|validator| validator.arguments.iter().map(|name| catalog_name(node, name)).collect()).collect();
-    let held = arguments.iter().find(|names| field.as_ref().is_some_and(|field| names.contains(field))).or_else(|| arguments.first());
+    let arguments: Vec<Vec<String>> = validators
+        .iter()
+        .filter(|validator| validator.code == "INPUT_INVALID")
+        .map(|validator| {
+            validator
+                .arguments
+                .iter()
+                .map(|name| catalog_name(node, name))
+                .collect()
+        })
+        .collect();
+    let held = arguments
+        .iter()
+        .find(|names| field.as_ref().is_some_and(|field| names.contains(field)))
+        .or_else(|| arguments.first());
     let mut error = error;
     if error.reason_name().is_none() {
-        error = error.reason(if held.is_some_and(|names| names.len() == 1) { "INVALID_VALUE" } else { "VALIDATOR" });
+        error = error.reason(if held.is_some_and(|names| names.len() == 1) {
+            "INVALID_VALUE"
+        } else {
+            "VALIDATOR"
+        });
     }
-    if field.as_ref().is_some_and(|field| given.contains_key(field)) {
+    if field
+        .as_ref()
+        .is_some_and(|field| given.contains_key(field))
+    {
         return error;
     }
     // The argument at fault is not in the input document: the first of the validator's arguments that is, else the document.
-    let at = held.and_then(|names| names.iter().find(|name| given.contains_key(*name))).map_or_else(String::new, |name| atip::pointer([name.as_str()]));
+    let at = held
+        .and_then(|names| names.iter().find(|name| given.contains_key(*name)))
+        .map_or_else(String::new, |name| atip::pointer([name.as_str()]));
     error.field(at)
 }
 
@@ -77,7 +111,11 @@ fn check_change_slug(slug: &str) -> Result<(), CliError> {
         matches!(collection, Some("changes" | "briefs")) && slug == verb
     });
     if reserved {
-        return Err(crate::cli_error::refused("INPUT_INVALID", "the id is an operation verb of changes or briefs, not a change id").field("/id"));
+        return Err(crate::cli_error::refused(
+            "INPUT_INVALID",
+            "the id is an operation verb of changes or briefs, not a change id",
+        )
+        .field("/id"));
     }
     Ok(())
 }
@@ -85,45 +123,163 @@ fn check_change_slug(slug: &str) -> Result<(), CliError> {
 /// The refusal of the first validator the request breaks, with the label of its command, in the order of the command's
 /// document; `None` when it breaks none. It reads nothing but the parsed arguments, `given` (what the request gave) and the
 /// role the environment declares.
-pub fn refusal(cli: &Cli, root: &clap::Command, matches: &clap::ArgMatches, given: &Map<String, Value>) -> Option<(String, CliError)> {
+pub fn refusal(
+    cli: &Cli,
+    root: &clap::Command,
+    matches: &clap::ArgMatches,
+    given: &Map<String, Value>,
+) -> Option<(String, CliError)> {
     if let Some(found) = crate::arg_rules::semantic::check(root, matches) {
         return Some(found);
     }
     let (label, result): (&str, Result<(), CliError>) = match &cli.command {
-        Command::Brief { action: BriefCommand::Approve(args) } => ("canon briefs approve", crate::brief_approve::check_approve(args, given)),
-        Command::Policy { action: PolicyCommand::Approve(args) } => ("canon policy approve", crate::relay::check_arguments("canon policy approve", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: args.note.as_deref() })),
-        Command::Divergence { action: DivergenceCliCommand::Accept(args) } => (
-            "canon divergences accept",
-            crate::divergence::check_role(args.role.as_ref()).and_then(|()| crate::relay::check_arguments("canon divergences accept", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: Some(&args.actor_id), approver: args.approver.as_deref(), note: args.note.as_deref() })),
+        Command::Brief {
+            action: BriefCommand::Approve(args),
+        } => (
+            "canon briefs approve",
+            crate::brief_approve::check_approve(args, given),
         ),
-        Command::Migrate(args) => ("canon migrate", crate::relay::check_arguments("canon migrate", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: args.approver.as_deref(), note: args.note.as_deref() })),
+        Command::Policy {
+            action: PolicyCommand::Approve(args),
+        } => (
+            "canon policy approve",
+            crate::relay::check_arguments(
+                "canon policy approve",
+                &crate::relay::Call {
+                    via: args.relayed_via.as_deref(),
+                    actor: args.actor.as_deref(),
+                    approver: Some(&args.approver),
+                    note: args.note.as_deref(),
+                },
+            ),
+        ),
+        Command::Divergence {
+            action: DivergenceCliCommand::Accept(args),
+        } => (
+            "canon divergences accept",
+            crate::divergence::check_role(args.role.as_ref()).and_then(|()| {
+                crate::relay::check_arguments(
+                    "canon divergences accept",
+                    &crate::relay::Call {
+                        via: args.relayed_via.as_deref(),
+                        actor: Some(&args.actor_id),
+                        approver: args.approver.as_deref(),
+                        note: args.note.as_deref(),
+                    },
+                )
+            }),
+        ),
+        Command::Migrate(args) => (
+            "canon migrate",
+            crate::relay::check_arguments(
+                "canon migrate",
+                &crate::relay::Call {
+                    via: args.relayed_via.as_deref(),
+                    actor: args.actor.as_deref(),
+                    approver: args.approver.as_deref(),
+                    note: args.note.as_deref(),
+                },
+            ),
+        ),
         Command::Change { action } => match action {
-            ChangeCommand::Defer(args) => ("canon changes defer", crate::relay::check_arguments("canon changes defer", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: Some(&args.reason) })),
-            ChangeCommand::Drop(args) => ("canon changes drop", crate::relay::check_arguments("canon changes drop", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: Some(&args.reason) })),
-            ChangeCommand::Reopen(args) => ("canon changes reopen", crate::relay::check_arguments("canon changes reopen", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: Some(&args.reason) })),
-            ChangeCommand::New(args) => ("canon changes create", check_change_slug(args.slug.as_str())),
+            ChangeCommand::Defer(args) => (
+                "canon changes defer",
+                crate::relay::check_arguments(
+                    "canon changes defer",
+                    &crate::relay::Call {
+                        via: args.relayed_via.as_deref(),
+                        actor: args.actor.as_deref(),
+                        approver: Some(&args.approver),
+                        note: Some(&args.reason),
+                    },
+                ),
+            ),
+            ChangeCommand::Drop(args) => (
+                "canon changes drop",
+                crate::relay::check_arguments(
+                    "canon changes drop",
+                    &crate::relay::Call {
+                        via: args.relayed_via.as_deref(),
+                        actor: args.actor.as_deref(),
+                        approver: Some(&args.approver),
+                        note: Some(&args.reason),
+                    },
+                ),
+            ),
+            ChangeCommand::Reopen(args) => (
+                "canon changes reopen",
+                crate::relay::check_arguments(
+                    "canon changes reopen",
+                    &crate::relay::Call {
+                        via: args.relayed_via.as_deref(),
+                        actor: args.actor.as_deref(),
+                        approver: Some(&args.approver),
+                        note: Some(&args.reason),
+                    },
+                ),
+            ),
+            ChangeCommand::New(args) => (
+                "canon changes create",
+                check_change_slug(args.slug.as_str()),
+            ),
         },
         Command::Evidence { action } => match &**action {
             EvidenceCommand::Add(args) => ("canon evidence add", crate::evidence::check_add(args)),
-            EvidenceCommand::AddAll(args) => ("canon evidence add-all", crate::evidence::check_add_all(args)),
-            EvidenceCommand::Audit(args) => ("canon evidence audit", crate::evidence::check_audit(args)),
-            _ => return None,
+            EvidenceCommand::AddAll(args) => (
+                "canon evidence add-all",
+                crate::evidence::check_add_all(args),
+            ),
+            EvidenceCommand::Audit(args) => {
+                ("canon evidence audit", crate::evidence::check_audit(args))
+            }
+            EvidenceCommand::ApprovalPayload(_) => return None,
         },
-        Command::Finding { action: FindingCommand::Add(args) } => ("canon findings create", crate::finding::check_add(args)),
-        Command::Review { action: ReviewCommand::Brief(args) } => ("canon reviews brief", crate::review::plan_digest_of(&args.change_id, &args.digest).map(|_| ())),
-        Command::Query(args) => ("canon query", crate::query::validate_scope(args.kind, args.change_id.as_ref(), args.status.as_deref(), args.domain.as_deref()).map_err(|error| error.to_cli_error())),
+        Command::Finding {
+            action: FindingCommand::Add(args),
+        } => ("canon findings create", crate::finding::check_add(args)),
+        Command::Review {
+            action: ReviewCommand::Brief(args),
+        } => (
+            "canon reviews brief",
+            crate::review::plan_digest_of(&args.change_id, &args.digest).map(|_| ()),
+        ),
+        Command::Query(args) => (
+            "canon query",
+            crate::query::validate_scope(
+                args.kind,
+                args.change_id.as_ref(),
+                args.status.as_deref(),
+                args.domain.as_deref(),
+            )
+            .map_err(|error| error.to_cli_error()),
+        ),
         Command::Export(args) => ("canon export", crate::retention::check_window(args)),
         _ => return None,
     };
     let error = result.err()?;
-    let words: Vec<String> = label.split_whitespace().skip(1).map(str::to_string).collect();
-    let node = words.iter().try_fold(root, |node, word| node.find_subcommand(word))?;
-    Some((label.to_string(), as_validator(error, node, &words.join(" "), given)))
+    let words: Vec<String> = label
+        .split_whitespace()
+        .skip(1)
+        .map(str::to_string)
+        .collect();
+    let node = words
+        .iter()
+        .try_fold(root, |node, word| node.find_subcommand(word))?;
+    Some((
+        label.to_string(),
+        as_validator(error, node, &words.join(" "), given),
+    ))
 }
 
 /// Refuses the request when it breaks a validator: the exit code to end with, or `None`.
-pub fn check(cli: &Cli, root: &clap::Command, matches: &clap::ArgMatches, given: &Map<String, Value>) -> Option<ExitCode> {
-    refusal(cli, root, matches, given).map(|(label, error)| ExitCode::from(error.emit(&label, atip::argv_wants_json())))
+pub fn check(
+    cli: &Cli,
+    root: &clap::Command,
+    matches: &clap::ArgMatches,
+    given: &Map<String, Value>,
+) -> Option<ExitCode> {
+    refusal(cli, root, matches, given)
+        .map(|(label, error)| ExitCode::from(error.emit(&label, atip::argv_wants_json())))
 }
 
 #[cfg(test)]
@@ -133,7 +289,14 @@ mod tests {
 
     /// `canon findings create` with `flags` set over a call that passes every check.
     fn finding(flags: &[(&str, &str)]) -> Option<u8> {
-        let mut given = vec![("--change", "add-login"), ("--round", "1"), ("--seq", "1"), ("--severity", "note"), ("--actor", "alice"), ("--summary", "ok")];
+        let mut given = vec![
+            ("--change", "add-login"),
+            ("--round", "1"),
+            ("--seq", "1"),
+            ("--severity", "note"),
+            ("--actor", "alice"),
+            ("--summary", "ok"),
+        ];
         for (flag, value) in flags {
             match given.iter_mut().find(|(name, _)| name == flag) {
                 Some(entry) => entry.1 = value,
@@ -144,9 +307,17 @@ mod tests {
         argv.extend(given.iter().flat_map(|(flag, value)| [*flag, *value]));
         let mut command = crate::cli::command();
         command.build();
-        let mut matches = command.clone().try_get_matches_from(argv).expect("the call parses");
+        let mut matches = command
+            .clone()
+            .try_get_matches_from(argv)
+            .expect("the call parses");
         let cli = Cli::from_arg_matches_mut(&mut matches).expect("the call reads back");
-        let Command::Finding { action: FindingCommand::Add(args) } = cli.command else { panic!("not `findings create`") };
+        let Command::Finding {
+            action: FindingCommand::Add(args),
+        } = cli.command
+        else {
+            panic!("not `findings create`")
+        };
         crate::finding::check_add(&args).err().map(|_| 2)
     }
 
@@ -187,8 +358,14 @@ mod tests {
     #[test]
     fn a_resolution_rev_with_any_non_fixed_disposition_is_refused() {
         for disposition in ["open", "rejected", "deferred"] {
-            refused(finding(&[("--disposition", disposition), ("--resolution-rev", "HEAD")]));
+            refused(finding(&[
+                ("--disposition", disposition),
+                ("--resolution-rev", "HEAD"),
+            ]));
         }
-        assert_eq!(finding(&[("--disposition", "fixed"), ("--resolution-rev", "HEAD")]), None);
+        assert_eq!(
+            finding(&[("--disposition", "fixed"), ("--resolution-rev", "HEAD")]),
+            None
+        );
     }
 }

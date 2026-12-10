@@ -25,8 +25,8 @@ use serde::{Deserialize, Serialize};
 use crate::envelope::{Actor, CanonRecord, Envelope, RecordKind};
 use crate::evidence::{EvidenceViolation, FailureClass};
 use crate::ids::{
-    is_kebab_slug, ChangeId, PrNumber, ProjectId, RegimeKey, ReviewId, RoleId, RunId, ScenarioId, Sha, SessionId, SpecDigest, SubjectId,
-    TaskId, TotalOrder,
+    is_kebab_slug, ChangeId, PrNumber, ProjectId, RegimeKey, ReviewId, RoleId, RunId, ScenarioId,
+    SessionId, Sha, SpecDigest, SubjectId, TaskId, TotalOrder,
 };
 use crate::trust::{FlaggedOverlay, TrustLifecycle};
 
@@ -64,14 +64,32 @@ pub struct Change {
     pub title: String,
     pub summary: String,
     pub status: ChangeStatus,
-    #[serde(default, skip_serializing_if = "Vec::is_empty", alias = "subject_id", deserialize_with = "one_or_many_subjects")]
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        alias = "subject_id",
+        deserialize_with = "one_or_many_subjects"
+    )]
     pub subject_ids: Vec<SubjectId>,
 }
 
 impl Change {
-    pub fn new(envelope: Envelope, change_id: ChangeId, title: impl Into<String>, summary: impl Into<String>, status: ChangeStatus) -> Self {
+    pub fn new(
+        envelope: Envelope,
+        change_id: ChangeId,
+        title: impl Into<String>,
+        summary: impl Into<String>,
+        status: ChangeStatus,
+    ) -> Self {
         debug_assert_eq!(envelope.kind, RecordKind::Change);
-        Self { envelope, change_id, title: title.into(), summary: summary.into(), status, subject_ids: Vec::new() }
+        Self {
+            envelope,
+            change_id,
+            title: title.into(),
+            summary: summary.into(),
+            status,
+            subject_ids: Vec::new(),
+        }
     }
 }
 
@@ -203,14 +221,22 @@ pub struct Subject {
     /// byte-identical on the wire. Each `canon subjects move` write
     /// clears it and sets it again only when it waives something, so a
     /// waiver never outlives the status it was granted for.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub status_override: Option<StatusOverride>,
     /// Who reopened this subject from `shipped` to `verifying`, and why
     /// (0.18 D3, `canon subjects move <id> --to verifying --reason`). Set
     /// only on the record that reopens; every other `canon subjects
     /// move` write clears it, like [`Self::status_override`]. Skipped
     /// when absent, so every other subject stays byte-identical.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub reopen: Option<Reopen>,
     /// The note an operator gave the transition that wrote this record
     /// (`canon subjects move <id> --to <state> --reason`, 0.21.1), on
@@ -218,7 +244,11 @@ pub struct Subject {
     /// [`Self::reopen`]. Every `canon subjects move` write clears it
     /// and sets it again only when given a `--reason`. Skipped when
     /// absent, so every other subject stays byte-identical.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub status_reason: Option<StatusReason>,
 }
 
@@ -276,7 +306,9 @@ pub struct WaivedViolation {
 impl StatusOverride {
     /// Whether this waiver recorded the violation `(class, subject)`.
     pub fn covers(&self, class: &str, subject: &str) -> bool {
-        self.waived.iter().any(|w| w.class == class && w.subject == subject)
+        self.waived
+            .iter()
+            .any(|w| w.class == class && w.subject == subject)
     }
 }
 
@@ -292,7 +324,10 @@ impl Subject {
     ) -> Self {
         debug_assert_eq!(envelope.kind, RecordKind::Subject);
         let domain = domain.into();
-        debug_assert!(is_kebab_slug(&domain), "Subject.domain must be a kebab-case slug");
+        debug_assert!(
+            is_kebab_slug(&domain),
+            "Subject.domain must be a kebab-case slug"
+        );
         Self {
             envelope,
             subject_id,
@@ -403,9 +438,23 @@ pub struct Task {
 }
 
 impl Task {
-    pub fn new(envelope: Envelope, task_id: TaskId, title: impl Into<String>, status: TaskStatus, evidence_note: Option<String>) -> Self {
+    pub fn new(
+        envelope: Envelope,
+        task_id: TaskId,
+        title: impl Into<String>,
+        status: TaskStatus,
+        evidence_note: Option<String>,
+    ) -> Self {
         debug_assert_eq!(envelope.kind, RecordKind::Task);
-        Self { envelope, task_id, title: title.into(), status, evidence_note, scenario_refs: Vec::new(), depends_on: Vec::new() }
+        Self {
+            envelope,
+            task_id,
+            title: title.into(),
+            status,
+            evidence_note,
+            scenario_refs: Vec::new(),
+            depends_on: Vec::new(),
+        }
     }
 
     /// Builder for [`Task::scenario_refs`] — mirrors
@@ -481,7 +530,11 @@ pub struct Scenario {
     /// as a shape-validated kebab slug. Vocabulary membership is checked
     /// by `canon inventory sync` against the repository's activated
     /// `lane` enum; `Scenario::new` leaves it absent.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_axis_slug")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_axis_slug"
+    )]
     pub lane: Option<String>,
     /// Which path of the behavior the scenario specifies — `happy`,
     /// `failure`, `edge` in the base vocabulary, from its `@case:<slug>`
@@ -491,7 +544,11 @@ pub struct Scenario {
     /// surface whose spec covers only its golden path. Additive and
     /// skipped when absent, so an untagged `Scenario` is byte-identical
     /// on the wire (its `at` is derivation time, so no schema bump).
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_axis_slug")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_axis_slug"
+    )]
     pub case: Option<String>,
     /// The durable [`Subject`] this scenario is specced against (s36,
     /// additive — `#[serde(default, skip_serializing_if =
@@ -548,9 +605,29 @@ pub enum StepOrigin {
 }
 
 impl Scenario {
-    pub fn new(envelope: Envelope, project_id: ProjectId, scenario_id: ScenarioId, title: impl Into<String>, description: impl Into<String>, source_digest: SpecDigest) -> Self {
+    pub fn new(
+        envelope: Envelope,
+        project_id: ProjectId,
+        scenario_id: ScenarioId,
+        title: impl Into<String>,
+        description: impl Into<String>,
+        source_digest: SpecDigest,
+    ) -> Self {
         debug_assert_eq!(envelope.kind, RecordKind::Scenario);
-        Self { envelope, project_id, scenario_id, title: title.into(), description: description.into(), source_digest, scenario_digest: None, lane: None, case: None, subject_id: None, removed: false, steps: Vec::new() }
+        Self {
+            envelope,
+            project_id,
+            scenario_id,
+            title: title.into(),
+            description: description.into(),
+            source_digest,
+            scenario_digest: None,
+            lane: None,
+            case: None,
+            subject_id: None,
+            removed: false,
+            steps: Vec::new(),
+        }
     }
 }
 
@@ -591,8 +668,16 @@ pub struct StrategyRef {
 }
 
 impl StrategyRef {
-    pub fn new(strategy_id: impl Into<String>, title: impl Into<String>, content: impl Into<String>) -> Self {
-        Self { strategy_id: strategy_id.into(), title: title.into(), content: content.into() }
+    pub fn new(
+        strategy_id: impl Into<String>,
+        title: impl Into<String>,
+        content: impl Into<String>,
+    ) -> Self {
+        Self {
+            strategy_id: strategy_id.into(),
+            title: title.into(),
+            content: content.into(),
+        }
     }
 }
 
@@ -889,7 +974,12 @@ impl PlanVerdict {
     }
 
     pub fn parse(s: &str) -> Result<Self, PlanVerdictError> {
-        Self::ALL.into_iter().find(|v| v.as_str() == s).ok_or_else(|| PlanVerdictError { value: s.to_string() })
+        Self::ALL
+            .into_iter()
+            .find(|v| v.as_str() == s)
+            .ok_or_else(|| PlanVerdictError {
+                value: s.to_string(),
+            })
     }
 }
 
@@ -1008,7 +1098,14 @@ impl Review {
         provenance_ref: ProvenanceRef,
         plan: PlanReview,
     ) -> Self {
-        let mut review = Self::for_change(envelope, project_id, change_id, reviewer, pin, provenance_ref);
+        let mut review = Self::for_change(
+            envelope,
+            project_id,
+            change_id,
+            reviewer,
+            pin,
+            provenance_ref,
+        );
         review.plan = Some(plan);
         review
     }
@@ -1102,7 +1199,9 @@ pub struct EvidencePin {
 /// `Indeterminate` (the reviewer ran but could not reach a verdict) and
 /// `Unavailable` (the reviewer could not run) are recorded so a failed
 /// review is visible, never mistaken for a sign-off or a rejection.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ReviewOutcome {
     #[default]
@@ -1112,7 +1211,11 @@ pub enum ReviewOutcome {
 }
 
 impl ReviewOutcome {
-    pub const ALL: [ReviewOutcome; 3] = [ReviewOutcome::Signed, ReviewOutcome::Indeterminate, ReviewOutcome::Unavailable];
+    pub const ALL: [ReviewOutcome; 3] = [
+        ReviewOutcome::Signed,
+        ReviewOutcome::Indeterminate,
+        ReviewOutcome::Unavailable,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -1123,7 +1226,12 @@ impl ReviewOutcome {
     }
 
     pub fn parse(s: &str) -> Result<Self, ReviewOutcomeError> {
-        Self::ALL.into_iter().find(|o| o.as_str() == s).ok_or_else(|| ReviewOutcomeError { value: s.to_string() })
+        Self::ALL
+            .into_iter()
+            .find(|o| o.as_str() == s)
+            .ok_or_else(|| ReviewOutcomeError {
+                value: s.to_string(),
+            })
     }
 
     pub fn is_signed(&self) -> bool {
@@ -1181,7 +1289,10 @@ pub enum DivergenceStatus {
     Open,
     Resolved,
     StillDivergent,
-    Deferred { reason: String, expiry: DateTime<Utc> },
+    Deferred {
+        reason: String,
+        expiry: DateTime<Utc>,
+    },
     Accepted {
         reason: String,
         /// Where the gap is tracked: an issue URL or reference.
@@ -1261,9 +1372,31 @@ impl Divergence {
     }
 
     pub fn new(fields: DivergenceFields) -> Self {
-        let DivergenceFields { envelope, project_id, scenario_id, sha, status, run_seq, round, reviewer, detail } = fields;
+        let DivergenceFields {
+            envelope,
+            project_id,
+            scenario_id,
+            sha,
+            status,
+            run_seq,
+            round,
+            reviewer,
+            detail,
+        } = fields;
         debug_assert_eq!(envelope.kind, RecordKind::Divergence);
-        Self { envelope, project_id, scenario_id, sha, status, run_seq, round, reviewer, detail, code_tree: None, worktree_dirty: None }
+        Self {
+            envelope,
+            project_id,
+            scenario_id,
+            sha,
+            status,
+            run_seq,
+            round,
+            reviewer,
+            detail,
+            code_tree: None,
+            worktree_dirty: None,
+        }
     }
 }
 
@@ -1306,7 +1439,15 @@ impl Trajectory {
         reward: Option<f64>,
     ) -> Self {
         debug_assert_eq!(envelope.kind, RecordKind::Trajectory);
-        Self { envelope, run_id, task_id, session_id, sha, pr, reward }
+        Self {
+            envelope,
+            run_id,
+            task_id,
+            session_id,
+            sha,
+            pr,
+            reward,
+        }
     }
 }
 
@@ -1333,9 +1474,21 @@ pub struct StrategyItem {
 }
 
 impl StrategyItem {
-    pub fn new(envelope: Envelope, regime_key: RegimeKey, role: RoleId, content: impl Into<String>, source_task_id: Option<TaskId>) -> Self {
+    pub fn new(
+        envelope: Envelope,
+        regime_key: RegimeKey,
+        role: RoleId,
+        content: impl Into<String>,
+        source_task_id: Option<TaskId>,
+    ) -> Self {
         debug_assert_eq!(envelope.kind, RecordKind::StrategyItem);
-        Self { envelope, regime_key, role, content: content.into(), source_task_id }
+        Self {
+            envelope,
+            regime_key,
+            role,
+            content: content.into(),
+            source_task_id,
+        }
     }
 }
 
@@ -1353,7 +1506,9 @@ impl CanonRecord for StrategyItem {
 /// ledger but not for a single, standalone canon record whose own
 /// `Deserialize` must always succeed or fail on its own — so canon makes
 /// the state explicit instead of leaning on record-absence.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceVerdict {
     Faithful,
@@ -1379,6 +1534,10 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's `skip_serializing_if` calls the function with a reference"
+)]
 fn is_false(value: &bool) -> bool {
     !*value
 }
@@ -1466,9 +1625,16 @@ where
     D: serde::Deserializer<'de>,
 {
     let s = String::deserialize(deserializer)?;
-    let valid = s.strip_prefix("sha256:").is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+    let valid = s.strip_prefix("sha256:").is_some_and(|hex| {
+        hex.len() == 64
+            && hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    });
     if !valid {
-        return Err(serde::de::Error::custom(format!("plan digest {s:?} is not `sha256:` and 64 lowercase hex characters")));
+        return Err(serde::de::Error::custom(format!(
+            "plan digest {s:?} is not `sha256:` and 64 lowercase hex characters"
+        )));
     }
     Ok(s)
 }
@@ -1478,8 +1644,14 @@ where
     D: serde::Deserializer<'de>,
 {
     let s = String::deserialize(deserializer)?;
-    if s.len() != 64 || !s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
-        return Err(serde::de::Error::custom(format!("attachment sha256 {s:?} is not 64 lowercase hex characters")));
+    if s.len() != 64
+        || !s
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(serde::de::Error::custom(format!(
+            "attachment sha256 {s:?} is not 64 lowercase hex characters"
+        )));
     }
     Ok(s)
 }
@@ -1633,13 +1805,29 @@ pub struct EvidenceRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<RunId>,
     pub verdict: EvidenceVerdict,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub lifecycle: Option<TrustLifecycle>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub flagged: Option<FlaggedOverlay>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub evidence_sha: Option<Sha>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub run_seq: Option<TotalOrder>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub surface_ref: Vec<String>,
@@ -1671,7 +1859,11 @@ pub struct EvidenceRecord {
     pub worktree_dirty: Option<bool>,
     /// The CI run that wrote this record (`--from-ci`, 0.40); absent on every
     /// record written another way and on a record written before 0.40.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub ci: Option<CiRun>,
 }
 
@@ -1682,7 +1874,13 @@ impl EvidenceRecord {
     /// `injected_guidance: Vec::new()` precedent for an additive field
     /// no early caller needs to set. Use the `with_*` builders below to
     /// set them.
-    pub fn new(envelope: Envelope, task_id: Option<TaskId>, scenario_id: Option<ScenarioId>, run_id: Option<RunId>, verdict: EvidenceVerdict) -> Self {
+    pub fn new(
+        envelope: Envelope,
+        task_id: Option<TaskId>,
+        scenario_id: Option<ScenarioId>,
+        run_id: Option<RunId>,
+        verdict: EvidenceVerdict,
+    ) -> Self {
         debug_assert_eq!(envelope.kind, RecordKind::Evidence);
         Self {
             envelope,
@@ -1963,7 +2161,11 @@ pub struct Finding {
     /// committed at all — see this type's doc: `None` is a round that
     /// reviewed an uncommitted working tree, which is the common case,
     /// and is never backfilled by guessing a nearby commit.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub reviewed_sha: Option<Sha>,
     /// Which review round on this change raised it (1-based). This, not
     /// `reviewed_sha`, is what orders rounds — a round that reviewed a
@@ -1988,12 +2190,20 @@ pub struct Finding {
     /// `disposition` is [`FindingDisposition::Fixed`]. PRIVATE for the
     /// same reason `disposition` is, and read through
     /// [`Finding::resolution_sha`].
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     resolution_sha: Option<Sha>,
     /// The commit that introduced the defect — see this type's doc:
     /// `None` means UNSOURCED, never "no cause", and is one of the two
     /// reasons a derived fix-of-fix count UNDER-counts.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub introduced_by: Option<Sha>,
     /// The reviewer SAYS the introducing commit is not known (0.30
     /// `record-links`): a defect finding (`blocker`, `should_fix`) that
@@ -2008,12 +2218,20 @@ pub struct Finding {
     /// `record-links`): the `review_id` its reviews carry. Absent when the
     /// finding was not raised in a recorded review, and on every finding
     /// written before 0.30.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub review_id: Option<ReviewId>,
     /// Where in the tree, as `path/to/file.rs:120-134`. A plain string:
     /// a line range is not a canon join key and inventing a newtype for
     /// it would spine nothing.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub file_ref: Option<String>,
     /// The scenarios this finding is about (0.24.1, #87), as scenario ids.
     /// After a `fixed` close, fresh evidence for these alone re-verifies
@@ -2029,25 +2247,45 @@ pub struct Finding {
     /// re-serializes byte-identically. Part of the disposition
     /// transition, not of the finding's identity
     /// ([`Finding::is_disposition_transition_of`]).
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub reason: Option<String>,
     /// The git tree id of the code the round reviewed (0.28 D7b): the
     /// working tree for the default `HEAD`, the commit's own code for an
     /// explicit `--rev`. Absent on a finding written before 0.28; a close
     /// copies it.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub code_tree: Option<String>,
     /// Whether the working tree's code differed from `HEAD`'s when the round
     /// was raised (0.28 D7b).
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub worktree_dirty: Option<bool>,
     /// The code tree at the resolution commit, set with `resolution_sha` by a
     /// `fixed` close (0.28 D7b).
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub resolution_code_tree: Option<String>,
     /// Whether the working tree differed from `HEAD`'s when the finding was
     /// closed `fixed` (0.28 D7b).
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     pub resolution_worktree_dirty: Option<bool>,
 }
 
@@ -2157,7 +2395,9 @@ impl<'de> Deserialize<'de> for Finding {
     where
         D: serde::Deserializer<'de>,
     {
-        FindingWire::deserialize(deserializer)?.into_finding().map_err(|violation| serde::de::Error::custom(violation.detail))
+        FindingWire::deserialize(deserializer)?
+            .into_finding()
+            .map_err(|violation| serde::de::Error::custom(violation.detail))
     }
 }
 
@@ -2212,7 +2452,11 @@ impl Finding {
 
     /// Record the code at the resolution commit (0.28 D7b); only meaningful
     /// with [`Self::fixed_by`].
-    pub fn with_resolution_code(mut self, code_tree: impl Into<String>, worktree_dirty: bool) -> Self {
+    pub fn with_resolution_code(
+        mut self,
+        code_tree: impl Into<String>,
+        worktree_dirty: bool,
+    ) -> Self {
         self.resolution_code_tree = Some(code_tree.into());
         self.resolution_worktree_dirty = Some(worktree_dirty);
         self
@@ -2409,7 +2653,9 @@ impl Finding {
     /// hand-authored record got wrong.
     pub fn from_body(json: &serde_json::Value) -> Result<Self, EvidenceViolation> {
         serde_json::from_value::<FindingWire>(json.clone())
-            .map_err(|e| EvidenceViolation::new(FailureClass::Malformed, "<candidate>", e.to_string()))?
+            .map_err(|e| {
+                EvidenceViolation::new(FailureClass::Malformed, "<candidate>", e.to_string())
+            })?
             .into_finding()
     }
 }
@@ -2437,7 +2683,11 @@ pub enum ChangeDecision {
 
 impl ChangeDecision {
     /// Every state, in the order `canon query --status` lists them.
-    pub const ALL: [ChangeDecision; 3] = [ChangeDecision::Deferred, ChangeDecision::Dropped, ChangeDecision::Reopened];
+    pub const ALL: [ChangeDecision; 3] = [
+        ChangeDecision::Deferred,
+        ChangeDecision::Dropped,
+        ChangeDecision::Reopened,
+    ];
 
     /// The wire spelling (`deferred`, `dropped`, `reopened`).
     pub fn as_str(self) -> &'static str {
@@ -2487,9 +2737,24 @@ pub struct ChangeState {
 }
 
 impl ChangeState {
-    pub fn new(envelope: Envelope, change_id: ChangeId, state: ChangeDecision, reason: impl Into<String>, refs: Vec<String>, approver: impl Into<String>) -> Self {
+    pub fn new(
+        envelope: Envelope,
+        change_id: ChangeId,
+        state: ChangeDecision,
+        reason: impl Into<String>,
+        refs: Vec<String>,
+        approver: impl Into<String>,
+    ) -> Self {
         debug_assert_eq!(envelope.kind, RecordKind::ChangeState);
-        Self { envelope, change_id, state, reason: reason.into(), refs, approver: approver.into(), relay: None }
+        Self {
+            envelope,
+            change_id,
+            state,
+            reason: reason.into(),
+            refs,
+            approver: approver.into(),
+            relay: None,
+        }
     }
 }
 
@@ -2510,7 +2775,11 @@ mod tests {
     /// writers no longer stamp once a kind is bumped
     /// (`s38-evidence-bearing-memory`).
     fn envelope(kind: RecordKind) -> Envelope {
-        Envelope::current(kind, Utc::now(), Actor::new("codex-cli", RoleId::parse("implementer").unwrap()))
+        Envelope::current(
+            kind,
+            Utc::now(),
+            Actor::new("codex-cli", RoleId::parse("implementer").unwrap()),
+        )
     }
 
     fn project_id() -> ProjectId {
@@ -2526,7 +2795,10 @@ mod tests {
                 assert!(json.get("schema").is_some());
                 assert!(json.get("kind").is_some());
                 assert!(json.get("at").is_some());
-                let actor = json.get("actor").and_then(|a| a.as_object()).expect("actor object");
+                let actor = json
+                    .get("actor")
+                    .and_then(|a| a.as_object())
+                    .expect("actor object");
                 assert!(actor.get("agent_id").is_some());
                 assert!(actor.get("role").is_some());
                 let round_tripped = serde_json::from_value(json).unwrap();
@@ -2537,23 +2809,29 @@ mod tests {
 
     round_trip_test!(
         change_round_trips,
-        Change::new(envelope(RecordKind::Change), ChangeId::parse("s1-state-model-join-spine").unwrap(), "S1", "join spine", ChangeStatus::InProgress)
+        Change::new(
+            envelope(RecordKind::Change),
+            ChangeId::parse("s1-state-model-join-spine").unwrap(),
+            "S1",
+            "join spine",
+            ChangeStatus::InProgress
+        )
     );
 
-    round_trip_test!(
-        change_with_subject_ids_round_trips,
-        {
-            let mut c = Change::new(
-                envelope(RecordKind::Change),
-                ChangeId::parse("s36-subject-domain-loop").unwrap(),
-                "S36",
-                "subject loop",
-                ChangeStatus::InProgress,
-            );
-            c.subject_ids = vec![SubjectId::parse("subject-domain-loop").unwrap(), SubjectId::parse("editing").unwrap()];
-            c
-        }
-    );
+    round_trip_test!(change_with_subject_ids_round_trips, {
+        let mut c = Change::new(
+            envelope(RecordKind::Change),
+            ChangeId::parse("s36-subject-domain-loop").unwrap(),
+            "S36",
+            "subject loop",
+            ChangeStatus::InProgress,
+        );
+        c.subject_ids = vec![
+            SubjectId::parse("subject-domain-loop").unwrap(),
+            SubjectId::parse("editing").unwrap(),
+        ];
+        c
+    });
 
     round_trip_test!(subject_with_reopen_round_trips, {
         let mut s = Subject::new(
@@ -2589,11 +2867,18 @@ mod tests {
             "status": "in_progress",
             "subject_id": "perception"
         });
-        let change: Change = serde_json::from_value(json).expect("a pre-0.18 change must deserialize");
-        assert_eq!(change.subject_ids, vec![SubjectId::parse("perception").unwrap()]);
+        let change: Change =
+            serde_json::from_value(json).expect("a pre-0.18 change must deserialize");
+        assert_eq!(
+            change.subject_ids,
+            vec![SubjectId::parse("perception").unwrap()]
+        );
         let written = serde_json::to_value(&change).unwrap();
         assert_eq!(written["subject_ids"], serde_json::json!(["perception"]));
-        assert!(written.get("subject_id").is_none(), "the old key is not written back");
+        assert!(
+            written.get("subject_id").is_none(),
+            "the old key is not written back"
+        );
     }
 
     /// A malformed old `subject_id` fails the record, as a malformed list
@@ -2610,7 +2895,10 @@ mod tests {
             "summary": "",
             "status": "in_progress"
         });
-        for (key, value) in [("subject_id", serde_json::json!("Not A Slug")), ("subject_ids", serde_json::json!(["ok", "Not A Slug"]))] {
+        for (key, value) in [
+            ("subject_id", serde_json::json!("Not A Slug")),
+            ("subject_ids", serde_json::json!(["ok", "Not A Slug"])),
+        ] {
             let mut json = base.clone();
             json[key] = value;
             assert!(serde_json::from_value::<Change>(json).is_err(), "{key}");
@@ -2662,9 +2950,16 @@ mod tests {
             "owner_role": "planner",
             "scenario_ids": ["world.subject-loop.01"]
         });
-        let subject: Subject = serde_json::from_value(json).expect("legacy subject must still deserialize");
+        let subject: Subject =
+            serde_json::from_value(json).expect("legacy subject must still deserialize");
         assert_eq!(subject.status, SubjectStatus::Verifying);
-        assert!(serde_json::to_value(&subject).unwrap().get("scenario_ids").is_none(), "the stale key is not written back");
+        assert!(
+            serde_json::to_value(&subject)
+                .unwrap()
+                .get("scenario_ids")
+                .is_none(),
+            "the stale key is not written back"
+        );
     }
 
     round_trip_test!(subject_with_status_override_round_trips, {
@@ -2681,8 +2976,14 @@ mod tests {
             to: SubjectStatus::Verifying,
             reason: "reviewer out until Monday; tracked in #42".to_string(),
             waived: vec![
-                WaivedViolation { class: "open-blocker".to_string(), subject: "c-demo#1.1".to_string() },
-                WaivedViolation { class: "unreviewed-promotion".to_string(), subject: "world.demo.01".to_string() },
+                WaivedViolation {
+                    class: "open-blocker".to_string(),
+                    subject: "c-demo#1.1".to_string(),
+                },
+                WaivedViolation {
+                    class: "unreviewed-promotion".to_string(),
+                    subject: "world.demo.01".to_string(),
+                },
             ],
             actor: Actor::new_unattributed("lead"),
         });
@@ -2697,7 +2998,10 @@ mod tests {
         let waiver = StatusOverride {
             to: SubjectStatus::Verifying,
             reason: "r".to_string(),
-            waived: vec![WaivedViolation { class: "unreviewed-promotion".to_string(), subject: "world.demo.01".to_string() }],
+            waived: vec![WaivedViolation {
+                class: "unreviewed-promotion".to_string(),
+                subject: "world.demo.01".to_string(),
+            }],
             actor: Actor::new_unattributed("lead"),
         };
         assert!(waiver.covers("unreviewed-promotion", "world.demo.01"));
@@ -2724,13 +3028,21 @@ mod tests {
             "owner_role": "planner",
             "change_ids": ["s36-subject-domain-loop"]
         });
-        let subject: Subject = serde_json::from_value(json.clone()).expect("a pre-0.12 subject must deserialize");
+        let subject: Subject =
+            serde_json::from_value(json.clone()).expect("a pre-0.12 subject must deserialize");
         assert_eq!(subject.status_override, None);
-        assert_eq!(serde_json::to_value(&subject).unwrap(), json, "no waiver must not add a key on reserialize");
+        assert_eq!(
+            serde_json::to_value(&subject).unwrap(),
+            json,
+            "no waiver must not add a key on reserialize"
+        );
 
         let mut with_null = json;
         with_null["status_override"] = serde_json::Value::Null;
-        assert!(serde_json::from_value::<Subject>(with_null).is_err(), "a present null waiver must fail, not read as absent");
+        assert!(
+            serde_json::from_value::<Subject>(with_null).is_err(),
+            "a present null waiver must fail, not read as absent"
+        );
     }
 
     /// An attachment-bound record round-trips, an unbound one carries no
@@ -2739,9 +3051,23 @@ mod tests {
     /// than reading as an unbound attestation.
     #[test]
     fn evidence_attachments_round_trip_and_reject_a_malformed_digest() {
-        let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("agent", RoleId::parse("implementer").unwrap()));
-        let unbound = EvidenceRecord::new(envelope.clone(), None, Some(ScenarioId::parse("a.b.01").unwrap()), None, EvidenceVerdict::Faithful);
-        assert!(serde_json::to_value(&unbound).unwrap().get("attachments").is_none());
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            Utc::now(),
+            Actor::new("agent", RoleId::parse("implementer").unwrap()),
+        );
+        let unbound = EvidenceRecord::new(
+            envelope,
+            None,
+            Some(ScenarioId::parse("a.b.01").unwrap()),
+            None,
+            EvidenceVerdict::Faithful,
+        );
+        assert!(serde_json::to_value(&unbound)
+            .unwrap()
+            .get("attachments")
+            .is_none());
 
         let bound = unbound.with_attachments(vec![EvidenceAttachment {
             path: "reports/junit.xml".into(),
@@ -2753,7 +3079,10 @@ mod tests {
         let value = serde_json::to_value(&bound).unwrap();
         assert_eq!(value["attachments"][0]["format"], "junit");
         assert_eq!(value["attachments"][0]["outcome"], "passed");
-        assert_eq!(serde_json::from_value::<EvidenceRecord>(value.clone()).unwrap(), bound);
+        assert_eq!(
+            serde_json::from_value::<EvidenceRecord>(value.clone()).unwrap(),
+            bound
+        );
 
         let mut bad = value;
         bad["attachments"][0]["sha256"] = serde_json::json!("not-a-digest");
@@ -2805,13 +3134,28 @@ mod tests {
 
     round_trip_test!(
         task_round_trips,
-        Task::new(envelope(RecordKind::Task), TaskId::parse("s1-state-model-join-spine#6.2").unwrap(), "fixtures", TaskStatus::Done, Some("evidence".into()))
+        Task::new(
+            envelope(RecordKind::Task),
+            TaskId::parse("s1-state-model-join-spine#6.2").unwrap(),
+            "fixtures",
+            TaskStatus::Done,
+            Some("evidence".into())
+        )
     );
 
     round_trip_test!(
         task_with_scenario_refs_round_trips,
-        Task::new(envelope(RecordKind::Task), TaskId::parse("s1-state-model-join-spine#6.2").unwrap(), "fixtures", TaskStatus::Done, Some("evidence".into()))
-            .with_scenario_refs(vec![ScenarioId::parse("wall.render.01").unwrap(), ScenarioId::parse("wall.render.02").unwrap()])
+        Task::new(
+            envelope(RecordKind::Task),
+            TaskId::parse("s1-state-model-join-spine#6.2").unwrap(),
+            "fixtures",
+            TaskStatus::Done,
+            Some("evidence".into())
+        )
+        .with_scenario_refs(vec![
+            ScenarioId::parse("wall.render.01").unwrap(),
+            ScenarioId::parse("wall.render.02").unwrap()
+        ])
     );
 
     /// A `Task` from before s20 (no `scenario_refs` key at all in the
@@ -2835,16 +3179,27 @@ mod tests {
             "evidence_note": "evidence",
         });
 
-        let task: Task = serde_json::from_value(pre_s20_json.clone()).expect("a pre-s20 Task with no scenario_refs key must still deserialize");
+        let task: Task = serde_json::from_value(pre_s20_json.clone())
+            .expect("a pre-s20 Task with no scenario_refs key must still deserialize");
         assert!(task.scenario_refs.is_empty());
 
         let reserialized = serde_json::to_value(&task).unwrap();
-        assert_eq!(reserialized, pre_s20_json, "empty scenario_refs must not introduce a spurious key on reserialize");
+        assert_eq!(
+            reserialized, pre_s20_json,
+            "empty scenario_refs must not introduce a spurious key on reserialize"
+        );
     }
 
     round_trip_test!(
         task_with_depends_on_round_trips,
-        Task::new(envelope(RecordKind::Task), TaskId::parse("s37-execution-graph-topology#6.3").unwrap(), "fixtures", TaskStatus::Open, None).with_depends_on(vec![
+        Task::new(
+            envelope(RecordKind::Task),
+            TaskId::parse("s37-execution-graph-topology#6.3").unwrap(),
+            "fixtures",
+            TaskStatus::Open,
+            None
+        )
+        .with_depends_on(vec![
             TaskId::parse("s37-execution-graph-topology#6.1").unwrap(),
             TaskId::parse("s37-execution-graph-topology#6.2").unwrap()
         ])
@@ -2880,11 +3235,15 @@ mod tests {
             "evidence_note": "evidence",
         });
 
-        let task: Task = serde_json::from_value(pre_s37_json.clone()).expect("a pre-s37 Task with no depends_on key must still deserialize");
+        let task: Task = serde_json::from_value(pre_s37_json.clone())
+            .expect("a pre-s37 Task with no depends_on key must still deserialize");
         assert!(task.depends_on.is_empty());
 
         let reserialized = serde_json::to_value(&task).unwrap();
-        assert_eq!(reserialized, pre_s37_json, "empty depends_on must not introduce a spurious key on reserialize");
+        assert_eq!(
+            reserialized, pre_s37_json,
+            "empty depends_on must not introduce a spurious key on reserialize"
+        );
     }
 
     round_trip_test!(
@@ -2899,37 +3258,31 @@ mod tests {
         )
     );
 
-    round_trip_test!(
-        scenario_with_lane_round_trips,
-        {
-            let mut s = Scenario::new(
-                envelope(RecordKind::Scenario),
-                project_id(),
-                ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap(),
-                "hotdeal",
-                "desc",
-                SpecDigest::of(b"fixture .feature bytes"),
-            );
-            s.lane = Some("behavior".to_string());
-            s
-        }
-    );
+    round_trip_test!(scenario_with_lane_round_trips, {
+        let mut s = Scenario::new(
+            envelope(RecordKind::Scenario),
+            project_id(),
+            ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap(),
+            "hotdeal",
+            "desc",
+            SpecDigest::of(b"fixture .feature bytes"),
+        );
+        s.lane = Some("behavior".to_string());
+        s
+    });
 
-    round_trip_test!(
-        scenario_with_subject_id_round_trips,
-        {
-            let mut s = Scenario::new(
-                envelope(RecordKind::Scenario),
-                project_id(),
-                ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap(),
-                "hotdeal",
-                "desc",
-                SpecDigest::of(b"fixture .feature bytes"),
-            );
-            s.subject_id = Some(SubjectId::parse("subject-domain-loop").unwrap());
-            s
-        }
-    );
+    round_trip_test!(scenario_with_subject_id_round_trips, {
+        let mut s = Scenario::new(
+            envelope(RecordKind::Scenario),
+            project_id(),
+            ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap(),
+            "hotdeal",
+            "desc",
+            SpecDigest::of(b"fixture .feature bytes"),
+        );
+        s.subject_id = Some(SubjectId::parse("subject-domain-loop").unwrap());
+        s
+    });
 
     /// A pre-s36 `Scenario` (no `subject_id` key at all) still
     /// deserializes to `subject_id: None` and never reserializes a
@@ -2973,43 +3326,75 @@ mod tests {
 
     round_trip_test!(
         run_round_trips,
-        Run::new(envelope(RecordKind::Run), RunId::new(), None, None, RunStatus::Succeeded, Utc::now(), Some(Utc::now()))
+        Run::new(
+            envelope(RecordKind::Run),
+            RunId::new(),
+            None,
+            None,
+            RunStatus::Succeeded,
+            Utc::now(),
+            Some(Utc::now())
+        )
     );
 
     round_trip_test!(
         run_with_injected_guidance_round_trips,
-        Run::new(envelope(RecordKind::Run), RunId::new(), None, None, RunStatus::Succeeded, Utc::now(), Some(Utc::now()))
-            .with_injected_guidance(vec![
-                StrategyRef::new("01ARZ3NDEKTSV4RRFFQ69G5FAV", "title", "content"),
-                StrategyRef::new("01ARZ3NDEKTSV4RRFFQ69G5FAW", "title2", "content2"),
-            ])
+        Run::new(
+            envelope(RecordKind::Run),
+            RunId::new(),
+            None,
+            None,
+            RunStatus::Succeeded,
+            Utc::now(),
+            Some(Utc::now())
+        )
+        .with_injected_guidance(vec![
+            StrategyRef::new("01ARZ3NDEKTSV4RRFFQ69G5FAV", "title", "content"),
+            StrategyRef::new("01ARZ3NDEKTSV4RRFFQ69G5FAW", "title2", "content2"),
+        ])
     );
 
     round_trip_test!(
         run_with_parent_run_id_round_trips,
-        Run::new(envelope(RecordKind::Run), RunId::new(), None, None, RunStatus::Succeeded, Utc::now(), Some(Utc::now())).with_parent_run_id(RunId::new())
+        Run::new(
+            envelope(RecordKind::Run),
+            RunId::new(),
+            None,
+            None,
+            RunStatus::Succeeded,
+            Utc::now(),
+            Some(Utc::now())
+        )
+        .with_parent_run_id(RunId::new())
     );
 
     round_trip_test!(
         run_with_lineage_round_trips,
-        Run::new(envelope(RecordKind::Run), RunId::new(), None, None, RunStatus::Succeeded, Utc::now(), Some(Utc::now())).with_lineage(
-            RunLineage {
-                provider: Some("omp".into()),
-                model: Some("gpt-6.1-sol".into()),
-                skill: Some(SkillSnapshot {
-                    id: "canon-subject".into(),
-                    digest: Some("sha256:skill".into()),
-                }),
-                context: Some(ContextSnapshot {
-                    digest: "sha256:context".into(),
-                    capability_version: 3,
-                    pack_id: None,
-                }),
-                policy: Some(PolicySnapshot {
-                    digest: "sha256:policy".into(),
-                }),
-            },
+        Run::new(
+            envelope(RecordKind::Run),
+            RunId::new(),
+            None,
+            None,
+            RunStatus::Succeeded,
+            Utc::now(),
+            Some(Utc::now())
         )
+        .with_lineage(RunLineage {
+            provider: Some("omp".into()),
+            model: Some("gpt-6.1-sol".into()),
+            skill: Some(SkillSnapshot {
+                id: "canon-subject".into(),
+                digest: Some("sha256:skill".into()),
+            }),
+            context: Some(ContextSnapshot {
+                digest: "sha256:context".into(),
+                capability_version: 3,
+                pack_id: None,
+            }),
+            policy: Some(PolicySnapshot {
+                digest: "sha256:policy".into(),
+            }),
+        },)
     );
 
     /// S7-era `Run`/manifest JSON — the exact shape `Run::new` produced
@@ -3040,12 +3425,16 @@ mod tests {
             "started_at": started_at,
         });
 
-        let run: Run = serde_json::from_value(pre_s8_json.clone()).expect("a pre-S8 manifest with no injected_guidance key must still deserialize");
+        let run: Run = serde_json::from_value(pre_s8_json.clone())
+            .expect("a pre-S8 manifest with no injected_guidance key must still deserialize");
         assert!(run.injected_guidance.is_empty());
         assert!(run.lineage.is_none());
 
         let reserialized = serde_json::to_value(&run).unwrap();
-        assert_eq!(reserialized, pre_s8_json, "empty injected_guidance must not introduce a spurious key on reserialize");
+        assert_eq!(
+            reserialized, pre_s8_json,
+            "empty injected_guidance must not introduce a spurious key on reserialize"
+        );
     }
 
     /// s37-execution-graph-topology, the additive-field bar
@@ -3072,11 +3461,15 @@ mod tests {
             "started_at": started_at,
         });
 
-        let run: Run = serde_json::from_value(pre_s37_json.clone()).expect("a pre-s37 run record with no parent_run_id key must still deserialize");
+        let run: Run = serde_json::from_value(pre_s37_json.clone())
+            .expect("a pre-s37 run record with no parent_run_id key must still deserialize");
         assert_eq!(run.parent_run_id, None);
 
         let reserialized = serde_json::to_value(&run).unwrap();
-        assert_eq!(reserialized, pre_s37_json, "a root run must not introduce a spurious parent_run_id key on reserialize");
+        assert_eq!(
+            reserialized, pre_s37_json,
+            "a root run must not introduce a spurious parent_run_id key on reserialize"
+        );
     }
 
     /// s37-execution-graph-topology: `with_parent_run_id` sets the
@@ -3087,12 +3480,23 @@ mod tests {
     fn with_parent_run_id_replaces_rather_than_accumulating() {
         let first_parent = RunId::new();
         let second_parent = RunId::new();
-        let run = Run::new(envelope(RecordKind::Run), RunId::new(), None, None, RunStatus::Succeeded, Utc::now(), None)
-            .with_parent_run_id(first_parent)
-            .with_parent_run_id(second_parent);
+        let run = Run::new(
+            envelope(RecordKind::Run),
+            RunId::new(),
+            None,
+            None,
+            RunStatus::Succeeded,
+            Utc::now(),
+            None,
+        )
+        .with_parent_run_id(first_parent)
+        .with_parent_run_id(second_parent);
 
         assert_eq!(run.parent_run_id, Some(second_parent));
-        assert!(run.injected_guidance.is_empty(), "setting a parent must not perturb any other field");
+        assert!(
+            run.injected_guidance.is_empty(),
+            "setting a parent must not perturb any other field"
+        );
     }
 
     round_trip_test!(
@@ -3143,66 +3547,130 @@ mod tests {
             "9c93d024b1a2",
             ProvenanceRef::UpstreamRef("pr#1".into()),
         );
-        review.pins = Some(ReviewPins { scenario_digest: SpecDigest::of(b"feature"), scenario_digest_scope: PinnedSpec::File, checks: Some(Vec::new()), evidence: Vec::new() });
+        review.pins = Some(ReviewPins {
+            scenario_digest: SpecDigest::of(b"feature"),
+            scenario_digest_scope: PinnedSpec::File,
+            checks: Some(Vec::new()),
+            evidence: Vec::new(),
+        });
         let json = serde_json::to_value(&review).unwrap();
         assert_eq!(json["pins"]["checks"], serde_json::json!([]));
-        assert!(json["pins"].get("evidence").is_none(), "the 0.15–0.22 evidence-id list is not written by a 0.23 review");
-        assert!(json["pins"].get("scenario_digest_scope").is_none(), "a file pin is the default and is not written, so pre-scope pins read as file pins");
+        assert!(
+            json["pins"].get("evidence").is_none(),
+            "the 0.15–0.22 evidence-id list is not written by a 0.23 review"
+        );
+        assert!(
+            json["pins"].get("scenario_digest_scope").is_none(),
+            "a file pin is the default and is not written, so pre-scope pins read as file pins"
+        );
         review.pins.as_mut().unwrap().scenario_digest_scope = PinnedSpec::Scenario;
         let json = serde_json::to_value(&review).unwrap();
         assert_eq!(json["pins"]["scenario_digest_scope"], "scenario");
-        assert!(json.get("outcome").is_none(), "signed is the default and is not written");
+        assert!(
+            json.get("outcome").is_none(),
+            "signed is the default and is not written"
+        );
         assert_eq!(serde_json::from_value::<Review>(json).unwrap(), review);
 
         review.outcome = ReviewOutcome::Indeterminate;
         review.reviewer_provider = Some("openai".into());
         review.reviewer_model = Some("gpt-x".into());
         review.reviewer_harness = Some("codex".into());
-        review.pins.as_mut().unwrap().checks = Some(vec![CheckPin { role: Some("implementer".into()), verdict: EvidenceVerdict::Faithful, checks: vec!["junit:cart.add.01".into()] }]);
+        review.pins.as_mut().unwrap().checks = Some(vec![CheckPin {
+            role: Some("implementer".into()),
+            verdict: EvidenceVerdict::Faithful,
+            checks: vec!["junit:cart.add.01".into()],
+        }]);
         let json = serde_json::to_value(&review).unwrap();
         assert_eq!(json["outcome"], "indeterminate");
-        assert_eq!(serde_json::from_value::<Review>(json.clone()).unwrap(), review);
+        assert_eq!(serde_json::from_value::<Review>(json).unwrap(), review);
 
-        review.artifacts.push(ReviewArtifact { path: "reports/title.png".into(), sha256: "a".repeat(64) });
+        review.artifacts.push(ReviewArtifact {
+            path: "reports/title.png".into(),
+            sha256: "a".repeat(64),
+        });
         let json = serde_json::to_value(&review).unwrap();
-        assert_eq!(json["artifacts"], serde_json::json!([{"path": "reports/title.png", "sha256": "a".repeat(64)}]));
-        assert_eq!(serde_json::from_value::<Review>(json.clone()).unwrap(), review);
+        assert_eq!(
+            json["artifacts"],
+            serde_json::json!([{"path": "reports/title.png", "sha256": "a".repeat(64)}])
+        );
+        assert_eq!(
+            serde_json::from_value::<Review>(json.clone()).unwrap(),
+            review
+        );
         let mut bad_digest = json.clone();
         bad_digest["artifacts"][0]["sha256"] = serde_json::json!("not-a-digest");
-        assert!(serde_json::from_value::<Review>(bad_digest).is_err(), "a review artifact names a real sha256 or is refused");
+        assert!(
+            serde_json::from_value::<Review>(bad_digest).is_err(),
+            "a review artifact names a real sha256 or is refused"
+        );
 
         let mut bad = json;
         bad["outcome"] = serde_json::json!("approved");
         serde_json::from_value::<Review>(bad).unwrap_err();
-        assert_eq!(ReviewOutcome::parse("unavailable"), Ok(ReviewOutcome::Unavailable));
+        assert_eq!(
+            ReviewOutcome::parse("unavailable"),
+            Ok(ReviewOutcome::Unavailable)
+        );
         ReviewOutcome::parse("approved").unwrap_err();
     }
 
     round_trip_test!(
         divergence_round_trips,
-        Divergence::new(DivergenceFields { envelope: envelope(RecordKind::Divergence), project_id: project_id(), scenario_id: ScenarioId::parse("world.place-lock.01").unwrap(), sha: Sha::parse("8c81f9e13e9bda0a6a5ee29ba1b6b5137e7bf552").unwrap(), status: DivergenceStatus::Open, run_seq: TotalOrder::new(3), round: 8, reviewer: "reviewer".into(), detail: "detail".into() })
+        Divergence::new(DivergenceFields {
+            envelope: envelope(RecordKind::Divergence),
+            project_id: project_id(),
+            scenario_id: ScenarioId::parse("world.place-lock.01").unwrap(),
+            sha: Sha::parse("8c81f9e13e9bda0a6a5ee29ba1b6b5137e7bf552").unwrap(),
+            status: DivergenceStatus::Open,
+            run_seq: TotalOrder::new(3),
+            round: 8,
+            reviewer: "reviewer".into(),
+            detail: "detail".into()
+        })
     );
 
     #[test]
     fn pre_s15_divergence_status_open_and_resolved_still_deserialize() {
-        assert_eq!(serde_json::from_value::<DivergenceStatus>(serde_json::json!("open")).unwrap(), DivergenceStatus::Open);
-        assert_eq!(serde_json::from_value::<DivergenceStatus>(serde_json::json!("resolved")).unwrap(), DivergenceStatus::Resolved);
+        assert_eq!(
+            serde_json::from_value::<DivergenceStatus>(serde_json::json!("open")).unwrap(),
+            DivergenceStatus::Open
+        );
+        assert_eq!(
+            serde_json::from_value::<DivergenceStatus>(serde_json::json!("resolved")).unwrap(),
+            DivergenceStatus::Resolved
+        );
     }
 
     #[test]
     fn divergence_status_still_divergent_and_deferred_round_trip() {
         assert_eq!(
-            serde_json::from_value::<DivergenceStatus>(serde_json::json!("still_divergent")).unwrap(),
+            serde_json::from_value::<DivergenceStatus>(serde_json::json!("still_divergent"))
+                .unwrap(),
             DivergenceStatus::StillDivergent
         );
-        let deferred = DivergenceStatus::Deferred { reason: "needs re-review".into(), expiry: Utc::now() };
+        let deferred = DivergenceStatus::Deferred {
+            reason: "needs re-review".into(),
+            expiry: Utc::now(),
+        };
         let json = serde_json::to_value(&deferred).unwrap();
-        assert_eq!(serde_json::from_value::<DivergenceStatus>(json).unwrap(), deferred);
+        assert_eq!(
+            serde_json::from_value::<DivergenceStatus>(json).unwrap(),
+            deferred
+        );
     }
 
     round_trip_test!(
         trajectory_round_trips,
-        Trajectory::new(envelope(RecordKind::Trajectory), RunId::new(), None, None, None, Some(PrNumber::parse(42).unwrap()), Some(0.5))
+        Trajectory::new(
+            envelope(RecordKind::Trajectory),
+            RunId::new(),
+            None,
+            None,
+            None,
+            Some(PrNumber::parse(42).unwrap()),
+            Some(0.5)
+        )
     );
 
     round_trip_test!(
@@ -3218,14 +3686,29 @@ mod tests {
 
     round_trip_test!(
         evidence_record_round_trips,
-        EvidenceRecord::new(envelope(RecordKind::Evidence), None, None, None, EvidenceVerdict::Faithful)
+        EvidenceRecord::new(
+            envelope(RecordKind::Evidence),
+            None,
+            None,
+            None,
+            EvidenceVerdict::Faithful
+        )
     );
     #[test]
     fn evidence_approval_is_additive_and_malformed_attestations_are_rejected() {
-        let record = EvidenceRecord::new(envelope(RecordKind::Evidence), None, None, None, EvidenceVerdict::Faithful);
+        let record = EvidenceRecord::new(
+            envelope(RecordKind::Evidence),
+            None,
+            None,
+            None,
+            EvidenceVerdict::Faithful,
+        );
         let legacy = serde_json::to_value(&record).unwrap();
         assert!(legacy.get("approval").is_none());
-        assert!(serde_json::from_value::<EvidenceRecord>(legacy.clone()).unwrap().approval.is_none());
+        assert!(serde_json::from_value::<EvidenceRecord>(legacy.clone())
+            .unwrap()
+            .approval
+            .is_none());
         let approval = EvidenceApproval {
             approver: "alice".to_string(),
             role: RoleId::parse("human").unwrap(),
@@ -3241,7 +3724,12 @@ mod tests {
         };
         let approved = record.with_approval(approval.clone());
         let approved_json = serde_json::to_value(&approved).unwrap();
-        assert_eq!(serde_json::from_value::<EvidenceRecord>(approved_json).unwrap().approval, Some(approval));
+        assert_eq!(
+            serde_json::from_value::<EvidenceRecord>(approved_json)
+                .unwrap()
+                .approval,
+            Some(approval)
+        );
         for malformed in [
             serde_json::json!({"approver": "alice", "role": "human"}),
             serde_json::json!({"approver": "alice", "role": "Bad Role", "at": "2026-10-01T00:00:00Z"}),
@@ -3254,7 +3742,6 @@ mod tests {
         }
     }
 
-
     #[test]
     fn evidence_record_with_no_native_fields_deserializes_to_defaults() {
         let at = serde_json::to_value(Utc::now()).unwrap();
@@ -3265,8 +3752,9 @@ mod tests {
             "actor": {"agent_id": "codex-cli", "role": "implementer"},
             "verdict": "faithful",
         });
-        let record: EvidenceRecord =
-            serde_json::from_value(json).expect("a pre-s15 EvidenceRecord with none of the five native fields must still deserialize");
+        let record: EvidenceRecord = serde_json::from_value(json).expect(
+            "a pre-s15 EvidenceRecord with none of the five native fields must still deserialize",
+        );
         assert!(record.project_id.is_none());
         assert!(record.lifecycle.is_none());
         assert!(record.flagged.is_none());
@@ -3326,7 +3814,15 @@ mod tests {
     /// The COMMON case (s43): a round that reviewed an uncommitted
     /// working tree, so it carries no `reviewed_sha` at all.
     fn finding(round: u32, seq: u32) -> Finding {
-        Finding::new(envelope(RecordKind::Finding), change_id(), round, seq, FindingSeverity::Blocker, "review-voice", "teardown races HMR")
+        Finding::new(
+            envelope(RecordKind::Finding),
+            change_id(),
+            round,
+            seq,
+            FindingSeverity::Blocker,
+            "review-voice",
+            "teardown races HMR",
+        )
     }
 
     round_trip_test!(finding_reviewing_a_worktree_round_trips, finding(8, 10));
@@ -3344,7 +3840,9 @@ mod tests {
 
     round_trip_test!(
         finding_unsourced_by_choice_and_raised_in_a_review_round_trips,
-        finding(11, 5).introduced_unknown().raised_in_review(ReviewId::parse("01J9ZXQ4M2K7V8R3T5W6Y0N1PA").unwrap())
+        finding(11, 5)
+            .introduced_unknown()
+            .raised_in_review(ReviewId::parse("01J9ZXQ4M2K7V8R3T5W6Y0N1PA").unwrap())
     );
 
     /// 0.30 `record-links`: "not known" is its own field, never the commit slot, and the two never
@@ -3355,19 +3853,57 @@ mod tests {
         let json = serde_json::to_value(&unknown).unwrap();
         assert_eq!(json["introduced_unknown"], true);
         assert!(json.get("introduced_by").is_none());
-        assert!(serde_json::to_value(finding(1, 1)).unwrap().get("introduced_unknown").is_none(), "an unset mark is absent, never false");
+        assert!(
+            serde_json::to_value(finding(1, 1))
+                .unwrap()
+                .get("introduced_unknown")
+                .is_none(),
+            "an unset mark is absent, never false"
+        );
 
-        let both = finding(1, 1).introduced_unknown().with_introduced_by(sha('c'));
+        let both = finding(1, 1)
+            .introduced_unknown()
+            .with_introduced_by(sha('c'));
         let violation = both.check_coherence().unwrap_err();
-        assert_eq!((violation.class, violation.subject.as_str()), (FailureClass::Malformed, "introduced_unknown"));
-        assert!(Finding::from_body(&serde_json::to_value(&both).unwrap()).is_err(), "the read path refuses the pair too");
+        assert_eq!(
+            (violation.class, violation.subject.as_str()),
+            (FailureClass::Malformed, "introduced_unknown")
+        );
+        assert!(
+            Finding::from_body(&serde_json::to_value(&both).unwrap()).is_err(),
+            "the read path refuses the pair too"
+        );
 
         let review_id = ReviewId::parse("01J9ZXQ4M2K7V8R3T5W6Y0N1PA").unwrap();
-        let open = finding(1, 1).introduced_unknown().raised_in_review(review_id);
-        assert!(open.clone().fixed_by(sha('b')).is_disposition_transition_of(&open));
-        assert!(!open.clone().fixed_by(sha('b')).raised_in_review(ReviewId::new()).is_disposition_transition_of(&open), "a transition cannot change the review id");
-        assert!(!finding(1, 1).raised_in_review(review_id).fixed_by(sha('b')).is_disposition_transition_of(&open), "a transition cannot drop the unknown mark");
-        assert!(!finding(1, 1).introduced_unknown().fixed_by(sha('b')).is_disposition_transition_of(&open), "a transition cannot drop the review id");
+        let open = finding(1, 1)
+            .introduced_unknown()
+            .raised_in_review(review_id);
+        assert!(open
+            .clone()
+            .fixed_by(sha('b'))
+            .is_disposition_transition_of(&open));
+        assert!(
+            !open
+                .clone()
+                .fixed_by(sha('b'))
+                .raised_in_review(ReviewId::new())
+                .is_disposition_transition_of(&open),
+            "a transition cannot change the review id"
+        );
+        assert!(
+            !finding(1, 1)
+                .raised_in_review(review_id)
+                .fixed_by(sha('b'))
+                .is_disposition_transition_of(&open),
+            "a transition cannot drop the unknown mark"
+        );
+        assert!(
+            !finding(1, 1)
+                .introduced_unknown()
+                .fixed_by(sha('b'))
+                .is_disposition_transition_of(&open),
+            "a transition cannot drop the review id"
+        );
     }
 
     /// `reviewed_sha` is provenance, not identity: a round that read a
@@ -3377,11 +3913,20 @@ mod tests {
     #[test]
     fn a_worktree_round_omits_reviewed_sha_and_a_committed_one_names_it() {
         let worktree = serde_json::to_value(finding(8, 10)).unwrap();
-        assert!(worktree.get("reviewed_sha").is_none(), "a worktree round must not invent a reviewed_sha");
-        assert_eq!(worktree.get("change_id").and_then(|v| v.as_str()), Some("s42-close-the-open-loops"));
+        assert!(
+            worktree.get("reviewed_sha").is_none(),
+            "a worktree round must not invent a reviewed_sha"
+        );
+        assert_eq!(
+            worktree.get("change_id").and_then(|v| v.as_str()),
+            Some("s42-close-the-open-loops")
+        );
 
         let committed = serde_json::to_value(finding(9, 1).reviewing_sha(sha('a'))).unwrap();
-        assert_eq!(committed.get("reviewed_sha").and_then(|v| v.as_str()), Some(sha('a').as_str()));
+        assert_eq!(
+            committed.get("reviewed_sha").and_then(|v| v.as_str()),
+            Some(sha('a').as_str())
+        );
     }
 
     /// The additive-field discipline every canon optional follows: an
@@ -3391,8 +3936,17 @@ mod tests {
     #[test]
     fn finding_omits_its_unset_optionals_entirely() {
         let json = serde_json::to_value(finding(1, 1)).unwrap();
-        for field in ["reviewed_sha", "resolution_sha", "introduced_by", "file_ref", "reason"] {
-            assert!(json.get(field).is_none(), "an unset `{field}` must be absent from the wire form, not null");
+        for field in [
+            "reviewed_sha",
+            "resolution_sha",
+            "introduced_by",
+            "file_ref",
+            "reason",
+        ] {
+            assert!(
+                json.get(field).is_none(),
+                "an unset `{field}` must be absent from the wire form, not null"
+            );
         }
     }
 
@@ -3401,9 +3955,15 @@ mod tests {
     /// `canon_gate::promote` lets past `NaturalKeyRule::Unique`.
     #[test]
     fn a_disposition_only_change_is_a_transition() {
-        let open = finding(3, 2).reviewing_sha(sha('a')).with_introduced_by(sha('c')).with_file_ref("src/a.rs:1-2");
+        let open = finding(3, 2)
+            .reviewing_sha(sha('a'))
+            .with_introduced_by(sha('c'))
+            .with_file_ref("src/a.rs:1-2");
         let fixed = open.clone().fixed_by(sha('b'));
-        assert!(fixed.is_disposition_transition_of(&open), "open -> fixed on an otherwise identical finding is the transition this exists for");
+        assert!(
+            fixed.is_disposition_transition_of(&open),
+            "open -> fixed on an otherwise identical finding is the transition this exists for"
+        );
         assert!(
             open.is_disposition_transition_of(&fixed),
             "and it is symmetric by construction: a fix that did not hold reopens, and a ledger that could only close would record half a life"
@@ -3417,14 +3977,27 @@ mod tests {
     fn a_reason_rides_a_transition_and_never_makes_one() {
         let open = finding(3, 2);
         let rejected = open.clone().rejected().with_reason("works as designed");
-        assert!(rejected.is_disposition_transition_of(&open), "a close that carries its reason is the transition");
-        assert!(!rejected.clone().with_reason("a different story").is_disposition_transition_of(&rejected), "a reason change outside a close is refused");
+        assert!(
+            rejected.is_disposition_transition_of(&open),
+            "a close that carries its reason is the transition"
+        );
+        assert!(
+            !rejected
+                .clone()
+                .with_reason("a different story")
+                .is_disposition_transition_of(&rejected),
+            "a reason change outside a close is refused"
+        );
 
         let old = serde_json::to_value(finding(3, 2).rejected()).unwrap();
         assert!(old.get("reason").is_none());
         let read: Finding = serde_json::from_value(old.clone()).unwrap();
         assert_eq!(read.reason, None);
-        assert_eq!(serde_json::to_value(&read).unwrap(), old, "an old record re-serializes byte-identically");
+        assert_eq!(
+            serde_json::to_value(&read).unwrap(),
+            old,
+            "an old record re-serializes byte-identically"
+        );
     }
 
     /// A resubmission carrying no new fact is not a transition. Without
@@ -3433,7 +4006,10 @@ mod tests {
     #[test]
     fn an_unchanged_disposition_is_not_a_transition() {
         let earlier = finding(3, 2);
-        assert!(!finding(3, 2).is_disposition_transition_of(&earlier), "same disposition carries no new fact, so it is an append with nothing in it");
+        assert!(
+            !finding(3, 2).is_disposition_transition_of(&earlier),
+            "same disposition carries no new fact, so it is an append with nothing in it"
+        );
     }
 
     /// Every identity/content field is load-bearing: two DIFFERENT
@@ -3444,37 +4020,99 @@ mod tests {
     /// disposition would pass all of them.
     #[test]
     fn every_identity_field_defeats_the_transition() {
-        let base = finding(3, 2).reviewing_sha(sha('a')).with_introduced_by(sha('c')).with_file_ref("src/a.rs:1-2");
+        let base = finding(3, 2)
+            .reviewing_sha(sha('a'))
+            .with_introduced_by(sha('c'))
+            .with_file_ref("src/a.rs:1-2");
         let cases: Vec<(&str, Finding)> = vec![
-            ("round", finding(4, 2).reviewing_sha(sha('a')).with_introduced_by(sha('c')).with_file_ref("src/a.rs:1-2").rejected()),
-            ("seq", finding(3, 9).reviewing_sha(sha('a')).with_introduced_by(sha('c')).with_file_ref("src/a.rs:1-2").rejected()),
             (
-                "severity",
-                Finding::new(envelope(RecordKind::Finding), change_id(), 3, 2, FindingSeverity::Note, "review-voice", "teardown races HMR")
+                "round",
+                finding(4, 2)
                     .reviewing_sha(sha('a'))
                     .with_introduced_by(sha('c'))
                     .with_file_ref("src/a.rs:1-2")
                     .rejected(),
+            ),
+            (
+                "seq",
+                finding(3, 9)
+                    .reviewing_sha(sha('a'))
+                    .with_introduced_by(sha('c'))
+                    .with_file_ref("src/a.rs:1-2")
+                    .rejected(),
+            ),
+            (
+                "severity",
+                Finding::new(
+                    envelope(RecordKind::Finding),
+                    change_id(),
+                    3,
+                    2,
+                    FindingSeverity::Note,
+                    "review-voice",
+                    "teardown races HMR",
+                )
+                .reviewing_sha(sha('a'))
+                .with_introduced_by(sha('c'))
+                .with_file_ref("src/a.rs:1-2")
+                .rejected(),
             ),
             (
                 "reviewer",
-                Finding::new(envelope(RecordKind::Finding), change_id(), 3, 2, FindingSeverity::Blocker, "someone-else", "teardown races HMR")
-                    .reviewing_sha(sha('a'))
+                Finding::new(
+                    envelope(RecordKind::Finding),
+                    change_id(),
+                    3,
+                    2,
+                    FindingSeverity::Blocker,
+                    "someone-else",
+                    "teardown races HMR",
+                )
+                .reviewing_sha(sha('a'))
+                .with_introduced_by(sha('c'))
+                .with_file_ref("src/a.rs:1-2")
+                .rejected(),
+            ),
+            (
+                "summary",
+                Finding::new(
+                    envelope(RecordKind::Finding),
+                    change_id(),
+                    3,
+                    2,
+                    FindingSeverity::Blocker,
+                    "review-voice",
+                    "a defect nobody raised",
+                )
+                .reviewing_sha(sha('a'))
+                .with_introduced_by(sha('c'))
+                .with_file_ref("src/a.rs:1-2")
+                .rejected(),
+            ),
+            (
+                "reviewed_sha",
+                finding(3, 2)
+                    .reviewing_sha(sha('d'))
                     .with_introduced_by(sha('c'))
                     .with_file_ref("src/a.rs:1-2")
                     .rejected(),
             ),
             (
-                "summary",
-                Finding::new(envelope(RecordKind::Finding), change_id(), 3, 2, FindingSeverity::Blocker, "review-voice", "a defect nobody raised")
+                "introduced_by",
+                finding(3, 2)
                     .reviewing_sha(sha('a'))
-                    .with_introduced_by(sha('c'))
+                    .with_introduced_by(sha('d'))
                     .with_file_ref("src/a.rs:1-2")
                     .rejected(),
             ),
-            ("reviewed_sha", finding(3, 2).reviewing_sha(sha('d')).with_introduced_by(sha('c')).with_file_ref("src/a.rs:1-2").rejected()),
-            ("introduced_by", finding(3, 2).reviewing_sha(sha('a')).with_introduced_by(sha('d')).with_file_ref("src/a.rs:1-2").rejected()),
-            ("file_ref", finding(3, 2).reviewing_sha(sha('a')).with_introduced_by(sha('c')).with_file_ref("src/b.rs:9-9").rejected()),
+            (
+                "file_ref",
+                finding(3, 2)
+                    .reviewing_sha(sha('a'))
+                    .with_introduced_by(sha('c'))
+                    .with_file_ref("src/b.rs:9-9")
+                    .rejected(),
+            ),
         ];
         for (field, moved) in cases {
             assert!(
@@ -3495,7 +4133,10 @@ mod tests {
             RecordKind::Finding.schema_version(),
             RecordKind::Finding,
             open.envelope.at + chrono::Duration::hours(9),
-            Actor::new("someone-who-fixed-it", RoleId::parse("implementer").unwrap()),
+            Actor::new(
+                "someone-who-fixed-it",
+                RoleId::parse("implementer").unwrap(),
+            ),
         );
         assert!(fixed.is_disposition_transition_of(&open), "a transition is authored later, by whoever closed it — the envelope carries exactly that and must not be compared");
     }
@@ -3503,7 +4144,12 @@ mod tests {
     #[test]
     fn finding_with_a_present_null_optional_fails_to_deserialize() {
         let mut json = serde_json::to_value(finding(1, 1)).unwrap();
-        for field in ["reviewed_sha", "resolution_sha", "introduced_by", "file_ref"] {
+        for field in [
+            "reviewed_sha",
+            "resolution_sha",
+            "introduced_by",
+            "file_ref",
+        ] {
             json[field] = serde_json::Value::Null;
             assert!(
                 serde_json::from_value::<Finding>(json.clone()).is_err(),
@@ -3529,8 +4175,15 @@ mod tests {
         assert_eq!(fixed.resolution_sha(), Some(&sha('b')));
         fixed.check_coherence().unwrap();
 
-        for closed in [finding(1, 1).fixed_by(sha('b')).rejected(), finding(1, 1).fixed_by(sha('b')).deferred()] {
-            assert_eq!(closed.resolution_sha(), None, "a disposition that no commit closed must not keep a resolution_sha");
+        for closed in [
+            finding(1, 1).fixed_by(sha('b')).rejected(),
+            finding(1, 1).fixed_by(sha('b')).deferred(),
+        ] {
+            assert_eq!(
+                closed.resolution_sha(),
+                None,
+                "a disposition that no commit closed must not keep a resolution_sha"
+            );
             closed.check_coherence().unwrap();
         }
     }
@@ -3573,7 +4226,10 @@ mod tests {
         for incoherent in [fixed_without_commit, open_with_commit] {
             let violation = Finding::from_body(&incoherent).unwrap_err();
             assert_eq!(violation.class, FailureClass::Malformed);
-            assert_eq!(violation.subject, "resolution_sha", "the read path must still name the field, not merely fail");
+            assert_eq!(
+                violation.subject, "resolution_sha",
+                "the read path must still name the field, not merely fail"
+            );
         }
     }
 
@@ -3590,12 +4246,23 @@ mod tests {
             finding(1, 4).deferred(),
             finding(1, 5).fixed_by(sha('b')).rejected(),
             finding(1, 6).fixed_by(sha('b')).deferred(),
-            finding(1, 7).reviewing_sha(sha('a')).fixed_by(sha('b')).with_introduced_by(sha('c')).with_file_ref("a.rs:1-2"),
+            finding(1, 7)
+                .reviewing_sha(sha('a'))
+                .fixed_by(sha('b'))
+                .with_introduced_by(sha('c'))
+                .with_file_ref("a.rs:1-2"),
         ] {
             let body = serde_json::to_value(&constructed).expect("a Finding always serializes");
-            let read_back = Finding::from_body(&body)
-                .unwrap_or_else(|v| panic!("canon wrote a body canon cannot read: {} — {}", v.subject, v.detail));
-            assert_eq!(read_back, constructed, "the read path must return the record that was written");
+            let read_back = Finding::from_body(&body).unwrap_or_else(|v| {
+                panic!(
+                    "canon wrote a body canon cannot read: {} — {}",
+                    v.subject, v.detail
+                )
+            });
+            assert_eq!(
+                read_back, constructed,
+                "the read path must return the record that was written"
+            );
         }
     }
 
@@ -3613,12 +4280,18 @@ mod tests {
 
         let mut corpus = vec![&caused_by_that_fix, &unsourced, &closed_round_one];
         corpus.sort_by_key(|f| (f.round, f.seq));
-        assert!(corpus.iter().all(|f| f.change_id == change_id()), "the join is scoped to one change");
+        assert!(
+            corpus.iter().all(|f| f.change_id == change_id()),
+            "the join is scoped to one change"
+        );
 
         let mut resolved_so_far: std::collections::HashSet<&Sha> = std::collections::HashSet::new();
         let mut fix_of_fix: Vec<(u32, u32)> = Vec::new();
         for f in &corpus {
-            if f.introduced_by.as_ref().is_some_and(|sha| resolved_so_far.contains(sha)) {
+            if f.introduced_by
+                .as_ref()
+                .is_some_and(|sha| resolved_so_far.contains(sha))
+            {
                 fix_of_fix.push((f.round, f.seq));
             }
             if let Some(resolution) = f.resolution_sha.as_ref() {
@@ -3626,24 +4299,44 @@ mod tests {
             }
         }
 
-        assert_eq!(fix_of_fix, vec![(2, 1)], "only the finding whose introduced_by names an EARLIER round's resolution_sha joins");
-        assert_eq!(caused_by_that_fix.reviewed_sha, None, "the fix-of-fix round reviewed a worktree — sha ordering would have lost it");
-        assert_eq!(unsourced.introduced_by, None, "an unsourced finding stays None — never inferred from being in a later round");
+        assert_eq!(
+            fix_of_fix,
+            vec![(2, 1)],
+            "only the finding whose introduced_by names an EARLIER round's resolution_sha joins"
+        );
+        assert_eq!(
+            caused_by_that_fix.reviewed_sha, None,
+            "the fix-of-fix round reviewed a worktree — sha ordering would have lost it"
+        );
+        assert_eq!(
+            unsourced.introduced_by, None,
+            "an unsourced finding stays None — never inferred from being in a later round"
+        );
 
         // No stored flag anywhere on the wire form: the relationship
         // exists only in the join above.
         let json = serde_json::to_value(&caused_by_that_fix).unwrap();
         let keys: Vec<&String> = json.as_object().unwrap().keys().collect();
-        assert!(!keys.iter().any(|k| k.contains("fix_of_fix")), "fix-of-fix must never become a stored field: {keys:?}");
+        assert!(
+            !keys.iter().any(|k| k.contains("fix_of_fix")),
+            "fix-of-fix must never become a stored field: {keys:?}"
+        );
     }
 
     #[test]
     fn finding_disposition_as_str_matches_its_serde_encoding() {
-        for disposition in
-            [FindingDisposition::Open, FindingDisposition::Fixed, FindingDisposition::Rejected, FindingDisposition::Deferred]
-        {
+        for disposition in [
+            FindingDisposition::Open,
+            FindingDisposition::Fixed,
+            FindingDisposition::Rejected,
+            FindingDisposition::Deferred,
+        ] {
             let json = serde_json::to_string(&disposition).unwrap();
-            assert_eq!(json, format!("\"{}\"", disposition.as_str()), "{disposition:?} as_str() disagrees with its own serde encoding");
+            assert_eq!(
+                json,
+                format!("\"{}\"", disposition.as_str()),
+                "{disposition:?} as_str() disagrees with its own serde encoding"
+            );
         }
     }
 }

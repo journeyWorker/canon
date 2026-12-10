@@ -41,16 +41,31 @@ use crate::manifest::snapshot::CapabilitySnapshot;
 use crate::span::Severity;
 
 fn diag(code: &str, message: String, subject: &str) -> Diagnostic {
-    Diagnostic { code: code.to_string(), severity: Severity::Error, message, subject: subject.to_string() }
+    Diagnostic {
+        code: code.to_string(),
+        severity: Severity::Error,
+        message,
+        subject: subject.to_string(),
+    }
 }
 
 /// Compile a validated `{id, tag: "handoff-<domain>", attrs}` atom to a
 /// [`HandoffBody`]. Validates against `snapshot` FIRST — a vocabulary
 /// violation (missing required field -> `E-MISSING-ATTR`, undeclared domain
 /// -> `E-UNKNOWN-DIRECTIVE`) produces no body, only diagnostics.
-pub fn compile_handoff_body(atom: &AtomRecord, snapshot: &CapabilitySnapshot) -> Result<HandoffBody, Vec<Diagnostic>> {
+pub fn compile_handoff_body(
+    atom: &AtomRecord,
+    snapshot: &CapabilitySnapshot,
+) -> Result<HandoffBody, Vec<Diagnostic>> {
     let Some(domain_str) = atom.tag.strip_prefix(HANDOFF_TAG_PREFIX) else {
-        return Err(vec![diag("E-NOT-A-HANDOFF-ATOM", format!("atom `{}` has tag `::{}`, expected `::handoff-<domain>`", atom.id, atom.tag), &atom.id)]);
+        return Err(vec![diag(
+            "E-NOT-A-HANDOFF-ATOM",
+            format!(
+                "atom `{}` has tag `::{}`, expected `::handoff-<domain>`",
+                atom.id, atom.tag
+            ),
+            &atom.id,
+        )]);
     };
 
     let diags = check_directive(&atom.tag, &atom.attrs, snapshot, &atom.id);
@@ -58,11 +73,22 @@ pub fn compile_handoff_body(atom: &AtomRecord, snapshot: &CapabilitySnapshot) ->
         return Err(diags);
     }
 
-    let domain = DomainId::parse(domain_str).map_err(|e| vec![diag("E-INVALID-HANDOFF-DOMAIN", e.to_string(), &atom.id)])?;
+    let domain = DomainId::parse(domain_str)
+        .map_err(|e| vec![diag("E-INVALID-HANDOFF-DOMAIN", e.to_string(), &atom.id)])?;
 
-    let fields = serde_json::to_value(&atom.attrs).map_err(|e| vec![diag("E-ATOM-ENCODE", format!("could not encode atom `{}` attrs: {e}", atom.id), &atom.id)])?;
+    let fields = serde_json::to_value(&atom.attrs).map_err(|e| {
+        vec![diag(
+            "E-ATOM-ENCODE",
+            format!("could not encode atom `{}` attrs: {e}", atom.id),
+            &atom.id,
+        )]
+    })?;
 
-    Ok(HandoffBody { domain, template_version: DEFAULT_TEMPLATE_VERSION, fields })
+    Ok(HandoffBody {
+        domain,
+        template_version: DEFAULT_TEMPLATE_VERSION,
+        fields,
+    })
 }
 
 /// Render a compiled [`HandoffBody`] to human-readable text — a generic,
@@ -85,7 +111,9 @@ pub fn render_handoff_body(body: &HandoffBody) -> String {
             serde_json::Value::String(s) => out.push_str(&format!("{s}\n\n")),
             serde_json::Value::Array(items) => {
                 for item in items {
-                    let line = item.as_str().map_or_else(|| item.to_string(), str::to_string);
+                    let line = item
+                        .as_str()
+                        .map_or_else(|| item.to_string(), str::to_string);
                     out.push_str(&format!("- {line}\n"));
                 }
                 out.push('\n');
@@ -110,9 +138,24 @@ mod tests {
             DirectiveDecl {
                 name: "handoff-dev".into(),
                 attrs: vec![
-                    AttrDecl { name: "title".into(), required: true, ty: Type::Str, default: None },
-                    AttrDecl { name: "summary".into(), required: true, ty: Type::Str, default: None },
-                    AttrDecl { name: "verification-steps".into(), required: true, ty: Type::List(Box::new(Type::Str)), default: None },
+                    AttrDecl {
+                        name: "title".into(),
+                        required: true,
+                        ty: Type::Str,
+                        default: None,
+                    },
+                    AttrDecl {
+                        name: "summary".into(),
+                        required: true,
+                        ty: Type::Str,
+                        default: None,
+                    },
+                    AttrDecl {
+                        name: "verification-steps".into(),
+                        required: true,
+                        ty: Type::List(Box::new(Type::Str)),
+                        default: None,
+                    },
                 ],
             },
         );
@@ -121,10 +164,25 @@ mod tests {
 
     fn valid_atom() -> AtomRecord {
         let mut attrs = BTreeMap::new();
-        attrs.insert("title".to_string(), serde_yaml::Value::String("wire the checker".into()));
-        attrs.insert("summary".to_string(), serde_yaml::Value::String("ports check_directive".into()));
-        attrs.insert("verification-steps".to_string(), serde_yaml::Value::Sequence(vec![serde_yaml::Value::String("cargo test -p canon-vocab".into())]));
-        AtomRecord { id: "handoff-1".to_string(), tag: "handoff-dev".to_string(), attrs }
+        attrs.insert(
+            "title".to_string(),
+            serde_yaml::Value::String("wire the checker".into()),
+        );
+        attrs.insert(
+            "summary".to_string(),
+            serde_yaml::Value::String("ports check_directive".into()),
+        );
+        attrs.insert(
+            "verification-steps".to_string(),
+            serde_yaml::Value::Sequence(vec![serde_yaml::Value::String(
+                "cargo test -p canon-vocab".into(),
+            )]),
+        );
+        AtomRecord {
+            id: "handoff-1".to_string(),
+            tag: "handoff-dev".to_string(),
+            attrs,
+        }
     }
 
     #[test]
@@ -133,7 +191,10 @@ mod tests {
         let body = compile_handoff_body(&valid_atom(), &snap).expect("compiles");
         assert_eq!(body.domain.as_str(), "dev");
         assert_eq!(body.template_version, DEFAULT_TEMPLATE_VERSION);
-        assert_eq!(body.fields.get("title").and_then(|v| v.as_str()), Some("wire the checker"));
+        assert_eq!(
+            body.fields.get("title").and_then(|v| v.as_str()),
+            Some("wire the checker")
+        );
     }
 
     #[test]
@@ -179,28 +240,56 @@ mod tests {
     /// referenced anywhere else in this module).
     #[test]
     fn handoff_state_machine_is_unaffected_by_a_body_that_fails_the_vocabulary_checker() {
-        use canon_model::{Actor, DomainId, Envelope, Handoff, HandoffFields, HandoffId, HandoffState, RecordKind, RoleId};
+        use canon_model::{
+            Actor, DomainId, Envelope, Handoff, HandoffFields, HandoffId, HandoffState, RecordKind,
+            RoleId,
+        };
         use chrono::Utc;
 
         let snap = snapshot();
         let mut atom = valid_atom();
         atom.tag = "handoff-nonexistent".to_string();
-        assert!(compile_handoff_body(&atom, &snap).is_err(), "the checker must reject this body");
+        assert!(
+            compile_handoff_body(&atom, &snap).is_err(),
+            "the checker must reject this body"
+        );
 
         // A body the vocabulary checker never blessed -- constructed
         // directly, exactly like a caller that skipped this crate entirely.
-        let unchecked_body = HandoffBody { domain: DomainId::parse("nonexistent").unwrap(), template_version: 1, fields: serde_json::json!({}) };
-        let envelope = Envelope::new(1, RecordKind::Handoff, Utc::now(), Actor::new("test-agent", RoleId::parse("implementer").unwrap()));
+        let unchecked_body = HandoffBody {
+            domain: DomainId::parse("nonexistent").unwrap(),
+            template_version: 1,
+            fields: serde_json::json!({}),
+        };
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Handoff,
+            Utc::now(),
+            Actor::new("test-agent", RoleId::parse("implementer").unwrap()),
+        );
         let id = HandoffId::parse("20260711-0000-selftest-abcd").unwrap();
-        let mut handoff = Handoff::new(HandoffFields { envelope, id: id.clone(), chain_id: uuid::Uuid::nil(), parent_handoff_id: None, seq: 1, title: "state machine isolation proof".into(), openspec_change_slug: None, body: unchecked_body });
+        let mut handoff = Handoff::new(HandoffFields {
+            envelope,
+            id: id.clone(),
+            chain_id: uuid::Uuid::nil(),
+            parent_handoff_id: None,
+            seq: 1,
+            title: "state machine isolation proof".into(),
+            openspec_change_slug: None,
+            body: unchecked_body,
+        });
 
         assert_eq!(handoff.id, id);
         assert_eq!(handoff.state, HandoffState::Pending);
 
         let now = Utc::now();
-        handoff.transition_to(HandoffState::InProgress, now, Some("test-agent")).expect("pending -> in-progress");
+        handoff
+            .transition_to(HandoffState::InProgress, now, Some("test-agent"))
+            .expect("pending -> in-progress");
         assert_eq!(handoff.claimed_by.as_deref(), Some("test-agent"));
-        handoff.transition_to(HandoffState::Done, now, None).expect("in-progress -> done");
+        handoff
+            .transition_to(HandoffState::Done, now, None)
+            .expect("in-progress -> done");
         assert_eq!(handoff.state, HandoffState::Done);
         assert!(handoff.completed_at.is_some());
     }

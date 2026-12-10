@@ -28,8 +28,14 @@ const INDEX_REFRESH_LEAVES: &[&str] = &["subjects get"];
 const ALLOWED_WRITES: &[(&str, &[&str])] = &[
     ("query", &[".canon/audit/access.jsonl"]),
     // The derived search index and its ignore file (0.31 `canon-0-31-search`): `canon init` ignores the directory.
-    ("search", &[".canon/index/search.db", ".canon/index/.gitignore"]),
-    ("trace", &[".canon/index/search.db", ".canon/index/.gitignore"]),
+    (
+        "search",
+        &[".canon/index/search.db", ".canon/index/.gitignore"],
+    ),
+    (
+        "trace",
+        &[".canon/index/search.db", ".canon/index/.gitignore"],
+    ),
     // Scratch directories in the system temp dir, removed on exit: nothing under the repo.
     ("selftest", &[]),
     ("report check", &[]),
@@ -64,21 +70,34 @@ const EXTRA_INVOCATIONS: &[&str] = &[
     "trace add-login_1_1 --json",
 ];
 
-
 fn canon(dir: &Path, home: &Path, args: &[String]) -> Output {
     hermetic::canon()
         .args(args)
         .current_dir(dir)
         .env("CANON_ACTOR", "read-effects")
         .env("HOME", home)
-        .env("CANON_SKILLS_SOURCE", concat!(env!("CARGO_MANIFEST_DIR"), "/../../canon/skills"))
+        .env(
+            "CANON_SKILLS_SOURCE",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../canon/skills"),
+        )
         .output()
         .expect("spawn canon binary")
 }
 
 fn ok(dir: &Path, home: &Path, args: &[&str]) {
-    let out = canon(dir, home, &args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>());
-    assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = canon(
+        dir,
+        home,
+        &args
+            .iter()
+            .map(std::string::ToString::to_string)
+            .collect::<Vec<_>>(),
+    );
+    assert!(
+        out.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 /// Background maintenance is off: `git commit` may start `git gc --auto`
@@ -94,7 +113,11 @@ fn git(dir: &Path, args: &[&str]) -> String {
         .env("GIT_COMMITTER_EMAIL", "t@example.com")
         .output()
         .expect("spawn git");
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
@@ -106,27 +129,150 @@ fn fixture(home: &Path) -> TempDir {
     let repo = dir.path();
     git(repo, &["init", "-q", "."]);
     ok(repo, home, &["init", "--no-harness"]);
-    ok(repo, home, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, home, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(repo, home, &["features", "create", "--id", "auth.login", "--title", "Login"]);
+    ok(
+        repo,
+        home,
+        &[
+            "subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo",
+        ],
+    );
+    ok(
+        repo,
+        home,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "add-login",
+            "--subject",
+            "demo",
+            "--title",
+            "Add login",
+        ],
+    );
+    ok(
+        repo,
+        home,
+        &[
+            "features",
+            "create",
+            "--id",
+            "auth.login",
+            "--title",
+            "Login",
+        ],
+    );
     let feature = ".canon/specs/kind=feature/area=auth/login.feature";
-    ok(repo, home, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", feature]);
+    ok(
+        repo,
+        home,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "auth.login.01",
+            "--title",
+            "Sign in",
+            "--feature",
+            feature,
+        ],
+    );
     ok(repo, home, &["inventory", "sync"]);
-    git(repo, &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "base"]);
-    ok(
+    git(
         repo,
-        home,
-        &["evidence", "add", "--project", "root", "--scenario", "auth.login.01", "--class", "test-run", "--ref", "npm test", "--verdict", "faithful", "--summary", "1 passed", "--actor", "impl", "--session", "s1", "--role", "implementer"],
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "base",
+        ],
     );
     ok(
         repo,
         home,
-        &["reviews", "scenario", "auth.login.01", "--project", "root", "--actor", "alice", "--role", "reviewer", "--session", "s2", "--original-spec-ref", "docs/prd.md"],
+        &[
+            "evidence",
+            "add",
+            "--project",
+            "root",
+            "--scenario",
+            "auth.login.01",
+            "--class",
+            "test-run",
+            "--ref",
+            "npm test",
+            "--verdict",
+            "faithful",
+            "--summary",
+            "1 passed",
+            "--actor",
+            "impl",
+            "--session",
+            "s1",
+            "--role",
+            "implementer",
+        ],
     );
-    ok(repo, home, &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit"]);
+    ok(
+        repo,
+        home,
+        &[
+            "reviews",
+            "scenario",
+            "auth.login.01",
+            "--project",
+            "root",
+            "--actor",
+            "alice",
+            "--role",
+            "reviewer",
+            "--session",
+            "s2",
+            "--original-spec-ref",
+            "docs/prd.md",
+        ],
+    );
+    ok(
+        repo,
+        home,
+        &[
+            "findings",
+            "create",
+            "--change",
+            "add-login",
+            "--round",
+            "1",
+            "--seq",
+            "1",
+            "--severity",
+            "note",
+            "--actor",
+            "bob",
+            "--summary",
+            "Naming nit",
+        ],
+    );
     ok(repo, home, &["gate", "promote"]);
     // Specs ahead of the index: no `inventory sync` after this.
-    ok(repo, home, &["scenarios", "create", "--id", "auth.login.02", "--title", "Sign out", "--feature", feature]);
+    ok(
+        repo,
+        home,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "auth.login.02",
+            "--title",
+            "Sign out",
+            "--feature",
+            feature,
+        ],
+    );
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "fixture"]);
     dir
@@ -171,8 +317,16 @@ fn tree(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
 }
 
 /// The paths whose existence or content differs between two trees.
-fn changed(before: &BTreeMap<PathBuf, Option<Vec<u8>>>, after: &BTreeMap<PathBuf, Option<Vec<u8>>>) -> Vec<PathBuf> {
-    let mut paths: Vec<PathBuf> = before.keys().chain(after.keys()).filter(|p| before.get(*p) != after.get(*p)).cloned().collect();
+fn changed(
+    before: &BTreeMap<PathBuf, Option<Vec<u8>>>,
+    after: &BTreeMap<PathBuf, Option<Vec<u8>>>,
+) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = before
+        .keys()
+        .chain(after.keys())
+        .filter(|p| before.get(*p) != after.get(*p))
+        .cloned()
+        .collect();
     paths.sort();
     paths.dedup();
     paths
@@ -204,24 +358,36 @@ fn words(line: &str) -> Vec<String> {
     out
 }
 
-
 /// Runs `args` on a fresh copy of the fixture and returns what it changed.
-fn run_on_copy(base: &Path, home: &Path, args: &[String]) -> (Vec<PathBuf>, String, String, Output) {
+fn run_on_copy(
+    base: &Path,
+    home: &Path,
+    args: &[String],
+) -> (Vec<PathBuf>, String, String, Output) {
     let scratch = TempDir::new().unwrap();
     let repo = scratch.path().join("repo");
     copy_dir(base, &repo);
     let (tree_before, status_before) = (tree(&repo), git(&repo, &["status", "--porcelain"]));
     let out = canon(&repo, home, args);
     let (tree_after, status_after) = (tree(&repo), git(&repo, &["status", "--porcelain"]));
-    (changed(&tree_before, &tree_after), status_before, status_after, out)
+    (
+        changed(&tree_before, &tree_after),
+        status_before,
+        status_after,
+        out,
+    )
 }
 
 #[test]
 fn every_read_leaf_leaves_the_repo_tree_unchanged_or_declares_its_write() {
     let home = TempDir::new().unwrap();
     let base = fixture(home.path());
-    let catalog: Value = serde_json::from_str(&canon_cli::spec::render()).expect("the generated catalog");
-    let leaves: std::collections::BTreeMap<_, _> = catalog["operations"].as_object().expect("catalog operations").iter()
+    let catalog: Value =
+        serde_json::from_str(&canon_cli::spec::render()).expect("the generated catalog");
+    let leaves: std::collections::BTreeMap<_, _> = catalog["operations"]
+        .as_object()
+        .expect("catalog operations")
+        .iter()
         .filter(|(_, doc)| doc["effect"] == "read")
         .map(|(id, doc)| (canon_cli::spec::path_of(id), doc))
         .collect();
@@ -229,7 +395,10 @@ fn every_read_leaf_leaves_the_repo_tree_unchanged_or_declares_its_write() {
 
     let mut invocations: Vec<(String, Vec<String>)> = Vec::new();
     for (leaf, doc) in &leaves {
-        let example = doc["examples"].as_array().and_then(|examples| examples.first()).unwrap_or_else(|| panic!("`{leaf}` has no example"));
+        let example = doc["examples"]
+            .as_array()
+            .and_then(|examples| examples.first())
+            .unwrap_or_else(|| panic!("`{leaf}` has no example"));
         let mut argv: Vec<String> = leaf.split(' ').map(str::to_string).collect();
         argv.push(format!("--input={example}"));
         argv.push("--json".to_string());
@@ -237,19 +406,34 @@ fn every_read_leaf_leaves_the_repo_tree_unchanged_or_declares_its_write() {
     }
     for line in EXTRA_INVOCATIONS {
         let argv = words(line);
-        let leaf = leaves.keys().filter(|l| line.starts_with(l.as_str())).max_by_key(|l| l.len()).unwrap_or_else(|| panic!("`{line}` belongs to no read leaf")).clone();
+        let leaf = leaves
+            .keys()
+            .filter(|l| line.starts_with(l.as_str()))
+            .max_by_key(|l| l.len())
+            .unwrap_or_else(|| panic!("`{line}` belongs to no read leaf"))
+            .clone();
         invocations.push((leaf, argv));
     }
 
     // The declared writes: the table, the notes and the gitignore agree.
     let gitignore = std::fs::read_to_string(base.path().join(".gitignore")).unwrap();
     for (leaf, paths) in ALLOWED_WRITES {
-        let detail = leaves.get(*leaf).unwrap_or_else(|| panic!("`{leaf}` is no read operation"));
-        let note = detail["effectNote"].as_str().unwrap_or_else(|| panic!("`{leaf}` may write {paths:?} but has no effectNote"));
+        let detail = leaves
+            .get(*leaf)
+            .unwrap_or_else(|| panic!("`{leaf}` is no read operation"));
+        let note = detail["effectNote"]
+            .as_str()
+            .unwrap_or_else(|| panic!("`{leaf}` may write {paths:?} but has no effectNote"));
         for path in *paths {
-            assert!(note.contains(path), "`{leaf}`'s effectNote must name {path}: {note}");
+            assert!(
+                note.contains(path),
+                "`{leaf}`'s effectNote must name {path}: {note}"
+            );
             let ignored_dir = format!("{}/", Path::new(path).parent().unwrap().display());
-            assert!(gitignore.contains(path) || gitignore.contains(&ignored_dir), "{path} is a write the user never commits, so `canon init` must gitignore it");
+            assert!(
+                gitignore.contains(path) || gitignore.contains(&ignored_dir),
+                "{path} is a write the user never commits, so `canon init` must gitignore it"
+            );
         }
     }
     for (leaf, detail) in &leaves {
@@ -260,18 +444,43 @@ fn every_read_leaf_leaves_the_repo_tree_unchanged_or_declares_its_write() {
 
     let mut problems = Vec::new();
     for (leaf, argv) in &invocations {
-        let mut allowed: Vec<PathBuf> = ALLOWED_WRITES.iter().filter(|(l, _)| l == leaf).flat_map(|(_, paths)| paths.iter().map(PathBuf::from)).collect();
+        let mut allowed: Vec<PathBuf> = ALLOWED_WRITES
+            .iter()
+            .filter(|(l, _)| l == leaf)
+            .flat_map(|(_, paths)| paths.iter().map(PathBuf::from))
+            .collect();
         let refreshes = INDEX_REFRESH_LEAVES.contains(&leaf.as_str());
         if refreshes {
-            allowed.extend([PathBuf::from(".canon/ledger"), PathBuf::from(".canon/archive")]);
+            allowed.extend([
+                PathBuf::from(".canon/ledger"),
+                PathBuf::from(".canon/archive"),
+            ]);
         }
-        let (changed, status_before, status_after, out) = run_on_copy(base.path(), home.path(), argv);
-        let unexpected: Vec<&PathBuf> = changed.iter().filter(|p| !allowed.iter().any(|a| a == *p || a.starts_with(p) || (refreshes && p.starts_with(a)))).collect();
+        let (changed, status_before, status_after, out) =
+            run_on_copy(base.path(), home.path(), argv);
+        let unexpected: Vec<&PathBuf> = changed
+            .iter()
+            .filter(|p| {
+                !allowed
+                    .iter()
+                    .any(|a| a == *p || a.starts_with(p) || (refreshes && p.starts_with(a)))
+            })
+            .collect();
         if !unexpected.is_empty() {
-            problems.push(format!("`canon {}` (leaf `{leaf}`) changed {unexpected:?}; stderr: {}", argv.join(" "), String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or("")));
+            problems.push(format!(
+                "`canon {}` (leaf `{leaf}`) changed {unexpected:?}; stderr: {}",
+                argv.join(" "),
+                String::from_utf8_lossy(&out.stderr)
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+            ));
         }
         if status_before != status_after && allowed.is_empty() && !refreshes {
-            problems.push(format!("`canon {}` changed `git status --porcelain`:\n{status_before}\n->\n{status_after}", argv.join(" ")));
+            problems.push(format!(
+                "`canon {}` changed `git status --porcelain`:\n{status_before}\n->\n{status_after}",
+                argv.join(" ")
+            ));
         }
         if status_before != status_after && !allowed.is_empty() {
             problems.push(format!("`canon {}` changed `git status --porcelain`, so its declared write is not a gitignored cache:\n{status_after}", argv.join(" ")));
@@ -288,19 +497,42 @@ fn stdout_on_copy(base: &Path, home: &Path, sync_first: bool, args: &[&str]) -> 
     if sync_first {
         ok(&repo, home, &["inventory", "sync"]);
     }
-    let out = canon(&repo, home, &args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>());
+    let out = canon(
+        &repo,
+        home,
+        &args
+            .iter()
+            .map(std::string::ToString::to_string)
+            .collect::<Vec<_>>(),
+    );
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 #[test]
-fn stale_index_status_and_gate_check_grade_a_stale_index_as_a_sync_would_leave_it_without_writing_it() {
+fn stale_index_status_and_gate_check_grade_a_stale_index_as_a_sync_would_leave_it_without_writing_it(
+) {
     let home = TempDir::new().unwrap();
     let base = fixture(home.path());
-    for args in [&["gate", "check", "--json"][..], &["gate", "check"][..], &["status", "--json"][..], &["status"][..]] {
+    for args in [
+        &["gate", "check", "--json"][..],
+        &["gate", "check"][..],
+        &["status", "--json"][..],
+        &["status"][..],
+    ] {
         let stale = stdout_on_copy(base.path(), home.path(), false, args);
         let synced = stdout_on_copy(base.path(), home.path(), true, args);
-        let (changed, _, _, _) = run_on_copy(base.path(), home.path(), &args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>());
-        assert!(changed.is_empty(), "{args:?} must not write the index or its archive: {changed:?}");
+        let (changed, _, _, _) = run_on_copy(
+            base.path(),
+            home.path(),
+            &args
+                .iter()
+                .map(std::string::ToString::to_string)
+                .collect::<Vec<_>>(),
+        );
+        assert!(
+            changed.is_empty(),
+            "{args:?} must not write the index or its archive: {changed:?}"
+        );
         // `data.inputs` names the files the run read: the stale index and the synced one are not the same files (0.50).
         let without_inputs = |text: &str| match serde_json::from_str::<serde_json::Value>(text) {
             Ok(mut doc) => {
@@ -311,36 +543,70 @@ fn stale_index_status_and_gate_check_grade_a_stale_index_as_a_sync_would_leave_i
             }
             Err(_) => text.to_string(),
         };
-        assert_eq!(without_inputs(&stale), without_inputs(&synced), "{args:?}: a reader that does not write still answers from the specs as they are");
+        assert_eq!(
+            without_inputs(&stale),
+            without_inputs(&synced),
+            "{args:?}: a reader that does not write still answers from the specs as they are"
+        );
     }
     let gate = stdout_on_copy(base.path(), home.path(), false, &["gate", "check"]);
-    assert!(gate.contains("auth.login.02"), "the scenario the index lacks is graded: {gate}");
+    assert!(
+        gate.contains("auth.login.02"),
+        "the scenario the index lacks is graded: {gate}"
+    );
 }
 
 #[test]
 fn stale_index_a_recording_command_refreshes_it() {
     let home = TempDir::new().unwrap();
     let base = fixture(home.path());
-    let argv: Vec<String> = ["artifacts", "store"].iter().map(std::string::ToString::to_string).collect();
+    let argv: Vec<String> = ["artifacts", "store"]
+        .iter()
+        .map(std::string::ToString::to_string)
+        .collect();
     let (changed, _, _, out) = run_on_copy(base.path(), home.path(), &argv);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    assert!(!changed.is_empty(), "the stale index is rebuilt by a command that records something");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        !changed.is_empty(),
+        "the stale index is rebuilt by a command that records something"
+    );
 }
 
 #[test]
 fn dispatch_diff_answers_from_an_empty_progress_tier_without_creating_the_file() {
     let home = TempDir::new().unwrap();
     let base = fixture(home.path());
-    assert!(!base.path().join(".canon/progress.db").exists(), "the fixture has never written the progress store");
-    let argv: Vec<String> = ["runs", "diff", "--json"].iter().map(std::string::ToString::to_string).collect();
+    assert!(
+        !base.path().join(".canon/progress.db").exists(),
+        "the fixture has never written the progress store"
+    );
+    let argv: Vec<String> = ["runs", "diff", "--json"]
+        .iter()
+        .map(std::string::ToString::to_string)
+        .collect();
     let (changed, _, _, out) = run_on_copy(base.path(), home.path(), &argv);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    assert!(changed.is_empty(), "no progress.db, no WAL sidecar: {changed:?}");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        changed.is_empty(),
+        "no progress.db, no WAL sidecar: {changed:?}"
+    );
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(doc["ok"], true, "{doc}");
     let body = doc["data"].clone();
     assert_eq!(body["declared"], 0, "{body}");
-    assert_eq!(body["notes"].as_array().map(Vec::len), Some(0), "an absent progress store is an empty one, not a note: {body}");
+    assert_eq!(
+        body["notes"].as_array().map(Vec::len),
+        Some(0),
+        "an absent progress store is an empty one, not a note: {body}"
+    );
 }
 
 #[test]
@@ -357,15 +623,37 @@ fn a_progress_path_that_exists_but_is_not_a_database_is_an_error_never_an_empty_
         } else {
             std::fs::write(&progress, b"this is not a sqlite database, just bytes").unwrap();
         }
-        for args in [&["query", "--kind", "task", "--json"][..], &["runs", "diff", "--json"][..]] {
-            let out = canon(&repo, home.path(), &args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>());
-            let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+        for args in [
+            &["query", "--kind", "task", "--json"][..],
+            &["runs", "diff", "--json"][..],
+        ] {
+            let out = canon(
+                &repo,
+                home.path(),
+                &args
+                    .iter()
+                    .map(std::string::ToString::to_string)
+                    .collect::<Vec<_>>(),
+            );
+            let text = String::from_utf8_lossy(&out.stdout).into_owned()
+                + &String::from_utf8_lossy(&out.stderr);
             if args[0] == "query" {
-                assert!(!out.status.success(), "{what}: {args:?} must not succeed with an empty result: {text}");
-                assert!(text.contains("progress"), "{what}: the failure names the progress store: {text}");
+                assert!(
+                    !out.status.success(),
+                    "{what}: {args:?} must not succeed with an empty result: {text}"
+                );
+                assert!(
+                    text.contains("progress"),
+                    "{what}: the failure names the progress store: {text}"
+                );
             } else {
                 let doc: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
-                assert!(doc["data"]["notes"].as_array().is_some_and(|notes| !notes.is_empty()), "{what}: dispatch diff names the unreadable side in its notes: {text}");
+                assert!(
+                    doc["data"]["notes"]
+                        .as_array()
+                        .is_some_and(|notes| !notes.is_empty()),
+                    "{what}: dispatch diff names the unreadable side in its notes: {text}"
+                );
             }
         }
     }

@@ -1,14 +1,42 @@
 //! `canon ingest-plans` and `canon ingest-records` — the handlers of the two operations.
 
-use canon_model::{RunId};
-use crate::cli::ingest::{IngestCommand, IngestRecordsArgs, IngestPlansArgs};
+use crate::cli::ingest::{IngestCommand, IngestPlansArgs, IngestRecordsArgs};
 use crate::cli_error::CliErrorExt as _;
+use canon_model::RunId;
 use std::process::ExitCode;
 
 pub fn run(cmd: IngestCommand) -> ExitCode {
     match cmd {
-        IngestCommand::Records(IngestRecordsArgs { watch, interval_secs, repo, dry_run, json, run_id, .. }) => run_ingest_records(&repo, watch, interval_secs, dry_run.dry_run, json, run_id.as_ref()),
-        IngestCommand::Plans(IngestPlansArgs { dialect, plan_source, repo, dry_run, json, .. }) => run_ingest_plans(&repo, dialect.as_deref(), plan_source.as_deref(), dry_run.dry_run, json),
+        IngestCommand::Records(IngestRecordsArgs {
+            watch,
+            interval_secs,
+            repo,
+            dry_run,
+            json,
+            run_id,
+            ..
+        }) => run_ingest_records(
+            &repo,
+            watch,
+            interval_secs,
+            dry_run.dry_run,
+            json,
+            run_id.as_ref(),
+        ),
+        IngestCommand::Plans(IngestPlansArgs {
+            dialect,
+            plan_source,
+            repo,
+            dry_run,
+            json,
+            ..
+        }) => run_ingest_plans(
+            &repo,
+            dialect.as_deref(),
+            plan_source.as_deref(),
+            dry_run.dry_run,
+            json,
+        ),
     }
 }
 
@@ -19,7 +47,14 @@ pub fn run(cmd: IngestCommand) -> ExitCode {
 /// `--run` is the explicit attribution edge (s42
 /// `close-the-open-loops`, task 3.2) — omitted, a trajectory records no
 /// run rather than a guessed one.
-fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, dry_run: bool, json: bool, run_id: Option<&RunId>) -> ExitCode {
+fn run_ingest_records(
+    repo: &std::path::Path,
+    watch: bool,
+    interval_secs: u64,
+    dry_run: bool,
+    json: bool,
+    run_id: Option<&RunId>,
+) -> ExitCode {
     loop {
         // The repository write lock for this pass alone: a polling run must not hold it while it sleeps.
         let pass = match crate::write_lock::hold_pass(repo, dry_run) {
@@ -29,9 +64,18 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
         match crate::artifact_ingest::run(repo, run_id, dry_run) {
             Ok(mut outcome) => {
                 let progress = (!outcome.dry_run).then_some(crate::progress_store::ProgressStore);
-                outcome.progress_store = progress.as_ref().map(crate::progress_store::ProgressStore::location);
+                outcome.progress_store = progress
+                    .as_ref()
+                    .map(crate::progress_store::ProgressStore::location);
                 if json {
-                    crate::next::finish(repo, "ingest-records", &crate::next::Scope::Repo, false, true, &outcome);
+                    crate::next::finish(
+                        repo,
+                        "ingest-records",
+                        &crate::next::Scope::Repo,
+                        false,
+                        true,
+                        &outcome,
+                    );
                 } else {
                     print!("{}", crate::artifact_ingest::format_human(&outcome));
                     if let Some(progress) = &progress {
@@ -41,9 +85,17 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
             }
             Err(err) => {
                 let error = match &err {
-                    crate::artifact_ingest::ArtifactIngestError::Unavailable(error) => error.clone(),
-                    crate::artifact_ingest::ArtifactIngestError::Open(open) => crate::read_cause::store_cli_error(open),
-                    _ => crate::cli_error::failed("INGEST_FAILED", err.to_string()).hint(atip::Hint::text("check that the source is readable and run the command again")),
+                    crate::artifact_ingest::ArtifactIngestError::Unavailable(error) => {
+                        error.clone()
+                    }
+                    crate::artifact_ingest::ArtifactIngestError::Open(open) => {
+                        crate::read_cause::store_cli_error(open)
+                    }
+                    _ => crate::cli_error::failed("INGEST_FAILED", err.to_string()).hint(
+                        atip::Hint::text(
+                            "check that the source is readable and run the command again",
+                        ),
+                    ),
                 };
                 return ExitCode::from(error.emit("canon ingest-records", json));
             }
@@ -72,13 +124,28 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
 /// `error.details` entry for each malformed construct. A pass with no
 /// such source exits `0`. Distinct from the `Err(err)` arm below for a
 /// malformed CONFIGURATION, which keeps failing loud with its own code.
-fn run_ingest_plans(repo: &std::path::Path, dialect: Option<&str>, source: Option<&std::path::Path>, dry_run: bool, json: bool) -> ExitCode {
+fn run_ingest_plans(
+    repo: &std::path::Path,
+    dialect: Option<&str>,
+    source: Option<&std::path::Path>,
+    dry_run: bool,
+    json: bool,
+) -> ExitCode {
     match crate::plans::run(repo, dialect, source, dry_run) {
         Ok(mut outcome) => {
             let progress = (!outcome.dry_run).then_some(crate::progress_store::ProgressStore);
-            outcome.progress_store = progress.as_ref().map(crate::progress_store::ProgressStore::location);
+            outcome.progress_store = progress
+                .as_ref()
+                .map(crate::progress_store::ProgressStore::location);
             if json {
-                crate::next::finish(repo, "ingest-plans", &crate::next::Scope::Repo, false, true, &outcome);
+                crate::next::finish(
+                    repo,
+                    "ingest-plans",
+                    &crate::next::Scope::Repo,
+                    false,
+                    true,
+                    &outcome,
+                );
             } else {
                 print!("{}", crate::plans::format_human(&outcome));
                 if let Some(progress) = &progress {

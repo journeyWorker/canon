@@ -13,5 +13,8 @@ pub mod corpus;
 /// workspace, so `cargo test --workspace` stays green on a machine
 /// lacking the binary.
 pub fn duckdb_available() -> bool {
-    std::process::Command::new("duckdb").arg("--version").output().is_ok()
+    std::process::Command::new("duckdb")
+        .arg("--version")
+        .output()
+        .is_ok()
 }

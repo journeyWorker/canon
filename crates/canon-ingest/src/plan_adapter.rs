@@ -171,15 +171,28 @@ impl PlanParseOutcome {
     /// pushing to `malformed` directly (s18 `loud-plan-import-
     /// diagnostics` spec's "named by path and reason").
     pub fn record_malformed(&mut self, path: impl Into<String>, reason: impl Into<String>) {
-        self.malformed.push(MalformedEntry { path: path.into(), reason: reason.into(), hint: None });
+        self.malformed.push(MalformedEntry {
+            path: path.into(),
+            reason: reason.into(),
+            hint: None,
+        });
     }
 
     /// Record one malformed construct at `path` with `reason` PLUS an
     /// additional actionable `hint` — the near-miss variant (e.g. the
     /// openspec dialect's root-one-level-too-high `changes`-basename
     /// hint).
-    pub fn record_malformed_with_hint(&mut self, path: impl Into<String>, reason: impl Into<String>, hint: impl Into<String>) {
-        self.malformed.push(MalformedEntry { path: path.into(), reason: reason.into(), hint: Some(hint.into()) });
+    pub fn record_malformed_with_hint(
+        &mut self,
+        path: impl Into<String>,
+        reason: impl Into<String>,
+        hint: impl Into<String>,
+    ) {
+        self.malformed.push(MalformedEntry {
+            path: path.into(),
+            reason: reason.into(),
+            hint: Some(hint.into()),
+        });
     }
 }
 
@@ -258,8 +271,12 @@ pub trait PlanAdapter: Send + Sync {
     /// change directly should read only that.
     fn parse_change(&self, source: &PlanSourceHandle, change_id: &ChangeId) -> PlanParseOutcome {
         let mut outcome = self.parse(source);
-        outcome.changes.retain(|change| &change.change_id == change_id);
-        outcome.tasks.retain(|task| &task.task_id.change_id() == change_id);
+        outcome
+            .changes
+            .retain(|change| &change.change_id == change_id);
+        outcome
+            .tasks
+            .retain(|task| &task.task_id.change_id() == change_id);
         outcome
     }
 }
@@ -294,7 +311,11 @@ mod tests {
         outcome.record_unmapped("design-doc");
         assert_eq!(outcome.unmapped.get("spec-delta-scenario"), Some(&2));
         assert_eq!(outcome.unmapped.get("design-doc"), Some(&1));
-        assert_eq!(outcome.unmapped.len(), 2, "unrelated construct names never collide");
+        assert_eq!(
+            outcome.unmapped.len(),
+            2,
+            "unrelated construct names never collide"
+        );
     }
 
     #[test]
@@ -305,7 +326,10 @@ mod tests {
     #[test]
     fn resolve_path_source_wraps_a_configured_root() {
         let root = PathBuf::from("/tmp/some-plan-source");
-        assert_eq!(resolve_path_source(&Some(root.clone())), Some(PlanSourceHandle::Path(root)));
+        assert_eq!(
+            resolve_path_source(&Some(root.clone())),
+            Some(PlanSourceHandle::Path(root))
+        );
     }
 
     struct StubAdapter;
@@ -336,9 +360,15 @@ mod tests {
     fn a_plan_adapter_implementation_resolves_and_parses_through_the_trait_object() {
         let adapter: &dyn PlanAdapter = &StubAdapter;
         assert_eq!(adapter.dialect_id(), "stub");
-        assert!(adapter.resolve_source(&PlanSourceConfig::default()).is_none());
-        let config = PlanSourceConfig { root: Some(PathBuf::from("/tmp/x")) };
-        let source = adapter.resolve_source(&config).expect("configured root resolves");
+        assert!(adapter
+            .resolve_source(&PlanSourceConfig::default())
+            .is_none());
+        let config = PlanSourceConfig {
+            root: Some(PathBuf::from("/tmp/x")),
+        };
+        let source = adapter
+            .resolve_source(&config)
+            .expect("configured root resolves");
         assert_eq!(adapter.parse(&source), PlanParseOutcome::empty());
     }
 }

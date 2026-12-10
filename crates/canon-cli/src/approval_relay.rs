@@ -33,19 +33,28 @@ pub fn temp_path(brief: &Path) -> PathBuf {
 
 /// The entries beside `brief`; none when the file is absent or is not a list of entries (nothing there pairs with an approval).
 pub fn read(brief: &Path) -> Vec<Entry> {
-    canon_store::eio::read_to_string(path(brief)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+    canon_store::eio::read_to_string(path(brief))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
 }
 
 /// The reference recorded for the approval at `digest`.
 pub fn reference_of(brief: &Path, digest: &str) -> Option<String> {
-    read(brief).into_iter().find(|entry| entry.digest == digest).map(|entry| entry.reference)
+    read(brief)
+        .into_iter()
+        .find(|entry| entry.digest == digest)
+        .map(|entry| entry.reference)
 }
 
 /// `entries` with the entry of `digest` replaced by `reference`, or deleted when there is none.
 pub fn replaced(mut entries: Vec<Entry>, digest: &str, reference: Option<&str>) -> Vec<Entry> {
     entries.retain(|entry| entry.digest != digest);
     if let Some(reference) = reference {
-        entries.push(Entry { digest: digest.to_string(), reference: reference.to_string() });
+        entries.push(Entry {
+            digest: digest.to_string(),
+            reference: reference.to_string(),
+        });
     }
     entries
 }
@@ -66,8 +75,21 @@ mod tests {
         let entries = replaced(Vec::new(), "sha256:a", Some("one"));
         let entries = replaced(entries, "sha256:b", Some("two"));
         let entries = replaced(entries, "sha256:a", Some("three"));
-        assert_eq!(entries.iter().filter(|entry| entry.digest == "sha256:a").map(|entry| entry.reference.as_str()).collect::<Vec<_>>(), ["three"]);
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|entry| entry.digest == "sha256:a")
+                .map(|entry| entry.reference.as_str())
+                .collect::<Vec<_>>(),
+            ["three"]
+        );
         let entries = replaced(entries, "sha256:a", None);
-        assert_eq!(entries, vec![Entry { digest: "sha256:b".into(), reference: "two".into() }]);
+        assert_eq!(
+            entries,
+            vec![Entry {
+                digest: "sha256:b".into(),
+                reference: "two".into()
+            }]
+        );
     }
 }

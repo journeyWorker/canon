@@ -18,7 +18,10 @@ fn problem(info: &atip::CodeInfo) -> Option<String> {
 /// atip.codenames.03: every code of the registry follows the rule, with its exit and retryable, and no list exempts one.
 #[test]
 fn atip_codenames_03_every_code_follows_the_name_rule() {
-    let bad: Vec<String> = canon_cli::cli_error::all_codes().iter().filter_map(problem).collect();
+    let bad: Vec<String> = canon_cli::cli_error::all_codes()
+        .iter()
+        .filter_map(problem)
+        .collect();
     assert!(bad.is_empty(), "a code breaks the name rule: {bad:#?}");
 }
 
@@ -26,10 +29,16 @@ fn atip_codenames_03_every_code_follows_the_name_rule() {
 #[test]
 fn atip_codenames_04_a_name_without_a_condition_or_with_the_wrong_exit_is_refused_by_the_rule() {
     for name in ["HUMAN_ONLY", "NO_COMMIT", "UNKNOWN_ROLE", "FINDING_STAGED"] {
-        assert!(atip::registration_problem(name, true, false).is_some(), "{name}");
+        assert!(
+            atip::registration_problem(name, true, false).is_some(),
+            "{name}"
+        );
     }
     assert!(atip::registration_problem("ACTOR_DENIED", true, false).is_none());
-    assert!(atip::registration_problem("ACTOR_DENIED", false, false).is_some(), "a wrong exit is refused too");
+    assert!(
+        atip::registration_problem("ACTOR_DENIED", false, false).is_some(),
+        "a wrong exit is refused too"
+    );
 }
 
 /// The renamed codes, each with its exit, retryable and reason: what the table of the brief says.
@@ -88,11 +97,17 @@ const RENAMED: &[(&str, i64, Option<&str>)] = &[
 fn atip_codenames_03_each_renamed_code_has_the_exit_and_reason_of_the_table() {
     assert!(!RENAMED.is_empty());
     for (code, exit, reason) in RENAMED {
-        let info = canon_cli::cli_error::all_codes().iter().find(|info| info.code == *code).unwrap_or_else(|| panic!("`{code}` is not in the registry"));
+        let info = canon_cli::cli_error::all_codes()
+            .iter()
+            .find(|info| info.code == *code)
+            .unwrap_or_else(|| panic!("`{code}` is not in the registry"));
         assert_eq!((exit_of(info), info.retryable), (*exit, false), "{code}");
         assert_eq!(problem(info), None, "{code}");
         match reason {
-            Some(reason) => assert!(info.reasons.iter().any(|r| r.reason == *reason), "{code}: the reason is registered"),
+            Some(reason) => assert!(
+                info.reasons.iter().any(|r| r.reason == *reason),
+                "{code}: the reason is registered"
+            ),
             None => assert!(info.reasons.is_empty(), "{code}"),
         }
     }
@@ -106,11 +121,38 @@ const SPLIT: &[(&str, i64, bool, &[&str])] = &[
     ("BRIEF_MIGRATION_REQUIRED", 2, false, &[]),
     ("BRIEF_REQUIRED", 2, false, &[]),
     ("CHANGE_NOT_FOUND", 2, false, &[]),
-    ("CONFIG_INVALID", 2, false, &["CANON_YAML", "DASHBOARD", "POLICY", "SKILLS", "SPECS", "STORAGE"]),
-    ("DISPATCH_CONFLICT", 2, false, &["ALREADY_ENDED", "NOT_RUNNING"]),
+    (
+        "CONFIG_INVALID",
+        2,
+        false,
+        &[
+            "CANON_YAML",
+            "DASHBOARD",
+            "POLICY",
+            "SKILLS",
+            "SPECS",
+            "STORAGE",
+        ],
+    ),
+    (
+        "DISPATCH_CONFLICT",
+        2,
+        false,
+        &["ALREADY_ENDED", "NOT_RUNNING"],
+    ),
     ("DIVERGENCE_CONFLICT", 2, false, &["NOT_DIVERGENT"]),
-    ("DIVERGENCE_DENIED", 2, false, &["NOT_REVIEWER", "SELF_ATTESTED"]),
-    ("EVIDENCE_APPROVAL_INVALID", 2, false, &["MALFORMED", "SIGNATURE_MISMATCH"]),
+    (
+        "DIVERGENCE_DENIED",
+        2,
+        false,
+        &["NOT_REVIEWER", "SELF_ATTESTED"],
+    ),
+    (
+        "EVIDENCE_APPROVAL_INVALID",
+        2,
+        false,
+        &["MALFORMED", "SIGNATURE_MISMATCH"],
+    ),
     ("EVIDENCE_APPROVAL_REQUIRED", 2, false, &[]),
     ("EVIDENCE_ARGUMENT_CONFLICT", 2, false, &[]),
     ("EVIDENCE_ARGUMENT_INVALID", 2, false, &[]),
@@ -145,7 +187,12 @@ const SPLIT: &[(&str, i64, bool, &[&str])] = &[
     ("STRATEGY_SIGNATURE_REQUIRED", 2, false, &[]),
     ("STRATEGY_SIGNER_DENIED", 2, false, &[]),
     ("STRATEGY_VERIFIER_REQUIRED", 2, false, &[]),
-    ("SUBJECT_CONFLICT", 2, false, &["APPROVED_BRIEF", "FLOW_TAGGED", "TRANSITION"]),
+    (
+        "SUBJECT_CONFLICT",
+        2,
+        false,
+        &["APPROVED_BRIEF", "FLOW_TAGGED", "TRANSITION"],
+    ),
     ("TRACE_CONFLICT", 2, false, &[]),
     ("TRACE_NOT_FOUND", 2, false, &[]),
 ];
@@ -154,9 +201,20 @@ const SPLIT: &[(&str, i64, bool, &[&str])] = &[
 #[test]
 fn atip_codesplit_01_each_code_of_the_split_is_registered_as_the_table_says() {
     for (code, exit, retryable, reasons) in SPLIT {
-        let info = canon_cli::cli_error::all_codes().iter().find(|info| info.code == *code).unwrap_or_else(|| panic!("`{code}` is not in the registry"));
-        assert_eq!((exit_of(info), info.retryable), (*exit, *retryable), "{code}");
+        let info = canon_cli::cli_error::all_codes()
+            .iter()
+            .find(|info| info.code == *code)
+            .unwrap_or_else(|| panic!("`{code}` is not in the registry"));
+        assert_eq!(
+            (exit_of(info), info.retryable),
+            (*exit, *retryable),
+            "{code}"
+        );
         assert_eq!(problem(info), None, "{code}");
-        assert_eq!(info.reasons.iter().map(|r| r.reason).collect::<Vec<_>>(), *reasons, "{code}");
+        assert_eq!(
+            info.reasons.iter().map(|r| r.reason).collect::<Vec<_>>(),
+            *reasons,
+            "{code}"
+        );
     }
 }

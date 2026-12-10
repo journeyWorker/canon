@@ -15,7 +15,11 @@ use crate::trajectory::Trajectory;
 /// Validates `trajectory`'s role against `registry`, THEN persists it.
 /// Fails loud (`Err(LearnError::UnregisteredRole)`, no partial write)
 /// when the role is not registered — never a silent no-op.
-pub fn store_trajectory(registry: &RoleRegistry, store: &dyn TrajectoryStore, trajectory: &Trajectory) -> Result<(), LearnError> {
+pub fn store_trajectory(
+    registry: &RoleRegistry,
+    store: &dyn TrajectoryStore,
+    trajectory: &Trajectory,
+) -> Result<(), LearnError> {
     let role = trajectory.role()?;
     registry.validate(&role)?;
     store.append(trajectory)
@@ -36,8 +40,21 @@ mod tests {
     }
 
     fn trajectory(role: &str) -> Trajectory {
-        let verdict = VerdictRow { role: RoleId::parse(role).unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate };
-        Trajectory::new(TrajectoryId::new(), regime(role), "task", "ctx", vec![verdict], Utc::now(), vec![]).unwrap()
+        let verdict = VerdictRow {
+            role: RoleId::parse(role).unwrap(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        };
+        Trajectory::new(
+            TrajectoryId::new(),
+            regime(role),
+            "task",
+            "ctx",
+            vec![verdict],
+            Utc::now(),
+            vec![],
+        )
+        .unwrap()
     }
 
     #[test]
@@ -56,6 +73,10 @@ mod tests {
         let registry = RoleRegistry::builtin();
         let err = store_trajectory(&registry, &store, &trajectory("triage")).unwrap_err();
         assert!(matches!(err, LearnError::UnregisteredRole(role) if role == "triage"));
-        assert_eq!(store.query_by_regime_key(&regime("triage")).unwrap().len(), 0, "rejected write must not persist");
+        assert_eq!(
+            store.query_by_regime_key(&regime("triage")).unwrap().len(),
+            0,
+            "rejected write must not persist"
+        );
     }
 }

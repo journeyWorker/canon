@@ -59,8 +59,8 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
 use crate::artifact_adapter::{
-    ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey, ArtifactParseOutcome, ArtifactSourceConfig, ArtifactSourceHandle,
-    resolve_path_source,
+    resolve_path_source, ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey,
+    ArtifactParseOutcome, ArtifactSourceConfig, ArtifactSourceHandle,
 };
 use crate::scanner;
 
@@ -87,7 +87,9 @@ impl ArtifactAdapter for DivergenceAdapter {
             ArtifactSourceHandle::Records(_) => return ArtifactParseOutcome::empty(),
         };
 
-        let files = scanner::scan_dir(root, |p| p.extension().and_then(|e| e.to_str()) == Some("jsonl"));
+        let files = scanner::scan_dir(root, |p| {
+            p.extension().and_then(|e| e.to_str()) == Some("jsonl")
+        });
 
         let mut events = Vec::new();
         let mut skipped = 0usize;
@@ -165,7 +167,11 @@ fn parse_divergence_file(path: &Path) -> ArtifactParseOutcome {
 /// to this schema (unparseable JSON, unrecognized `"type"`, or a
 /// required field missing for its type) — the caller counts every
 /// `None` as one skip (design §7); why a line is malformed is not reported.
-fn parse_divergence_line(line: &str, area: Option<&str>, lane: Option<&str>) -> Option<ArtifactEvent> {
+fn parse_divergence_line(
+    line: &str,
+    area: Option<&str>,
+    lane: Option<&str>,
+) -> Option<ArtifactEvent> {
     let value: serde_json::Value = serde_json::from_str(line).ok()?;
     let probe: DivergenceLineProbe = serde_json::from_value(value.clone()).ok()?;
     let at = parse_at(probe.at.as_deref()?)?;
@@ -173,8 +179,13 @@ fn parse_divergence_line(line: &str, area: Option<&str>, lane: Option<&str>) -> 
     let (join_key, kind) = match probe.line_type.as_str() {
         "manifest" => {
             let reviewed_ids = probe.reviewed_ids?;
-            let anchor = reviewed_ids.iter().find_map(|id| ScenarioId::parse(id.clone()).ok())?;
-            (ArtifactJoinKey::Scenario(anchor), ArtifactEventKind::NonVerdict)
+            let anchor = reviewed_ids
+                .iter()
+                .find_map(|id| ScenarioId::parse(id.clone()).ok())?;
+            (
+                ArtifactJoinKey::Scenario(anchor),
+                ArtifactEventKind::NonVerdict,
+            )
         }
         "review" => {
             let scenario = ScenarioId::parse(probe.scenario_id?).ok()?;
@@ -202,7 +213,11 @@ fn parse_divergence_line(line: &str, area: Option<&str>, lane: Option<&str>) -> 
         "remediation" => {
             let scenario = ScenarioId::parse(probe.scenario_id?).ok()?;
             let status = probe.status.as_deref()?;
-            let kind = if status == "resolved" { ArtifactEventKind::RemediationResolved } else { ArtifactEventKind::NonVerdict };
+            let kind = if status == "resolved" {
+                ArtifactEventKind::RemediationResolved
+            } else {
+                ArtifactEventKind::NonVerdict
+            };
             (ArtifactJoinKey::Scenario(scenario), kind)
         }
         _ => return None,
@@ -228,7 +243,9 @@ fn parse_divergence_line(line: &str, area: Option<&str>, lane: Option<&str>) -> 
 }
 
 fn parse_at(raw: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(raw).ok().map(|dt| dt.with_timezone(&Utc))
+    DateTime::parse_from_rfc3339(raw)
+        .ok()
+        .map(|dt| dt.with_timezone(&Utc))
 }
 
 /// Find a `<key>=<value>` Hive path segment among `path`'s ancestor
@@ -238,17 +255,20 @@ fn parse_at(raw: &str) -> Option<DateTime<Utc>> {
 /// Hive layout simply has no `area` tag, never a parse error.
 fn hive_partition_value(path: &Path, key: &str) -> Option<String> {
     let prefix = format!("{key}=");
-    path.ancestors().find_map(|a| a.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_prefix(prefix.as_str())).map(str::to_string))
+    path.ancestors().find_map(|a| {
+        a.file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_prefix(prefix.as_str()))
+            .map(str::to_string)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
 
-    use canon_model::ids::RoleId;
-
     use super::*;
-    use crate::verdict::{Becomes, Polarity, attach_regime_key, derive_verdict};
+    use crate::verdict::{attach_regime_key, derive_verdict, Becomes, Polarity};
 
     fn fixture_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/divergences")
@@ -256,8 +276,13 @@ mod tests {
 
     fn parse_fixture() -> ArtifactParseOutcome {
         let adapter = DivergenceAdapter;
-        let config = ArtifactSourceConfig { divergences_root: Some(fixture_root()), ..Default::default() };
-        let source = adapter.resolve_source(&config).expect("divergences_root configured");
+        let config = ArtifactSourceConfig {
+            divergences_root: Some(fixture_root()),
+            ..Default::default()
+        };
+        let source = adapter
+            .resolve_source(&config)
+            .expect("divergences_root configured");
         adapter.parse(&source)
     }
 
@@ -269,7 +294,9 @@ mod tests {
     #[test]
     fn resolve_source_is_none_when_unconfigured() {
         let adapter = DivergenceAdapter;
-        assert!(adapter.resolve_source(&ArtifactSourceConfig::default()).is_none());
+        assert!(adapter
+            .resolve_source(&ArtifactSourceConfig::default())
+            .is_none());
     }
 
     #[test]
@@ -289,36 +316,65 @@ mod tests {
         assert_eq!(outcome.skipped, 1);
 
         let kinds: Vec<ArtifactEventKind> = outcome.events.iter().map(|e| e.kind).collect();
-        assert!(kinds.contains(&ArtifactEventKind::NonVerdict), "manifest line must yield a NonVerdict event");
-        assert!(kinds.contains(&ArtifactEventKind::CodeReviewFinding), "lane=code open review must yield CodeReviewFinding");
-        assert!(kinds.contains(&ArtifactEventKind::RemediationResolved), "resolved remediation must yield RemediationResolved");
+        assert!(
+            kinds.contains(&ArtifactEventKind::NonVerdict),
+            "manifest line must yield a NonVerdict event"
+        );
+        assert!(
+            kinds.contains(&ArtifactEventKind::CodeReviewFinding),
+            "lane=code open review must yield CodeReviewFinding"
+        );
+        assert!(
+            kinds.contains(&ArtifactEventKind::RemediationResolved),
+            "resolved remediation must yield RemediationResolved"
+        );
 
         for event in &outcome.events {
             assert_eq!(event.adapter_id, "divergence");
-            assert_eq!(event.area.as_deref(), Some("world"), "area must be folded in from the lane=code/area=world/... path");
+            assert_eq!(
+                event.area.as_deref(),
+                Some("world"),
+                "area must be folded in from the lane=code/area=world/... path"
+            );
         }
     }
 
     #[test]
     fn manifest_line_yields_no_verdict() {
         let outcome = parse_fixture();
-        let manifest_event = outcome.events.iter().find(|e| e.kind == ArtifactEventKind::NonVerdict).expect("manifest event present");
+        let manifest_event = outcome
+            .events
+            .iter()
+            .find(|e| e.kind == ArtifactEventKind::NonVerdict)
+            .expect("manifest event present");
         assert!(derive_verdict(manifest_event.kind, None).is_none());
         // The full reviewed_ids list survives verbatim in `detail`.
         assert_eq!(manifest_event.detail["type"], "manifest");
-        assert!(manifest_event.detail["reviewed_ids"].as_array().unwrap().len() >= 2);
+        assert!(
+            manifest_event.detail["reviewed_ids"]
+                .as_array()
+                .unwrap()
+                .len()
+                >= 2
+        );
     }
 
     #[test]
     fn open_review_becomes_dev_failure_guardrail_candidate() {
         let outcome = parse_fixture();
-        let finding = outcome.events.iter().find(|e| e.kind == ArtifactEventKind::CodeReviewFinding).expect("open review event present");
+        let finding = outcome
+            .events
+            .iter()
+            .find(|e| e.kind == ArtifactEventKind::CodeReviewFinding)
+            .expect("open review event present");
         let row = derive_verdict(finding.kind, None).expect("open finding must derive a verdict");
         assert_eq!(row.role.as_str(), "dev");
         assert_eq!(row.polarity, Polarity::Failure);
         assert_eq!(row.becomes, Becomes::GuardrailCandidate);
         // Structured aspects survive verbatim.
-        let aspects = finding.detail["aspects"].as_array().expect("aspects array present");
+        let aspects = finding.detail["aspects"]
+            .as_array()
+            .expect("aspects array present");
         assert!(!aspects.is_empty());
         assert!(aspects[0].get("what").is_some());
         assert!(aspects[0].get("upstream").is_some());
@@ -329,8 +385,13 @@ mod tests {
     #[test]
     fn remediation_resolved_becomes_dev_success_strategy_candidate() {
         let outcome = parse_fixture();
-        let resolved = outcome.events.iter().find(|e| e.kind == ArtifactEventKind::RemediationResolved).expect("remediation-resolved event present");
-        let row = derive_verdict(resolved.kind, None).expect("resolved remediation must derive a verdict");
+        let resolved = outcome
+            .events
+            .iter()
+            .find(|e| e.kind == ArtifactEventKind::RemediationResolved)
+            .expect("remediation-resolved event present");
+        let row = derive_verdict(resolved.kind, None)
+            .expect("resolved remediation must derive a verdict");
         assert_eq!(row.role.as_str(), "dev");
         assert_eq!(row.polarity, Polarity::Success);
         assert_eq!(row.becomes, Becomes::StrategyCandidate);
@@ -345,7 +406,17 @@ mod tests {
             .filter_map(|event| {
                 let row = derive_verdict(event.kind, event.authoring_role.as_ref())?;
                 let area = event.area.clone().unwrap_or_default();
-                Some(attach_regime_key(row, event.join_key.clone(), "canon", &area, "abc123", event.trust_level.clone()).expect("valid regime key"))
+                Some(
+                    attach_regime_key(
+                        row,
+                        event.join_key.clone(),
+                        "canon",
+                        &area,
+                        "abc123",
+                        event.trust_level.clone(),
+                    )
+                    .expect("valid regime key"),
+                )
             })
             .collect();
         verdicts.sort_by(|a, b| a.regime_key.as_str().cmp(b.regime_key.as_str()));
@@ -373,11 +444,21 @@ mod tests {
     fn re_parsing_the_unchanged_fixture_is_idempotent() {
         let first = parse_fixture();
         let second = parse_fixture();
-        assert_eq!(first, second, "re-parsing an unchanged corpus must yield byte-identical events/skipped counts");
+        assert_eq!(
+            first, second,
+            "re-parsing an unchanged corpus must yield byte-identical events/skipped counts"
+        );
 
-        let first_json = serde_json::to_value(first.events.iter().map(|e| &e.detail).collect::<Vec<_>>()).unwrap();
-        let second_json = serde_json::to_value(second.events.iter().map(|e| &e.detail).collect::<Vec<_>>()).unwrap();
-        assert_eq!(serde_json::to_vec(&first_json).unwrap(), serde_json::to_vec(&second_json).unwrap());
+        let first_json =
+            serde_json::to_value(first.events.iter().map(|e| &e.detail).collect::<Vec<_>>())
+                .unwrap();
+        let second_json =
+            serde_json::to_value(second.events.iter().map(|e| &e.detail).collect::<Vec<_>>())
+                .unwrap();
+        assert_eq!(
+            serde_json::to_vec(&first_json).unwrap(),
+            serde_json::to_vec(&second_json).unwrap()
+        );
     }
 
     #[test]
@@ -388,7 +469,9 @@ mod tests {
         // adapter has no compiled-in donor-repo fallback to prove
         // absent by omission.
         let adapter = DivergenceAdapter;
-        assert!(adapter.resolve_source(&ArtifactSourceConfig::default()).is_none());
+        assert!(adapter
+            .resolve_source(&ArtifactSourceConfig::default())
+            .is_none());
     }
 
     #[test]
@@ -397,7 +480,8 @@ mod tests {
         // round's `deferred`) still normalizes to a scenario-keyed
         // event, but never a Finding kind.
         let line = r#"{"schema":1,"type":"review","lane":"code","surface":"world-firstbuy-hotdeal","scenario_id":"world.firstbuy-hotdeal.14","status":"deferred","at":"2026-07-07T12:00:00Z"}"#;
-        let event = parse_divergence_line(line, Some("world"), Some("code")).expect("well-formed line parses");
+        let event = parse_divergence_line(line, Some("world"), Some("code"))
+            .expect("well-formed line parses");
         assert_eq!(event.kind, ArtifactEventKind::NonVerdict);
         assert!(derive_verdict(event.kind, None).is_none());
     }
@@ -407,14 +491,16 @@ mod tests {
         // A `remediation` line pinned to the vendor's provenance-only
         // status never greens a cell by itself.
         let line = r#"{"schema":1,"type":"remediation","lane":"code","surface":"world-firstbuy-hotdeal","scenario_id":"world.firstbuy-hotdeal.14","status":"remediated","at":"2026-07-08T09:00:00Z"}"#;
-        let event = parse_divergence_line(line, Some("world"), Some("code")).expect("well-formed line parses");
+        let event = parse_divergence_line(line, Some("world"), Some("code"))
+            .expect("well-formed line parses");
         assert_eq!(event.kind, ArtifactEventKind::NonVerdict);
     }
 
     #[test]
     fn design_lane_open_review_becomes_design_review_finding() {
         let line = r#"{"schema":1,"type":"review","lane":"design","surface":"world-firstbuy-hotdeal","scenario_id":"world.firstbuy-hotdeal.14","status":"open","at":"2026-07-07T12:00:00Z"}"#;
-        let event = parse_divergence_line(line, Some("world"), Some("design")).expect("well-formed line parses");
+        let event = parse_divergence_line(line, Some("world"), Some("design"))
+            .expect("well-formed line parses");
         assert_eq!(event.kind, ArtifactEventKind::DesignReviewFinding);
         let row = derive_verdict(event.kind, None).unwrap();
         assert_eq!(row.role.as_str(), "design");
@@ -427,9 +513,11 @@ mod tests {
         // classify from the file's Hive PATH partition, deriving the
         // dev/code failure guardrail-candidate verdict.
         let line = r#"{"schema":1,"type":"review","surface":"world-firstbuy-hotdeal","scenario_id":"world.firstbuy-hotdeal.14","status":"open","at":"2026-07-07T12:00:00Z"}"#;
-        let event = parse_divergence_line(line, Some("world"), Some("code")).expect("well-formed line parses");
+        let event = parse_divergence_line(line, Some("world"), Some("code"))
+            .expect("well-formed line parses");
         assert_eq!(event.kind, ArtifactEventKind::CodeReviewFinding);
-        let row = derive_verdict(event.kind, None).expect("open code finding must derive a verdict");
+        let row =
+            derive_verdict(event.kind, None).expect("open code finding must derive a verdict");
         assert_eq!(row.role.as_str(), "dev");
         assert_eq!(row.polarity, Polarity::Failure);
         assert_eq!(row.becomes, Becomes::GuardrailCandidate);
@@ -448,7 +536,8 @@ mod tests {
 
     #[test]
     fn manifest_with_no_parseable_reviewed_id_is_rejected() {
-        let line = r#"{"schema":1,"type":"manifest","reviewed_ids":[],"at":"2026-07-07T12:00:00Z"}"#;
+        let line =
+            r#"{"schema":1,"type":"manifest","reviewed_ids":[],"at":"2026-07-07T12:00:00Z"}"#;
         assert_eq!(parse_divergence_line(line, None, None), None);
     }
 
@@ -460,19 +549,22 @@ mod tests {
 
     #[test]
     fn hive_partition_value_extracts_area_from_ancestor_dirs() {
-        let path = Path::new("/root/lane=code/area=world/surface=world-firstbuy-hotdeal/3-3-x.jsonl");
-        assert_eq!(hive_partition_value(path, "area"), Some("world".to_string()));
+        let path =
+            Path::new("/root/lane=code/area=world/surface=world-firstbuy-hotdeal/3-3-x.jsonl");
+        assert_eq!(
+            hive_partition_value(path, "area"),
+            Some("world".to_string())
+        );
         assert_eq!(hive_partition_value(path, "lane"), Some("code".to_string()));
-        assert_eq!(hive_partition_value(path, "surface"), Some("world-firstbuy-hotdeal".to_string()));
+        assert_eq!(
+            hive_partition_value(path, "surface"),
+            Some("world-firstbuy-hotdeal".to_string())
+        );
         assert_eq!(hive_partition_value(path, "missing"), None);
     }
 
     #[test]
     fn authoring_role_stays_none_for_every_kind_the_adapter_emits() {
-        // ReviewPromotion is a ledger concept, never emitted by this
-        // adapter — RoleId import used only to keep this contract
-        // documented for a future reader diffing against `verdict.rs`.
-        let _unused_marker: Option<RoleId> = None;
         let outcome = parse_fixture();
         assert!(outcome.events.iter().all(|e| e.authoring_role.is_none()));
     }

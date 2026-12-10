@@ -84,7 +84,9 @@ fn split_segments(raw: &str) -> Vec<&str> {
 /// routing to `unparsed` instead of a wrong guess.
 fn looks_like_bare_symbol(segment: &str) -> bool {
     let mut chars = segment.chars();
-    let Some(first) = chars.next() else { return false };
+    let Some(first) = chars.next() else {
+        return false;
+    };
     (first.is_alphabetic() || first == '_') && !segment.chars().any(char::is_whitespace)
 }
 
@@ -116,7 +118,10 @@ mod tests {
              packages/oshiz_ui/lib/src/components/oz_photocard_viewer.dart#_OzPhotocardViewerState._buildBack:764-860",
         );
         assert_eq!(outcome.refs.len(), 2);
-        assert_eq!(outcome.refs[0].file, "lib/features/idolive/widgets/photocard_viewer_container.dart");
+        assert_eq!(
+            outcome.refs[0].file,
+            "lib/features/idolive/widgets/photocard_viewer_container.dart"
+        );
         assert_eq!(outcome.refs[0].symbol, "_storySpecFor");
         assert_eq!(outcome.refs[0].lines, Some(LineRange::new(397, 447)));
         assert_eq!(outcome.refs[1].symbol, "_OzPhotocardViewerState._buildBack");
@@ -136,17 +141,26 @@ mod tests {
 
     #[test]
     fn comma_joined_same_file_continuation_inherits_file() {
-        let outcome = parse_refs("lib/features/home/widgets/daily_mission_sheet.dart#_MissionRow,_targetConditionLabel");
+        let outcome = parse_refs(
+            "lib/features/home/widgets/daily_mission_sheet.dart#_MissionRow,_targetConditionLabel",
+        );
         assert_eq!(outcome.refs.len(), 2);
-        assert_eq!(outcome.refs[0].file, "lib/features/home/widgets/daily_mission_sheet.dart");
-        assert_eq!(outcome.refs[1].file, "lib/features/home/widgets/daily_mission_sheet.dart");
+        assert_eq!(
+            outcome.refs[0].file,
+            "lib/features/home/widgets/daily_mission_sheet.dart"
+        );
+        assert_eq!(
+            outcome.refs[1].file,
+            "lib/features/home/widgets/daily_mission_sheet.dart"
+        );
         assert_eq!(outcome.refs[1].symbol, "_targetConditionLabel");
         assert!(outcome.unparsed.is_empty());
     }
 
     #[test]
     fn free_text_ref_is_wholly_unparsed_never_guessed() {
-        let outcome = parse_refs("reconciled vs upstream @9c93d024b (see spec/inventory/idolive-hub.yaml)");
+        let outcome =
+            parse_refs("reconciled vs upstream @9c93d024b (see spec/inventory/idolive-hub.yaml)");
         assert!(outcome.refs.is_empty());
         assert_eq!(outcome.unparsed.len(), 1);
         assert!(!outcome.is_fully_parsed());
@@ -155,7 +169,14 @@ mod tests {
     #[test]
     fn simple_single_ref_no_delimiters() {
         let outcome = parse_refs("routes/idolive/replays/index.tsx#RouteComponent");
-        assert_eq!(outcome.refs, vec![Ref::new("routes/idolive/replays/index.tsx", "RouteComponent", None)]);
+        assert_eq!(
+            outcome.refs,
+            vec![Ref::new(
+                "routes/idolive/replays/index.tsx",
+                "RouteComponent",
+                None
+            )]
+        );
         assert!(outcome.is_fully_parsed());
     }
 

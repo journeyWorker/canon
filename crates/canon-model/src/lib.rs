@@ -14,8 +14,8 @@
 //! Rust source fails `cargo test --workspace`, not just a separate,
 //! easy-to-forget CI step.
 
-pub mod envelope;
 pub mod approval;
+pub mod envelope;
 pub mod evidence;
 pub mod family;
 pub mod fold;
@@ -32,21 +32,29 @@ pub mod schema_export;
 pub mod secret_scan;
 pub mod trust;
 
-pub use envelope::{Actor, CanonRecord, Envelope, RecordKind};
 pub use approval::{approval_payload_bytes, ApprovalPayload, APPROVAL_NAMESPACE};
-pub use evidence::{EvidenceViolation, FailureClass, RawRecord, validate_evidence, validate_evidence_batch};
-pub use fold::{BindingSnapshot, FoldedState, fold_to_current_state};
-pub use handoff::{DomainId, GihoekTemplate, Handoff, HandoffBody, HandoffFields, HandoffState, HandoffTemplate, TemplateRegistry};
+pub use envelope::{Actor, CanonRecord, Envelope, RecordKind};
+pub use evidence::{
+    validate_evidence, validate_evidence_batch, EvidenceViolation, FailureClass, RawRecord,
+};
+pub use fold::{fold_to_current_state, BindingSnapshot, FoldedState};
+pub use handoff::{
+    DomainId, GihoekTemplate, Handoff, HandoffBody, HandoffFields, HandoffState, HandoffTemplate,
+    TemplateRegistry,
+};
 pub use ids::{
-    ChangeId, HandoffId, JoinKeyError, PrNumber, ProjectId, RegimeKey, ReviewId, RoleId, RunId, ScenarioId, Sha, SessionId,
-    SpecDigest, SubjectId, TaskId, TotalOrder, regime_key,
+    regime_key, ChangeId, HandoffId, JoinKeyError, PrNumber, ProjectId, RegimeKey, ReviewId,
+    RoleId, RunId, ScenarioId, SessionId, Sha, SpecDigest, SubjectId, TaskId, TotalOrder,
 };
 pub use records::{
-    ApprovalRelay, AuditResult, BriefOverride, Change, ChangeDecision, ChangeState, ChangeStatus, CheckPin, CiReport, CiRun, Divergence, DivergenceFields, DivergenceStatus, EvidenceApproval, EvidenceAttachment, EvidenceAudit, EvidenceRecord,
-    EvidenceVerdict, Finding, FindingDisposition, ReportFormat, ReportOutcome,
-    FindingSeverity, PlanReview, PlanVerdict, PlanVerdictError, ProvenanceRef, Review, ReviewArtifact, ReviewOutcome, ReviewPins, PinnedSpec, EvidencePin, Run, RunLineage, RunStatus, SkillSnapshot, ContextSnapshot, PolicySnapshot, Scenario, ScenarioStep, StepOrigin,
-    Reopen, StatusOverride, StatusReason, StrategyItem, StrategyRef, Subject, WaivedViolation,
-    SubjectStatus, Task, TaskStatus, Trajectory,
+    ApprovalRelay, AuditResult, BriefOverride, Change, ChangeDecision, ChangeState, ChangeStatus,
+    CheckPin, CiReport, CiRun, ContextSnapshot, Divergence, DivergenceFields, DivergenceStatus,
+    EvidenceApproval, EvidenceAttachment, EvidenceAudit, EvidencePin, EvidenceRecord,
+    EvidenceVerdict, Finding, FindingDisposition, FindingSeverity, PinnedSpec, PlanReview,
+    PlanVerdict, PlanVerdictError, PolicySnapshot, ProvenanceRef, Reopen, ReportFormat,
+    ReportOutcome, Review, ReviewArtifact, ReviewOutcome, ReviewPins, Run, RunLineage, RunStatus,
+    Scenario, ScenarioStep, SkillSnapshot, StatusOverride, StatusReason, StepOrigin, StrategyItem,
+    StrategyRef, Subject, SubjectStatus, Task, TaskStatus, Trajectory, WaivedViolation,
 };
 pub use trust::{FlaggedOverlay, TrustLifecycle};
 

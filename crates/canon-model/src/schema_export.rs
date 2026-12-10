@@ -15,7 +15,8 @@ use crate::family::policy::PolicyFile;
 use crate::family::FamilyKind;
 use crate::handoff::Handoff;
 use crate::records::{
-    Change, ChangeState, Divergence, EvidenceRecord, Finding, Review, Run, Scenario, StrategyItem, Subject, Task, Trajectory,
+    Change, ChangeState, Divergence, EvidenceRecord, Finding, Review, Run, Scenario, StrategyItem,
+    Subject, Task, Trajectory,
 };
 
 /// One `(kind, schema)` pair per one of the twelve closed record kinds
@@ -55,12 +56,30 @@ pub fn record_schemas() -> Vec<(RecordKind, schemars::Schema)> {
 /// JSON).
 pub fn family_schemas() -> Vec<(FamilyKind, schemars::Schema)> {
     vec![
-        (FamilyKind::Ledger(LedgerKind::Run), schema_for!(LedgerRunRecord)),
-        (FamilyKind::Ledger(LedgerKind::Drill), schema_for!(LedgerRunRecord)),
-        (FamilyKind::Ledger(LedgerKind::Review), schema_for!(LedgerReviewRecord)),
-        (FamilyKind::Ledger(LedgerKind::Clear), schema_for!(LedgerReviewRecord)),
-        (FamilyKind::Ledger(LedgerKind::CodeReview), schema_for!(LedgerReviewRecord)),
-        (FamilyKind::Ledger(LedgerKind::DesignReview), schema_for!(LedgerReviewRecord)),
+        (
+            FamilyKind::Ledger(LedgerKind::Run),
+            schema_for!(LedgerRunRecord),
+        ),
+        (
+            FamilyKind::Ledger(LedgerKind::Drill),
+            schema_for!(LedgerRunRecord),
+        ),
+        (
+            FamilyKind::Ledger(LedgerKind::Review),
+            schema_for!(LedgerReviewRecord),
+        ),
+        (
+            FamilyKind::Ledger(LedgerKind::Clear),
+            schema_for!(LedgerReviewRecord),
+        ),
+        (
+            FamilyKind::Ledger(LedgerKind::CodeReview),
+            schema_for!(LedgerReviewRecord),
+        ),
+        (
+            FamilyKind::Ledger(LedgerKind::DesignReview),
+            schema_for!(LedgerReviewRecord),
+        ),
         (FamilyKind::Divergence, schema_for!(DivergenceEvent)),
         (FamilyKind::Feature, schema_for!(FeatureProvenance)),
         (FamilyKind::Inventory, schema_for!(InventoryFile)),
@@ -77,7 +96,8 @@ pub fn pretty_schemas() -> Vec<(String, String)> {
         .into_iter()
         .map(|(kind, schema)| {
             let filename = format!("{}.schema.json", kind.as_str());
-            let mut text = serde_json::to_string_pretty(&schema).expect("Schema serializes to JSON");
+            let mut text =
+                serde_json::to_string_pretty(&schema).expect("Schema serializes to JSON");
             text.push('\n');
             (filename, text)
         })
@@ -98,7 +118,8 @@ pub fn pretty_family_schemas() -> Vec<(String, String)> {
         .filter(|(kind, _)| seen.insert(kind.as_str()))
         .map(|(kind, schema)| {
             let filename = format!("family-{}.schema.json", kind.as_str());
-            let mut text = serde_json::to_string_pretty(&schema).expect("Schema serializes to JSON");
+            let mut text =
+                serde_json::to_string_pretty(&schema).expect("Schema serializes to JSON");
             text.push('\n');
             (filename, text)
         })
@@ -127,9 +148,14 @@ mod tests {
     fn every_schema_declares_the_envelope_fields() {
         for (kind, schema) in record_schemas() {
             let value = serde_json::to_value(&schema).unwrap();
-            let properties = value.pointer("/properties").unwrap_or_else(|| panic!("{kind:?} schema has no properties"));
+            let properties = value
+                .pointer("/properties")
+                .unwrap_or_else(|| panic!("{kind:?} schema has no properties"));
             for field in ["schema", "kind", "at", "actor"] {
-                assert!(properties.get(field).is_some(), "{kind:?} schema missing envelope field `{field}`");
+                assert!(
+                    properties.get(field).is_some(),
+                    "{kind:?} schema missing envelope field `{field}`"
+                );
             }
         }
     }

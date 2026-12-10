@@ -11,7 +11,10 @@ mod step;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use canon_model::{Actor, Change, ChangeId, ChangeStatus, Envelope, RecordKind, RoleId, Subject, SubjectId, SubjectStatus};
+use canon_model::{
+    Actor, Change, ChangeId, ChangeStatus, Envelope, RecordKind, RoleId, Subject, SubjectId,
+    SubjectStatus,
+};
 use canon_store::git_tier::GitTier;
 use canon_store::tier::Tier;
 use chrono::{Duration, SecondsFormat, Utc};
@@ -20,12 +23,21 @@ use tempfile::TempDir;
 
 const FEATURE: &str = ".canon/specs/kind=feature/area=shop/cart.feature";
 const REQUIRE_REVIEW: &str = "spec_coverage:\n  require_evidence: true\n  require_review: {}\n";
-const REPORT_A: &str = r#"<testsuite><testcase classname="cart" name="shop.cart.01 adds"/></testsuite>"#;
-const REPORT_B: &str = r#"<testsuite><testcase classname="cart" name="shop.cart.02 counts"/></testsuite>"#;
-const BATCH: &str = "canon evidence add-all --report junit:a.xml --report junit:b.xml --role implementer";
+const REPORT_A: &str =
+    r#"<testsuite><testcase classname="cart" name="shop.cart.01 adds"/></testsuite>"#;
+const REPORT_B: &str =
+    r#"<testsuite><testcase classname="cart" name="shop.cart.02 counts"/></testsuite>"#;
+const BATCH: &str =
+    "canon evidence add-all --report junit:a.xml --report junit:b.xml --role implementer";
 
 fn canon(repo: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).env("CANON_ACTOR", "canon").env_remove("CANON_ROLE").current_dir(repo).output().expect("spawn canon")
+    hermetic::canon()
+        .args(args)
+        .env("CANON_ACTOR", "canon")
+        .env_remove("CANON_ROLE")
+        .current_dir(repo)
+        .output()
+        .expect("spawn canon")
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -34,12 +46,21 @@ fn text(bytes: &[u8]) -> String {
 
 fn ok(repo: &Path, args: &[&str]) -> String {
     let out = canon(repo, args);
-    assert!(out.status.success(), "canon {args:?}: {}{}", text(&out.stdout), text(&out.stderr));
+    assert!(
+        out.status.success(),
+        "canon {args:?}: {}{}",
+        text(&out.stdout),
+        text(&out.stderr)
+    );
     text(&out.stdout)
 }
 
 fn git(repo: &Path, args: &[&str]) {
-    let out = Command::new("git").current_dir(repo).args(args).output().expect("spawn git");
+    let out = Command::new("git")
+        .current_dir(repo)
+        .args(args)
+        .output()
+        .expect("spawn git");
     assert!(out.status.success(), "git {args:?}: {}", text(&out.stderr));
 }
 
@@ -92,18 +113,68 @@ fn repo() -> TempDir {
     let at = Utc::now() - Duration::seconds(600);
     for change in ["add-cart", "bump-client"] {
         let envelope = Envelope::new(1, RecordKind::Change, at, actor("importer", "planner"));
-        ledger.write(&Change::new(envelope, ChangeId::parse(change).unwrap(), "Seeded", "why", ChangeStatus::InProgress)).unwrap();
+        ledger
+            .write(&Change::new(
+                envelope,
+                ChangeId::parse(change).unwrap(),
+                "Seeded",
+                "why",
+                ChangeStatus::InProgress,
+            ))
+            .unwrap();
     }
     let envelope = Envelope::new(1, RecordKind::Subject, at, actor("canon", "implementer"));
-    let subject = Subject::new(envelope, SubjectId::parse("demo").unwrap(), "Demo", "s", "dev", SubjectStatus::Verifying, RoleId::parse("implementer").unwrap())
-        .with_change_ids(["add-cart", "bump-client"].iter().map(|c| ChangeId::parse(*c).unwrap()).collect());
+    let subject = Subject::new(
+        envelope,
+        SubjectId::parse("demo").unwrap(),
+        "Demo",
+        "s",
+        "dev",
+        SubjectStatus::Verifying,
+        RoleId::parse("implementer").unwrap(),
+    )
+    .with_change_ids(
+        ["add-cart", "bump-client"]
+            .iter()
+            .map(|c| ChangeId::parse(*c).unwrap())
+            .collect(),
+    );
     ledger.write(&subject).unwrap();
-    write(r, ".canon/changes/add-cart/brief.md", "## Why\n\nSeeded.\n\nApproved: Journey 2026-10-12 — \"go\"\n");
+    write(
+        r,
+        ".canon/changes/add-cart/brief.md",
+        "## Why\n\nSeeded.\n\nApproved: Journey 2026-10-12 — \"go\"\n",
+    );
     commit_all(r, "setup");
 
-    ok(r, &["evidence", "add-all", "--report", "junit:a.xml", "--report", "junit:b.xml", "--role", "implementer"]);
+    ok(
+        r,
+        &[
+            "evidence",
+            "add-all",
+            "--report",
+            "junit:a.xml",
+            "--report",
+            "junit:b.xml",
+            "--role",
+            "implementer",
+        ],
+    );
     for scenario in ["shop.cart.01", "shop.cart.02"] {
-        ok(r, &["reviews", "scenario", scenario, "--actor", "reviewer-2", "--role", "reviewer", "--original-spec-ref", "docs/prd.md"]);
+        ok(
+            r,
+            &[
+                "reviews",
+                "scenario",
+                scenario,
+                "--actor",
+                "reviewer-2",
+                "--role",
+                "reviewer",
+                "--original-spec-ref",
+                "docs/prd.md",
+            ],
+        );
     }
     commit_all(r, "baseline");
     dir
@@ -111,7 +182,11 @@ fn repo() -> TempDir {
 
 /// The chore is approved a little after the evidence.
 fn approve_chore(repo: &Path) {
-    write(repo, ".canon/changes/bump-client/brief.md", &chore_brief(Utc::now() + Duration::seconds(3)));
+    write(
+        repo,
+        ".canon/changes/bump-client/brief.md",
+        &chore_brief(Utc::now() + Duration::seconds(3)),
+    );
 }
 
 fn ship(repo: &Path) -> Output {
@@ -125,14 +200,18 @@ fn status_steps(repo: &Path) -> Vec<Value> {
     let out = canon(repo, &["status"]);
     assert!(out.status.success(), "{}", text(&out.stderr));
     let text = text(&out.stdout);
-    let Some((_, block)) = text.split_once("\nnext:\n") else { return Vec::new() };
+    let Some((_, block)) = text.split_once("\nnext:\n") else {
+        return Vec::new();
+    };
     let mut steps = Vec::new();
     let mut why = None;
     for line in block.lines() {
         if let Some(reason) = line.strip_prefix("  # ") {
             why = Some(reason.to_string());
         } else if let (Some(command), Some(reason)) = (line.strip_prefix("  "), why.take()) {
-            let (actor, command) = command.strip_prefix("human: ").map_or(("agent", command), |rest| ("human", rest));
+            let (actor, command) = command
+                .strip_prefix("human: ")
+                .map_or(("agent", command), |rest| ("human", rest));
             if reason.starts_with("demo") {
                 steps.push(serde_json::json!({"actor": actor, "command": command, "why": reason}));
             }
@@ -142,8 +221,12 @@ fn status_steps(repo: &Path) -> Vec<Value> {
 }
 
 fn subject_status(repo: &Path) -> String {
-    let report: Value = serde_json::from_str(&ok(repo, &["query", "--kind", "subject", "--json"])).unwrap();
-    report["data"]["records"][0]["status"].as_str().unwrap().to_string()
+    let report: Value =
+        serde_json::from_str(&ok(repo, &["query", "--kind", "subject", "--json"])).unwrap();
+    report["data"]["records"][0]["status"]
+        .as_str()
+        .unwrap()
+        .to_string()
 }
 
 #[test]
@@ -156,12 +239,41 @@ fn a_docs_only_chore_needs_no_new_evidence_only_its_change_review() {
     commit_all(r, "docs-only chore");
 
     let out = ship(r);
-    assert_eq!(out.status.code(), Some(2), "the chore still needs its review: {}", text(&out.stderr));
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "the chore still needs its review: {}",
+        text(&out.stderr)
+    );
     let steps = status_steps(r);
-    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon reviews change bump-client"), "{steps:?}");
-    assert!(steps.iter().all(|s| !s["command"].as_str().unwrap().contains("evidence add")), "no evidence is asked for: {steps:?}");
+    assert!(
+        steps[0]["command"]
+            .as_str()
+            .unwrap()
+            .starts_with("canon reviews change bump-client"),
+        "{steps:?}"
+    );
+    assert!(
+        steps
+            .iter()
+            .all(|s| !s["command"].as_str().unwrap().contains("evidence add")),
+        "no evidence is asked for: {steps:?}"
+    );
 
-    ok(r, &["reviews", "change", "bump-client", "--actor", "reviewer-3", "--role", "reviewer", "--original-spec-ref", ".canon/changes/bump-client/brief.md"]);
+    ok(
+        r,
+        &[
+            "reviews",
+            "change",
+            "bump-client",
+            "--actor",
+            "reviewer-3",
+            "--role",
+            "reviewer",
+            "--original-spec-ref",
+            ".canon/changes/bump-client/brief.md",
+        ],
+    );
     let out = ship(r);
     assert!(out.status.success(), "{}", text(&out.stderr));
     assert_eq!(subject_status(r), "shipped");
@@ -172,27 +284,60 @@ fn a_chore_after_a_code_change_asks_for_every_scenario_with_one_runnable_batch_c
     let dir = repo();
     let r = dir.path();
     approve_chore(r);
-    write(r, "src/lib.rs", "pub fn cart() { /* changed by the chore */ }\n");
+    write(
+        r,
+        "src/lib.rs",
+        "pub fn cart() { /* changed by the chore */ }\n",
+    );
     commit_all(r, "chore that touches code");
 
     let out = ship(r);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out.stderr));
     let err = text(&out.stderr);
-    assert!(err.contains("`shop.cart.01`") && err.contains("`shop.cart.02`"), "{err}");
-    let hint = err.lines().find(|l| l.starts_with("  hint: ")).unwrap_or_else(|| panic!("a refusal carries a hint: {err}"));
-    assert!(hint.contains(&format!("`{BATCH}`")), "the hint leads with the generated batch command: {hint}");
-    assert!(!err.contains("--scenario"), "never a per-scenario loop: {err}");
+    assert!(
+        err.contains("`shop.cart.01`") && err.contains("`shop.cart.02`"),
+        "{err}"
+    );
+    let hint = err
+        .lines()
+        .find(|l| l.starts_with("  hint: "))
+        .unwrap_or_else(|| panic!("a refusal carries a hint: {err}"));
+    assert!(
+        hint.contains(&format!("`{BATCH}`")),
+        "the hint leads with the generated batch command: {hint}"
+    );
+    assert!(
+        !err.contains("--scenario"),
+        "never a per-scenario loop: {err}"
+    );
 
     let steps = status_steps(r);
     assert_eq!(steps[0]["command"], BATCH, "{steps:?}");
-    assert_eq!(steps.iter().filter(|s| s["command"].as_str().unwrap().starts_with("canon evidence add")).count(), 1, "one batch step: {steps:?}");
+    assert_eq!(
+        steps
+            .iter()
+            .filter(|s| s["command"]
+                .as_str()
+                .unwrap()
+                .starts_with("canon evidence add"))
+            .count(),
+        1,
+        "one batch step: {steps:?}"
+    );
     // The batch command holds no placeholder: it is a typed `meta.next` entry too.
     let status: Value = serde_json::from_str(&ok(r, &["status", "--json"])).unwrap();
     let entry = &status["meta"]["next"][0];
     assert_eq!(entry["operation"], "evidence.add-all", "{status}");
-    assert_eq!(entry["arguments"], serde_json::json!({"report":["junit:a.xml","junit:b.xml"],"role":"implementer"}), "{entry}");
+    assert_eq!(
+        entry["arguments"],
+        serde_json::json!({"report":["junit:a.xml","junit:b.xml"],"role":"implementer"}),
+        "{entry}"
+    );
     assert_eq!(entry["x-canon"]["actor"], "agent", "{entry}");
-    assert!(entry["reason"].is_string() && entry.get("why").is_none(), "{entry}");
+    assert!(
+        entry["reason"].is_string() && entry.get("why").is_none(),
+        "{entry}"
+    );
 
     // Replay the typed step, rather than re-parsing the display text.
     let argv = step::argv(entry);
@@ -200,18 +345,35 @@ fn a_chore_after_a_code_change_asks_for_every_scenario_with_one_runnable_batch_c
     ok(r, &words);
     assert_eq!(ship(r).status.code(), Some(2));
     let steps = status_steps(r);
-    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon reviews change bump-client"), "what remains is the chore's review: {steps:?}");
-    assert!(steps.iter().all(|s| !s["command"].as_str().unwrap().contains("evidence add")), "the batch cleared the evidence gap: {steps:?}");
+    assert!(
+        steps[0]["command"]
+            .as_str()
+            .unwrap()
+            .starts_with("canon reviews change bump-client"),
+        "what remains is the chore's review: {steps:?}"
+    );
+    assert!(
+        steps
+            .iter()
+            .all(|s| !s["command"].as_str().unwrap().contains("evidence add")),
+        "the batch cleared the evidence gap: {steps:?}"
+    );
 }
 
 fn latest_verdicts(repo: &Path, scenario: &str) -> Vec<String> {
-    let report: Value = serde_json::from_str(&ok(repo, &["query", "--kind", "evidence", "--json"])).unwrap();
+    let report: Value =
+        serde_json::from_str(&ok(repo, &["query", "--kind", "evidence", "--json"])).unwrap();
     let mut rows: Vec<(String, String)> = report["data"]["records"]
         .as_array()
         .unwrap()
         .iter()
         .filter(|r| r["scenario_id"] == scenario)
-        .map(|r| (r["at"].as_str().unwrap().to_string(), r["verdict"].as_str().unwrap().to_string()))
+        .map(|r| {
+            (
+                r["at"].as_str().unwrap().to_string(),
+                r["verdict"].as_str().unwrap().to_string(),
+            )
+        })
         .collect();
     rows.sort();
     rows.into_iter().map(|(_, v)| v).collect()
@@ -221,32 +383,73 @@ fn latest_verdicts(repo: &Path, scenario: &str) -> Vec<String> {
 fn a_bound_report_decides_the_verdict_of_a_single_scenario_add() {
     let dir = repo();
     let r = dir.path();
-    write(r, "skipped.xml", r#"<testsuite><testcase name="shop.cart.01 adds"/><testcase name="shop.cart.01 flaky"><skipped/></testcase></testsuite>"#);
-    write(r, "failed.xml", r#"<testsuite><testcase name="shop.cart.01 adds"/><testcase name="shop.cart.01 breaks"><failure/></testcase></testsuite>"#);
+    write(
+        r,
+        "skipped.xml",
+        r#"<testsuite><testcase name="shop.cart.01 adds"/><testcase name="shop.cart.01 flaky"><skipped/></testcase></testsuite>"#,
+    );
+    write(
+        r,
+        "failed.xml",
+        r#"<testsuite><testcase name="shop.cart.01 adds"/><testcase name="shop.cart.01 breaks"><failure/></testcase></testsuite>"#,
+    );
     let add = |report: &str, extra: &[&str]| {
-        let mut args = vec!["evidence", "add", "--scenario", "shop.cart.01", "--report", report, "--role", "implementer"];
+        let mut args = vec![
+            "evidence",
+            "add",
+            "--scenario",
+            "shop.cart.01",
+            "--report",
+            report,
+            "--role",
+            "implementer",
+        ];
         args.extend_from_slice(extra);
         canon(r, &args)
     };
     let baseline = latest_verdicts(r, "shop.cart.01").len();
 
     let refused = add("junit:skipped.xml", &["--verdict", "faithful"]);
-    assert_eq!(refused.status.code(), Some(2), "an explicit faithful over a skipped case stays refused: {}", text(&refused.stderr));
-    assert_eq!(latest_verdicts(r, "shop.cart.01").len(), baseline, "a refusal writes nothing");
+    assert_eq!(
+        refused.status.code(),
+        Some(2),
+        "an explicit faithful over a skipped case stays refused: {}",
+        text(&refused.stderr)
+    );
+    assert_eq!(
+        latest_verdicts(r, "shop.cart.01").len(),
+        baseline,
+        "a refusal writes nothing"
+    );
 
     let out = add("junit:skipped.xml", &[]);
     assert!(out.status.success(), "{}", text(&out.stderr));
-    assert_eq!(latest_verdicts(r, "shop.cart.01").last().map(String::as_str), Some("not_applicable"));
+    assert_eq!(
+        latest_verdicts(r, "shop.cart.01")
+            .last()
+            .map(String::as_str),
+        Some("not_applicable")
+    );
 
     let refused = add("junit:failed.xml", &["--verdict", "faithful"]);
     assert_eq!(refused.status.code(), Some(2), "{}", text(&refused.stderr));
     let out = add("junit:failed.xml", &[]);
     assert!(out.status.success(), "{}", text(&out.stderr));
-    assert_eq!(latest_verdicts(r, "shop.cart.01").last().map(String::as_str), Some("divergent"));
+    assert_eq!(
+        latest_verdicts(r, "shop.cart.01")
+            .last()
+            .map(String::as_str),
+        Some("divergent")
+    );
 
     let out = add("junit:a.xml", &[]);
     assert!(out.status.success(), "{}", text(&out.stderr));
-    assert_eq!(latest_verdicts(r, "shop.cart.01").last().map(String::as_str), Some("faithful"));
+    assert_eq!(
+        latest_verdicts(r, "shop.cart.01")
+            .last()
+            .map(String::as_str),
+        Some("faithful")
+    );
 }
 
 #[test]
@@ -255,17 +458,61 @@ fn an_override_is_recorded_echoed_and_listed_by_status() {
     let r = dir.path();
     // The subject's change has a brief nobody answered: the attestation is refused.
     for change in ["add-cart", "bump-client"] {
-        write(r, &format!(".canon/changes/{change}/brief.md"), "## Why\n\nSeeded, never answered.\n");
+        write(
+            r,
+            &format!(".canon/changes/{change}/brief.md"),
+            "## Why\n\nSeeded, never answered.\n",
+        );
     }
-    let refused = canon(r, &["evidence", "add", "--scenario", "shop.cart.01", "--report", "junit:a.xml", "--role", "implementer"]);
+    let refused = canon(
+        r,
+        &[
+            "evidence",
+            "add",
+            "--scenario",
+            "shop.cart.01",
+            "--report",
+            "junit:a.xml",
+            "--role",
+            "implementer",
+        ],
+    );
     assert_eq!(refused.status.code(), Some(2), "{}", text(&refused.stderr));
-    let waived = canon(r, &["evidence", "add", "--scenario", "shop.cart.01", "--report", "junit:a.xml", "--role", "implementer", "--override-reason", "ship it", "--json"]);
-    assert!(waived.status.success(), "{}{}", text(&waived.stdout), text(&waived.stderr));
+    let waived = canon(
+        r,
+        &[
+            "evidence",
+            "add",
+            "--scenario",
+            "shop.cart.01",
+            "--report",
+            "junit:a.xml",
+            "--role",
+            "implementer",
+            "--override-reason",
+            "ship it",
+            "--json",
+        ],
+    );
+    assert!(
+        waived.status.success(),
+        "{}{}",
+        text(&waived.stdout),
+        text(&waived.stderr)
+    );
     let report: Value = serde_json::from_str(&text(&waived.stdout)).unwrap();
-    let overrides = report["data"]["overrides"].as_array().expect("data.overrides[] is always present");
+    let overrides = report["data"]["overrides"]
+        .as_array()
+        .expect("data.overrides[] is always present");
     assert_eq!(overrides.len(), 1, "{report}");
     assert_eq!(overrides[0]["reason"], "ship it");
-    assert!(overrides[0]["code"].as_str().unwrap().starts_with("BRIEF_"), "{report}");
+    assert!(
+        overrides[0]["code"].as_str().unwrap().starts_with("BRIEF_"),
+        "{report}"
+    );
     let status = ok(r, &["status", "--json"]);
-    assert!(status.contains("ship it"), "status lists the override for the human: {status}");
+    assert!(
+        status.contains("ship it"),
+        "status lists the override for the human: {status}"
+    );
 }

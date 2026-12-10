@@ -122,7 +122,10 @@ pub const MIB: u64 = 1024 * 1024;
 /// shape a blob may be named by. Checked before any path is built from
 /// it, so a digest can never name `..`, a separator, or anything else.
 pub fn is_sha256_hex(sha256: &str) -> bool {
-    sha256.len() == 64 && sha256.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    sha256.len() == 64
+        && sha256
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// `<repo>/.canon/artifacts/sha256`.
@@ -164,7 +167,10 @@ pub fn stored_blob(repo: &Path, sha256: &str) -> Observed {
     match std::fs::symlink_metadata(&path) {
         Ok(meta) if meta.file_type().is_file() => {
             let seen = Observed::of(&path);
-            if !seen.matches(sha256) && meta.len() <= LFS_POINTER_MAX_BYTES && std::fs::read(&path).is_ok_and(|bytes| is_lfs_pointer(&bytes, sha256)) {
+            if !seen.matches(sha256)
+                && meta.len() <= LFS_POINTER_MAX_BYTES
+                && std::fs::read(&path).is_ok_and(|bytes| is_lfs_pointer(&bytes, sha256))
+            {
                 return Observed::LfsPointer;
             }
             seen
@@ -235,7 +241,10 @@ pub fn lfs_attributes_path(repo: &Path) -> PathBuf {
 }
 
 fn has_lfs_attributes_line(text: &str) -> bool {
-    text.lines().any(|line| line.split_whitespace().eq(LFS_ATTRIBUTES_LINE.split_whitespace()))
+    text.lines().any(|line| {
+        line.split_whitespace()
+            .eq(LFS_ATTRIBUTES_LINE.split_whitespace())
+    })
 }
 
 /// Whether `.canon/artifacts/.gitattributes` holds [`LFS_ATTRIBUTES_LINE`].
@@ -260,7 +269,9 @@ pub fn ensure_lfs_attributes(repo: &Path) -> Result<bool, ArtifactStoreError> {
     if has_lfs_attributes_line(&text) {
         return Ok(false);
     }
-    let dir = Path::new(paths::ARTIFACTS_SHA256_DIR).parent().expect("the artifact store directory has a parent");
+    let dir = Path::new(paths::ARTIFACTS_SHA256_DIR)
+        .parent()
+        .expect("the artifact store directory has a parent");
     create_dirs(repo, dir)?;
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
@@ -275,11 +286,19 @@ pub fn ensure_lfs_attributes(repo: &Path) -> Result<bool, ArtifactStoreError> {
 /// `git config filter.lfs.clean` has a value. Without the filter the bytes would be added to git as plain text.
 pub fn require_lfs(repo: &Path) -> Result<(), ArtifactStoreError> {
     if let Err(e) = GitCall::new(repo).args(["lfs", "version"]).run() {
-        return Err(ArtifactStoreError::LfsUnavailable(format!("git-lfs is not available ({e})")));
+        return Err(ArtifactStoreError::LfsUnavailable(format!(
+            "git-lfs is not available ({e})"
+        )));
     }
-    match GitCall::new(repo).args(["config", "filter.lfs.clean"]).run() {
+    match GitCall::new(repo)
+        .args(["config", "filter.lfs.clean"])
+        .run()
+    {
         Ok(out) if !out.stdout_trimmed().is_empty() => Ok(()),
-        _ => Err(ArtifactStoreError::LfsUnavailable("git's lfs filter is not set up (`git config filter.lfs.clean` has no value)".to_string())),
+        _ => Err(ArtifactStoreError::LfsUnavailable(
+            "git's lfs filter is not set up (`git config filter.lfs.clean` has no value)"
+                .to_string(),
+        )),
     }
 }
 
@@ -289,9 +308,12 @@ pub fn is_lfs_pointer(bytes: &[u8], sha256: &str) -> bool {
     if bytes.len() as u64 > LFS_POINTER_MAX_BYTES {
         return false;
     }
-    let Ok(text) = std::str::from_utf8(bytes) else { return false };
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return false;
+    };
     let mut lines = text.lines();
-    lines.next() == Some(LFS_POINTER_VERSION) && lines.any(|line| line.strip_prefix("oid sha256:") == Some(sha256))
+    lines.next() == Some(LFS_POINTER_VERSION)
+        && lines.any(|line| line.strip_prefix("oid sha256:") == Some(sha256))
 }
 
 /// What a file at a path, or a blob in the store, holds now.
@@ -310,13 +332,21 @@ pub enum Observed {
 /// modification time are unchanged ([`canon_store::git_tier::FileStamp`]).
 /// `canon gate check` asks about the same blob once per record and review
 /// that binds it; the bytes are read and hashed once.
-static OBSERVED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<PathBuf, (canon_store::git_tier::FileStamp, String)>>> = std::sync::LazyLock::new(Default::default);
+static OBSERVED: std::sync::LazyLock<
+    std::sync::Mutex<
+        std::collections::HashMap<PathBuf, (canon_store::git_tier::FileStamp, String)>,
+    >,
+> = std::sync::LazyLock::new(Default::default);
 
 impl Observed {
     fn of(path: &Path) -> Self {
-        let stamp = std::fs::metadata(path).ok().and_then(|meta| canon_store::git_tier::FileStamp::of(&meta));
+        let stamp = std::fs::metadata(path)
+            .ok()
+            .and_then(|meta| canon_store::git_tier::FileStamp::of(&meta));
         if let Some(stamp) = stamp {
-            let seen = OBSERVED.lock().expect("artifact observed-stamp memo lock poisoned");
+            let seen = OBSERVED
+                .lock()
+                .expect("artifact observed-stamp memo lock poisoned");
             if let Some((_, sha)) = seen.get(path).filter(|(was, _)| *was == stamp) {
                 return Observed::Sha256(sha.clone());
             }
@@ -324,7 +354,10 @@ impl Observed {
         match File::open(path).and_then(sha256_reader) {
             Ok(sha) => {
                 if let Some(stamp) = stamp {
-                    OBSERVED.lock().expect("artifact observed-stamp memo lock poisoned").insert(path.to_path_buf(), (stamp, sha.clone()));
+                    OBSERVED
+                        .lock()
+                        .expect("artifact observed-stamp memo lock poisoned")
+                        .insert(path.to_path_buf(), (stamp, sha.clone()));
                 }
                 Observed::Sha256(sha)
             }
@@ -367,7 +400,10 @@ pub enum ArtifactStoreError {
     /// A component of `.canon/artifacts/sha256` exists but is not a real
     /// directory (e.g. a symlink); writing through it could land outside
     /// the store.
-    #[error("{} is not a real directory; refusing to write the artifact store through it", paths::ARTIFACTS_SHA256_DIR)]
+    #[error(
+        "{} is not a real directory; refusing to write the artifact store through it",
+        paths::ARTIFACTS_SHA256_DIR
+    )]
     UnsafeStoreDir,
     /// Another canon process held [`StoreLock`] for the whole wait.
     #[error(
@@ -428,7 +464,10 @@ impl StoreLock {
 
     fn acquire_within(repo: &Path, wait: Duration) -> Result<StoreLock, ArtifactStoreError> {
         match FileLock::acquire(&repo.join(paths::ARTIFACT_STORE_LOCK_FILE), wait) {
-            Ok(lock) => Ok(StoreLock { repo: repo.to_path_buf(), _lock: lock }),
+            Ok(lock) => Ok(StoreLock {
+                repo: repo.to_path_buf(),
+                _lock: lock,
+            }),
             Err(FileLockError::Busy(waited)) => Err(ArtifactStoreError::Locked(waited)),
             Err(FileLockError::Io(e)) => Err(e.into()),
         }
@@ -440,7 +479,11 @@ impl StoreLock {
     /// ([`ArtifactStoreError::Changed`]), writing nothing, when the bytes do not
     /// hash to `expected` — the caller recorded that digest, and the
     /// store must hold exactly those bytes or nothing.
-    pub fn store(&self, expected: &str, reader: impl Read) -> Result<StoreOutcome, ArtifactStoreError> {
+    pub fn store(
+        &self,
+        expected: &str,
+        reader: impl Read,
+    ) -> Result<StoreOutcome, ArtifactStoreError> {
         let Some(blob) = self.stage(expected, reader)? else {
             return Ok(StoreOutcome::AlreadyStored);
         };
@@ -461,7 +504,11 @@ impl StoreLock {
     /// follows a link: a pre-existing symlink (or any non-file) at the
     /// blob path is replaced by [`StoreLock::publish`]'s rename, which
     /// swaps the link itself, never its target.
-    pub fn stage(&self, expected: &str, mut reader: impl Read) -> Result<Option<StagedBlob<'_>>, ArtifactStoreError> {
+    pub fn stage(
+        &self,
+        expected: &str,
+        mut reader: impl Read,
+    ) -> Result<Option<StagedBlob<'_>>, ArtifactStoreError> {
         if !is_sha256_hex(expected) {
             return Err(ArtifactStoreError::InvalidDigest(expected.to_string()));
         }
@@ -469,16 +516,26 @@ impl StoreLock {
             return Ok(None);
         }
         let dir = create_store_dir(&self.repo)?;
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
         let temp = dir.join(format!(".tmp-{expected}-{}-{nanos}", std::process::id()));
         let mut file = File::options().write(true).create_new(true).open(&temp)?;
         // From here on, dropping `staged` removes the temp file.
-        let staged = StagedBlob { temp: Some(temp), sha256: expected.to_string(), _lock: PhantomData };
-        let written = copy_hashed(&mut reader, &mut file).and_then(|actual| file.sync_all().map(|()| actual));
+        let staged = StagedBlob {
+            temp: Some(temp),
+            sha256: expected.to_string(),
+            _lock: PhantomData,
+        };
+        let written =
+            copy_hashed(&mut reader, &mut file).and_then(|actual| file.sync_all().map(|()| actual));
         drop(file);
         let actual = written?;
         if actual != expected {
-            return Err(ArtifactStoreError::Changed { expected: expected.to_string(), actual });
+            return Err(ArtifactStoreError::Changed {
+                expected: expected.to_string(),
+                actual,
+            });
         }
         Ok(Some(staged))
     }
@@ -501,7 +558,10 @@ impl StoreLock {
     /// point at it. If that sync fails the blobs this call placed are removed
     /// as for a failed rename, and the error carries the last placed blob's
     /// index. A call that placed nothing syncs nothing.
-    pub fn publish(&self, staged: Vec<StagedBlob<'_>>) -> Result<usize, (usize, ArtifactStoreError)> {
+    pub fn publish(
+        &self,
+        staged: Vec<StagedBlob<'_>>,
+    ) -> Result<usize, (usize, ArtifactStoreError)> {
         self.publish_paths(staged).map(|renamed| renamed.len())
     }
 
@@ -511,7 +571,10 @@ impl StoreLock {
     /// write fails, removes exactly these with [`StoreLock::unpublish`]:
     /// a blob already stored, or published by another writer, is never
     /// among them.
-    pub fn publish_paths(&self, staged: Vec<StagedBlob<'_>>) -> Result<Vec<PathBuf>, (usize, ArtifactStoreError)> {
+    pub fn publish_paths(
+        &self,
+        staged: Vec<StagedBlob<'_>>,
+    ) -> Result<Vec<PathBuf>, (usize, ArtifactStoreError)> {
         let mut renamed: Vec<PathBuf> = Vec::new();
         let mut last_placed = 0;
         for (index, mut blob) in staged.into_iter().enumerate() {
@@ -519,14 +582,20 @@ impl StoreLock {
                 continue;
             }
             let target = blob_path(&self.repo, &blob.sha256);
-            let temp = blob.temp.take().expect("an unpublished StagedBlob always holds its temp file");
+            let temp = blob
+                .temp
+                .take()
+                .expect("an unpublished StagedBlob always holds its temp file");
             if let Err(e) = std::fs::rename(&temp, &target) {
                 blob.temp = Some(temp);
                 self.unpublish(&renamed);
                 return Err((index, e.into()));
             }
             #[cfg(debug_assertions)]
-            canon_store::atomic::trace::record(canon_store::atomic::trace::Event::Rename { from: temp, to: target.clone() });
+            canon_store::atomic::trace::record(canon_store::atomic::trace::Event::Rename {
+                from: temp,
+                to: target.clone(),
+            });
             renamed.push(target);
             last_placed = index;
         }
@@ -571,6 +640,10 @@ impl Drop for StagedBlob<'_> {
 /// Copy `reader` into `file`, returning the sha256 of the bytes copied.
 fn copy_hashed(reader: &mut impl Read, file: &mut File) -> std::io::Result<String> {
     let mut hasher = Sha256::new();
+    #[expect(
+        clippy::large_stack_arrays,
+        reason = "one 64 KiB read buffer, used by this call only"
+    )]
     let mut buffer = [0u8; 64 * 1024];
     loop {
         let read = reader.read(&mut buffer)?;
@@ -588,7 +661,9 @@ fn copy_hashed(reader: &mut impl Read, file: &mut File) -> std::io::Result<Strin
 /// hand-written record; the CLI only ever records in-repo paths).
 pub fn working_tree_path(repo: &Path, relative: &str) -> Option<PathBuf> {
     let path = Path::new(relative);
-    path.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)).then(|| repo.join(path))
+    path.components()
+        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+        .then(|| repo.join(path))
 }
 
 fn working_tree(repo: &Path, relative: &str) -> Observed {
@@ -599,25 +674,45 @@ fn working_tree(repo: &Path, relative: &str) -> Observed {
 /// scenario_id)`, then the latest audit per `(project_id, scenario_id)`
 /// (module doc), each once, every one carrying an attachment.
 fn latest_records(ctx: &GateContext) -> Vec<&EvidenceRecord> {
-    let by_task: Vec<&EvidenceRecord> = ctx.evidence.iter().filter(|r| r.task_id.is_some()).collect();
-    let by_scenario: Vec<&EvidenceRecord> = ctx.evidence.iter().filter(|r| r.scenario_id.is_some()).collect();
+    let by_task: Vec<&EvidenceRecord> = ctx
+        .evidence
+        .iter()
+        .filter(|r| r.task_id.is_some())
+        .collect();
+    let by_scenario: Vec<&EvidenceRecord> = ctx
+        .evidence
+        .iter()
+        .filter(|r| r.scenario_id.is_some())
+        .collect();
     let mut latest: BTreeSet<*const EvidenceRecord> = BTreeSet::new();
     for record in latest_by_key(&by_task, |r| r.task_id.clone()) {
-        latest.insert(*record as *const canon_model::EvidenceRecord);
+        latest.insert(std::ptr::from_ref::<canon_model::EvidenceRecord>(*record));
     }
-    for record in latest_by_key(&by_scenario, |r| (r.project_id.clone(), r.scenario_id.clone())) {
-        latest.insert(*record as *const canon_model::EvidenceRecord);
+    for record in latest_by_key(&by_scenario, |r| {
+        (r.project_id.clone(), r.scenario_id.clone())
+    }) {
+        latest.insert(std::ptr::from_ref::<canon_model::EvidenceRecord>(*record));
     }
-    let declared = ctx.evidence.iter().filter(|r| latest.contains(&(*r as *const canon_model::EvidenceRecord)));
+    let declared = ctx
+        .evidence
+        .iter()
+        .filter(|r| latest.contains(&std::ptr::from_ref::<canon_model::EvidenceRecord>(*r)));
     let audits = crate::audit::latest_audits(ctx).into_values();
-    declared.chain(audits).filter(|r| !r.attachments.is_empty()).collect()
+    declared
+        .chain(audits)
+        .filter(|r| !r.attachments.is_empty())
+        .collect()
 }
 
 /// Each distinct `(path, sha256)` a record binds (one report can carry
 /// several case attachments with the same bytes).
 fn distinct_files(record: &EvidenceRecord) -> Vec<&EvidenceAttachment> {
     let mut seen = BTreeSet::new();
-    record.attachments.iter().filter(|a| seen.insert((a.path.as_str(), a.sha256.as_str()))).collect()
+    record
+        .attachments
+        .iter()
+        .filter(|a| seen.insert((a.path.as_str(), a.sha256.as_str())))
+        .collect()
 }
 
 fn subject_of(record: &EvidenceRecord) -> String {
@@ -628,7 +723,11 @@ fn subject_of(record: &EvidenceRecord) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Binder {
     Evidence,
-    Review { reviewer: String, actor: String, at: String },
+    Review {
+        reviewer: String,
+        actor: String,
+        at: String,
+    },
 }
 
 /// One `(path, sha256)` binding the gate re-checks: a distinct attachment
@@ -647,7 +746,12 @@ pub fn bound_files(ctx: &GateContext) -> Vec<BoundFileRef> {
     let mut out = Vec::new();
     for record in latest_records(ctx) {
         for attachment in distinct_files(record) {
-            out.push(BoundFileRef { subject: subject_of(record), path: attachment.path.clone(), sha256: attachment.sha256.clone(), binder: Binder::Evidence });
+            out.push(BoundFileRef {
+                subject: subject_of(record),
+                path: attachment.path.clone(),
+                sha256: attachment.sha256.clone(),
+                binder: Binder::Evidence,
+            });
         }
     }
     for review in current_reviews(ctx) {
@@ -659,7 +763,10 @@ pub fn bound_files(ctx: &GateContext) -> Vec<BoundFileRef> {
                 binder: Binder::Review {
                     reviewer: review.reviewer.clone(),
                     actor: review.envelope.actor.agent_id.clone(),
-                    at: review.envelope.at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                    at: review
+                        .envelope
+                        .at
+                        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
                 },
             });
         }
@@ -698,15 +805,27 @@ fn check_files(repo: &Path, files: Vec<BoundFileRef>) -> Vec<FileCheck> {
     let mut seen: BTreeMap<String, Observed> = BTreeMap::new();
     let mut checks = Vec::new();
     for file in files {
-        let blob = seen.entry(file.sha256.clone()).or_insert_with(|| stored_blob(repo, &file.sha256)).clone();
+        let blob = seen
+            .entry(file.sha256.clone())
+            .or_insert_with(|| stored_blob(repo, &file.sha256))
+            .clone();
         let (tree, status) = if blob.matches(&file.sha256) {
             (Observed::Missing, FileStatus::Stored)
         } else {
             let tree = working_tree(repo, &file.path);
-            let status = if blob == Observed::Missing && tree.matches(&file.sha256) { FileStatus::WorkingTreeOnly } else { FileStatus::Failed };
+            let status = if blob == Observed::Missing && tree.matches(&file.sha256) {
+                FileStatus::WorkingTreeOnly
+            } else {
+                FileStatus::Failed
+            };
             (tree, status)
         };
-        checks.push(FileCheck { file, blob, tree, status });
+        checks.push(FileCheck {
+            file,
+            blob,
+            tree,
+            status,
+        });
     }
     checks
 }
@@ -757,7 +876,11 @@ pub fn unstored_attachments(ctx: &GateContext) -> Vec<UnstoredAttachment> {
 /// Each distinct `(path, sha256)` a review binds.
 fn distinct_review_files(review: &Review) -> Vec<&ReviewArtifact> {
     let mut seen = BTreeSet::new();
-    review.artifacts.iter().filter(|a| seen.insert((a.path.as_str(), a.sha256.as_str()))).collect()
+    review
+        .artifacts
+        .iter()
+        .filter(|a| seen.insert((a.path.as_str(), a.sha256.as_str())))
+        .collect()
 }
 
 /// The `canon gate check` arm (module doc).
@@ -821,7 +944,9 @@ fn remedy(blob: &Observed, reattest: &str) -> String {
 #[cfg(test)]
 mod tests {
 
-    use canon_model::{Actor, Envelope, EvidenceVerdict, ProjectId, RecordKind, RoleId, ScenarioId};
+    use canon_model::{
+        Actor, Envelope, EvidenceVerdict, ProjectId, RecordKind, RoleId, ScenarioId,
+    };
     use chrono::{Duration, Utc};
     use tempfile::TempDir;
 
@@ -829,7 +954,11 @@ mod tests {
     use crate::policy::{PolicyField, PolicyResolution, StalenessPolicy};
 
     /// One store transaction under the repo's lock.
-    fn store(repo: &Path, expected: &str, reader: impl Read) -> Result<StoreOutcome, ArtifactStoreError> {
+    fn store(
+        repo: &Path,
+        expected: &str,
+        reader: impl Read,
+    ) -> Result<StoreOutcome, ArtifactStoreError> {
         StoreLock::acquire(repo)?.store(expected, reader)
     }
 
@@ -838,19 +967,42 @@ mod tests {
     }
 
     fn evidence(id: &str, path: &str, digest: &str, offset: i64) -> EvidenceRecord {
-        let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now() + Duration::seconds(offset), Actor::new("agent", RoleId::parse("implementer").unwrap()));
-        EvidenceRecord::new(envelope, None, Some(ScenarioId::parse(id).unwrap()), None, EvidenceVerdict::Faithful)
-            .with_project_id(ProjectId::parse("p").unwrap())
-            .with_attachments(vec![EvidenceAttachment { path: path.into(), sha256: digest.into(), format: None, case: None, outcome: None }])
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            Utc::now() + Duration::seconds(offset),
+            Actor::new("agent", RoleId::parse("implementer").unwrap()),
+        );
+        EvidenceRecord::new(
+            envelope,
+            None,
+            Some(ScenarioId::parse(id).unwrap()),
+            None,
+            EvidenceVerdict::Faithful,
+        )
+        .with_project_id(ProjectId::parse("p").unwrap())
+        .with_attachments(vec![EvidenceAttachment {
+            path: path.into(),
+            sha256: digest.into(),
+            format: None,
+            case: None,
+            outcome: None,
+        }])
     }
 
     fn ctx(repo: &Path, evidence: Vec<EvidenceRecord>) -> GateContext {
         GateContext {
-            ctx: crate::context::GateCtx { repo: repo.to_path_buf(), ledger_root: repo.join(".canon/ledger") },
+            ctx: crate::context::GateCtx {
+                repo: repo.to_path_buf(),
+                ledger_root: repo.join(".canon/ledger"),
+            },
             policy: PolicyResolution {
                 trust_required: BTreeMap::new(),
                 trust_sample: BTreeMap::new(),
-                staleness: StalenessPolicy { max_commits_behind: PolicyField::Flat(50), surface_scoped: PolicyField::Flat(true) },
+                staleness: StalenessPolicy {
+                    max_commits_behind: PolicyField::Flat(50),
+                    surface_scoped: PolicyField::Flat(true),
+                },
                 risk_routing: BTreeMap::new(),
                 risk_tiers: BTreeMap::new(),
                 spec_coverage: None,
@@ -867,11 +1019,11 @@ mod tests {
             findings: Vec::new(),
             violations: Vec::new(),
             corpus_violations: Vec::new(),
-            tombstoned_scenarios: Default::default(),
+            tombstoned_scenarios: BTreeSet::default(),
             change_states: Vec::new(),
-            set_aside: Default::default(),
+            set_aside: crate::set_aside::SetAside::default(),
             code_tree: None,
-            derived: Default::default(),
+            derived: crate::derived::Derived::default(),
             now: Utc::now(),
         }
     }
@@ -880,27 +1032,53 @@ mod tests {
     fn store_writes_once_dedupes_and_refuses_bytes_that_do_not_match_the_digest() {
         let dir = TempDir::new().unwrap();
         let digest = sha(b"report");
-        assert_eq!(store(dir.path(), &digest, &b"report"[..]).unwrap(), StoreOutcome::Stored);
-        assert_eq!(std::fs::read(blob_path(dir.path(), &digest)).unwrap(), b"report");
-        assert_eq!(store(dir.path(), &digest, &b"report"[..]).unwrap(), StoreOutcome::AlreadyStored);
+        assert_eq!(
+            store(dir.path(), &digest, &b"report"[..]).unwrap(),
+            StoreOutcome::Stored
+        );
+        assert_eq!(
+            std::fs::read(blob_path(dir.path(), &digest)).unwrap(),
+            b"report"
+        );
+        assert_eq!(
+            store(dir.path(), &digest, &b"report"[..]).unwrap(),
+            StoreOutcome::AlreadyStored
+        );
 
         let other = sha(b"other");
         let refused = store(dir.path(), &other, &b"changed"[..]).unwrap_err();
-        assert!(matches!(refused, ArtifactStoreError::Changed { .. }), "{refused}");
+        assert!(
+            matches!(refused, ArtifactStoreError::Changed { .. }),
+            "{refused}"
+        );
         assert!(!blob_path(dir.path(), &other).exists());
-        let leftovers: Vec<_> = std::fs::read_dir(store_dir(dir.path())).unwrap().map(|e| e.unwrap().file_name()).collect();
-        assert_eq!(leftovers.len(), 1, "a refused store leaves no temp file: {leftovers:?}");
+        let leftovers: Vec<_> = std::fs::read_dir(store_dir(dir.path()))
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(
+            leftovers.len(),
+            1,
+            "a refused store leaves no temp file: {leftovers:?}"
+        );
 
         // A corrupt blob is replaced, not trusted.
         std::fs::write(blob_path(dir.path(), &digest), b"tampered").unwrap();
-        assert_eq!(store(dir.path(), &digest, &b"report"[..]).unwrap(), StoreOutcome::Stored);
-        assert_eq!(std::fs::read(blob_path(dir.path(), &digest)).unwrap(), b"report");
+        assert_eq!(
+            store(dir.path(), &digest, &b"report"[..]).unwrap(),
+            StoreOutcome::Stored
+        );
+        assert_eq!(
+            std::fs::read(blob_path(dir.path(), &digest)).unwrap(),
+            b"report"
+        );
     }
 
     /// tier.durability.03 (F2): the store directory is synced once, after the last rename; a blob that already exists syncs nothing.
     #[cfg(all(unix, debug_assertions))]
     #[test]
-    fn tier_durability_03_publishing_two_blobs_syncs_the_store_directory_once_after_both_renames_and_an_existing_blob_syncs_nothing() {
+    fn tier_durability_03_publishing_two_blobs_syncs_the_store_directory_once_after_both_renames_and_an_existing_blob_syncs_nothing(
+    ) {
         assert_publish_order();
     }
 
@@ -917,14 +1095,26 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let lock = StoreLock::acquire(dir.path()).unwrap();
         let (a, b) = (sha(b"first"), sha(b"second"));
-        let staged = vec![lock.stage(&a, &b"first"[..]).unwrap().unwrap(), lock.stage(&b, &b"second"[..]).unwrap().unwrap()];
+        let staged = vec![
+            lock.stage(&a, &b"first"[..]).unwrap().unwrap(),
+            lock.stage(&b, &b"second"[..]).unwrap().unwrap(),
+        ];
         trace::take();
         assert_eq!(lock.publish_paths(staged).unwrap().len(), 2);
         let events = trace::take();
-        let [Event::Rename { to: first, .. }, Event::Rename { to: second, .. }, Event::DirSync(synced)] = events.as_slice() else {
+        let [Event::Rename { to: first, .. }, Event::Rename { to: second, .. }, Event::DirSync(synced)] =
+            events.as_slice()
+        else {
             panic!("expected two renames then one directory sync, got {events:?}");
         };
-        assert_eq!((first, second, synced), (&blob_path(dir.path(), &a), &blob_path(dir.path(), &b), &store_dir(dir.path())));
+        assert_eq!(
+            (first, second, synced),
+            (
+                &blob_path(dir.path(), &a),
+                &blob_path(dir.path(), &b),
+                &store_dir(dir.path())
+            )
+        );
 
         // A blob another writer placed while this one was staged is counted as stored and syncs nothing.
         let c = sha(b"third");
@@ -939,14 +1129,19 @@ mod tests {
     /// every `rename` succeed and fails only the directory sync.
     #[cfg(unix)]
     #[test]
-    fn tier_durability_04_a_store_directory_that_cannot_be_synced_removes_the_placed_blobs_and_fails_skipped_as_root() {
+    fn tier_durability_04_a_store_directory_that_cannot_be_synced_removes_the_placed_blobs_and_fails_skipped_as_root(
+    ) {
         use std::os::unix::fs::PermissionsExt;
         let dir = TempDir::new().unwrap();
         let lock = StoreLock::acquire(dir.path()).unwrap();
         let (a, b) = (sha(b"first"), sha(b"second"));
-        let staged = vec![lock.stage(&a, &b"first"[..]).unwrap().unwrap(), lock.stage(&b, &b"second"[..]).unwrap().unwrap()];
+        let staged = vec![
+            lock.stage(&a, &b"first"[..]).unwrap().unwrap(),
+            lock.stage(&b, &b"second"[..]).unwrap().unwrap(),
+        ];
         let store = store_dir(dir.path());
-        let restore = |mode| std::fs::set_permissions(&store, std::fs::Permissions::from_mode(mode)).unwrap();
+        let restore =
+            |mode| std::fs::set_permissions(&store, std::fs::Permissions::from_mode(mode)).unwrap();
         restore(0o300);
         if File::open(&store).is_ok() {
             restore(0o700);
@@ -957,8 +1152,14 @@ mod tests {
         restore(0o700);
         let (index, error) = failed.unwrap_err();
         assert_eq!(index, 1, "the error points at the last blob placed");
-        assert!(error.to_string().contains(&store.display().to_string()), "{error}");
-        assert!(!blob_path(dir.path(), &a).exists() && !blob_path(dir.path(), &b).exists(), "the blobs placed are taken back");
+        assert!(
+            error.to_string().contains(&store.display().to_string()),
+            "{error}"
+        );
+        assert!(
+            !blob_path(dir.path(), &a).exists() && !blob_path(dir.path(), &b).exists(),
+            "the blobs placed are taken back"
+        );
     }
 
     #[test]
@@ -968,7 +1169,10 @@ mod tests {
         std::fs::write(dir.path().join("smoke.json"), b"v1").unwrap();
         store(dir.path(), &digest, &b"v1"[..]).unwrap();
         std::fs::write(dir.path().join("smoke.json"), b"v2").unwrap();
-        let ctx = ctx(dir.path(), vec![evidence("a.b.01", "smoke.json", &digest, 0)]);
+        let ctx = ctx(
+            dir.path(),
+            vec![evidence("a.b.01", "smoke.json", &digest, 0)],
+        );
         assert!(ArtifactStoreCheck.run(&ctx).is_empty());
         assert!(unstored_attachments(&ctx).is_empty());
     }
@@ -978,9 +1182,20 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let digest = sha(b"v1");
         std::fs::write(dir.path().join("smoke.json"), b"v1").unwrap();
-        let ctx = ctx(dir.path(), vec![evidence("a.b.01", "smoke.json", &digest, 0)]);
+        let ctx = ctx(
+            dir.path(),
+            vec![evidence("a.b.01", "smoke.json", &digest, 0)],
+        );
         assert!(ArtifactStoreCheck.run(&ctx).is_empty());
-        assert_eq!(unstored_attachments(&ctx), vec![UnstoredAttachment { subject: "a.b.01".into(), path: "smoke.json".into(), sha256: digest, reviewer: None }]);
+        assert_eq!(
+            unstored_attachments(&ctx),
+            vec![UnstoredAttachment {
+                subject: "a.b.01".into(),
+                path: "smoke.json".into(),
+                sha256: digest,
+                reviewer: None
+            }]
+        );
     }
 
     #[test]
@@ -988,12 +1203,26 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let digest = sha(b"v1");
         std::fs::write(dir.path().join("smoke.json"), b"v2").unwrap();
-        let ctx_changed = ctx(dir.path(), vec![evidence("a.b.01", "smoke.json", &digest, 0), evidence("a.b.02", "gone.json", &digest, 0)]);
+        let ctx_changed = ctx(
+            dir.path(),
+            vec![
+                evidence("a.b.01", "smoke.json", &digest, 0),
+                evidence("a.b.02", "gone.json", &digest, 0),
+            ],
+        );
         let violations = ArtifactStoreCheck.run(&ctx_changed);
         assert_eq!(violations.len(), 2, "{violations:?}");
-        assert!(violations.iter().all(|v| v.class == FailureClass::StaleEvidence));
+        assert!(violations
+            .iter()
+            .all(|v| v.class == FailureClass::StaleEvidence));
         assert_eq!(violations[0].subject, "a.b.01");
-        assert!(violations[0].detail.contains("`smoke.json`") && violations[0].detail.contains(&digest) && violations[0].detail.contains(&sha(b"v2")), "{}", violations[0].detail);
+        assert!(
+            violations[0].detail.contains("`smoke.json`")
+                && violations[0].detail.contains(&digest)
+                && violations[0].detail.contains(&sha(b"v2")),
+            "{}",
+            violations[0].detail
+        );
         assert!(unstored_attachments(&ctx_changed).is_empty());
     }
 
@@ -1004,9 +1233,16 @@ mod tests {
         std::fs::write(dir.path().join("smoke.json"), b"v1").unwrap();
         std::fs::create_dir_all(store_dir(dir.path())).unwrap();
         std::fs::write(blob_path(dir.path(), &digest), b"tampered").unwrap();
-        let violations = ArtifactStoreCheck.run(&ctx(dir.path(), vec![evidence("a.b.01", "smoke.json", &digest, 0)]));
+        let violations = ArtifactStoreCheck.run(&ctx(
+            dir.path(),
+            vec![evidence("a.b.01", "smoke.json", &digest, 0)],
+        ));
         assert_eq!(violations.len(), 1, "{violations:?}");
-        assert!(violations[0].detail.contains(&sha(b"tampered")), "{}", violations[0].detail);
+        assert!(
+            violations[0].detail.contains(&sha(b"tampered")),
+            "{}",
+            violations[0].detail
+        );
     }
 
     #[test]
@@ -1015,25 +1251,46 @@ mod tests {
         let stale = sha(b"old");
         let fresh = sha(b"new");
         store(dir.path(), &fresh, &b"new"[..]).unwrap();
-        let ctx = ctx(dir.path(), vec![evidence("a.b.01", "r.json", &stale, 0), evidence("a.b.01", "r.json", &fresh, 10)]);
-        assert!(ArtifactStoreCheck.run(&ctx).is_empty(), "a superseded record's binding is not re-checked");
+        let ctx = ctx(
+            dir.path(),
+            vec![
+                evidence("a.b.01", "r.json", &stale, 0),
+                evidence("a.b.01", "r.json", &fresh, 10),
+            ],
+        );
+        assert!(
+            ArtifactStoreCheck.run(&ctx).is_empty(),
+            "a superseded record's binding is not re-checked"
+        );
     }
 
     #[test]
     fn a_recorded_path_that_leaves_the_repository_is_never_read() {
         assert!(working_tree_path(Path::new("/repo"), "../outside").is_none());
         assert!(working_tree_path(Path::new("/repo"), "/etc/passwd").is_none());
-        assert_eq!(working_tree_path(Path::new("/repo"), "reports/a.json"), Some(PathBuf::from("/repo/reports/a.json")));
+        assert_eq!(
+            working_tree_path(Path::new("/repo"), "reports/a.json"),
+            Some(PathBuf::from("/repo/reports/a.json"))
+        );
     }
 
     #[test]
     fn a_digest_that_is_not_64_lowercase_hex_builds_no_path() {
         let dir = TempDir::new().unwrap();
         for bad in ["../../etc/passwd", &"A".repeat(64), &"a".repeat(63), ""] {
-            assert!(matches!(store(dir.path(), bad, &b"x"[..]), Err(ArtifactStoreError::InvalidDigest(_))), "{bad}");
+            assert!(
+                matches!(
+                    store(dir.path(), bad, &b"x"[..]),
+                    Err(ArtifactStoreError::InvalidDigest(_))
+                ),
+                "{bad}"
+            );
             assert_eq!(stored_blob(dir.path(), bad), Observed::Missing);
         }
-        assert!(!store_dir(dir.path()).exists(), "no store directory is created for an invalid digest");
+        assert!(
+            !store_dir(dir.path()).exists(),
+            "no store directory is created for an invalid digest"
+        );
     }
 
     /// A pre-existing `<digest>` symlink pointing outside the store (at
@@ -1051,14 +1308,35 @@ mod tests {
         std::fs::create_dir_all(store_dir(dir.path())).unwrap();
         std::os::unix::fs::symlink(&target, blob_path(dir.path(), &digest)).unwrap();
 
-        assert_eq!(stored_blob(dir.path(), &digest), Observed::Missing, "a link never counts as stored");
-        let violations = ArtifactStoreCheck.run(&ctx(dir.path(), vec![evidence("a.b.01", "gone.json", &digest, 0)]));
-        assert_eq!(violations.len(), 1, "a linked blob does not prove the record: {violations:?}");
+        assert_eq!(
+            stored_blob(dir.path(), &digest),
+            Observed::Missing,
+            "a link never counts as stored"
+        );
+        let violations = ArtifactStoreCheck.run(&ctx(
+            dir.path(),
+            vec![evidence("a.b.01", "gone.json", &digest, 0)],
+        ));
+        assert_eq!(
+            violations.len(),
+            1,
+            "a linked blob does not prove the record: {violations:?}"
+        );
 
-        assert_eq!(store(dir.path(), &digest, &b"v1"[..]).unwrap(), StoreOutcome::Stored);
+        assert_eq!(
+            store(dir.path(), &digest, &b"v1"[..]).unwrap(),
+            StoreOutcome::Stored
+        );
         let meta = std::fs::symlink_metadata(blob_path(dir.path(), &digest)).unwrap();
-        assert!(meta.file_type().is_file(), "the link was replaced by a regular file");
-        assert_eq!(std::fs::read(&target).unwrap(), b"v1", "the link's target is untouched");
+        assert!(
+            meta.file_type().is_file(),
+            "the link was replaced by a regular file"
+        );
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"v1",
+            "the link's target is untouched"
+        );
         assert!(stored_blob(dir.path(), &digest).matches(&digest));
     }
 
@@ -1070,8 +1348,14 @@ mod tests {
         std::fs::create_dir_all(dir.path().join(".canon/artifacts")).unwrap();
         std::os::unix::fs::symlink(outside.path(), store_dir(dir.path())).unwrap();
         let digest = sha(b"v1");
-        assert!(matches!(store(dir.path(), &digest, &b"v1"[..]), Err(ArtifactStoreError::UnsafeStoreDir)));
-        assert!(std::fs::read_dir(outside.path()).unwrap().next().is_none(), "nothing written through the link");
+        assert!(matches!(
+            store(dir.path(), &digest, &b"v1"[..]),
+            Err(ArtifactStoreError::UnsafeStoreDir)
+        ));
+        assert!(
+            std::fs::read_dir(outside.path()).unwrap().next().is_none(),
+            "nothing written through the link"
+        );
     }
 
     /// Review fix: a symlinked `.canon/artifacts` must be refused BEFORE
@@ -1085,8 +1369,14 @@ mod tests {
         std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
         std::os::unix::fs::symlink(outside.path(), dir.path().join(".canon/artifacts")).unwrap();
         let digest = sha(b"v1");
-        assert!(matches!(store(dir.path(), &digest, &b"v1"[..]), Err(ArtifactStoreError::UnsafeStoreDir)));
-        assert!(std::fs::read_dir(outside.path()).unwrap().next().is_none(), "the outside directory stays empty");
+        assert!(matches!(
+            store(dir.path(), &digest, &b"v1"[..]),
+            Err(ArtifactStoreError::UnsafeStoreDir)
+        ));
+        assert!(
+            std::fs::read_dir(outside.path()).unwrap().next().is_none(),
+            "the outside directory stays empty"
+        );
     }
 
     /// evidence.add.66: a blob already intact at its target when the
@@ -1097,19 +1387,31 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let (a, b) = (sha(b"first"), sha(b"second"));
         let lock = StoreLock::acquire(dir.path()).unwrap();
-        let staged = vec![lock.stage(&a, &b"first"[..]).unwrap().unwrap(), lock.stage(&b, &b"second"[..]).unwrap().unwrap()];
+        let staged = vec![
+            lock.stage(&a, &b"first"[..]).unwrap().unwrap(),
+            lock.stage(&b, &b"second"[..]).unwrap().unwrap(),
+        ];
         // Another writer stores A meanwhile; B's rename will fail.
         std::fs::write(blob_path(dir.path(), &a), b"first").unwrap();
         std::fs::create_dir_all(blob_path(dir.path(), &b).join("occupied")).unwrap();
 
         let (index, _) = lock.publish(staged).unwrap_err();
         assert_eq!(index, 1, "the error names B");
-        assert!(stored_blob(dir.path(), &a).matches(&a), "the other writer's blob survives the rollback");
-        let mut left: Vec<String> = std::fs::read_dir(store_dir(dir.path())).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        assert!(
+            stored_blob(dir.path(), &a).matches(&a),
+            "the other writer's blob survives the rollback"
+        );
+        let mut left: Vec<String> = std::fs::read_dir(store_dir(dir.path()))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
         left.sort();
-        let mut expected = vec![a.clone(), b.clone()];
+        let mut expected = vec![a, b];
         expected.sort();
-        assert_eq!(left, expected, "A's blob and B's blocking directory only: no temp file is left");
+        assert_eq!(
+            left, expected,
+            "A's blob and B's blocking directory only: no temp file is left"
+        );
     }
 
     /// evidence.add.66: an already-intact target counts as stored, so a
@@ -1119,10 +1421,20 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let digest = sha(b"same");
         let lock = StoreLock::acquire(dir.path()).unwrap();
-        let staged = vec![lock.stage(&digest, &b"same"[..]).unwrap().unwrap(), lock.stage(&digest, &b"same"[..]).unwrap().unwrap()];
+        let staged = vec![
+            lock.stage(&digest, &b"same"[..]).unwrap().unwrap(),
+            lock.stage(&digest, &b"same"[..]).unwrap().unwrap(),
+        ];
         assert_eq!(lock.publish(staged).unwrap(), 1);
-        assert_eq!(std::fs::read_dir(store_dir(dir.path())).unwrap().count(), 1, "one blob, no temp file");
-        assert_eq!(lock.store(&digest, &b"same"[..]).unwrap(), StoreOutcome::AlreadyStored);
+        assert_eq!(
+            std::fs::read_dir(store_dir(dir.path())).unwrap().count(),
+            1,
+            "one blob, no temp file"
+        );
+        assert_eq!(
+            lock.store(&digest, &b"same"[..]).unwrap(),
+            StoreOutcome::AlreadyStored
+        );
     }
 
     /// evidence.add.66: a second writer of the same repo waits for the
@@ -1132,16 +1444,28 @@ mod tests {
     fn evidence_add_66_a_second_store_writer_waits_for_the_lock() {
         let dir = TempDir::new().unwrap();
         let first = StoreLock::acquire(dir.path()).unwrap();
-        let busy = StoreLock::acquire_within(dir.path(), std::time::Duration::from_millis(120)).unwrap_err();
+        let busy = StoreLock::acquire_within(dir.path(), std::time::Duration::from_millis(120))
+            .unwrap_err();
         assert!(matches!(busy, ArtifactStoreError::Locked(_)), "{busy}");
-        assert!(busy.to_string().contains(paths::ARTIFACT_STORE_LOCK_FILE) && busy.to_string().contains("retry"), "{busy}");
+        assert!(
+            busy.to_string().contains(paths::ARTIFACT_STORE_LOCK_FILE)
+                && busy.to_string().contains("retry"),
+            "{busy}"
+        );
         drop(first);
         // A parallel test that forks a child briefly holds a copy of the fd
         // until the child execs, so the release is not instant: retry within
         // a bound, as `acquire` does.
-        let second = StoreLock::acquire_within(dir.path(), std::time::Duration::from_secs(5)).unwrap();
-        assert_eq!(second.store(&sha(b"v1"), &b"v1"[..]).unwrap(), StoreOutcome::Stored);
-        assert!(dir.path().join(paths::ARTIFACT_STORE_LOCK_FILE).is_file(), "the lock file is never deleted");
+        let second =
+            StoreLock::acquire_within(dir.path(), std::time::Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            second.store(&sha(b"v1"), &b"v1"[..]).unwrap(),
+            StoreOutcome::Stored
+        );
+        assert!(
+            dir.path().join(paths::ARTIFACT_STORE_LOCK_FILE).is_file(),
+            "the lock file is never deleted"
+        );
     }
 
     fn pointer_to(digest: &str) -> String {
@@ -1152,9 +1476,21 @@ mod tests {
     fn only_a_small_lfs_pointer_naming_the_digest_is_a_pointer() {
         let digest = sha(b"v1");
         assert!(is_lfs_pointer(pointer_to(&digest).as_bytes(), &digest));
-        assert!(!is_lfs_pointer(pointer_to(&sha(b"other")).as_bytes(), &digest), "another digest is not this blob's pointer");
-        assert!(!is_lfs_pointer(format!("oid sha256:{digest}\n").as_bytes(), &digest), "no version line first");
-        assert!(!is_lfs_pointer(format!("{}{}", pointer_to(&digest), "x".repeat(1024)).as_bytes(), &digest), "over 1 KiB");
+        assert!(
+            !is_lfs_pointer(pointer_to(&sha(b"other")).as_bytes(), &digest),
+            "another digest is not this blob's pointer"
+        );
+        assert!(
+            !is_lfs_pointer(format!("oid sha256:{digest}\n").as_bytes(), &digest),
+            "no version line first"
+        );
+        assert!(
+            !is_lfs_pointer(
+                format!("{}{}", pointer_to(&digest), "x".repeat(1024)).as_bytes(),
+                &digest
+            ),
+            "over 1 KiB"
+        );
         assert!(!is_lfs_pointer(&[0xff, 0xfe, 0x00], &digest));
     }
 
@@ -1168,14 +1504,20 @@ mod tests {
         std::fs::create_dir_all(store_dir(dir.path())).unwrap();
         std::fs::write(blob_path(dir.path(), &digest), pointer_to(&digest)).unwrap();
         assert_eq!(stored_blob(dir.path(), &digest), Observed::LfsPointer);
-        let ctx = ctx(dir.path(), vec![evidence("a.b.01", "smoke.json", &digest, 0)]);
+        let ctx = ctx(
+            dir.path(),
+            vec![evidence("a.b.01", "smoke.json", &digest, 0)],
+        );
         let violations = ArtifactStoreCheck.run(&ctx);
         assert_eq!(violations.len(), 1, "{violations:?}");
         assert_eq!(violations[0].class, FailureClass::StaleEvidence);
         assert!(unstored_attachments(&ctx).is_empty());
 
         std::fs::write(blob_path(dir.path(), &digest), b"v1").unwrap();
-        assert!(ArtifactStoreCheck.run(&ctx).is_empty(), "the real bytes make it clean again");
+        assert!(
+            ArtifactStoreCheck.run(&ctx).is_empty(),
+            "the real bytes make it clean again"
+        );
     }
 
     #[test]
@@ -1185,13 +1527,20 @@ mod tests {
         assert!(ensure_lfs_attributes(dir.path()).unwrap(), "created");
         assert!(has_lfs_attributes(dir.path()).unwrap());
         assert!(!ensure_lfs_attributes(dir.path()).unwrap(), "already there");
-        assert_eq!(std::fs::read_to_string(lfs_attributes_path(dir.path())).unwrap(), format!("{LFS_ATTRIBUTES_LINE}\n"));
+        assert_eq!(
+            std::fs::read_to_string(lfs_attributes_path(dir.path())).unwrap(),
+            format!("{LFS_ATTRIBUTES_LINE}\n")
+        );
 
         let other = TempDir::new().unwrap();
         std::fs::create_dir_all(other.path().join(".canon/artifacts")).unwrap();
         std::fs::write(lfs_attributes_path(other.path()), "*.bin -text").unwrap();
         assert!(ensure_lfs_attributes(other.path()).unwrap());
-        assert_eq!(std::fs::read_to_string(lfs_attributes_path(other.path())).unwrap(), format!("*.bin -text\n{LFS_ATTRIBUTES_LINE}\n"), "what the file said stays");
+        assert_eq!(
+            std::fs::read_to_string(lfs_attributes_path(other.path())).unwrap(),
+            format!("*.bin -text\n{LFS_ATTRIBUTES_LINE}\n"),
+            "what the file said stays"
+        );
     }
 
     #[cfg(unix)]
@@ -1201,7 +1550,13 @@ mod tests {
         let outside = TempDir::new().unwrap();
         std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
         std::os::unix::fs::symlink(outside.path(), dir.path().join(".canon/artifacts")).unwrap();
-        assert!(matches!(ensure_lfs_attributes(dir.path()), Err(ArtifactStoreError::UnsafeStoreDir)));
-        assert!(std::fs::read_dir(outside.path()).unwrap().next().is_none(), "nothing written through the link");
+        assert!(matches!(
+            ensure_lfs_attributes(dir.path()),
+            Err(ArtifactStoreError::UnsafeStoreDir)
+        ));
+        assert!(
+            std::fs::read_dir(outside.path()).unwrap().next().is_none(),
+            "nothing written through the link"
+        );
     }
 }

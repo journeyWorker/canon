@@ -29,7 +29,10 @@ pub enum LearnError {
     /// (design decision 2), so every verdict folded into one trajectory
     /// must agree with it.
     #[error("verdict role {verdict_role:?} does not match this trajectory's regime_key role {regime_role:?}")]
-    VerdictRoleMismatch { verdict_role: String, regime_role: String },
+    VerdictRoleMismatch {
+        verdict_role: String,
+        regime_role: String,
+    },
 
     /// A [`crate::strategy::StrategyItem`] was constructed (or
     /// re-appended) with a `role` that does not match its own
@@ -42,7 +45,10 @@ pub enum LearnError {
     /// cross-role isolation the trajectory write path already
     /// enforces.
     #[error("strategy item role {item_role:?} does not match its regime_key role {regime_role:?}")]
-    StrategyRoleMismatch { item_role: String, regime_role: String },
+    StrategyRoleMismatch {
+        item_role: String,
+        regime_role: String,
+    },
 
     /// A join-spine key (`RegimeKey`/`RoleId`/…) failed its grammar
     /// check — passed through verbatim from `canon-model`.
@@ -85,7 +91,9 @@ pub enum LearnError {
     /// BOTH coordinates: the likeliest way to reach it is an id that DOES
     /// exist, under a different regime, and an error naming only the id
     /// would send its reader hunting for a row sitting right there.
-    #[error("delete_by_id: no stored trajectory matches id {id:?} under regime_key {regime_key:?}")]
+    #[error(
+        "delete_by_id: no stored trajectory matches id {id:?} under regime_key {regime_key:?}"
+    )]
     UnknownTrajectoryRow { regime_key: String, id: String },
 
     /// `demote_strategy` (or `StrategyStore::find_by_id`/`mark_demoted`)
@@ -194,7 +202,9 @@ pub enum PromotionEvidenceError {
     AllowedSigners(#[from] canon_gate::AllowedSignersError),
     #[error("no policy-pinned approval.allowed_signers verifier is configured")]
     NoVerifierConfigured,
-    #[error("activation target already exists; rollback or remove the stale target before activation")]
+    #[error(
+        "activation target already exists; rollback or remove the stale target before activation"
+    )]
     ActivationTargetExists,
     #[error("rollback requires a detached SSH signature and policy-pinned approval verifier")]
     RollbackUnauthenticated,

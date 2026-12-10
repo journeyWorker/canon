@@ -30,7 +30,10 @@ pub fn answer(method: &str, path: &str, auth: Auth<'_>, body: Option<&Value>) ->
         return None;
     }
     let Some(home) = std::env::var_os("HOME").filter(|home| !home.is_empty()) else {
-        return Some(failure("UPSTREAM_UNAVAILABLE", "the fake canon server keeps its repositories under HOME, and HOME is not set"));
+        return Some(failure(
+            "UPSTREAM_UNAVAILABLE",
+            "the fake canon server keeps its repositories under HOME, and HOME is not set",
+        ));
     };
     let state = PathBuf::from(home).join(".canon-remote-fake");
     Some(match route(&state, method, path, auth, body) {
@@ -47,10 +50,18 @@ fn error(code: &str, message: impl Into<String>) -> Value {
     json!({"code": code, "message": message.into()})
 }
 
-fn route(state: &Path, method: &str, path: &str, auth: Auth<'_>, body: Option<&Value>) -> Result<Value, Value> {
+fn route(
+    state: &Path,
+    method: &str,
+    path: &str,
+    auth: Auth<'_>,
+    body: Option<&Value>,
+) -> Result<Value, Value> {
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     match (method, parts.as_slice()) {
-        ("GET", ["server"]) => Ok(json!({"id": "server", "version": VERSION, "layout": [remote::LAYOUT], "surface": remote::SURFACE, "forgejoVersion": VERSION})),
+        ("GET", ["server"]) => Ok(
+            json!({"id": "server", "version": VERSION, "layout": [remote::LAYOUT], "surface": remote::SURFACE, "forgejoVersion": VERSION}),
+        ),
         ("GET", ["repositories", id]) => {
             owner(auth)?;
             describe(state, id)
@@ -58,7 +69,8 @@ fn route(state: &Path, method: &str, path: &str, auth: Auth<'_>, body: Option<&V
         ("POST", ["repositories", id, "archive"]) => {
             owner(auth)?;
             let (dir, _) = located(state, id)?;
-            std::fs::write(dir.with_extension("archived"), b"").map_err(|e| error("UPSTREAM_UNAVAILABLE", format!("cannot archive {id}: {e}")))?;
+            std::fs::write(dir.with_extension("archived"), b"")
+                .map_err(|e| error("UPSTREAM_UNAVAILABLE", format!("cannot archive {id}: {e}")))?;
             Ok(json!({"id": id, "archived": true}))
         }
         ("POST", ["tokens"]) => {
@@ -75,37 +87,69 @@ fn route(state: &Path, method: &str, path: &str, auth: Auth<'_>, body: Option<&V
                     }
                     located(state, id)?;
                 }
-                (Auth::None, _) => return Err(error("AUTHENTICATION_REQUIRED", "tokens.create takes a Forgejo token or a CI identity")),
+                (Auth::None, _) => {
+                    return Err(error(
+                        "AUTHENTICATION_REQUIRED",
+                        "tokens.create takes a Forgejo token or a CI identity",
+                    ))
+                }
             }
             let expires = chrono::Utc::now() + chrono::Duration::hours(1);
-            Ok(json!({"id": "canon-remote-fake-ci", "token": "canon-remote-fake-ci", "account": "canon-ci", "repository": id, "expiresAt": expires.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)}))
+            Ok(
+                json!({"id": "canon-remote-fake-ci", "token": "canon-remote-fake-ci", "account": "canon-ci", "repository": id, "expiresAt": expires.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)}),
+            )
         }
-        _ => Err(error("OPERATION_NOT_FOUND", format!("the fake canon server has no {method} {path}"))),
+        _ => Err(error(
+            "OPERATION_NOT_FOUND",
+            format!("the fake canon server has no {method} {path}"),
+        )),
     }
 }
 
 fn owner(auth: Auth<'_>) -> Result<(), Value> {
     match auth {
         Auth::Forgejo(OWNER_TOKEN) => Ok(()),
-        _ => Err(error("AUTHENTICATION_REQUIRED", "the fake canon server takes only its owner token")),
+        _ => Err(error(
+            "AUTHENTICATION_REQUIRED",
+            "the fake canon server takes only its owner token",
+        )),
     }
 }
 
 /// The bare repository of `id`, and its owner and name.
 fn located(state: &Path, id: &str) -> Result<(PathBuf, (String, String)), Value> {
-    let (owner, name) = remote::parse_repository_id(id).ok_or_else(|| error("REPOSITORY_NOT_FOUND", format!("{id} is not a repository id")))?;
+    let (owner, name) = remote::parse_repository_id(id).ok_or_else(|| {
+        error(
+            "REPOSITORY_NOT_FOUND",
+            format!("{id} is not a repository id"),
+        )
+    })?;
     let dir = state.join(owner).join(format!("{name}.git"));
     if !dir.is_dir() {
-        return Err(error("REPOSITORY_NOT_FOUND", format!("{id} has no records repository")));
+        return Err(error(
+            "REPOSITORY_NOT_FOUND",
+            format!("{id} has no records repository"),
+        ));
     }
     Ok((dir, (owner.to_string(), name.to_string())))
 }
 
 fn describe(state: &Path, id: &str) -> Result<Value, Value> {
     let (dir, _) = located(state, id)?;
-    let git = |args: &[&str]| GitCall::new(&dir).args(args).run().map(|output| output.stdout_trimmed());
+    let git = |args: &[&str]| {
+        GitCall::new(&dir)
+            .args(args)
+            .run()
+            .map(|output| output.stdout_trimmed())
+    };
     let branch = git(&["symbolic-ref", "--short", "HEAD"]).unwrap_or_default();
-    let exists = git(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok();
+    let exists = git(&[
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        &format!("refs/heads/{branch}"),
+    ])
+    .is_ok();
     Ok(json!({
         "id": id,
         "defaultBranch": branch,
@@ -120,18 +164,62 @@ fn describe(state: &Path, id: &str) -> Result<Value, Value> {
 /// The records repository of `id` with the layout file as the first commit of `branch`, as the server's bootstrap
 /// makes it; an existing one is kept.
 fn bootstrap(state: &Path, id: &str, branch: &str) -> Result<(), Value> {
-    let (owner, name) = remote::parse_repository_id(id).ok_or_else(|| error("REPOSITORY_NOT_FOUND", format!("{id} is not a repository id")))?;
+    let (owner, name) = remote::parse_repository_id(id).ok_or_else(|| {
+        error(
+            "REPOSITORY_NOT_FOUND",
+            format!("{id} is not a repository id"),
+        )
+    })?;
     let dir = state.join(owner).join(format!("{name}.git"));
     if dir.is_dir() {
         return Ok(());
     }
-    let upstream = |e: canon_store::git::GitError| error("UPSTREAM_UNAVAILABLE", format!("cannot make {id}: {e}"));
-    std::fs::create_dir_all(&dir).map_err(|e| error("UPSTREAM_UNAVAILABLE", format!("cannot make {id}: {e}")))?;
-    let git = |args: &[&str], stdin: &[u8]| GitCall::new(&dir).args(args).stdin(stdin).run().map(|output| output.stdout_trimmed()).map_err(upstream);
-    git(&["init", "--quiet", "--bare", &format!("--initial-branch={branch}")], b"")?;
-    let blob = git(&["hash-object", "-w", "--stdin"], remote::LAYOUT_JSON.as_bytes())?;
-    let tree = git(&["mktree"], format!("100644 blob {blob}\t{}\n", remote::LAYOUT_FILE).as_bytes())?;
-    let commit = git(&["-c", "user.name=canon-server", "-c", "user.email=canon-server@example.invalid", "commit-tree", &tree, "-m", "canon: records repository, layout 1"], b"")?;
-    git(&["update-ref", &format!("refs/heads/{branch}"), &commit], b"")?;
+    let upstream = |e: canon_store::git::GitError| {
+        error("UPSTREAM_UNAVAILABLE", format!("cannot make {id}: {e}"))
+    };
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| error("UPSTREAM_UNAVAILABLE", format!("cannot make {id}: {e}")))?;
+    let git = |args: &[&str], stdin: &[u8]| {
+        GitCall::new(&dir)
+            .args(args)
+            .stdin(stdin)
+            .run()
+            .map(|output| output.stdout_trimmed())
+            .map_err(upstream)
+    };
+    git(
+        &[
+            "init",
+            "--quiet",
+            "--bare",
+            &format!("--initial-branch={branch}"),
+        ],
+        b"",
+    )?;
+    let blob = git(
+        &["hash-object", "-w", "--stdin"],
+        remote::LAYOUT_JSON.as_bytes(),
+    )?;
+    let tree = git(
+        &["mktree"],
+        format!("100644 blob {blob}\t{}\n", remote::LAYOUT_FILE).as_bytes(),
+    )?;
+    let commit = git(
+        &[
+            "-c",
+            "user.name=canon-server",
+            "-c",
+            "user.email=canon-server@example.invalid",
+            "commit-tree",
+            &tree,
+            "-m",
+            "canon: records repository, layout 1",
+        ],
+        b"",
+    )?;
+    git(
+        &["update-ref", &format!("refs/heads/{branch}"), &commit],
+        b"",
+    )?;
     Ok(())
 }

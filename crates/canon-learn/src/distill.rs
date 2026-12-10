@@ -53,9 +53,17 @@ pub fn distill_trajectory(trajectory: &Trajectory) -> Vec<StrategyItem> {
     let mut items: Vec<StrategyItem> = Vec::with_capacity(trajectory.verdicts.len());
     for verdict in &trajectory.verdicts {
         let is_success = matches!(verdict.polarity, Polarity::Success);
-        let title = if is_success { trajectory.task.clone() } else { format!("avoid: {}", trajectory.task) };
+        let title = if is_success {
+            trajectory.task.clone()
+        } else {
+            format!("avoid: {}", trajectory.task)
+        };
         let description = if is_success {
-            format!("Validated strategy distilled from trajectory {} ({}).", trajectory.id, verdict.becomes.as_str())
+            format!(
+                "Validated strategy distilled from trajectory {} ({}).",
+                trajectory.id,
+                verdict.becomes.as_str()
+            )
         } else {
             format!(
                 "Guardrail distilled from a {} trajectory {} ({}).",
@@ -64,7 +72,11 @@ pub fn distill_trajectory(trajectory: &Trajectory) -> Vec<StrategyItem> {
                 verdict.becomes.as_str()
             )
         };
-        let content = if is_success { trajectory.context.clone() } else { format!("Pitfall: {}", trajectory.context) };
+        let content = if is_success {
+            trajectory.context.clone()
+        } else {
+            format!("Pitfall: {}", trajectory.context)
+        };
         let item = StrategyItem::from_identity(StrategyIdentity {
             regime_key: &trajectory.regime_key,
             role: &verdict.role,
@@ -100,7 +112,11 @@ pub fn distill_trajectory(trajectory: &Trajectory) -> Vec<StrategyItem> {
 /// rather than distilled under the wrong namespace, mirroring
 /// `rebuildStrategies`'s own `if (trajectory.namespace !== input.namespace) continue;`.
 pub fn distill_namespace(regime_key: &RegimeKey, trajectories: &[Trajectory]) -> Vec<StrategyItem> {
-    trajectories.iter().filter(|t| &t.regime_key == regime_key).flat_map(distill_trajectory).collect()
+    trajectories
+        .iter()
+        .filter(|t| &t.regime_key == regime_key)
+        .flat_map(distill_trajectory)
+        .collect()
 }
 
 #[cfg(test)]
@@ -117,13 +133,31 @@ mod tests {
     }
 
     fn trajectory(role: &str, task: &str, polarity: Polarity, becomes: Becomes) -> Trajectory {
-        let verdict = VerdictRow { role: RoleId::parse(role).unwrap(), polarity, becomes };
-        Trajectory::new(TrajectoryId::new(), regime(role), task, "ctx text", vec![verdict], Utc::now(), vec![]).unwrap()
+        let verdict = VerdictRow {
+            role: RoleId::parse(role).unwrap(),
+            polarity,
+            becomes,
+        };
+        Trajectory::new(
+            TrajectoryId::new(),
+            regime(role),
+            task,
+            "ctx text",
+            vec![verdict],
+            Utc::now(),
+            vec![],
+        )
+        .unwrap()
     }
 
     #[test]
     fn a_success_verdict_distills_into_a_validated_strategy_item() {
-        let t = trajectory("dev", "batch the writes", Polarity::Success, Becomes::StrategyCandidate);
+        let t = trajectory(
+            "dev",
+            "batch the writes",
+            Polarity::Success,
+            Becomes::StrategyCandidate,
+        );
         let items = distill_trajectory(&t);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].title, "batch the writes");
@@ -133,7 +167,12 @@ mod tests {
 
     #[test]
     fn a_failure_verdict_distills_into_a_guardrail_item() {
-        let t = trajectory("dev", "skip the null check", Polarity::Failure, Becomes::GuardrailCandidate);
+        let t = trajectory(
+            "dev",
+            "skip the null check",
+            Polarity::Failure,
+            Becomes::GuardrailCandidate,
+        );
         let items = distill_trajectory(&t);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].title, "avoid: skip the null check");
@@ -143,17 +182,44 @@ mod tests {
     #[test]
     fn a_trajectory_with_multiple_verdicts_distills_into_multiple_items() {
         let verdicts = vec![
-            VerdictRow { role: RoleId::parse("dev").unwrap(), polarity: Polarity::Failure, becomes: Becomes::GuardrailCandidate },
-            VerdictRow { role: RoleId::parse("dev").unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate },
+            VerdictRow {
+                role: RoleId::parse("dev").unwrap(),
+                polarity: Polarity::Failure,
+                becomes: Becomes::GuardrailCandidate,
+            },
+            VerdictRow {
+                role: RoleId::parse("dev").unwrap(),
+                polarity: Polarity::Success,
+                becomes: Becomes::StrategyCandidate,
+            },
         ];
-        let t = Trajectory::new(TrajectoryId::new(), regime("dev"), "task", "ctx", verdicts, Utc::now(), vec![]).unwrap();
+        let t = Trajectory::new(
+            TrajectoryId::new(),
+            regime("dev"),
+            "task",
+            "ctx",
+            verdicts,
+            Utc::now(),
+            vec![],
+        )
+        .unwrap();
         assert_eq!(distill_trajectory(&t).len(), 2);
     }
 
     #[test]
     fn distill_namespace_skips_trajectories_outside_the_regime_key() {
-        let dev = trajectory("dev", "dev task", Polarity::Success, Becomes::StrategyCandidate);
-        let content = trajectory("content", "content task", Polarity::Success, Becomes::StrategyCandidate);
+        let dev = trajectory(
+            "dev",
+            "dev task",
+            Polarity::Success,
+            Becomes::StrategyCandidate,
+        );
+        let content = trajectory(
+            "content",
+            "content task",
+            Polarity::Success,
+            Becomes::StrategyCandidate,
+        );
         let items = distill_namespace(&regime("dev"), &[dev, content]);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].title, "dev task");
@@ -168,10 +234,18 @@ mod tests {
     /// <id>.md`.
     #[test]
     fn distilling_the_same_trajectory_twice_reproduces_the_same_ids() {
-        let t = trajectory("dev", "batch the writes", Polarity::Success, Becomes::StrategyCandidate);
+        let t = trajectory(
+            "dev",
+            "batch the writes",
+            Polarity::Success,
+            Becomes::StrategyCandidate,
+        );
         let first = distill_trajectory(&t);
         let second = distill_trajectory(&t);
-        assert_eq!(first, second, "distillation must be a pure function of the trajectory, id and recorded_at included");
+        assert_eq!(
+            first, second,
+            "distillation must be a pure function of the trajectory, id and recorded_at included"
+        );
     }
 
     /// `recorded_at` is the SOURCE trajectory's timestamp, not the
@@ -179,7 +253,12 @@ mod tests {
     /// feed the derived id's own time component without breaking it.
     #[test]
     fn a_distilled_item_carries_its_source_trajectorys_recorded_at() {
-        let t = trajectory("dev", "batch the writes", Polarity::Success, Becomes::StrategyCandidate);
+        let t = trajectory(
+            "dev",
+            "batch the writes",
+            Polarity::Success,
+            Becomes::StrategyCandidate,
+        );
         assert_eq!(distill_trajectory(&t)[0].recorded_at, t.recorded_at);
     }
 
@@ -191,8 +270,18 @@ mod tests {
     /// would undercount.
     #[test]
     fn two_trajectories_with_identical_task_text_distill_to_distinct_ids() {
-        let a = trajectory("dev", "batch the writes", Polarity::Success, Becomes::StrategyCandidate);
-        let b = trajectory("dev", "batch the writes", Polarity::Success, Becomes::StrategyCandidate);
+        let a = trajectory(
+            "dev",
+            "batch the writes",
+            Polarity::Success,
+            Becomes::StrategyCandidate,
+        );
+        let b = trajectory(
+            "dev",
+            "batch the writes",
+            Polarity::Success,
+            Becomes::StrategyCandidate,
+        );
         assert_ne!(distill_trajectory(&a)[0].id, distill_trajectory(&b)[0].id);
     }
 
@@ -203,8 +292,21 @@ mod tests {
     /// actual row count.
     #[test]
     fn a_repeated_identical_verdict_distills_into_one_item() {
-        let verdict = || VerdictRow { role: RoleId::parse("dev").unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate };
-        let t = Trajectory::new(TrajectoryId::new(), regime("dev"), "task", "ctx", vec![verdict(), verdict()], Utc::now(), vec![]).unwrap();
+        let verdict = || VerdictRow {
+            role: RoleId::parse("dev").unwrap(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        };
+        let t = Trajectory::new(
+            TrajectoryId::new(),
+            regime("dev"),
+            "task",
+            "ctx",
+            vec![verdict(), verdict()],
+            Utc::now(),
+            vec![],
+        )
+        .unwrap();
         assert_eq!(distill_trajectory(&t).len(), 1);
     }
 }

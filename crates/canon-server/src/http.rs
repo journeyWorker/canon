@@ -27,7 +27,10 @@ pub struct Incoming {
 
 impl Incoming {
     fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(held, _)| held.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str())
+        self.headers
+            .iter()
+            .find(|(held, _)| held.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
     }
 }
 
@@ -39,39 +42,79 @@ fn open(id: &str) -> bool {
 /// The caller of `incoming`: `None` without a credential, else a verified CI identity or a Forgejo token, or the `401`/`503`
 /// of a CI identity that does not verify.
 fn caller(service: &Service, incoming: &Incoming, now: i64) -> Result<Option<Caller>, Refusal> {
-    if let Some(bearer) = incoming.header("Authorization").and_then(|value| value.strip_prefix("Bearer ")) {
+    if let Some(bearer) = incoming
+        .header("Authorization")
+        .and_then(|value| value.strip_prefix("Bearer "))
+    {
         if !service.config.github_actions {
-            return Err(Refusal::unauthenticated("INVALID", "this server takes no CI identity token"));
+            return Err(Refusal::unauthenticated(
+                "INVALID",
+                "this server takes no CI identity token",
+            ));
         }
         return match oidc::verify(bearer.trim(), &service.config.url, now) {
             Ok(claims) => Ok(Some(Caller::Ci(claims))),
-            Err(Rejected::Expired) => Err(Refusal::unauthenticated("EXPIRED", "the CI identity token has expired")),
-            Err(Rejected::Invalid(why)) => Err(Refusal::unauthenticated("INVALID", format!("the CI identity token does not verify: {why}"))),
-            Err(Rejected::Unavailable(why)) => Err(Refusal::of_error(error("UPSTREAM_UNAVAILABLE", format!("the CI identity issuer is unavailable: {why}")))),
+            Err(Rejected::Expired) => Err(Refusal::unauthenticated(
+                "EXPIRED",
+                "the CI identity token has expired",
+            )),
+            Err(Rejected::Invalid(why)) => Err(Refusal::unauthenticated(
+                "INVALID",
+                format!("the CI identity token does not verify: {why}"),
+            )),
+            Err(Rejected::Unavailable(why)) => Err(Refusal::of_error(error(
+                "UPSTREAM_UNAVAILABLE",
+                format!("the CI identity issuer is unavailable: {why}"),
+            ))),
         };
     }
     // A Forgejo token is asked of Forgejo by the operation that needs it (`Service::login_of`, `Service::repository`).
-    Ok(incoming.header(FORGEJO_TOKEN).map(|token| Caller::Forgejo { token: token.trim().to_string() }))
+    Ok(incoming.header(FORGEJO_TOKEN).map(|token| Caller::Forgejo {
+        token: token.trim().to_string(),
+    }))
 }
 
-fn run(service: &Service, caller: Option<&Caller>, id: &str, arguments: &Map<String, Value>, now: i64) -> Result<Value, atip::Error> {
+fn run(
+    service: &Service,
+    caller: Option<&Caller>,
+    id: &str,
+    arguments: &Map<String, Value>,
+    now: i64,
+) -> Result<Value, atip::Error> {
     let text = |name: &str| arguments.get(name).and_then(Value::as_str);
     match (id, caller) {
         ("server.get", _) => service.server(),
-        ("repositories.get", Some(caller)) => service.repository(caller, text("id").unwrap_or_default()),
-        ("repositories.archive", Some(Caller::Forgejo { token })) => service.archive(token, text("id").unwrap_or_default()),
-        ("repositories.archive", _) => Err(error("AUTHENTICATION_REQUIRED", "archiving takes an organization administrator's Forgejo-Token").reason("INVALID")),
+        ("repositories.get", Some(caller)) => {
+            service.repository(caller, text("id").unwrap_or_default())
+        }
+        ("repositories.archive", Some(Caller::Forgejo { token })) => {
+            service.archive(token, text("id").unwrap_or_default())
+        }
+        ("repositories.archive", _) => Err(error(
+            "AUTHENTICATION_REQUIRED",
+            "archiving takes an organization administrator's Forgejo-Token",
+        )
+        .reason("INVALID")),
         ("tokens.create", Some(caller)) => {
             let repository = text("repository").unwrap_or_default();
             let result = service.exchange(caller, repository, text("defaultBranch"), now);
             let (account, outcome) = match &result {
-                Ok(token) => (token["account"].as_str().unwrap_or_default().to_string(), "ok".to_string()),
+                Ok(token) => (
+                    token["account"].as_str().unwrap_or_default().to_string(),
+                    "ok".to_string(),
+                ),
                 Err(failure) => (String::new(), failure.code().to_string()),
             };
-            eprintln!("{}", json!({"event": "tokens.create", "caller": caller.shown(), "repository": repository, "account": account, "result": outcome}));
+            eprintln!(
+                "{}",
+                json!({"event": "tokens.create", "caller": caller.shown(), "repository": repository, "account": account, "result": outcome})
+            );
             result
         }
-        _ => Err(error("INTERNAL", format!("{id} reached the server without a caller"))),
+        _ => Err(error(
+            "INTERNAL",
+            format!("{id} reached the server without a caller"),
+        )),
     }
 }
 
@@ -91,15 +134,25 @@ pub fn answer(service: &Service, served: &Served, incoming: &Incoming, now: i64)
     };
     let mut head = Head::new(&incoming.method, &incoming.target);
     head.content_type = incoming.header("Content-Type");
-    head.content_length = incoming.header("Content-Length").and_then(|value| value.trim().parse().ok());
+    head.content_length = incoming
+        .header("Content-Length")
+        .and_then(|value| value.trim().parse().ok());
     head.transfer_encoding = incoming.header("Transfer-Encoding").is_some();
     head.idempotency_key = incoming.header("Idempotency-Key");
     head.if_none_match = incoming.header("If-None-Match");
-    let access = Access { caller: caller.is_some(), open: &open };
+    let access = Access {
+        caller: caller.is_some(),
+        open: &open,
+    };
     let call = match http::frame(catalog, "", &head, access) {
         Ok(Framed::Call(call)) => call,
-        Ok(Framed::Options { allow, accept_query }) => return http::options(catalog, &service.config.url, &allow, accept_query),
-        Ok(Framed::Discovery(target)) => return http::discovery(catalog, &deployment, &target, &head),
+        Ok(Framed::Options {
+            allow,
+            accept_query,
+        }) => return http::options(catalog, &service.config.url, &allow, accept_query),
+        Ok(Framed::Discovery(target)) => {
+            return http::discovery(catalog, &deployment, &target, &head)
+        }
         Err(refusal) => return refusal.respond(catalog, &deployment),
     };
     let document = match call.assemble(catalog, &incoming.body) {
@@ -109,14 +162,25 @@ pub fn answer(service: &Service, served: &Served, incoming: &Incoming, now: i64)
     let id = call.id().to_string();
     let request = match atip::input::document(&served.spec(&id), &document) {
         Ok(request) => request,
-        Err(refusal) => return Refusal::of_error(refusal).on(&id, call.accept_query).respond(catalog, &deployment),
+        Err(refusal) => {
+            return Refusal::of_error(refusal)
+                .on(&id, call.accept_query)
+                .respond(catalog, &deployment)
+        }
     };
     let meta = Meta::new(TOOL, &service.version, catalog.schema_version(&id)).operation(&id);
     let envelope: Envelope = match run(service, caller.as_ref(), &id, &request.arguments, now) {
         Ok(data) => Envelope::success(data, meta),
         Err(failure) => Envelope::failure(failure, meta),
     };
-    http::respond(catalog, &deployment, &call, &head, &request.arguments, &envelope)
+    http::respond(
+        catalog,
+        &deployment,
+        &call,
+        &head,
+        &request.arguments,
+        &envelope,
+    )
 }
 
 /// Serve on `listen` (`host:port`) until the process ends.
@@ -124,31 +188,55 @@ pub fn answer(service: &Service, served: &Served, incoming: &Incoming, now: i64)
 /// # Errors
 /// When the address cannot be bound.
 pub fn serve(service: &Service, served: &Served, listen: &str) -> Result<(), String> {
-    let server = tiny_http::Server::http(listen).map_err(|e| format!("cannot listen on {listen}: {e}"))?;
-    eprintln!("{}", json!({"event": "serve", "listen": listen, "version": service.version}));
+    let server =
+        tiny_http::Server::http(listen).map_err(|e| format!("cannot listen on {listen}: {e}"))?;
+    eprintln!(
+        "{}",
+        json!({"event": "serve", "listen": listen, "version": service.version})
+    );
     for mut request in server.incoming_requests() {
         let mut incoming = Incoming {
             method: request.method().as_str().to_string(),
             target: request.url().to_string(),
-            headers: request.headers().iter().map(|header| (header.field.as_str().as_str().to_string(), header.value.as_str().to_string())).collect(),
+            headers: request
+                .headers()
+                .iter()
+                .map(|header| {
+                    (
+                        header.field.as_str().as_str().to_string(),
+                        header.value.as_str().to_string(),
+                    )
+                })
+                .collect(),
             body: Vec::new(),
         };
         // the framing refuses a body past `input.maxBytes`; one byte more shows it is past
-        let limit = served.operations.iter().map(|operation| operation.doc.input.max_bytes).max().unwrap_or(0).saturating_add(1);
-        if request.as_reader().take(limit).read_to_end(&mut incoming.body).is_err() {
+        let limit = served
+            .operations
+            .iter()
+            .map(|operation| operation.doc.input.max_bytes)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
+        if request
+            .as_reader()
+            .take(limit)
+            .read_to_end(&mut incoming.body)
+            .is_err()
+        {
             continue;
         }
         let now = chrono::Utc::now().timestamp();
         let response = answer(service, served, &incoming, now);
-        let mut reply = tiny_http::Response::from_string(response.body).with_status_code(response.status);
+        let mut reply =
+            tiny_http::Response::from_string(response.body).with_status_code(response.status);
         for (name, value) in &response.headers {
             if let Ok(header) = tiny_http::Header::from_bytes(name.as_bytes(), value.as_bytes()) {
                 reply.add_header(header);
             }
         }
-        if request.respond(reply).is_err() {
-            continue;
-        }
+        // A client that went away is no reason to stop serving the next one.
+        let _ = request.respond(reply);
     }
     Ok(())
 }

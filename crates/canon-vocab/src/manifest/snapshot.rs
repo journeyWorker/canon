@@ -101,8 +101,14 @@ impl CapabilitySnapshot {
         use sha2::{Digest, Sha256};
         let mut evidence_kinds = self.evidence_kinds.clone();
         evidence_kinds.sort();
-        let content = format!("{:?}|{:?}|{:?}|{:?}", self.plugins, self.enums, self.directives, evidence_kinds);
-        Sha256::digest(content.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+        let content = format!(
+            "{:?}|{:?}|{:?}|{:?}",
+            self.plugins, self.enums, self.directives, evidence_kinds
+        );
+        Sha256::digest(content.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
     }
 }
 
@@ -115,9 +121,20 @@ mod tests {
         let mut snap = CapabilitySnapshot::default();
         snap.directives.insert(
             "task".to_string(),
-            DirectiveDecl { name: "task".into(), attrs: vec![AttrDecl { name: "desc".into(), required: true, ty: Type::Str, default: None }] },
+            DirectiveDecl {
+                name: "task".into(),
+                attrs: vec![AttrDecl {
+                    name: "desc".into(),
+                    required: true,
+                    ty: Type::Str,
+                    default: None,
+                }],
+            },
         );
-        snap.enums.insert("task-status".to_string(), vec!["open".to_string(), "done".to_string()]);
+        snap.enums.insert(
+            "task-status".to_string(),
+            vec!["open".to_string(), "done".to_string()],
+        );
         snap.evidence_kinds = vec!["test-run".to_string(), "manual-review".to_string()];
         snap
     }
@@ -127,7 +144,10 @@ mod tests {
         let a = snapshot_with_task_directive();
         let mut b = snapshot_with_task_directive();
         b.evidence_kinds.reverse();
-        assert_eq!(a.compute_capability_version(), b.compute_capability_version());
+        assert_eq!(
+            a.compute_capability_version(),
+            b.compute_capability_version()
+        );
     }
 
     #[test]
@@ -135,15 +155,25 @@ mod tests {
         let before = snapshot_with_task_directive();
         let mut after = snapshot_with_task_directive();
         after.directives.get_mut("task").unwrap().attrs[0].required = false;
-        assert_ne!(before.compute_capability_version(), after.compute_capability_version());
+        assert_ne!(
+            before.compute_capability_version(),
+            after.compute_capability_version()
+        );
     }
 
     #[test]
     fn editing_an_enum_member_flips_the_hash() {
         let before = snapshot_with_task_directive();
         let mut after = snapshot_with_task_directive();
-        after.enums.get_mut("task-status").unwrap().push("blocked".to_string());
-        assert_ne!(before.compute_capability_version(), after.compute_capability_version());
+        after
+            .enums
+            .get_mut("task-status")
+            .unwrap()
+            .push("blocked".to_string());
+        assert_ne!(
+            before.compute_capability_version(),
+            after.compute_capability_version()
+        );
     }
 
     #[test]
@@ -151,15 +181,23 @@ mod tests {
         let before = snapshot_with_task_directive();
         let mut after = snapshot_with_task_directive();
         after.evidence_kinds.push("new-kind".to_string());
-        assert_ne!(before.compute_capability_version(), after.compute_capability_version());
+        assert_ne!(
+            before.compute_capability_version(),
+            after.compute_capability_version()
+        );
     }
 
     #[test]
     fn deactivating_a_plugin_into_inactive_does_not_perturb_the_hash() {
         let before = snapshot_with_task_directive();
         let mut after = snapshot_with_task_directive();
-        after.inactive.insert("some-directive".to_string(), "some.plugin".to_string());
-        assert_eq!(before.compute_capability_version(), after.compute_capability_version());
+        after
+            .inactive
+            .insert("some-directive".to_string(), "some.plugin".to_string());
+        assert_eq!(
+            before.compute_capability_version(),
+            after.compute_capability_version()
+        );
     }
 
     #[test]

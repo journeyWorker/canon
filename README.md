@@ -85,7 +85,9 @@ the owner writes a `delegation:` entry in `.canon/policy.yaml` (valid only while
 independent reviewer records a plan review of the brief (`canon reviews brief <ID>`), and the agent role the entry names approves
 with `canon briefs approve --delegated` once the latest review is an `approve` with no open blocker finding. The `Approved:`
 line says it was delegated, to which role and actor, under which policy and after which review; canon cannot tell that the
-reviewer was a separate session, only that the actor ids differ.
+reviewer was a separate session, only that the actor ids differ. Since 0.53 an entry may be scoped with `kinds`, `untouched` (against the
+brief's frontmatter `touches`) and `when` (a CEL expression over the brief's `Change` record: `record.change_id` and `record.subject_ids`);
+a brief outside the scope is refused with `DELEGATION_REQUIRED` and a `SCOPE_*` reason, and a human approves it.
 
 Knowledge-map and check scripts govern canonical-source/projection ownership;
 they are not substitutes for implementation or runtime enforcement.

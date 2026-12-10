@@ -47,7 +47,14 @@ fn actor() -> Actor {
 
 fn finding(change: &ChangeId, round: u32, seq: u32, hour: u32, summary: &str) -> Finding {
     Finding::new(
-        Envelope::new(1, RecordKind::Finding, Utc.with_ymd_and_hms(2026, 7, 1, hour, 0, 0).single().unwrap(), actor()),
+        Envelope::new(
+            1,
+            RecordKind::Finding,
+            Utc.with_ymd_and_hms(2026, 7, 1, hour, 0, 0)
+                .single()
+                .unwrap(),
+            actor(),
+        ),
         change.clone(),
         round,
         seq,
@@ -58,7 +65,9 @@ fn finding(change: &ChangeId, round: u32, seq: u32, hour: u32, summary: &str) ->
 }
 
 fn n(row: &query::Row, column: &str) -> i64 {
-    row.get(column).and_then(serde_json::Value::as_i64).unwrap_or_else(|| panic!("{column} is not an integer in {row:?}"))
+    row.get(column)
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or_else(|| panic!("{column} is not an integer in {row:?}"))
 }
 
 /// A `Finding` JSON document, as a single-line SQL string literal —
@@ -72,7 +81,10 @@ fn n(row: &query::Row, column: &str) -> i64 {
 fn record_json_literal(scratch: &std::path::Path, record: &Finding) -> String {
     GitTier::new(scratch).write(record).unwrap();
     let path = walk_one_json(scratch);
-    std::fs::read_to_string(path).unwrap().replace('\n', " ").replace('\'', "''")
+    std::fs::read_to_string(path)
+        .unwrap()
+        .replace('\n', " ")
+        .replace('\'', "''")
 }
 
 fn walk_one_json(dir: &std::path::Path) -> std::path::PathBuf {
@@ -110,8 +122,10 @@ fn a_write_landing_between_two_panel_reads_reaches_neither_of_them() {
     let change = ChangeId::parse("s43-atomic-read").unwrap();
 
     let tier = GitTier::new(&git_root);
-    tier.write(&finding(&change, 1, 1, 9, "round 1, seq 1")).unwrap();
-    tier.write(&finding(&change, 1, 2, 10, "round 1, seq 2")).unwrap();
+    tier.write(&finding(&change, 1, 1, 9, "round 1, seq 1"))
+        .unwrap();
+    tier.write(&finding(&change, 1, 2, 10, "round 1, seq 2"))
+        .unwrap();
 
     // The record the interleaved write appends: a SECOND round, so it
     // moves `rounds_recorded` and `findings` at once and a panel that
@@ -140,24 +154,45 @@ fn a_write_landing_between_two_panel_reads_reaches_neither_of_them() {
 
     // The write really happened — otherwise this test would pass
     // against a `COPY` that silently did nothing.
-    assert!(interloper_path.is_file(), "the interleaved write must actually land on disk");
     assert!(
-        std::fs::read_to_string(&interloper_path).unwrap().contains("written mid-read"),
+        interloper_path.is_file(),
+        "the interleaved write must actually land on disk"
+    );
+    assert!(
+        std::fs::read_to_string(&interloper_path)
+            .unwrap()
+            .contains("written mid-read"),
         "the interleaved file must be the finding, not an empty or quoted stand-in"
     );
 
-    assert_eq!(rounds.len(), 1, "the rounds read must see the corpus as it was at the start of the batch: {rounds:?}");
+    assert_eq!(
+        rounds.len(),
+        1,
+        "the rounds read must see the corpus as it was at the start of the batch: {rounds:?}"
+    );
     assert_eq!(totals.len(), 1, "one change, one totals row: {totals:?}");
     let total = &totals[0];
 
-    assert_eq!(n(total, "rounds_recorded"), i64::try_from(rounds.len()).expect("round count fits i64"), "the total must count exactly the rounds the reader is shown");
+    assert_eq!(
+        n(total, "rounds_recorded"),
+        i64::try_from(rounds.len()).expect("round count fits i64"),
+        "the total must count exactly the rounds the reader is shown"
+    );
     assert_eq!(
         n(total, "findings"),
         rounds.iter().map(|row| n(row, "findings")).sum::<i64>(),
         "the total must sum exactly the findings the reader is shown"
     );
-    assert_eq!(n(total, "highest_round"), 1, "the mid-read write added round 2; neither panel may show it");
-    assert_eq!(n(total, "findings"), 2, "two findings existed when the batch began, and a third was written during it");
+    assert_eq!(
+        n(total, "highest_round"),
+        1,
+        "the mid-read write added round 2; neither panel may show it"
+    );
+    assert_eq!(
+        n(total, "findings"),
+        2,
+        "two findings existed when the batch began, and a third was written during it"
+    );
 }
 
 /// The same interleaving through the PUBLIC surface: `fetch_all` is
@@ -174,9 +209,12 @@ fn fetch_all_returns_every_panel_from_one_corpus() {
     let change = ChangeId::parse("s43-atomic-read").unwrap();
 
     let tier = GitTier::new(&git_root);
-    tier.write(&finding(&change, 1, 1, 9, "round 1, seq 1")).unwrap();
-    tier.write(&finding(&change, 2, 1, 10, "round 2, seq 1")).unwrap();
-    tier.write(&finding(&change, 2, 2, 11, "round 2, seq 2")).unwrap();
+    tier.write(&finding(&change, 1, 1, 9, "round 1, seq 1"))
+        .unwrap();
+    tier.write(&finding(&change, 2, 1, 10, "round 2, seq 1"))
+        .unwrap();
+    tier.write(&finding(&change, 2, 2, 11, "round 2, seq 2"))
+        .unwrap();
 
     let roots = Roots::new(&git_root, dir.path().join("learn"));
     let all = marts::fetch_all(&roots).unwrap();
@@ -192,12 +230,27 @@ fn fetch_all_returns_every_panel_from_one_corpus() {
     assert_eq!(all.subjects.columns, marts::SUBJECTS_COLUMNS);
     assert_eq!(all.review_rounds.columns, marts::REVIEW_ROUNDS_COLUMNS);
     assert_eq!(all.review_totals.columns, marts::REVIEW_TOTALS_COLUMNS);
-    assert_eq!(all.run_observability.columns, marts::RUN_OBSERVABILITY_COLUMNS);
+    assert_eq!(
+        all.run_observability.columns,
+        marts::RUN_OBSERVABILITY_COLUMNS
+    );
 
-    assert_eq!(all.review_rounds.rows.len(), 2, "two rounds recorded a finding: {:?}", all.review_rounds.rows);
+    assert_eq!(
+        all.review_rounds.rows.len(),
+        2,
+        "two rounds recorded a finding: {:?}",
+        all.review_rounds.rows
+    );
     let total = &all.review_totals.rows[0];
     assert_eq!(n(total, "rounds_recorded"), 2);
-    assert_eq!(n(total, "findings"), all.review_rounds.rows.iter().map(|row| n(row, "findings")).sum::<i64>());
+    assert_eq!(
+        n(total, "findings"),
+        all.review_rounds
+            .rows
+            .iter()
+            .map(|row| n(row, "findings"))
+            .sum::<i64>()
+    );
 }
 
 /// Round 6 finding 2's counter-example, built rather than argued.
@@ -216,22 +269,46 @@ fn a_lone_round_7_finding_makes_the_same_gap_six_silent_rounds_would() {
     let git_root = dir.join_git();
     let change = ChangeId::parse("s43-round-7-only").unwrap();
 
-    GitTier::new(&git_root).write(&finding(&change, 7, 1, 9, "the only finding this change ever drew")).unwrap();
+    GitTier::new(&git_root)
+        .write(&finding(
+            &change,
+            7,
+            1,
+            9,
+            "the only finding this change ever drew",
+        ))
+        .unwrap();
 
     let roots = Roots::new(&git_root, dir.path().join("learn"));
     let totals = marts::fetch_review_totals(&roots).unwrap();
-    assert_eq!(totals.rows.len(), 1, "one change, one totals row: {:?}", totals.rows);
+    assert_eq!(
+        totals.rows.len(),
+        1,
+        "one change, one totals row: {:?}",
+        totals.rows
+    );
     let total = &totals.rows[0];
 
-    assert_eq!(n(total, "rounds_recorded"), 1, "one round recorded a finding");
-    assert_eq!(n(total, "highest_round"), 7, "the author labelled it 7, and canon stores the label it was given");
+    assert_eq!(
+        n(total, "rounds_recorded"),
+        1,
+        "one round recorded a finding"
+    );
+    assert_eq!(
+        n(total, "highest_round"),
+        7,
+        "the author labelled it 7, and canon stores the label it was given"
+    );
     assert!(
         n(total, "highest_round") > n(total, "rounds_recorded"),
         "this corpus must reproduce the gap the retired prose read as silent rounds"
     );
 
     let report = canon_report::report(&ReportInputs::new(dir.path(), roots)).unwrap();
-    assert!(report.contains("| s43-round-7-only | 1 | 7 |"), "the totals row must render the gap: {report}");
+    assert!(
+        report.contains("| s43-round-7-only | 1 | 7 |"),
+        "the totals row must render the gap: {report}"
+    );
 }
 
 /// `tempfile::TempDir` has no `join`; every test above wants the same

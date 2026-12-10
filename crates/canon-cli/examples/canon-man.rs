@@ -13,9 +13,16 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let dir = std::env::args_os().nth(1).map_or_else(|| PathBuf::from("man"), PathBuf::from);
-    if let Err(error) = std::fs::create_dir_all(&dir).and_then(|()| clap_mangen::generate_to(canon_cli::cli::command(), &dir)) {
-        eprintln!("canon-man: cannot write the man pages into {}: {error}", dir.display());
+    let dir = std::env::args_os()
+        .nth(1)
+        .map_or_else(|| PathBuf::from("man"), PathBuf::from);
+    if let Err(error) = std::fs::create_dir_all(&dir)
+        .and_then(|()| clap_mangen::generate_to(canon_cli::cli::command(), &dir))
+    {
+        eprintln!(
+            "canon-man: cannot write the man pages into {}: {error}",
+            dir.display()
+        );
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS

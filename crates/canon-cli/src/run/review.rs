@@ -1,24 +1,63 @@
 //! `canon reviews` — the handlers of the group.
 
-use crate::cli::review::{ReviewBriefArgs, ReviewChangeArgs, ReviewCommand, ReviewOptions, ReviewScenarioArgs};
+use super::record_role;
+use crate::cli::review::{
+    ReviewBriefArgs, ReviewChangeArgs, ReviewCommand, ReviewOptions, ReviewScenarioArgs,
+};
 use canon_model::{ChangeId, ScenarioId};
 use std::process::ExitCode;
-use super::record_role;
 
 pub fn run(cmd: ReviewCommand) -> ExitCode {
     match cmd {
-        ReviewCommand::Scenario(ReviewScenarioArgs { scenario_ids, review, .. }) => run_review("canon reviews scenario", scenario_ids, None, review),
-        ReviewCommand::Change(ReviewChangeArgs { change_id, review, .. }) => run_review("canon reviews change", Vec::new(), Some(change_id), review),
-        ReviewCommand::Brief(ReviewBriefArgs { change_id, project_id, actor_id, round, verdict, digest, session_id, reviewer_provider, reviewer_model, reviewer_harness, repo, json, .. }) => ExitCode::from(crate::review::run_brief(
+        ReviewCommand::Scenario(ReviewScenarioArgs {
+            scenario_ids,
+            review,
+            ..
+        }) => run_review("canon reviews scenario", scenario_ids, None, review),
+        ReviewCommand::Change(ReviewChangeArgs {
+            change_id, review, ..
+        }) => run_review("canon reviews change", Vec::new(), Some(change_id), review),
+        ReviewCommand::Brief(ReviewBriefArgs {
+            change_id,
+            project_id,
+            actor_id,
+            round,
+            verdict,
+            digest,
+            session_id,
+            reviewer_provider,
+            reviewer_model,
+            reviewer_harness,
+            repo,
+            json,
+            ..
+        }) => ExitCode::from(crate::review::run_brief(
             &repo,
-            &crate::review::PlanArgs { project_id, change: change_id, actor_id, round, verdict, digest, session_id, reviewer_provider, reviewer_model, reviewer_harness, json },
+            &crate::review::PlanArgs {
+                project_id,
+                change: change_id,
+                actor_id,
+                round,
+                verdict,
+                digest,
+                session_id,
+                reviewer_provider,
+                reviewer_model,
+                reviewer_harness,
+                json,
+            },
         )),
     }
 }
 
 /// Both leaves: `--actor` is the reviewer, so the record's `reviewer` and
 /// its actor are the same id.
-fn run_review(command: &str, scenario_ids: Vec<ScenarioId>, change: Option<ChangeId>, options: ReviewOptions) -> ExitCode {
+fn run_review(
+    command: &str,
+    scenario_ids: Vec<ScenarioId>,
+    change: Option<ChangeId>,
+    options: ReviewOptions,
+) -> ExitCode {
     let ReviewOptions {
         project_id,
         actor_id,
@@ -41,7 +80,13 @@ fn run_review(command: &str, scenario_ids: Vec<ScenarioId>, change: Option<Chang
         Err(code) => return code,
     };
     let root = crate::context::resolve_repo_root(&repo);
-    let project_id = match crate::inventory::resolve_project_id(&root, project_id.as_ref(), "REVIEW_ARGUMENT_INVALID", command, json) {
+    let project_id = match crate::inventory::resolve_project_id(
+        &root,
+        project_id.as_ref(),
+        "REVIEW_ARGUMENT_INVALID",
+        command,
+        json,
+    ) {
         Ok(id) => id,
         Err(code) => return ExitCode::from(code),
     };

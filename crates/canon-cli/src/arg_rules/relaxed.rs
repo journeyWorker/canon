@@ -24,9 +24,20 @@ pub fn tree(command: Command) -> Command {
 /// token and drops the verdict on the value it was holding (`--seq x --bogus` is answered by `--bogus`). The contract answers the earliest
 /// failure on the line (spec 11.7 step 6), so the words before the reported token are parsed again: a failure they have is earlier, whatever
 /// it is, except that something is still to come (a missing `required` argument or command word).
-pub fn earlier_failure(tree: &Command, args: &[std::ffi::OsString], error: &clap::Error) -> Option<clap::Error> {
+pub fn earlier_failure(
+    tree: &Command,
+    args: &[std::ffi::OsString],
+    error: &clap::Error,
+) -> Option<clap::Error> {
     use clap::error::{ContextKind, ContextValue, ErrorKind};
-    if !matches!(error.kind(), ErrorKind::UnknownArgument | ErrorKind::InvalidSubcommand | ErrorKind::NoEquals | ErrorKind::TooManyValues | ErrorKind::InvalidUtf8) {
+    if !matches!(
+        error.kind(),
+        ErrorKind::UnknownArgument
+            | ErrorKind::InvalidSubcommand
+            | ErrorKind::NoEquals
+            | ErrorKind::TooManyValues
+            | ErrorKind::InvalidUtf8
+    ) {
         return None;
     }
     let named: Vec<String> = [ContextKind::InvalidArg, ContextKind::InvalidSubcommand]
@@ -38,19 +49,40 @@ pub fn earlier_failure(tree: &Command, args: &[std::ffi::OsString], error: &clap
         })
         .filter_map(|text| text.split_whitespace().next().map(str::to_string))
         .collect();
-    let end = args.iter().skip(1).position(|word| word == "--").map_or(args.len(), |at| at + 1);
+    let end = args
+        .iter()
+        .skip(1)
+        .position(|word| word == "--")
+        .map_or(args.len(), |at| at + 1);
     let at = 1 + args.get(1..end)?.iter().position(|word| {
         let word = word.to_string_lossy();
-        named.iter().any(|name| word == name.as_str() || word.starts_with(&format!("{name}=")))
+        named
+            .iter()
+            .any(|name| word == name.as_str() || word.starts_with(&format!("{name}=")))
     })?;
     match tree.clone().try_get_matches_from(args[..at].to_vec()) {
-        Err(earlier) if !matches!(earlier.kind(), ErrorKind::MissingRequiredArgument | ErrorKind::MissingSubcommand | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand | ErrorKind::ArgumentConflict | ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) => Some(earlier),
+        Err(earlier)
+            if !matches!(
+                earlier.kind(),
+                ErrorKind::MissingRequiredArgument
+                    | ErrorKind::MissingSubcommand
+                    | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
+                    | ErrorKind::ArgumentConflict
+                    | ErrorKind::DisplayHelp
+                    | ErrorKind::DisplayVersion
+            ) =>
+        {
+            Some(earlier)
+        }
         _ => None,
     }
 }
 
 fn walk(command: Command, path: &mut Vec<String>) -> Command {
-    let children: Vec<String> = command.get_subcommands().map(|sub| sub.get_name().to_string()).collect();
+    let children: Vec<String> = command
+        .get_subcommands()
+        .map(|sub| sub.get_name().to_string())
+        .collect();
     let mut command = command;
     for name in children {
         path.push(name.clone());
@@ -74,7 +106,9 @@ fn relax(path: &str, arg: Arg) -> Arg {
     }
     let name = name_of(&arg);
     let has_domain = domain_for(path, &name, Some(&value_name(&arg))).is_some();
-    let judged_alone = super::validators_for(path).iter().any(|validator| validator.arguments == [name.as_str()]);
+    let judged_alone = super::validators_for(path)
+        .iter()
+        .any(|validator| validator.arguments == [name.as_str()]);
     if has_domain || judged_alone {
         arg.value_parser(clap::value_parser!(String))
     } else {
@@ -86,12 +120,21 @@ fn relax(path: &str, arg: Arg) -> Arg {
 /// ±(2^53-1) rounded into range. A value no integer, or beyond the safe range, is not of the `valueType`: a failure to parse.
 fn signed_safe_integer(text: &str) -> Result<i64, String> {
     let unsigned = text.strip_prefix('+').unwrap_or(text);
-    let (negative, digits) = unsigned.strip_prefix('-').map_or((false, unsigned), |digits| (true, digits));
+    let (negative, digits) = unsigned
+        .strip_prefix('-')
+        .map_or((false, unsigned), |digits| (true, digits));
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err("not an integer".to_string());
     }
-    let magnitude = digits.parse::<u128>().ok().filter(|value| *value <= u128::from(SAFE_INTEGER as u64));
-    let Some(magnitude) = magnitude else { return Err(format!("beyond 9007199254740991 (2^53-1): an integer within ±{SAFE_INTEGER}")) };
+    let magnitude = digits
+        .parse::<u128>()
+        .ok()
+        .filter(|value| *value <= u128::from(SAFE_INTEGER as u64));
+    let Some(magnitude) = magnitude else {
+        return Err(format!(
+            "beyond 9007199254740991 (2^53-1): an integer within ±{SAFE_INTEGER}"
+        ));
+    };
     let value = i64::try_from(magnitude).unwrap_or(SAFE_INTEGER);
     Ok(if negative { -value } else { value })
 }

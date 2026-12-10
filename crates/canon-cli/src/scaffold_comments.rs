@@ -64,17 +64,21 @@ pub const ROWS: &[Row] = &[
         since: "0.49.0",
     },
     Row {
-        current: &["# (`[]` for none). `canon skills-install|check|doctor` follow this list;"],
-        old: &[Old { lines: &["# (`[]` for none). `canon skills install|check|doctor` follow this list;"], written: "0.17.0–0.48.1" }],
-        since: "0.49.0",
+        current: &["# (`[]` for none). `canon skills-install`, `canon skills-check` and `canon skills-doctor`"],
+        old: &[
+            Old { lines: &["# (`[]` for none). `canon skills install|check|doctor` follow this list;"], written: "0.17.0–0.48.1" },
+            Old { lines: &["# (`[]` for none). `canon skills-install|check|doctor` follow this list;"], written: "0.49.0–0.52.1" },
+        ],
+        since: "0.53.0",
     },
     Row {
-        current: &["# `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it."],
+        current: &["# follow this list; `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it."],
         old: &[
             Old { lines: &["# `canon skills install --providers=<list>` rewrites it."], written: "0.17.0–0.37.0" },
             Old { lines: &["# `canon skills install --harness <name>` (once per name) or `--no-harness` rewrites it."], written: "0.38.0–0.48.1" },
+            Old { lines: &["# `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it."], written: "0.49.0–0.52.1" },
         ],
-        since: "0.49.0",
+        since: "0.53.0",
     },
     Row {
         current: &["# `.canon/progress.db` (never committed), every other kind in `.canon/ledger/`."],
@@ -111,7 +115,8 @@ pub struct Rewrite {
 
 /// `line` without its line ending (`\n` or `\r\n`).
 fn content(line: &str) -> &str {
-    line.strip_suffix('\n').map_or(line, |line| line.strip_suffix('\r').unwrap_or(line))
+    line.strip_suffix('\n')
+        .map_or(line, |line| line.strip_suffix('\r').unwrap_or(line))
 }
 
 /// `text` with every old spelling of [`ROWS`] replaced by the current lines, each keeping its line ending, and the lines it
@@ -122,9 +127,16 @@ pub fn rewrite(text: &str) -> (String, Vec<Rewrite>) {
     let mut changes = Vec::new();
     let mut at = 0;
     while at < lines.len() {
-        let found = ROWS.iter().flat_map(|row| row.old.iter().map(move |old| (row, old))).find(|(_, old)| {
-            lines.get(at..at + old.lines.len()).is_some_and(|here| here.iter().zip(old.lines).all(|(line, old)| content(line) == *old))
-        });
+        let found = ROWS
+            .iter()
+            .flat_map(|row| row.old.iter().map(move |old| (row, old)))
+            .find(|(_, old)| {
+                lines.get(at..at + old.lines.len()).is_some_and(|here| {
+                    here.iter()
+                        .zip(old.lines)
+                        .all(|(line, old)| content(line) == *old)
+                })
+            });
         let Some((row, old)) = found else {
             out.push(lines[at].to_string());
             at += 1;
@@ -133,7 +145,11 @@ pub fn rewrite(text: &str) -> (String, Vec<Rewrite>) {
         for (offset, (was, now)) in old.lines.iter().zip(row.current).enumerate() {
             let line = lines[at + offset];
             out.push(format!("{now}{}", &line[content(line).len()..]));
-            changes.push(Rewrite { line: at + offset + 1, old: was, new: now });
+            changes.push(Rewrite {
+                line: at + offset + 1,
+                old: was,
+                new: now,
+            });
         }
         at += old.lines.len();
     }
@@ -150,7 +166,11 @@ mod tests {
     #[test]
     fn every_old_spelling_has_as_many_lines_as_its_row_and_no_line_ends_in_a_space() {
         for row in ROWS {
-            for line in row.current.iter().chain(row.old.iter().flat_map(|old| old.lines.iter())) {
+            for line in row
+                .current
+                .iter()
+                .chain(row.old.iter().flat_map(|old| old.lines.iter()))
+            {
                 assert_eq!(line.trim_end(), *line, "{line:?}");
             }
             for old in row.old {

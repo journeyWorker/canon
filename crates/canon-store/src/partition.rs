@@ -55,10 +55,16 @@ fn get_str<'a>(json: &'a Value, field: &str) -> Result<&'a str, EvidenceViolatio
 /// for a read, or `T::KIND` for a write) —
 /// [`validate_kind_matches_content`] is the separate check that the JSON
 /// body's own `kind` field agrees with it.
-pub fn resolve_partition(kind: RecordKind, json: &Value) -> Result<PartitionKey, EvidenceViolation> {
+pub fn resolve_partition(
+    kind: RecordKind,
+    json: &Value,
+) -> Result<PartitionKey, EvidenceViolation> {
     let components = layout::components(kind, json)?;
     let natural_key = layout::display_key(&components);
-    Ok(PartitionKey { components, natural_key })
+    Ok(PartitionKey {
+        components,
+        natural_key,
+    })
 }
 
 /// The JSON body's own `kind` field must agree with the caller's
@@ -66,10 +72,19 @@ pub fn resolve_partition(kind: RecordKind, json: &Value) -> Result<PartitionKey,
 /// `T::KIND` on write) — a directory/content kind mismatch is itself a
 /// layout violation, distinct from (and checked before) path-shape
 /// agreement.
-pub fn validate_kind_matches_content(expected: RecordKind, json: &Value) -> Result<(), EvidenceViolation> {
+pub fn validate_kind_matches_content(
+    expected: RecordKind,
+    json: &Value,
+) -> Result<(), EvidenceViolation> {
     let found = get_str(json, "kind")?;
     if found != expected.as_str() {
-        return Err(malformed("layout", format!("directory `kind={}/` but record body's own `kind` is `{found}`", expected.as_str())));
+        return Err(malformed(
+            "layout",
+            format!(
+                "directory `kind={}/` but record body's own `kind` is `{found}`",
+                expected.as_str()
+            ),
+        ));
     }
     Ok(())
 }
@@ -93,15 +108,23 @@ pub fn content_digest(json: &Value) -> String {
 /// the components UNescaped (typed display form) and the digest taken from the
 /// body. `fallback_key` stands in for a body whose components cannot resolve.
 pub fn purge_id(kind: RecordKind, raw: &RawRecord, fallback_key: &str) -> String {
-    let key = resolve_partition(kind, &raw.0).map_or_else(|_| fallback_key.to_string(), |p| p.natural_key);
+    let key = resolve_partition(kind, &raw.0)
+        .map_or_else(|_| fallback_key.to_string(), |p| p.natural_key);
     format!("{}:{key}:{}", kind.as_str(), content_digest(&raw.0))
 }
 
 /// The total order every place that orders records uses (R5): the body's
 /// `at`, then its typed name components in table order, then the body
 /// digest. Never the file name or the order a store happened to scan in.
-pub fn record_order(kind: RecordKind, raw: &RawRecord) -> (chrono::DateTime<chrono::Utc>, Vec<Component>, String) {
-    (crate::tier::raw_record_at(raw), layout::components(kind, &raw.0).unwrap_or_default(), content_digest(&raw.0))
+pub fn record_order(
+    kind: RecordKind,
+    raw: &RawRecord,
+) -> (chrono::DateTime<chrono::Utc>, Vec<Component>, String) {
+    (
+        crate::tier::raw_record_at(raw),
+        layout::components(kind, &raw.0).unwrap_or_default(),
+        content_digest(&raw.0),
+    )
 }
 
 /// The escaped key and digest every store names this record by.
@@ -118,7 +141,11 @@ pub fn resolve_name(kind: RecordKind, json: &Value) -> Result<Name, EvidenceViol
 /// write time (where each tier writes exactly here) and read time (where a
 /// found file/object's actual key is compared against this). Divergence
 /// between the two is precisely a layout violation.
-pub fn hive_object_key(kind: RecordKind, json: &Value, extension: &str) -> Result<std::path::PathBuf, EvidenceViolation> {
+pub fn hive_object_key(
+    kind: RecordKind,
+    json: &Value,
+    extension: &str,
+) -> Result<std::path::PathBuf, EvidenceViolation> {
     Ok(resolve_name(kind, json)?.relative_path(kind.as_str(), extension))
 }
 
@@ -126,7 +153,10 @@ pub fn hive_object_key(kind: RecordKind, json: &Value, extension: &str) -> Resul
 /// a separate name at git-tier call sites since "the path a git-tier
 /// record resolves to" is the concept those call sites reason about,
 /// not "some object key at some extension".
-pub fn expected_relative_path(kind: RecordKind, json: &Value) -> Result<std::path::PathBuf, EvidenceViolation> {
+pub fn expected_relative_path(
+    kind: RecordKind,
+    json: &Value,
+) -> Result<std::path::PathBuf, EvidenceViolation> {
     hive_object_key(kind, json, "json")
 }
 
@@ -140,12 +170,21 @@ pub const LEGACY_KIND_DIR: &str = "kind=evidence_record";
 pub fn is_old_layout_path(relative: &std::path::Path) -> bool {
     let mut components = relative.components().filter_map(|c| c.as_os_str().to_str());
     components.any(|c| c == LEGACY_KIND_DIR || c.starts_with("area="))
-        || relative.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".json")).is_some_and(is_old_stem)
+        || relative
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_suffix(".json"))
+            .is_some_and(is_old_stem)
 }
 
 /// `<key>__<12 lowercase hex>`: the 0.29 stem.
 pub fn is_old_stem(stem: &str) -> bool {
-    stem.rsplit_once("__").is_some_and(|(_, digest)| digest.len() == 12 && digest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+    stem.rsplit_once("__").is_some_and(|(_, digest)| {
+        digest.len() == 12
+            && digest
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
 }
 
 /// Whether `violation` is a layout violation: a record file whose name or directory is not the one its
@@ -162,7 +201,11 @@ pub fn is_layout_violation(violation: &EvidenceViolation) -> bool {
 /// and `GitTier::read` (a found file's actual path). A mismatch names
 /// both the expected path and the rejected path; a 0.29-shaped file is
 /// the dedicated [`FailureClass::OldLayout`] with the `canon migrate` hint.
-pub fn validate_layout(kind: RecordKind, actual_path: &std::path::Path, json: &Value) -> Result<(), EvidenceViolation> {
+pub fn validate_layout(
+    kind: RecordKind,
+    actual_path: &std::path::Path,
+    json: &Value,
+) -> Result<(), EvidenceViolation> {
     let expected = expected_relative_path(kind, json)?;
     if expected != actual_path {
         if is_old_layout_path(actual_path) {
@@ -170,7 +213,12 @@ pub fn validate_layout(kind: RecordKind, actual_path: &std::path::Path, json: &V
         }
         return Err(malformed(
             "layout",
-            format!("expected `{}` (template `{}`), found `{}`", expected.display(), kind.partition_template(), actual_path.display()),
+            format!(
+                "expected `{}` (template `{}`), found `{}`",
+                expected.display(),
+                kind.partition_template(),
+                actual_path.display()
+            ),
         ));
     }
     Ok(())
@@ -193,14 +241,19 @@ pub fn old_layout(actual_path: &std::path::Path) -> EvidenceViolation {
 /// `canon_model::fixtures::round_trip_well_formed`'s per-kind dispatch
 /// (S1), reused here as the git-tier read path's content-malformed gate.
 pub fn validate_body(kind: RecordKind, raw: &RawRecord) -> Result<(), EvidenceViolation> {
-    use canon_model::records::{Change, ChangeState, Task, Scenario, Run, Review, Divergence, Trajectory, StrategyItem, Subject, Finding};
-    use canon_model::{Handoff};
+    use canon_model::records::{
+        Change, ChangeState, Divergence, Finding, Review, Run, Scenario, StrategyItem, Subject,
+        Task, Trajectory,
+    };
+    use canon_model::Handoff;
 
     macro_rules! try_deserialize {
         ($ty:ty) => {
             serde_json::from_value::<$ty>(raw.0.clone())
                 .map(|_| ())
-                .map_err(|e| EvidenceViolation::new(FailureClass::Malformed, "<candidate>", e.to_string()))
+                .map_err(|e| {
+                    EvidenceViolation::new(FailureClass::Malformed, "<candidate>", e.to_string())
+                })
         };
     }
 
@@ -218,7 +271,7 @@ pub fn validate_body(kind: RecordKind, raw: &RawRecord) -> Result<(), EvidenceVi
         // (S2 assignment's S1-interface note: "the ledger-read loop
         // calls it directly") rather than re-deriving the same
         // scenario_id-grammar + verdict-enum checks a second time.
-        RecordKind::Evidence => canon_model::validate_evidence(raw).map(|_| ()),
+        RecordKind::Evidence => canon_model::validate_evidence(raw),
         RecordKind::Subject => try_deserialize!(Subject),
         // s43: the `disposition` ⇔ `resolution_sha` biconditional is
         // enforced by `Finding`'s OWN `Deserialize` (canon-model keeps
@@ -249,7 +302,8 @@ fn is_kebab_token(s: &str) -> bool {
         && !s.starts_with('-')
         && !s.ends_with('-')
         && !s.contains("--")
-        && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && s.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 /// [`crate::git_tier::GitTier::write_namespaced`]/
@@ -265,7 +319,10 @@ fn is_kebab_token(s: &str) -> bool {
 /// `/`, `..`, or other path separator is ever constructible from a
 /// conforming pair").
 pub(crate) fn validate_namespaced_kind(namespaced_kind: &str) -> Result<(), EvidenceViolation> {
-    if RecordKind::ALL.iter().any(|k| k.as_str() == namespaced_kind) {
+    if RecordKind::ALL
+        .iter()
+        .any(|k| k.as_str() == namespaced_kind)
+    {
         return Err(malformed(
             "namespaced_kind",
             format!("`{namespaced_kind}` collides with a core RecordKind -- an overlay kind may never alias a core kind directory"),
@@ -273,7 +330,10 @@ pub(crate) fn validate_namespaced_kind(namespaced_kind: &str) -> Result<(), Evid
     }
     let mut parts = namespaced_kind.split('.');
     let (Some(namespace), Some(kind), None) = (parts.next(), parts.next(), parts.next()) else {
-        return Err(malformed("namespaced_kind", format!("`{namespaced_kind}` is not exactly two dot-joined tokens")));
+        return Err(malformed(
+            "namespaced_kind",
+            format!("`{namespaced_kind}` is not exactly two dot-joined tokens"),
+        ));
     };
     if !is_kebab_token(namespace) || !is_kebab_token(kind) {
         return Err(malformed(
@@ -289,7 +349,10 @@ pub(crate) fn validate_namespaced_kind(namespaced_kind: &str) -> Result<(), Evid
 /// have no grammar canon knows). REJECTS an empty value or list.
 pub fn overlay_components(key: &[String]) -> Result<Vec<Component>, EvidenceViolation> {
     if key.is_empty() || key.iter().any(String::is_empty) {
-        return Err(malformed("natural_key", "an overlay key needs at least one join-key value, none of them empty"));
+        return Err(malformed(
+            "natural_key",
+            "an overlay key needs at least one join-key value, none of them empty",
+        ));
     }
     Ok(key.iter().cloned().map(Component::Text).collect())
 }
@@ -305,13 +368,23 @@ pub fn overlay_components(key: &[String]) -> Result<Vec<Component>, EvidenceViol
 /// stronger, decl-aware guarantee this generic check does not verify itself.
 pub fn overlay_key_matches_body(key: &[String], body: &Value) -> Result<(), EvidenceViolation> {
     let Some(obj) = body.as_object() else {
-        return Err(EvidenceViolation::new(FailureClass::InvalidJoinKey, "natural_key", "overlay body is not a JSON object"));
-    };
-    if key.iter().any(|value| !obj.values().any(|v| v.as_str() == Some(value.as_str()))) {
         return Err(EvidenceViolation::new(
             FailureClass::InvalidJoinKey,
             "natural_key",
-            format!("`{}` does not match the join-key field values present in the overlay body", key.join("_")),
+            "overlay body is not a JSON object",
+        ));
+    };
+    if key
+        .iter()
+        .any(|value| !obj.values().any(|v| v.as_str() == Some(value.as_str())))
+    {
+        return Err(EvidenceViolation::new(
+            FailureClass::InvalidJoinKey,
+            "natural_key",
+            format!(
+                "`{}` does not match the join-key field values present in the overlay body",
+                key.join("_")
+            ),
         ));
     }
     Ok(())
@@ -321,7 +394,9 @@ pub fn overlay_key_matches_body(key: &[String], body: &Value) -> Result<(), Evid
 /// traces back to `body`: each `_`-separated component, unescaped, equals a
 /// top-level string field of the body, or is the `h<16 hex>` of one.
 pub(crate) fn overlay_name_matches_body(escaped_key: &str, body: &Value) -> bool {
-    let Some(obj) = body.as_object() else { return false };
+    let Some(obj) = body.as_object() else {
+        return false;
+    };
     let strings = || obj.values().filter_map(Value::as_str);
     escaped_key.split('_').all(|part| {
         if let Some(value) = layout::unescape(part) {
@@ -348,39 +423,86 @@ mod tests {
     fn review_add_05_a_reviews_coordinate_comes_from_its_scenario_id_not_a_plausible_directory() {
         let review = json!({"kind": "review", "project_id": "root", "scenario_id": "promise-date.play.03", "pin": "abc123", "reviewer": "r"});
         let key = resolve_partition(RecordKind::Review, &review).unwrap();
-        assert_eq!(key.natural_key, "root_scenario_promise-date.play.03", "the key is built from the scenario id alone");
+        assert_eq!(
+            key.natural_key, "root_scenario_promise-date.play.03",
+            "the key is built from the scenario id alone"
+        );
         let expected = expected_relative_path(RecordKind::Review, &review).unwrap();
-        assert!(expected.to_str().unwrap().starts_with("kind=review/root_scenario_promise-date.play.03_"), "{}", expected.display());
+        assert!(
+            expected
+                .to_str()
+                .unwrap()
+                .starts_with("kind=review/root_scenario_promise-date.play.03_"),
+            "{}",
+            expected.display()
+        );
         validate_layout(RecordKind::Review, &expected, &review).unwrap();
 
         // The directory guess of the parity-harness audit: `world`, under an `area=` level or in the name.
-        for guess in ["kind=review/area=world/root_scenario_promise-date.play.03.json", "kind=review/root_scenario_world.play.03_0123456789ab.json"] {
-            let err = validate_layout(RecordKind::Review, std::path::Path::new(guess), &review).unwrap_err();
+        for guess in [
+            "kind=review/area=world/root_scenario_promise-date.play.03.json",
+            "kind=review/root_scenario_world.play.03_0123456789ab.json",
+        ] {
+            let err = validate_layout(RecordKind::Review, std::path::Path::new(guess), &review)
+                .unwrap_err();
             assert!(!err.detail.is_empty(), "{guess}");
         }
-        let wrong = std::path::Path::new("kind=review/root_scenario_world.play.03_0123456789ab.json");
+        let wrong =
+            std::path::Path::new("kind=review/root_scenario_world.play.03_0123456789ab.json");
         let err = validate_layout(RecordKind::Review, wrong, &review).unwrap_err();
         assert_eq!(err.class, FailureClass::Malformed);
-        assert!(err.detail.contains("expected") && err.detail.contains("promise-date.play.03"), "{}", err.detail);
+        assert!(
+            err.detail.contains("expected") && err.detail.contains("promise-date.play.03"),
+            "{}",
+            err.detail
+        );
     }
 
     #[test]
     fn scenario_review_divergence_keys_start_with_the_project_and_have_no_area() {
         let scenario = json!({"kind": "scenario", "project_id": "app-a", "scenario_id": "world.firstbuy-hotdeal.26"});
-        assert_eq!(resolve_partition(RecordKind::Scenario, &scenario).unwrap().natural_key, "app-a_world.firstbuy-hotdeal.26");
+        assert_eq!(
+            resolve_partition(RecordKind::Scenario, &scenario)
+                .unwrap()
+                .natural_key,
+            "app-a_world.firstbuy-hotdeal.26"
+        );
         let review = json!({"kind": "review", "project_id": "app-a", "scenario_id": "world.firstbuy-hotdeal.26", "pin": "abc123", "reviewer": "r"});
-        assert_eq!(resolve_partition(RecordKind::Review, &review).unwrap().natural_key, "app-a_scenario_world.firstbuy-hotdeal.26");
+        assert_eq!(
+            resolve_partition(RecordKind::Review, &review)
+                .unwrap()
+                .natural_key,
+            "app-a_scenario_world.firstbuy-hotdeal.26"
+        );
         let divergence = json!({"kind": "divergence", "project_id": "app-a", "scenario_id": "world.firstbuy-hotdeal.26", "run_seq": 3, "round": 1});
-        assert_eq!(resolve_partition(RecordKind::Divergence, &divergence).unwrap().natural_key, "app-a_world.firstbuy-hotdeal.26_3_1");
+        assert_eq!(
+            resolve_partition(RecordKind::Divergence, &divergence)
+                .unwrap()
+                .natural_key,
+            "app-a_world.firstbuy-hotdeal.26_3_1"
+        );
         let path = expected_relative_path(RecordKind::Review, &review).unwrap();
-        assert_eq!(path.components().count(), 2, "one directory level, no area=: {}", path.display());
-        assert!(path.to_str().unwrap().starts_with("kind=review/app-a_scenario_world.firstbuy-hotdeal.26_"));
+        assert_eq!(
+            path.components().count(),
+            2,
+            "one directory level, no area=: {}",
+            path.display()
+        );
+        assert!(path
+            .to_str()
+            .unwrap()
+            .starts_with("kind=review/app-a_scenario_world.firstbuy-hotdeal.26_"));
     }
 
     #[test]
     fn finding_name_is_change_round_seq_unpadded() {
         let json = json!({"kind": "finding", "change_id": "s42-close-the-open-loops", "round": 11, "seq": 4});
-        assert_eq!(resolve_partition(RecordKind::Finding, &json).unwrap().natural_key, "s42-close-the-open-loops_11_4");
+        assert_eq!(
+            resolve_partition(RecordKind::Finding, &json)
+                .unwrap()
+                .natural_key,
+            "s42-close-the-open-loops_11_4"
+        );
     }
 
     #[test]
@@ -388,8 +510,12 @@ mod tests {
         let worktree_round = json!({"kind": "finding", "change_id": "s42-close-the-open-loops", "round": 8, "seq": 10});
         let committed_round = json!({"kind": "finding", "change_id": "s42-close-the-open-loops", "reviewed_sha": "8c81f9e13e9bda0a6a5ee29ba1b6b5137e7bf552", "round": 8, "seq": 10});
         assert_eq!(
-            resolve_partition(RecordKind::Finding, &committed_round).unwrap().natural_key,
-            resolve_partition(RecordKind::Finding, &worktree_round).unwrap().natural_key,
+            resolve_partition(RecordKind::Finding, &committed_round)
+                .unwrap()
+                .natural_key,
+            resolve_partition(RecordKind::Finding, &worktree_round)
+                .unwrap()
+                .natural_key,
             "`reviewed_sha` is provenance, never part of the identity"
         );
     }
@@ -423,7 +549,11 @@ mod tests {
         let closing = "b41d7e0925ca38f6ee1cb70d4a982f65173d0ce8";
         validate_body(RecordKind::Finding, &body("fixed", Some(closing))).unwrap();
         validate_body(RecordKind::Finding, &body("open", None)).unwrap();
-        for incoherent in [body("fixed", None), body("open", Some(closing)), body("rejected", Some(closing))] {
+        for incoherent in [
+            body("fixed", None),
+            body("open", Some(closing)),
+            body("rejected", Some(closing)),
+        ] {
             let err = validate_body(RecordKind::Finding, &incoherent).unwrap_err();
             assert_eq!(err.subject, "resolution_sha");
         }
@@ -433,17 +563,33 @@ mod tests {
     fn same_scenario_id_under_different_projects_resolves_to_distinct_paths() {
         let a = json!({"kind": "scenario", "project_id": "app-a", "scenario_id": "world.firstbuy-hotdeal.26", "schema": 1});
         let b = json!({"kind": "scenario", "project_id": "app-b", "scenario_id": "world.firstbuy-hotdeal.26", "schema": 1});
-        assert_ne!(expected_relative_path(RecordKind::Scenario, &a).unwrap(), expected_relative_path(RecordKind::Scenario, &b).unwrap());
+        assert_ne!(
+            expected_relative_path(RecordKind::Scenario, &a).unwrap(),
+            expected_relative_path(RecordKind::Scenario, &b).unwrap()
+        );
     }
 
     #[test]
     fn spine_record_missing_project_id_is_malformed() {
         for (kind, json) in [
-            (RecordKind::Scenario, json!({"kind": "scenario", "scenario_id": "world.firstbuy-hotdeal.26"})),
-            (RecordKind::Review, json!({"kind": "review", "scenario_id": "world.firstbuy-hotdeal.26", "pin": "abc123"})),
-            (RecordKind::Divergence, json!({"kind": "divergence", "scenario_id": "world.firstbuy-hotdeal.26", "run_seq": 1, "round": 1})),
+            (
+                RecordKind::Scenario,
+                json!({"kind": "scenario", "scenario_id": "world.firstbuy-hotdeal.26"}),
+            ),
+            (
+                RecordKind::Review,
+                json!({"kind": "review", "scenario_id": "world.firstbuy-hotdeal.26", "pin": "abc123"}),
+            ),
+            (
+                RecordKind::Divergence,
+                json!({"kind": "divergence", "scenario_id": "world.firstbuy-hotdeal.26", "run_seq": 1, "round": 1}),
+            ),
         ] {
-            assert_eq!(resolve_partition(kind, &json).unwrap_err().class, FailureClass::Malformed, "{kind:?}");
+            assert_eq!(
+                resolve_partition(kind, &json).unwrap_err().class,
+                FailureClass::Malformed,
+                "{kind:?}"
+            );
         }
     }
 
@@ -451,8 +597,12 @@ mod tests {
     fn regime_key_and_session_text_are_escaped_only_in_the_name() {
         let json = json!({"kind": "strategy_item", "regime_key": "implementer/canon/join-spine/9c93d024b1a2"});
         let key = resolve_partition(RecordKind::StrategyItem, &json).unwrap();
-        assert_eq!(key.natural_key, "implementer/canon/join-spine/9c93d024b1a2", "typed value, never escaped");
-        assert!(stem(RecordKind::StrategyItem, &json).starts_with("implementer+2fcanon+2fjoin-spine+2f9c93d024b1a2_"));
+        assert_eq!(
+            key.natural_key, "implementer/canon/join-spine/9c93d024b1a2",
+            "typed value, never escaped"
+        );
+        assert!(stem(RecordKind::StrategyItem, &json)
+            .starts_with("implementer+2fcanon+2fjoin-spine+2f9c93d024b1a2_"));
         let handoff = json!({"kind": "handoff", "id": "Sess_1/x"});
         assert!(stem(RecordKind::Handoff, &handoff).starts_with("+53ess+5f1+2fx_"));
     }
@@ -463,32 +613,55 @@ mod tests {
         let b = json!({"schema": 1, "kind": "change", "change_id": "x"});
         assert_eq!(content_digest(&a), content_digest(&b));
         assert_eq!(content_digest(&a).len(), 8);
-        assert_eq!(expected_relative_path(RecordKind::Change, &a).unwrap(), expected_relative_path(RecordKind::Change, &b).unwrap());
+        assert_eq!(
+            expected_relative_path(RecordKind::Change, &a).unwrap(),
+            expected_relative_path(RecordKind::Change, &b).unwrap()
+        );
     }
 
     #[test]
     fn kind_directory_content_mismatch_is_a_layout_violation() {
         let json = json!({"kind": "task", "change_id": "x"});
-        assert_eq!(validate_kind_matches_content(RecordKind::Change, &json).unwrap_err().class, FailureClass::Malformed);
+        assert_eq!(
+            validate_kind_matches_content(RecordKind::Change, &json)
+                .unwrap_err()
+                .class,
+            FailureClass::Malformed
+        );
     }
 
     #[test]
     fn validate_layout_reports_expected_and_actual_paths() {
         let json = json!({"kind": "change", "change_id": "s2-tiered-storage", "schema": 1});
-        let err = validate_layout(RecordKind::Change, std::path::Path::new("kind=change/wrong-name.json"), &json).unwrap_err();
-        assert!(err.detail.contains("expected") && err.detail.contains("wrong-name.json"), "{}", err.detail);
+        let err = validate_layout(
+            RecordKind::Change,
+            std::path::Path::new("kind=change/wrong-name.json"),
+            &json,
+        )
+        .unwrap_err();
+        assert!(
+            err.detail.contains("expected") && err.detail.contains("wrong-name.json"),
+            "{}",
+            err.detail
+        );
         assert_eq!(err.class, FailureClass::Malformed);
     }
 
     #[test]
     fn a_file_named_by_the_0_29_rule_is_the_old_layout_violation_with_the_migrate_hint() {
         let json = json!({"kind": "change", "change_id": "s2-tiered-storage", "schema": 1});
-        for old in ["kind=change/s2-tiered-storage__0123456789ab.json", "kind=review/area=gate/x__0123456789ab.json"] {
-            let err = validate_layout(RecordKind::Change, std::path::Path::new(old), &json).unwrap_err();
+        for old in [
+            "kind=change/s2-tiered-storage__0123456789ab.json",
+            "kind=review/area=gate/x__0123456789ab.json",
+        ] {
+            let err =
+                validate_layout(RecordKind::Change, std::path::Path::new(old), &json).unwrap_err();
             assert_eq!(err.class, FailureClass::OldLayout, "{old}");
             assert!(err.detail.contains("canon migrate"));
         }
-        assert!(!is_old_layout_path(std::path::Path::new("kind=change/wrong-name.json")));
+        assert!(!is_old_layout_path(std::path::Path::new(
+            "kind=change/wrong-name.json"
+        )));
     }
 
     #[test]
@@ -500,22 +673,41 @@ mod tests {
     #[test]
     fn validate_namespaced_kind_rejects_every_core_recordkind_string() {
         for kind in RecordKind::ALL {
-            assert!(validate_namespaced_kind(kind.as_str()).is_err(), "`{}` must be rejected", kind.as_str());
+            assert!(
+                validate_namespaced_kind(kind.as_str()).is_err(),
+                "`{}` must be rejected",
+                kind.as_str()
+            );
         }
     }
 
     #[test]
     fn validate_namespaced_kind_rejects_non_two_token_or_non_kebab_strings() {
-        for bad in ["porting", "porting.coverage.extra", "porting/coverage", "Porting.Coverage", "porting.cov erage", "porting.-coverage", ".coverage", "porting."] {
-            assert!(validate_namespaced_kind(bad).is_err(), "`{bad}` must be rejected");
+        for bad in [
+            "porting",
+            "porting.coverage.extra",
+            "porting/coverage",
+            "Porting.Coverage",
+            "porting.cov erage",
+            "porting.-coverage",
+            ".coverage",
+            "porting.",
+        ] {
+            assert!(
+                validate_namespaced_kind(bad).is_err(),
+                "`{bad}` must be rejected"
+            );
         }
     }
 
     #[test]
     fn overlay_key_must_trace_back_to_the_body() {
-        let body = json!({"project_id": "root", "scenario_id": "world.hotdeal.01", "covered": true});
+        let body =
+            json!({"project_id": "root", "scenario_id": "world.hotdeal.01", "covered": true});
         overlay_key_matches_body(&["root".into(), "world.hotdeal.01".into()], &body).unwrap();
-        assert!(overlay_key_matches_body(&["root".into(), "world.hotdeal.99".into()], &body).is_err());
+        assert!(
+            overlay_key_matches_body(&["root".into(), "world.hotdeal.99".into()], &body).is_err()
+        );
         assert!(overlay_name_matches_body("root_world.hotdeal.01", &body));
         assert!(!overlay_name_matches_body("root_world.hotdeal.99", &body));
         overlay_components(&[]).unwrap_err();

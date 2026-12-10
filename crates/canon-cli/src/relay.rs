@@ -49,9 +49,14 @@ enum RelayMode {
 /// or `deny`. `Err` names a malformed section; a typo meant to turn relaying
 /// off must not leave it on.
 pub fn relay_allowed(repo: &Path) -> Result<bool, String> {
-    let Ok(text) = std::fs::read_to_string(repo.join("canon.yaml")) else { return Ok(true) };
-    let doc: serde_yaml::Value = serde_yaml::from_str(&text).map_err(|e| format!("canon.yaml is not valid YAML: {e}"))?;
-    let Some(section) = doc.get("approval") else { return Ok(true) };
+    let Ok(text) = std::fs::read_to_string(repo.join("canon.yaml")) else {
+        return Ok(true);
+    };
+    let doc: serde_yaml::Value =
+        serde_yaml::from_str(&text).map_err(|e| format!("canon.yaml is not valid YAML: {e}"))?;
+    let Some(section) = doc.get("approval") else {
+        return Ok(true);
+    };
     let section: RawApprovalSection = serde_yaml::from_value(section.clone()).map_err(|e| format!("canon.yaml `approval:` section is malformed (expected `approval: {{ relay: allow | deny }}`): {e}"))?;
     Ok(section.relay != Some(RelayMode::Deny))
 }
@@ -59,12 +64,16 @@ pub fn relay_allowed(repo: &Path) -> Result<bool, String> {
 /// Whether `value` can sit in an `Approved:` line's marker: one token with no
 /// whitespace, parentheses or quotes.
 pub fn is_token(value: &str) -> bool {
-    !value.is_empty() && !value.contains(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '"' | '\''))
+    !value.is_empty()
+        && !value.contains(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '"' | '\''))
 }
 
 /// The marker of an `Approved:` line: `(relayed by <role> <actor> via <tool>)`.
 pub fn marker(relay: &ApprovalRelay) -> String {
-    format!("(relayed by {} {} via {})", relay.role, relay.actor, relay.tool)
+    format!(
+        "(relayed by {} {} via {})",
+        relay.role, relay.actor, relay.tool
+    )
 }
 
 /// The relay an `Approved:` line's value records, `None` for the human's own
@@ -75,7 +84,8 @@ pub fn parse_marker(line: &str) -> Option<ApprovalRelay> {
         Some((head, digest)) if digest.ends_with(')') => head.trim_end(),
         _ => line,
     };
-    let without_digest = crate::brief::split_tree_marker(without_digest).map_or(without_digest, |(head, _)| head);
+    let without_digest =
+        crate::brief::split_tree_marker(without_digest).map_or(without_digest, |(head, _)| head);
     let inner = without_digest.strip_suffix(')')?;
     let (_, relayed) = inner.rsplit_once("(relayed by ")?;
     let mut words = relayed.split(' ');
@@ -83,12 +93,21 @@ pub fn parse_marker(line: &str) -> Option<ApprovalRelay> {
     if via != "via" || words.next().is_some() || ![role, actor, tool].into_iter().all(is_token) {
         return None;
     }
-    Some(ApprovalRelay { role: role.to_string(), actor: actor.to_string(), tool: tool.to_string(), approver: None, answer: None })
+    Some(ApprovalRelay {
+        role: role.to_string(),
+        actor: actor.to_string(),
+        tool: tool.to_string(),
+        approver: None,
+        answer: None,
+    })
 }
 
 /// The text of the relay for a human reading a status line.
 pub fn describe(relay: &ApprovalRelay) -> String {
-    format!("relayed by {} `{}` via {}", relay.role, relay.actor, relay.tool)
+    format!(
+        "relayed by {} `{}` via {}",
+        relay.role, relay.actor, relay.tool
+    )
 }
 
 /// What a human-only act is called with: the options a relayed run needs.
@@ -106,7 +125,6 @@ pub struct Call<'a> {
 
 /// The tool a relayed approval names (`--relayed-via`) is one word.
 fn check_via(tool: &str) -> Result<(), crate::cli_error::CliError> {
-    
     if !is_token(tool) {
         return Err(crate::cli_error::refused("INPUT_INVALID", format!("{FLAG} names the tool the human was asked with as one word")).reason("INVALID_VALUE")
             .field(FLAG).hint(atip::Hint::text("pass the question tool's name without spaces, parentheses or quotes: `ask` (omp), `AskUserQuestion` (Claude Code) or `chat`")));
@@ -116,13 +134,20 @@ fn check_via(tool: &str) -> Result<(), crate::cli_error::CliError> {
 
 /// The actor that records a relayed approval (`--actor`, trimmed) is one word.
 fn check_actor(actor: &str) -> Result<(), crate::cli_error::CliError> {
-    
     if actor.is_empty() {
         return Err(crate::cli_error::refused("INPUT_INVALID", format!("a relayed approval names the agent that recorded it: pass --actor <your actor id> (or set {ACTOR_ENV})")).reason("VALIDATOR")
             .field("--actor").hint(atip::Hint::text("give the actor id of your unit, as on every record you write")));
     }
     if !is_token(actor) {
-        return Err(crate::cli_error::refused("INPUT_INVALID", "--actor must be one word for a relayed approval").reason("VALIDATOR").field("--actor").hint(atip::Hint::text("use your unit's actor id, without spaces, parentheses or quotes")));
+        return Err(crate::cli_error::refused(
+            "INPUT_INVALID",
+            "--actor must be one word for a relayed approval",
+        )
+        .reason("VALIDATOR")
+        .field("--actor")
+        .hint(atip::Hint::text(
+            "use your unit's actor id, without spaces, parentheses or quotes",
+        )));
     }
     Ok(())
 }
@@ -132,7 +157,10 @@ fn check_actor(actor: &str) -> Result<(), crate::cli_error::CliError> {
 /// human's name and answer are not blank. The environment is a stateless input (spec 11.7), so these are validators:
 /// `canon briefs approve`, `canon policy approve`, `canon divergences accept` and `canon migrate` are refused with them before
 /// any state is read (`validators::check`), and [`authorize`] holds every relayed act to the same checks.
-pub(crate) fn check_arguments(command: &str, call: &Call<'_>) -> Result<(), crate::cli_error::CliError> {
+pub(crate) fn check_arguments(
+    command: &str,
+    call: &Call<'_>,
+) -> Result<(), crate::cli_error::CliError> {
     let Some(tool) = call.via else { return Ok(()) };
     check_role(command)?;
     check_via(tool)?;
@@ -142,7 +170,6 @@ pub(crate) fn check_arguments(command: &str, call: &Call<'_>) -> Result<(), crat
 
 /// A relayed approval is an agent's: a role is declared for it.
 fn check_role(command: &str) -> Result<(), crate::cli_error::CliError> {
-    
     if crate::role::Role::current(None).is_none() {
         // `CANON_ROLE` holds something that is no role: that is the refusal, as for every other command.
         if let Some(unknown) = crate::role::unknown_env_role() {
@@ -162,14 +189,27 @@ fn check_actor_of(call: &Call<'_>) -> Result<(), crate::cli_error::CliError> {
 /// A relayed approval carries the human's own name and answer: with `--relayed-via`, neither
 /// `--approver` nor `--note` is blank.
 pub(crate) fn check_answer(call: &Call<'_>) -> Result<(), crate::cli_error::CliError> {
-    
     if call.via.is_none() {
         return Ok(());
     }
     for (flag, value) in [("--approver", call.approver), ("--note", call.note)] {
         if value.is_none_or(|v| v.trim().is_empty()) {
-            return Err(crate::cli_error::refused("INPUT_INVALID", format!("a relayed approval carries the human's own {}: pass {flag}", if flag == "--approver" { "name" } else { "answer, word for word" })).reason("VALIDATOR")
-                .field(flag).hint(atip::Hint::text("the name and the answer the human gave in the conversation")));
+            return Err(crate::cli_error::refused(
+                "INPUT_INVALID",
+                format!(
+                    "a relayed approval carries the human's own {}: pass {flag}",
+                    if flag == "--approver" {
+                        "name"
+                    } else {
+                        "answer, word for word"
+                    }
+                ),
+            )
+            .reason("VALIDATOR")
+            .field(flag)
+            .hint(atip::Hint::text(
+                "the name and the answer the human gave in the conversation",
+            )));
         }
     }
     Ok(())
@@ -179,8 +219,13 @@ pub(crate) fn check_answer(call: &Call<'_>) -> Result<(), crate::cli_error::CliE
 /// shell (no role declared, no relay option), `Ok(Some(relay))` for an agent
 /// recording the human's answer, `Err` for every refusal. `human_call` is the
 /// call the human runs, `relay_call` the relayed one, both with ids filled in.
-pub fn authorize(command: &str, human_call: &str, relay_call: &str, repo: &Path, call: Call<'_>) -> Result<Option<ApprovalRelay>, crate::cli_error::CliError> {
-    
+pub fn authorize(
+    command: &str,
+    human_call: &str,
+    relay_call: &str,
+    repo: &Path,
+    call: Call<'_>,
+) -> Result<Option<ApprovalRelay>, crate::cli_error::CliError> {
     use crate::role::Role;
     let role = Role::current(None);
     let (role, tool) = match (role, call.via) {
@@ -208,7 +253,13 @@ pub fn authorize(command: &str, human_call: &str, relay_call: &str, repo: &Path,
     check_actor_of(&call)?;
     check_answer(&call)?;
     let actor = call.actor.unwrap_or_default().trim();
-    Ok(Some(ApprovalRelay { role: role.as_str().to_string(), actor: actor.to_string(), tool: tool.to_string(), approver: None, answer: None }))
+    Ok(Some(ApprovalRelay {
+        role: role.as_str().to_string(),
+        actor: actor.to_string(),
+        tool: tool.to_string(),
+        approver: None,
+        answer: None,
+    }))
 }
 
 #[cfg(test)]
@@ -216,20 +267,42 @@ mod tests {
     use super::*;
 
     fn relay() -> ApprovalRelay {
-        ApprovalRelay { role: "planner".into(), actor: "impl-1".into(), tool: "ask".into(), approver: None, answer: None }
+        ApprovalRelay {
+            role: "planner".into(),
+            actor: "impl-1".into(),
+            tool: "ask".into(),
+            approver: None,
+            answer: None,
+        }
     }
 
     #[test]
     fn the_marker_reads_back_from_a_line_with_or_without_a_digest() {
-        let line = format!("Ana 2026-10-30T00:00:00Z — \"go\" {} (brief sha256:{})", marker(&relay()), "a".repeat(64));
+        let line = format!(
+            "Ana 2026-10-30T00:00:00Z — \"go\" {} (brief sha256:{})",
+            marker(&relay()),
+            "a".repeat(64)
+        );
         assert_eq!(parse_marker(&line), Some(relay()));
-        assert_eq!(parse_marker(&format!("Ana 2026-10-30 — \"go\" {}", marker(&relay()))), Some(relay()));
+        assert_eq!(
+            parse_marker(&format!("Ana 2026-10-30 — \"go\" {}", marker(&relay()))),
+            Some(relay())
+        );
     }
 
     #[test]
     fn a_line_without_a_marker_is_the_humans_own() {
-        assert_eq!(parse_marker(&format!("Ana 2026-10-30T00:00:00Z — \"go\" (brief sha256:{})", "a".repeat(64))), None);
-        assert_eq!(parse_marker("Ana 2026-10-12 — \"ship (relayed by x y via z)\" (brief sha256:ab)"), None);
+        assert_eq!(
+            parse_marker(&format!(
+                "Ana 2026-10-30T00:00:00Z — \"go\" (brief sha256:{})",
+                "a".repeat(64)
+            )),
+            None
+        );
+        assert_eq!(
+            parse_marker("Ana 2026-10-12 — \"ship (relayed by x y via z)\" (brief sha256:ab)"),
+            None
+        );
     }
 
     #[test]

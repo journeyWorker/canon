@@ -32,5 +32,8 @@ pub enum ReportError {
     ManifestJson(String),
 
     #[error("reading the sqlite progress db at {path:?}: {source}")]
-    ProgressStore { path: PathBuf, source: canon_store::tier::StoreError },
+    ProgressStore {
+        path: PathBuf,
+        source: canon_store::tier::StoreError,
+    },
 }

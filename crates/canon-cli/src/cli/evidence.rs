@@ -1,9 +1,9 @@
 //! `canon evidence` — the clap tree of the group.
 
+use super::PromoteArgs;
 use canon_model::{EvidenceVerdict, ProjectId, RoleId, RunId, ScenarioId, TaskId};
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
-use super::PromoteArgs;
 
 #[derive(Debug, Subcommand)]
 pub enum EvidenceCommand {
@@ -15,10 +15,15 @@ pub enum EvidenceCommand {
     )]
     Add(EvidenceAddArgs),
     /// Record one attributed EvidenceRecord per indexed scenario of --project that owns a case in the --report(s), all or nothing (promoted like `evidence add`)
-    #[command(name = "add-all", after_help = "Examples:\n  canon evidence add-all --report junit:target/report.xml --ref 'cargo test' --role implementer\n  canon evidence add-all --report junit:target/report.xml --ref 'cargo test' --role implementer --from-ci")]
+    #[command(
+        name = "add-all",
+        after_help = "Examples:\n  canon evidence add-all --report junit:target/report.xml --ref 'cargo test' --role implementer\n  canon evidence add-all --report junit:target/report.xml --ref 'cargo test' --role implementer --from-ci"
+    )]
     AddAll(EvidenceAddAllArgs),
     /// Record an external evaluator's re-audit of one scenario (class `audit`; the verdict follows --audit-result; canon never runs the evaluator)
-    #[command(after_help = "Records an external evaluator's re-audit of one scenario: --evaluator, --evaluator-version, --evaluator-digest <sha256>, --audit-result confirmed|refuted|indeterminate, and optional --report/--artifact counterexamples, bound and stored like any report. canon never generates or runs the audit. An audit never becomes the scenario's declared verdict; a refuted latest audit is false-success in canon gate check, whatever the declared verdict says.")]
+    #[command(
+        after_help = "Records an external evaluator's re-audit of one scenario: --evaluator, --evaluator-version, --evaluator-digest <sha256>, --audit-result confirmed|refuted|indeterminate, and optional --report/--artifact counterexamples, bound and stored like any report. canon never generates or runs the audit. An audit never becomes the scenario's declared verdict; a refuted latest audit is false-success in canon gate check, whatever the declared verdict says."
+    )]
     Audit(EvidenceAuditArgs),
 }
 
@@ -233,7 +238,6 @@ impl EvidenceAddAllArgs {
         }
     }
 }
-
 
 /// The flags of `evidence audit`: an external evaluator's re-audit of one scenario.
 #[derive(Debug, Args)]

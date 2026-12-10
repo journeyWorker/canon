@@ -32,19 +32,25 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use canon_model::envelope::RecordKind;
-use canon_model::fold::{FoldedState, fold_to_current_state};
+use canon_model::fold::{fold_to_current_state, FoldedState};
 use canon_model::ids::{ProjectId, ScenarioId};
 use canon_model::records::{Divergence, EvidenceRecord};
 use canon_store::git_tier::GitTier;
 use canon_store::tier::{Tier, TierQuery};
 use chrono::{DateTime, Utc};
 
-fn read_kind_fail_soft<T: for<'de> serde::Deserialize<'de>>(git_root: &Path, kind: RecordKind) -> Vec<T> {
+fn read_kind_fail_soft<T: for<'de> serde::Deserialize<'de>>(
+    git_root: &Path,
+    kind: RecordKind,
+) -> Vec<T> {
     let tier = GitTier::new(git_root);
     let Ok(read) = tier.read(&TierQuery::kind(kind)) else {
         return Vec::new();
     };
-    read.records.into_iter().filter_map(|raw| serde_json::from_value(raw.0).ok()).collect()
+    read.records
+        .into_iter()
+        .filter_map(|raw| serde_json::from_value(raw.0).ok())
+        .collect()
 }
 
 /// The live-binding re-check map [`fold_to_current_state`] needs.
@@ -62,7 +68,10 @@ use canon_store::fold::live_bindings_of;
 /// live-binding re-check derived from its `EvidenceRecord`s (module
 /// doc). `as_of` governs `Deferred` expiry ([`fold_to_current_state`]'s
 /// own contract) — pass `Utc::now()` for "right now".
-pub fn current_states(ledger_root: &Path, as_of: DateTime<Utc>) -> BTreeMap<(ProjectId, ScenarioId), FoldedState> {
+pub fn current_states(
+    ledger_root: &Path,
+    as_of: DateTime<Utc>,
+) -> BTreeMap<(ProjectId, ScenarioId), FoldedState> {
     let divergences: Vec<Divergence> = read_kind_fail_soft(ledger_root, RecordKind::Divergence);
     let evidence: Vec<EvidenceRecord> = read_kind_fail_soft(ledger_root, RecordKind::Evidence);
     let live_bindings = live_bindings_of(&evidence);
@@ -84,12 +93,19 @@ pub struct DivergenceBurndownSummary {
 
 impl DivergenceBurndownSummary {
     pub fn total(&self) -> usize {
-        self.open + self.resolved + self.still_divergent + self.deferred + self.resolved_invalid + self.accepted
+        self.open
+            + self.resolved
+            + self.still_divergent
+            + self.deferred
+            + self.resolved_invalid
+            + self.accepted
     }
 }
 
 /// Summarizes [`current_states`]'s output into per-variant counts.
-pub fn summarize(states: &BTreeMap<(ProjectId, ScenarioId), FoldedState>) -> DivergenceBurndownSummary {
+pub fn summarize(
+    states: &BTreeMap<(ProjectId, ScenarioId), FoldedState>,
+) -> DivergenceBurndownSummary {
     let mut summary = DivergenceBurndownSummary::default();
     for state in states.values() {
         match state {
@@ -121,16 +137,50 @@ mod tests {
     // A `#[cfg(test)]` fixture builder mirroring `Divergence`'s own
     // field set — the arg count is inherent to the record it
     // constructs, not a design smell worth a params struct here.
-    #[expect(clippy::too_many_arguments, reason = "test helper whose argument count is the record's field set; a params struct adds nothing")]
-    fn write_divergence(tier: &GitTier, project_id: &str, scenario_id: &str, sha: &str, status: DivergenceStatus, run_seq: u64, round: u32, at: DateTime<Utc>) {
-        let divergence = Divergence::new(DivergenceFields { envelope: Envelope::new(1, RecordKind::Divergence, at, actor("reviewer")), project_id: ProjectId::parse(project_id).unwrap(), scenario_id: ScenarioId::parse(scenario_id).unwrap(), sha: Sha::parse(sha).unwrap(), status, run_seq: TotalOrder::new(run_seq), round, reviewer: "reviewer-1".into(), detail: "".into() });
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "test helper whose argument count is the record's field set; a params struct adds nothing"
+    )]
+    fn write_divergence(
+        tier: &GitTier,
+        project_id: &str,
+        scenario_id: &str,
+        sha: &str,
+        status: DivergenceStatus,
+        run_seq: u64,
+        round: u32,
+        at: DateTime<Utc>,
+    ) {
+        let divergence = Divergence::new(DivergenceFields {
+            envelope: Envelope::new(1, RecordKind::Divergence, at, actor("reviewer")),
+            project_id: ProjectId::parse(project_id).unwrap(),
+            scenario_id: ScenarioId::parse(scenario_id).unwrap(),
+            sha: Sha::parse(sha).unwrap(),
+            status,
+            run_seq: TotalOrder::new(run_seq),
+            round,
+            reviewer: "reviewer-1".into(),
+            detail: String::new(),
+        });
         tier.write(&divergence).expect("write fixture divergence");
     }
 
-    fn write_evidence(tier: &GitTier, project_id: &str, scenario_id: &str, sha: &str, at: DateTime<Utc>) {
-        let record = EvidenceRecord::new(Envelope::new(1, RecordKind::Evidence, at, actor("implementer")), None, Some(ScenarioId::parse(scenario_id).unwrap()), None, EvidenceVerdict::Faithful)
-            .with_project_id(ProjectId::parse(project_id).unwrap())
-            .with_evidence_sha(Sha::parse(sha).unwrap());
+    fn write_evidence(
+        tier: &GitTier,
+        project_id: &str,
+        scenario_id: &str,
+        sha: &str,
+        at: DateTime<Utc>,
+    ) {
+        let record = EvidenceRecord::new(
+            Envelope::new(1, RecordKind::Evidence, at, actor("implementer")),
+            None,
+            Some(ScenarioId::parse(scenario_id).unwrap()),
+            None,
+            EvidenceVerdict::Faithful,
+        )
+        .with_project_id(ProjectId::parse(project_id).unwrap())
+        .with_evidence_sha(Sha::parse(sha).unwrap());
         tier.write(&record).expect("write fixture evidence");
     }
 
@@ -141,15 +191,37 @@ mod tests {
         let tier = GitTier::new(&ledger_root);
 
         let resolved_at = Utc::now() - chrono::Duration::hours(2);
-        write_divergence(&tier, "app-a", "world.firstbuy-hotdeal.14", &"a".repeat(40), DivergenceStatus::Resolved, 1, 1, resolved_at);
+        write_divergence(
+            &tier,
+            "app-a",
+            "world.firstbuy-hotdeal.14",
+            &"a".repeat(40),
+            DivergenceStatus::Resolved,
+            1,
+            1,
+            resolved_at,
+        );
         // The LIVE evidence for this scenario now carries a DIFFERENT
         // sha than what the divergence resolved against — a genuine
         // mismatch the re-check must catch.
-        write_evidence(&tier, "app-a", "world.firstbuy-hotdeal.14", &"b".repeat(40), Utc::now());
+        write_evidence(
+            &tier,
+            "app-a",
+            "world.firstbuy-hotdeal.14",
+            &"b".repeat(40),
+            Utc::now(),
+        );
 
         let states = current_states(&ledger_root, Utc::now());
-        let key = (ProjectId::parse("app-a").unwrap(), ScenarioId::parse("world.firstbuy-hotdeal.14").unwrap());
-        assert_eq!(states.get(&key), Some(&FoldedState::ResolvedInvalid), "states: {states:?}");
+        let key = (
+            ProjectId::parse("app-a").unwrap(),
+            ScenarioId::parse("world.firstbuy-hotdeal.14").unwrap(),
+        );
+        assert_eq!(
+            states.get(&key),
+            Some(&FoldedState::ResolvedInvalid),
+            "states: {states:?}"
+        );
 
         let summary = summarize(&states);
         assert_eq!(summary.resolved_invalid, 1);
@@ -163,16 +235,38 @@ mod tests {
         let tier = GitTier::new(&ledger_root);
 
         let resolved_at = Utc::now() - chrono::Duration::hours(2);
-        write_divergence(&tier, "app-a", "world.firstbuy-hotdeal.14", &"a".repeat(40), DivergenceStatus::Resolved, 1, 1, resolved_at);
+        write_divergence(
+            &tier,
+            "app-a",
+            "world.firstbuy-hotdeal.14",
+            &"a".repeat(40),
+            DivergenceStatus::Resolved,
+            1,
+            1,
+            resolved_at,
+        );
         // Live evidence carries the SAME app sha the divergence resolved
         // against, but a DIFFERENT author (`selftest-agent` vs the
         // divergence's `reviewer-1`) at a LATER time — neither may trigger
         // a false ResolvedInvalid: app sha is the sole live-checkable axis.
-        write_evidence(&tier, "app-a", "world.firstbuy-hotdeal.14", &"a".repeat(40), Utc::now());
+        write_evidence(
+            &tier,
+            "app-a",
+            "world.firstbuy-hotdeal.14",
+            &"a".repeat(40),
+            Utc::now(),
+        );
 
         let states = current_states(&ledger_root, Utc::now());
-        let key = (ProjectId::parse("app-a").unwrap(), ScenarioId::parse("world.firstbuy-hotdeal.14").unwrap());
-        assert_eq!(states.get(&key), Some(&FoldedState::Resolved), "same app sha must stay Resolved: {states:?}");
+        let key = (
+            ProjectId::parse("app-a").unwrap(),
+            ScenarioId::parse("world.firstbuy-hotdeal.14").unwrap(),
+        );
+        assert_eq!(
+            states.get(&key),
+            Some(&FoldedState::Resolved),
+            "same app sha must stay Resolved: {states:?}"
+        );
     }
 
     #[test]
@@ -181,12 +275,24 @@ mod tests {
         let ledger_root = dir.path().join("canon").join("ledger");
         let tier = GitTier::new(&ledger_root);
 
-        write_divergence(&tier, "app-a", "world.firstbuy-hotdeal.26", &"a".repeat(40), DivergenceStatus::Resolved, 1, 1, Utc::now());
+        write_divergence(
+            &tier,
+            "app-a",
+            "world.firstbuy-hotdeal.26",
+            &"a".repeat(40),
+            DivergenceStatus::Resolved,
+            1,
+            1,
+            Utc::now(),
+        );
         // No EvidenceRecord at all for this scenario -> no live-binding
         // re-check entry -> Resolved is trusted as-is.
 
         let states = current_states(&ledger_root, Utc::now());
-        let key = (ProjectId::parse("app-a").unwrap(), ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap());
+        let key = (
+            ProjectId::parse("app-a").unwrap(),
+            ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap(),
+        );
         assert_eq!(states.get(&key), Some(&FoldedState::Resolved));
     }
 
@@ -197,17 +303,40 @@ mod tests {
         let tier = GitTier::new(&ledger_root);
 
         let expiry = Utc::now() + chrono::Duration::days(1);
-        let divergence = Divergence::new(DivergenceFields { envelope: Envelope::new(1, RecordKind::Divergence, Utc::now(), actor("reviewer")), project_id: ProjectId::parse("app-a").unwrap(), scenario_id: ScenarioId::parse("world.firstbuy-hotdeal.33").unwrap(), sha: Sha::parse("a".repeat(40)).unwrap(), status: DivergenceStatus::Deferred { reason: "waiting on upstream".to_string(), expiry }, run_seq: TotalOrder::new(1), round: 1, reviewer: "reviewer-1".into(), detail: "".into() });
+        let divergence = Divergence::new(DivergenceFields {
+            envelope: Envelope::new(1, RecordKind::Divergence, Utc::now(), actor("reviewer")),
+            project_id: ProjectId::parse("app-a").unwrap(),
+            scenario_id: ScenarioId::parse("world.firstbuy-hotdeal.33").unwrap(),
+            sha: Sha::parse("a".repeat(40)).unwrap(),
+            status: DivergenceStatus::Deferred {
+                reason: "waiting on upstream".to_string(),
+                expiry,
+            },
+            run_seq: TotalOrder::new(1),
+            round: 1,
+            reviewer: "reviewer-1".into(),
+            detail: String::new(),
+        });
         tier.write(&divergence).unwrap();
 
-        let key = (ProjectId::parse("app-a").unwrap(), ScenarioId::parse("world.firstbuy-hotdeal.33").unwrap());
+        let key = (
+            ProjectId::parse("app-a").unwrap(),
+            ScenarioId::parse("world.firstbuy-hotdeal.33").unwrap(),
+        );
 
         // Before expiry: still deferred.
         let before = current_states(&ledger_root, expiry - chrono::Duration::hours(1));
-        assert!(matches!(before.get(&key), Some(FoldedState::Deferred { .. })), "before: {before:?}");
+        assert!(
+            matches!(before.get(&key), Some(FoldedState::Deferred { .. })),
+            "before: {before:?}"
+        );
 
         // After expiry: resurfaces as still-divergent (never silently resolved).
         let after = current_states(&ledger_root, expiry + chrono::Duration::hours(1));
-        assert_eq!(after.get(&key), Some(&FoldedState::StillDivergent), "after: {after:?}");
+        assert_eq!(
+            after.get(&key),
+            Some(&FoldedState::StillDivergent),
+            "after: {after:?}"
+        );
     }
 }

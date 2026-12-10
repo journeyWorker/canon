@@ -29,5 +29,8 @@ pub fn script(shell: CompletionShell) -> CompletionReport {
     };
     let mut script = Vec::new();
     clap_complete::generate(target, &mut crate::cli::command(), "canon", &mut script);
-    CompletionReport { shell: name, script: String::from_utf8_lossy(&script).into_owned() }
+    CompletionReport {
+        shell: name,
+        script: String::from_utf8_lossy(&script).into_owned(),
+    }
 }

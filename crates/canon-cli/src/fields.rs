@@ -42,18 +42,72 @@ const STATE: &[&str] = &["unchanged", "waitingOn", "nextOmitted"];
 
 /// The outputs with `fields`: one per command, three for `export`.
 pub const OUTPUTS: &[Output] = &[
-    Output { command: "context", report: "ContextReport", records: "", keep: &[], split: &[] },
-    Output { command: "divergences list", report: "DivergenceListReport", records: "/items", keep: &["id", "projectId", "scenarioId"], split: &[] },
+    Output {
+        command: "context",
+        report: "ContextReport",
+        records: "",
+        keep: &[],
+        split: &[],
+    },
+    Output {
+        command: "divergences list",
+        report: "DivergenceListReport",
+        records: "/items",
+        keep: &["id", "projectId", "scenarioId"],
+        split: &[],
+    },
     // `export` answers one of three shapes, each its own output with its own `fields` (spec 6.10): the manifest has records to cut,
     // the other two are their own record, like `status`.
-    Output { command: "export", report: "ExportReport", records: "/records", keep: &[], split: &[] },
-    Output { command: "export", report: "ExportWrittenReport", records: "", keep: STATE, split: &[] },
-    Output { command: "export", report: "ExportPreviewReport", records: "", keep: STATE, split: &[] },
-    Output { command: "findings list", report: "FindingListReport", records: "/items", keep: &["id", "round", "seq"], split: &[] },
-    Output { command: "query", report: "QueryReport", records: "/records", keep: &[], split: &[] },
-    Output { command: "skills list", report: "GuideList", records: "/items", keep: &["id"], split: &[] },
+    Output {
+        command: "export",
+        report: "ExportReport",
+        records: "/records",
+        keep: &[],
+        split: &[],
+    },
+    Output {
+        command: "export",
+        report: "ExportWrittenReport",
+        records: "",
+        keep: STATE,
+        split: &[],
+    },
+    Output {
+        command: "export",
+        report: "ExportPreviewReport",
+        records: "",
+        keep: STATE,
+        split: &[],
+    },
+    Output {
+        command: "findings list",
+        report: "FindingListReport",
+        records: "/items",
+        keep: &["id", "round", "seq"],
+        split: &[],
+    },
+    Output {
+        command: "query",
+        report: "QueryReport",
+        records: "/records",
+        keep: &[],
+        split: &[],
+    },
+    Output {
+        command: "skills list",
+        report: "GuideList",
+        records: "/items",
+        keep: &["id"],
+        split: &[],
+    },
     // `status` is its own record, so the members every write adds to its report stay whatever is selected.
-    Output { command: "status", report: "StatusReport", records: "", keep: STATE, split: &[("inputs", &["digest", "files"])] },
+    Output {
+        command: "status",
+        report: "StatusReport",
+        records: "",
+        keep: STATE,
+        split: &[("inputs", &["digest", "files"])],
+    },
 ];
 
 /// An output's declaration with the schemas it was read from.
@@ -66,8 +120,13 @@ pub struct Resolved {
 
 /// The schema `node` stands for in `schemas`: itself, or the schema its `$ref` (`#/schemas/<Name>`) names.
 fn deref<'a>(schemas: &'a Map<String, Value>, node: &'a Value) -> &'a Value {
-    match node["$ref"].as_str().and_then(|reference| reference.strip_prefix("#/schemas/")) {
-        Some(name) => schemas.get(name).map_or(node, |schema| deref(schemas, schema)),
+    match node["$ref"]
+        .as_str()
+        .and_then(|reference| reference.strip_prefix("#/schemas/"))
+    {
+        Some(name) => schemas
+            .get(name)
+            .map_or(node, |schema| deref(schemas, schema)),
         None => node,
     }
 }
@@ -75,14 +134,18 @@ fn deref<'a>(schemas: &'a Map<String, Value>, node: &'a Value) -> &'a Value {
 /// The member names of the record at `records` (an RFC 6901 pointer through object members, the array of records at its
 /// end) of the schema `name` in `schemas`, in the order the schema declares them.
 fn member_names(schemas: &Map<String, Value>, name: &str, records: &str) -> Vec<String> {
-    let Some(mut node) = schemas.get(name).map(|schema| deref(schemas, schema)) else { return Vec::new() };
+    let Some(mut node) = schemas.get(name).map(|schema| deref(schemas, schema)) else {
+        return Vec::new();
+    };
     for member in records.split('/').skip(1) {
         node = deref(schemas, &node["properties"][member]);
     }
     if node["type"] == "array" || node.get("items").is_some() {
         node = deref(schemas, &node["items"]);
     }
-    node["properties"].as_object().map_or_else(Vec::new, |properties| properties.keys().cloned().collect())
+    node["properties"]
+        .as_object()
+        .map_or_else(Vec::new, |properties| properties.keys().cloned().collect())
 }
 
 /// The declaration of `output`: the members of its record schema, but the kept ones, are the selectable paths.
@@ -90,37 +153,62 @@ fn member_names(schemas: &Map<String, Value>, name: &str, records: &str) -> Vec<
 /// # Errors
 /// When the report has no schema, or a kept member is not one the record declares: a defect of [`OUTPUTS`].
 pub fn resolve(output: &Output) -> Result<Resolved, String> {
-    let report = crate::reports::rows_of(output.command).find(|row| row.name() == output.report).ok_or_else(|| format!("`{}` has no report `{}`", output.command, output.report))?.schema();
+    let report = crate::reports::rows_of(output.command)
+        .find(|row| row.name() == output.report)
+        .ok_or_else(|| format!("`{}` has no report `{}`", output.command, output.report))?
+        .schema();
     resolve_with(output, report.schema)
 }
 
 /// [`resolve`] against `schema`, the output's report schema already built.
 fn resolve_with(output: &Output, schema: Value) -> Result<Resolved, String> {
     let mut schemas = Map::new();
-    atip::project::add_schema(&mut schemas, output.report, schema).map_err(|problem| problem.clone())?;
+    atip::project::add_schema(&mut schemas, output.report, schema)?;
     let members = member_names(&schemas, output.report, output.records);
-    if let Some(missing) = output.keep.iter().find(|name| !members.iter().any(|member| member == *name)) {
-        return Err(format!("`{}` keeps `{missing}`, which its record does not declare", output.command));
+    if let Some(missing) = output
+        .keep
+        .iter()
+        .find(|name| !members.iter().any(|member| member == *name))
+    {
+        return Err(format!(
+            "`{}` keeps `{missing}`, which its record does not declare",
+            output.command
+        ));
     }
-    let spell = |name: &str| FieldPath::parse(name).map_or_else(|_| name.to_string(), |path| path.to_string());
+    let spell = |name: &str| {
+        FieldPath::parse(name).map_or_else(|_| name.to_string(), |path| path.to_string())
+    };
     let paths: Vec<String> = members
         .iter()
         .filter(|member| !output.keep.contains(&member.as_str()))
-        .flat_map(|member| match output.split.iter().find(|(name, _)| name == member) {
-            Some((name, children)) => children.iter().map(|child| spell(&format!("{name}.{child}"))).collect::<Vec<_>>(),
-            None => vec![spell(member)],
-        })
+        .flat_map(
+            |member| match output.split.iter().find(|(name, _)| name == member) {
+                Some((name, children)) => children
+                    .iter()
+                    .map(|child| spell(&format!("{name}.{child}")))
+                    .collect::<Vec<_>>(),
+                None => vec![spell(member)],
+            },
+        )
         .collect();
     let keep: Vec<String> = output.keep.iter().map(|name| spell(name)).collect();
-    let fields = Fields { records: output.records.to_string(), paths, keep, default: Vec::new() };
-    let declared = Declared::of_output(&fields, &schemas, &atip::doc::schema_ref(output.report)).map_err(|error| error.to_string())?;
+    let fields = Fields {
+        records: output.records.to_string(),
+        paths,
+        keep,
+        default: Vec::new(),
+    };
+    let declared = Declared::of_output(&fields, &schemas, &atip::doc::schema_ref(output.report))
+        .map_err(|error| error.to_string())?;
     Ok(Resolved { fields, declared })
 }
 
 /// Whether the output named `report` of `command` declares `fields`: its operation document then lists the selectable
 /// paths, read off the report's schema, so even a catalog that holds no other report schema builds this one.
 pub fn declares(command: &str, report: &str) -> bool {
-    OUTPUTS.iter().any(|output| output.command == command && output.report == report)
+    OUTPUTS
+        .iter()
+        .any(|output| output.command == command && output.report == report)
 }
 
 /// The `fields` the operation document of `command` publishes for the output named `report`, when it declares one, read off
@@ -129,8 +217,14 @@ pub fn declares(command: &str, report: &str) -> bool {
 /// # Panics
 /// When [`OUTPUTS`] is wrong for the report (`tests/atip_paging_fields.rs` finds it first).
 pub fn doc_for(command: &str, report: &str, schema: &Value) -> Option<Fields> {
-    let output = OUTPUTS.iter().find(|output| output.command == command && output.report == report)?;
-    Some(resolve_with(output, schema.clone()).unwrap_or_else(|problem| panic!("the `fields` of `canon {command}`: {problem}")).fields)
+    let output = OUTPUTS
+        .iter()
+        .find(|output| output.command == command && output.report == report)?;
+    Some(
+        resolve_with(output, schema.clone())
+            .unwrap_or_else(|problem| panic!("the `fields` of `canon {command}`: {problem}"))
+            .fields,
+    )
 }
 
 /// What a run projects: the plan of the projection (the kept paths), which `meta.fields` lists.
@@ -143,7 +237,10 @@ static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
 
 /// The projection this run applies to the `data` of its envelope, if `--fields` was given.
 pub fn active() -> Option<Active> {
-    ACTIVE.lock().expect("the projection slot is not poisoned").clone()
+    ACTIVE
+        .lock()
+        .expect("the projection slot is not poisoned")
+        .clone()
 }
 
 /// A valid `--fields` selection of `command`'s output, not yet applied to the envelope.
@@ -175,7 +272,11 @@ impl Chosen {
 /// # Errors
 /// `INPUT_INVALID`, `field` `/fields/<index>`, `expected` the selectable paths, for an item that is not a path or names a
 /// path the command does not declare or always keeps.
-pub fn choose(command: &str, raw: Option<&str>, hint: Option<&str>) -> Result<Option<Chosen>, CliError> {
+pub fn choose(
+    command: &str,
+    raw: Option<&str>,
+    hint: Option<&str>,
+) -> Result<Option<Chosen>, CliError> {
     choose_output(command, None, raw, hint)
 }
 
@@ -184,16 +285,38 @@ pub fn choose(command: &str, raw: Option<&str>, hint: Option<&str>) -> Result<Op
 ///
 /// # Errors
 /// As [`choose`].
-pub fn choose_output(command: &str, report: Option<&str>, raw: Option<&str>, hint: Option<&str>) -> Result<Option<Chosen>, CliError> {
+pub fn choose_output(
+    command: &str,
+    report: Option<&str>,
+    raw: Option<&str>,
+    hint: Option<&str>,
+) -> Result<Option<Chosen>, CliError> {
     // No selection is made without `--fields`: the declaration has no default (`Fields::default` is empty).
     let Some(raw) = raw else { return Ok(None) };
-    let Some(output) = OUTPUTS.iter().find(|output| output.command == command && report.is_none_or(|report| output.report == report)) else { return Ok(None) };
-    let resolved = resolve(output).unwrap_or_else(|problem| panic!("the `fields` of `canon {command}`: {problem}"));
+    let Some(output) = OUTPUTS.iter().find(|output| {
+        output.command == command && report.is_none_or(|report| output.report == report)
+    }) else {
+        return Ok(None);
+    };
+    let resolved = resolve(output)
+        .unwrap_or_else(|problem| panic!("the `fields` of `canon {command}`: {problem}"));
     let requested = atip::fields::split_list(raw);
-    let selection = resolved.declared.select(Some(requested.as_slice())).map_err(|error| refusal(command, error, hint))?;
+    let selection = resolved
+        .declared
+        .select(Some(requested.as_slice()))
+        .map_err(|error| refusal(command, error, hint))?;
     Ok(selection.map(|selection| {
-        let projection = Plan::new(&crate::spec::projection().catalog, &crate::spec::op_id(command), output.records, Some(&resolved.declared), Some(&selection), None);
-        Chosen { active: Active { projection } }
+        let projection = Plan::new(
+            &crate::spec::projection().catalog,
+            &crate::spec::op_id(command),
+            output.records,
+            Some(&resolved.declared),
+            Some(&selection),
+            None,
+        );
+        Chosen {
+            active: Active { projection },
+        }
     }))
 }
 
@@ -225,17 +348,27 @@ mod tests {
             let resolved = resolve(output).unwrap_or_else(|problem| panic!("{problem}"));
             assert!(!resolved.fields.paths.is_empty(), "{}", output.command);
             for kept in &resolved.fields.keep {
-                assert!(!resolved.fields.paths.contains(kept), "{}: {kept}", output.command);
+                assert!(
+                    !resolved.fields.paths.contains(kept),
+                    "{}: {kept}",
+                    output.command
+                );
             }
         }
     }
 
     #[test]
     fn a_path_in_the_old_case_style_is_refused_and_the_refusal_lists_the_declared_paths() {
-        let refused = choose("findings list", Some("resolution_sha"), None).expect_err("snake_case is not a path of a report");
+        let refused = choose("findings list", Some("resolution_sha"), None)
+            .expect_err("snake_case is not a path of a report");
         assert_eq!(refused.code(), "INPUT_INVALID");
         assert_eq!(refused.field_pointer(), Some("/fields/0"));
-        assert!(refused.expected_values().iter().any(|path| path == "resolutionSha"));
-        assert!(choose("findings list", Some("resolutionSha,summary"), None).expect("declared").is_some());
+        assert!(refused
+            .expected_values()
+            .iter()
+            .any(|path| path == "resolutionSha"));
+        assert!(choose("findings list", Some("resolutionSha,summary"), None)
+            .expect("declared")
+            .is_some());
     }
 }
