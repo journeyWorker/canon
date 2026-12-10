@@ -1,5 +1,7 @@
 # Surface — a-define-plan
 
+> Research record, values not updated
+
 **Vendor paths**: `vendors/addyosmani-agent-skills/skills/spec-driven-development/SKILL.md`, `vendors/addyosmani-agent-skills/skills/idea-refine/SKILL.md`, `vendors/addyosmani-agent-skills/skills/interview-me/SKILL.md`, `vendors/addyosmani-agent-skills/skills/planning-and-task-breakdown/SKILL.md`, `vendors/addyosmani-agent-skills/skills/constraint-driven-development/SKILL.md`, `vendors/addyosmani-agent-skills/skills/doubt-driven-development/SKILL.md`, `vendors/addyosmani-agent-skills/skills/source-driven-development/SKILL.md`, `vendors/addyosmani-agent-skills/skills/context-engineering/SKILL.md`, `vendors/addyosmani-agent-skills/skills/using-agent-skills/SKILL.md`, `vendors/addyosmani-agent-skills/commands/`, `vendors/addyosmani-agent-skills/_vendor_claude/c…
 **Scale**: 18 primary skill/command entry files, approximately 2.5k LOC, plus supporting references, scripts, hooks, fixtures, and evals.
 **Primary language(s)**: Markdown and TOML; shell scripts and JavaScript support the pack.

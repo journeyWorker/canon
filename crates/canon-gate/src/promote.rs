@@ -232,7 +232,9 @@ impl Promoted {
     /// The `(role, surface)` partition's surface half, or `None` as
     /// above.
     pub fn surface(&self) -> Option<&str> {
-        self.assigned.as_ref().map(|assigned| assigned.surface.as_str())
+        self.assigned
+            .as_ref()
+            .map(|assigned| assigned.surface.as_str())
     }
 
     /// This candidate's operator-facing label: the kind, then the
@@ -246,7 +248,13 @@ impl Promoted {
     /// assignment to the operator reading it.
     pub fn label(&self) -> String {
         match &self.assigned {
-            Some(assigned) => format!("{} {}/{} run_seq={}", self.kind.as_str(), assigned.role.as_str(), assigned.surface, assigned.run_seq),
+            Some(assigned) => format!(
+                "{} {}/{} run_seq={}",
+                self.kind.as_str(),
+                assigned.role.as_str(),
+                assigned.surface,
+                assigned.run_seq
+            ),
             None => self.kind.as_str().to_string(),
         }
     }
@@ -325,11 +333,20 @@ fn staging_candidate_id(staged_body: &serde_json::Value) -> String {
 /// One function so the write path and the identity it records can never
 /// disagree — the whole recovery guarantee rests on a later call being
 /// able to find, by that field, the record an earlier call wrote here.
-fn committed_body(staged_body: &serde_json::Value, run_seq: u64, staging_id: &str) -> serde_json::Value {
+fn committed_body(
+    staged_body: &serde_json::Value,
+    run_seq: u64,
+    staging_id: &str,
+) -> serde_json::Value {
     let mut body = staged_body.clone();
-    let object = body.as_object_mut().expect("an EvidenceRecord's raw body is always a JSON object");
+    let object = body
+        .as_object_mut()
+        .expect("an EvidenceRecord's raw body is always a JSON object");
     object.insert("run_seq".to_string(), serde_json::json!(run_seq));
-    object.insert(STAGING_ID_KEY.to_string(), serde_json::Value::String(staging_id.to_string()));
+    object.insert(
+        STAGING_ID_KEY.to_string(),
+        serde_json::Value::String(staging_id.to_string()),
+    );
     body
 }
 
@@ -369,7 +386,12 @@ fn partition_key(record: &EvidenceRecord) -> Option<(RoleId, String)> {
         .scenario_id
         .as_ref()
         .map(canon_model::ScenarioId::surface_key)
-        .or_else(|| record.task_id.as_ref().map(|task_id| task_id.change_id().to_string()))?;
+        .or_else(|| {
+            record
+                .task_id
+                .as_ref()
+                .map(|task_id| task_id.change_id().to_string())
+        })?;
     Some((role, surface))
 }
 
@@ -389,7 +411,9 @@ fn subject_of(record: &EvidenceRecord) -> String {
 }
 
 fn refuse(subject: impl Into<String>, detail: impl Into<String>) -> Refused {
-    Refused { violation: Violation::new(FailureClass::MalformedEvidence, subject, detail) }
+    Refused {
+        violation: Violation::new(FailureClass::MalformedEvidence, subject, detail),
+    }
 }
 
 /// What promotion has to ASSIGN a staged candidate before its body can
@@ -511,10 +535,18 @@ pub const STAGED_KINDS: [StagedKind; 3] = [
     // s43: a review finding. Natural key `{change_id}__{round}__{seq}`,
     // complete at authoring time — nothing for promotion to assign, and
     // exactly one record allowed to claim it.
-    StagedKind { kind: RecordKind::Finding, assignment: StagedAssignment::Nothing, natural_key: NaturalKeyRule::Unique },
+    StagedKind {
+        kind: RecordKind::Finding,
+        assignment: StagedAssignment::Nothing,
+        natural_key: NaturalKeyRule::Unique,
+    },
     // 0.23: a divergence, staged like evidence and promoted with a
     // `run_seq` per `(project_id, role, surface)`.
-    StagedKind { kind: RecordKind::Divergence, assignment: StagedAssignment::RunSeqPerProjectRoleSurface, natural_key: NaturalKeyRule::Versioned },
+    StagedKind {
+        kind: RecordKind::Divergence,
+        assignment: StagedAssignment::RunSeqPerProjectRoleSurface,
+        natural_key: NaturalKeyRule::Versioned,
+    },
 ];
 
 /// Promote every well-formed `_staging/` candidate of every kind in
@@ -561,10 +593,21 @@ pub const STAGED_KINDS: [StagedKind; 3] = [
 /// into the SAME report, so one call's outcome is one report an
 /// operator reads per kind ([`Promoted::kind`]) — never one report per
 /// kind the caller has to remember to ask for.
-pub fn promote(staging: &GitTier, committed: &GitTier, dry_run: bool) -> Result<PromoteReport, StoreError> {
+pub fn promote(
+    staging: &GitTier,
+    committed: &GitTier,
+    dry_run: bool,
+) -> Result<PromoteReport, StoreError> {
     let mut report = PromoteReport::default();
     for staged_kind in STAGED_KINDS {
-        promote_kind(staged_kind, staging, committed, Scope::All, dry_run, &mut report)?;
+        promote_kind(
+            staged_kind,
+            staging,
+            committed,
+            Scope::All,
+            dry_run,
+            &mut report,
+        )?;
     }
     Ok(report)
 }
@@ -585,15 +628,32 @@ pub fn promote(staging: &GitTier, committed: &GitTier, dry_run: bool) -> Result<
 /// `promoted`/`recovered`/`refused`. A path outside every
 /// [`STAGED_KINDS`] directory, or one nothing is staged at, is a
 /// refusal naming the path.
-pub fn promote_staged(staging: &GitTier, committed: &GitTier, relative: &Path) -> Result<PromoteReport, StoreError> {
+pub fn promote_staged(
+    staging: &GitTier,
+    committed: &GitTier,
+    relative: &Path,
+) -> Result<PromoteReport, StoreError> {
     let mut report = PromoteReport::default();
     let subject = relative.display().to_string();
-    let kind_segment = relative.components().next().and_then(|component| component.as_os_str().to_str());
-    let Some(staged_kind) = STAGED_KINDS.into_iter().find(|staged| kind_segment == Some(format!("kind={}", staged.kind.as_str()).as_str())) else {
+    let kind_segment = relative
+        .components()
+        .next()
+        .and_then(|component| component.as_os_str().to_str());
+    let Some(staged_kind) = STAGED_KINDS
+        .into_iter()
+        .find(|staged| kind_segment == Some(format!("kind={}", staged.kind.as_str()).as_str()))
+    else {
         report.refused.push(refuse(subject, "not under a promotable kind's staging directory (`kind=<kind>/` for a kind in STAGED_KINDS)"));
         return Ok(report);
     };
-    promote_kind(staged_kind, staging, committed, Scope::One(relative), false, &mut report)?;
+    promote_kind(
+        staged_kind,
+        staging,
+        committed,
+        Scope::One(relative),
+        false,
+        &mut report,
+    )?;
     Ok(report)
 }
 
@@ -609,11 +669,24 @@ enum Scope<'a> {
 
 /// Promote `staged_kind`'s candidates in `scope` — the one branch on
 /// [`StagedAssignment`] both entry points share.
-fn promote_kind(staged_kind: StagedKind, staging: &GitTier, committed: &GitTier, scope: Scope<'_>, dry_run: bool, report: &mut PromoteReport) -> Result<(), StoreError> {
+fn promote_kind(
+    staged_kind: StagedKind,
+    staging: &GitTier,
+    committed: &GitTier,
+    scope: Scope<'_>,
+    dry_run: bool,
+    report: &mut PromoteReport,
+) -> Result<(), StoreError> {
     match staged_kind.assignment {
-        StagedAssignment::RunSeqPerRoleSurface => promote_with_run_seq(staging, committed, scope, dry_run, report),
-        StagedAssignment::RunSeqPerProjectRoleSurface => promote_divergences(staging, committed, scope, dry_run, report),
-        StagedAssignment::Nothing => promote_verbatim(staged_kind, staging, committed, scope, dry_run, report),
+        StagedAssignment::RunSeqPerRoleSurface => {
+            promote_with_run_seq(staging, committed, scope, dry_run, report)
+        }
+        StagedAssignment::RunSeqPerProjectRoleSurface => {
+            promote_divergences(staging, committed, scope, dry_run, report)
+        }
+        StagedAssignment::Nothing => {
+            promote_verbatim(staged_kind, staging, committed, scope, dry_run, report)
+        }
     }
 }
 
@@ -621,7 +694,11 @@ fn promote_kind(staged_kind: StagedKind, staging: &GitTier, committed: &GitTier,
 /// for each malformed one — the module doc's re-validation guarantee:
 /// both arms validate through the staging tier's own read path, so a
 /// candidate the gate's read would reject never reaches a write.
-fn staged_in_scope(staging: &GitTier, kind: RecordKind, scope: Scope<'_>) -> Result<(Vec<RawRecord>, Vec<Refused>), StoreError> {
+fn staged_in_scope(
+    staging: &GitTier,
+    kind: RecordKind,
+    scope: Scope<'_>,
+) -> Result<(Vec<RawRecord>, Vec<Refused>), StoreError> {
     match scope {
         Scope::All => {
             let staged = staging.read(&TierQuery::kind(kind))?;
@@ -731,7 +808,9 @@ fn promote_verbatim(
     // archived must be recognised as already committed (0.23 D2).
     for raw in committed.read_history(kind)?.records {
         let relative = expected_relative_path(kind, &raw.0).map_err(StoreError::Layout)?;
-        let natural_key = resolve_partition(kind, &raw.0).map_err(StoreError::Layout)?.natural_key;
+        let natural_key = resolve_partition(kind, &raw.0)
+            .map_err(StoreError::Layout)?
+            .natural_key;
         committed_versions.push((natural_key, relative.clone(), raw.clone()));
         committed_by_path.insert(relative, raw);
     }
@@ -755,7 +834,16 @@ fn promote_verbatim(
         committed_versions,
         |(key, _, _)| key.clone(),
         |(_, _, raw)| record_at(raw),
-        |(_, _, raw)| u32::try_from(raw.0.get("schema").and_then(serde_json::Value::as_u64).unwrap_or(0) & u64::from(u32::MAX)).expect("masked to 32 bits"),
+        |(_, _, raw)| {
+            u32::try_from(
+                raw.0
+                    .get("schema")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(0)
+                    & u64::from(u32::MAX),
+            )
+            .expect("masked to 32 bits")
+        },
         |(_, relative, _)| relative.to_str().unwrap_or_default(),
     )
     .into_iter()
@@ -769,12 +857,19 @@ fn promote_verbatim(
     let mut candidates: Vec<(PathBuf, String, RawRecord)> = Vec::with_capacity(staged.len());
     for raw in staged {
         let relative = expected_relative_path(kind, &raw.0).map_err(StoreError::Layout)?;
-        let natural_key = resolve_partition(kind, &raw.0).map_err(StoreError::Layout)?.natural_key;
+        let natural_key = resolve_partition(kind, &raw.0)
+            .map_err(StoreError::Layout)?
+            .natural_key;
         candidates.push((relative, natural_key, raw));
     }
     // The typed name components in table order, then the body digest (R5):
     // never the order the staging directory happened to scan in.
-    candidates.sort_by_cached_key(|(_, _, raw)| (canon_model::layout::components(kind, &raw.0).unwrap_or_default(), content_digest(&raw.0)));
+    candidates.sort_by_cached_key(|(_, _, raw)| {
+        (
+            canon_model::layout::components(kind, &raw.0).unwrap_or_default(),
+            content_digest(&raw.0),
+        )
+    });
 
     // Natural keys this call has itself claimed. Tracked even under
     // `dry_run`, so the PLAN reports the same refusals a real run would
@@ -788,11 +883,18 @@ fn promote_verbatim(
         // matter — the read proves a consumer can see it, the equality
         // proves it is THIS record and not something else that resolved
         // to the same path.
-        if committed_by_path.get(&relative).is_some_and(|existing| existing.0 == raw.0) {
+        if committed_by_path
+            .get(&relative)
+            .is_some_and(|existing| existing.0 == raw.0)
+        {
             if !dry_run {
                 std::fs::remove_file(staging.root().join(&relative))?;
             }
-            report.recovered.push(Promoted { kind, assigned: None, target: relative });
+            report.recovered.push(Promoted {
+                kind,
+                assigned: None,
+                target: relative,
+            });
             continue;
         }
 
@@ -827,7 +929,8 @@ fn promote_verbatim(
                 // defined order between them, and picking by sorted path
                 // would be the meaningless judgement the refusal below
                 // exists to avoid.
-                let superseding = !claimed_here.contains(&natural_key) && is_disposition_transition(kind, &raw, occupant, committed);
+                let superseding = !claimed_here.contains(&natural_key)
+                    && is_disposition_transition(kind, &raw, occupant, committed);
                 if !superseding {
                     // WHICH copy commits is the sorted-path order above:
                     // deterministic, and deliberately meaningless. The pick
@@ -874,7 +977,11 @@ fn promote_verbatim(
             committed_by_key.insert(natural_key.clone(), relative.clone());
             claimed_here.insert(natural_key);
         }
-        report.promoted.push(Promoted { kind, assigned: None, target: relative });
+        report.promoted.push(Promoted {
+            kind,
+            assigned: None,
+            target: relative,
+        });
     }
     Ok(())
 }
@@ -909,7 +1016,12 @@ fn record_at(raw: &RawRecord) -> DateTime<Utc> {
 /// not read what is already there" is the safe direction: the
 /// alternative admits a second body at one identity on the strength of
 /// a failed read.
-fn is_disposition_transition(kind: RecordKind, candidate: &RawRecord, occupant_relative: &Path, committed: &GitTier) -> bool {
+fn is_disposition_transition(
+    kind: RecordKind,
+    candidate: &RawRecord,
+    occupant_relative: &Path,
+    committed: &GitTier,
+) -> bool {
     if kind != RecordKind::Finding {
         return false;
     }
@@ -919,9 +1031,10 @@ fn is_disposition_transition(kind: RecordKind, candidate: &RawRecord, occupant_r
     let Ok(occupant_body) = serde_json::from_str::<serde_json::Value>(&text) else {
         return false;
     };
-    let (Ok(new), Ok(old)) =
-        (serde_json::from_value::<canon_model::Finding>(candidate.0.clone()), serde_json::from_value::<canon_model::Finding>(occupant_body))
-    else {
+    let (Ok(new), Ok(old)) = (
+        serde_json::from_value::<canon_model::Finding>(candidate.0.clone()),
+        serde_json::from_value::<canon_model::Finding>(occupant_body),
+    ) else {
         return false;
     };
     new.is_disposition_transition_of(&old)
@@ -959,8 +1072,14 @@ fn obstruction_at(absolute: &Path) -> Option<String> {
     match std::fs::read(absolute) {
         Err(e) => Some(format!("a file that cannot be read ({e})")),
         Ok(bytes) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
-            Err(e) => Some(format!("{} bytes that are not valid JSON ({e}) — a truncated or torn write", bytes.len())),
-            Ok(_) => Some("JSON that the committed tier's own read REJECTED as malformed or misfiled".to_string()),
+            Err(e) => Some(format!(
+                "{} bytes that are not valid JSON ({e}) — a truncated or torn write",
+                bytes.len()
+            )),
+            Ok(_) => Some(
+                "JSON that the committed tier's own read REJECTED as malformed or misfiled"
+                    .to_string(),
+            ),
         },
     }
 }
@@ -986,14 +1105,27 @@ fn obstruction_at(absolute: &Path) -> Option<String> {
 /// something unreadable. No `Path::exists` appears on this path at all;
 /// staging is removed only after this call's own successful
 /// `committed.write`, or after a VALIDATED prior commit was found.
-fn promote_with_run_seq(staging: &GitTier, committed: &GitTier, scope: Scope<'_>, dry_run: bool, report: &mut PromoteReport) -> Result<(), StoreError> {
+fn promote_with_run_seq(
+    staging: &GitTier,
+    committed: &GitTier,
+    scope: Scope<'_>,
+    dry_run: bool,
+    report: &mut PromoteReport,
+) -> Result<(), StoreError> {
     // Malformed/misfiled staging candidates never reach run_seq
     // assignment at all (module doc's re-validation guarantee).
     let (staged, malformed) = staged_in_scope(staging, RecordKind::Evidence, scope)?;
     report.refused.extend(malformed);
 
     let mut index = EvidenceIndex::read(committed)?;
-    promote_evidence_candidates(staging, &mut index, staged, dry_run, &mut |write| committed.write(write), report)
+    promote_evidence_candidates(
+        staging,
+        &mut index,
+        staged,
+        dry_run,
+        &mut |write| committed.write(write),
+        report,
+    )
 }
 
 /// What promotion reads off the committed evidence history: the highest
@@ -1026,25 +1158,50 @@ impl EvidenceIndex {
         let mut next_seq: HashMap<(RoleId, String), u64> = HashMap::new();
         let mut already_committed: HashMap<String, RecoveredCommit> = HashMap::new();
         for raw in &committed_read.records {
-            let Ok(record) = <EvidenceRecord as serde::Deserialize>::deserialize(&raw.0) else { continue };
-            let Some(key) = partition_key(&record) else { continue };
-            let Some(seq) = raw.0.get("run_seq").and_then(serde_json::Value::as_u64) else { continue };
+            let Ok(record) = <EvidenceRecord as serde::Deserialize>::deserialize(&raw.0) else {
+                continue;
+            };
+            let Some(key) = partition_key(&record) else {
+                continue;
+            };
+            let Some(seq) = raw.0.get("run_seq").and_then(serde_json::Value::as_u64) else {
+                continue;
+            };
             let slot = next_seq.entry(key).or_insert(0);
             *slot = (*slot).max(seq);
 
-            let Some(staging_id) = raw.0.get(STAGING_ID_KEY).and_then(serde_json::Value::as_str) else { continue };
+            let Some(staging_id) = raw
+                .0
+                .get(STAGING_ID_KEY)
+                .and_then(serde_json::Value::as_str)
+            else {
+                continue;
+            };
             // LOWEST `run_seq` wins when one identity somehow appears twice
             // (a corpus that already carries duplicates from before this
             // recovery existed): the earliest commit is the original, and
             // "earliest" is a total order over the data rather than an
             // artifact of directory-walk order.
-            if already_committed.get(staging_id).is_some_and(|existing| existing.run_seq <= seq) {
+            if already_committed
+                .get(staging_id)
+                .is_some_and(|existing| existing.run_seq <= seq)
+            {
                 continue;
             }
-            let target = expected_relative_path(RecordKind::Evidence, &raw.0).map_err(StoreError::Layout)?;
-            already_committed.insert(staging_id.to_string(), RecoveredCommit { run_seq: seq, target });
+            let target =
+                expected_relative_path(RecordKind::Evidence, &raw.0).map_err(StoreError::Layout)?;
+            already_committed.insert(
+                staging_id.to_string(),
+                RecoveredCommit {
+                    run_seq: seq,
+                    target,
+                },
+            );
         }
-        Ok(Self { next_seq, already_committed })
+        Ok(Self {
+            next_seq,
+            already_committed,
+        })
     }
 }
 
@@ -1076,7 +1233,13 @@ fn promote_evidence_candidates(
             }
         }
     }
-    candidates.sort_by_cached_key(|(record, raw)| (subject_of(record), canon_model::layout::components(RecordKind::Evidence, &raw.0).unwrap_or_default(), content_digest(&raw.0)));
+    candidates.sort_by_cached_key(|(record, raw)| {
+        (
+            subject_of(record),
+            canon_model::layout::components(RecordKind::Evidence, &raw.0).unwrap_or_default(),
+            content_digest(&raw.0),
+        )
+    });
 
     for (record, raw) in candidates {
         let subject = subject_of(&record);
@@ -1102,25 +1265,34 @@ fn promote_evidence_candidates(
             // consuming a `run_seq`, which would also shift every later
             // candidate in this batch.
             if !dry_run {
-                let staging_relative = expected_relative_path(RecordKind::Evidence, &raw.0).map_err(StoreError::Layout)?;
+                let staging_relative = expected_relative_path(RecordKind::Evidence, &raw.0)
+                    .map_err(StoreError::Layout)?;
                 std::fs::remove_file(staging.root().join(&staging_relative))?;
             }
             report.recovered.push(Promoted {
                 kind: RecordKind::Evidence,
-                assigned: Some(RunSeqAssignment { role, surface, run_seq: existing.run_seq }),
+                assigned: Some(RunSeqAssignment {
+                    role,
+                    surface,
+                    run_seq: existing.run_seq,
+                }),
                 target: existing.target.clone(),
             });
             continue;
         }
 
         let seq = {
-            let slot = index.next_seq.entry((role.clone(), surface.clone())).or_insert(0);
+            let slot = index
+                .next_seq
+                .entry((role.clone(), surface.clone()))
+                .or_insert(0);
             *slot += 1;
             *slot
         };
 
         let body = committed_body(&raw.0, seq, &staging_id);
-        let target = expected_relative_path(RecordKind::Evidence, &body).map_err(StoreError::Layout)?;
+        let target =
+            expected_relative_path(RecordKind::Evidence, &body).map_err(StoreError::Layout)?;
 
         if !dry_run {
             commit(&RawWrite(RawRecord(body)))?;
@@ -1128,14 +1300,25 @@ fn promote_evidence_candidates(
             // record above is committed and the staging file survives. A
             // retry then finds `staging_id` in `already_committed` and
             // takes the recovery branch instead of promoting again.
-            let staging_relative = expected_relative_path(RecordKind::Evidence, &raw.0).map_err(StoreError::Layout)?;
+            let staging_relative =
+                expected_relative_path(RecordKind::Evidence, &raw.0).map_err(StoreError::Layout)?;
             std::fs::remove_file(staging.root().join(&staging_relative))?;
-            index.already_committed.insert(staging_id, RecoveredCommit { run_seq: seq, target: target.clone() });
+            index.already_committed.insert(
+                staging_id,
+                RecoveredCommit {
+                    run_seq: seq,
+                    target: target.clone(),
+                },
+            );
         }
 
         report.promoted.push(Promoted {
             kind: RecordKind::Evidence,
-            assigned: Some(RunSeqAssignment { role, surface, run_seq: seq }),
+            assigned: Some(RunSeqAssignment {
+                role,
+                surface,
+                run_seq: seq,
+            }),
             target,
         });
     }
@@ -1174,7 +1357,12 @@ pub struct EvidencePromoter<'a> {
 
 impl<'a> EvidencePromoter<'a> {
     pub fn new(staging: &'a GitTier, committed: &'a GitTier) -> Self {
-        Self { staging, committed, index: None, last: None }
+        Self {
+            staging,
+            committed,
+            index: None,
+            last: None,
+        }
     }
 
     /// Promote the one staged record at staging-relative `relative`.
@@ -1182,11 +1370,17 @@ impl<'a> EvidencePromoter<'a> {
     /// own route.
     pub fn promote(&mut self, relative: &Path) -> Result<PromoteReport, StoreError> {
         let kind_dir = format!("kind={}", RecordKind::Evidence.as_str());
-        if relative.components().next().and_then(|component| component.as_os_str().to_str()) != Some(kind_dir.as_str()) {
+        if relative
+            .components()
+            .next()
+            .and_then(|component| component.as_os_str().to_str())
+            != Some(kind_dir.as_str())
+        {
             return promote_staged(self.staging, self.committed, relative);
         }
         let mut report = PromoteReport::default();
-        let (staged, malformed) = staged_in_scope(self.staging, RecordKind::Evidence, Scope::One(relative))?;
+        let (staged, malformed) =
+            staged_in_scope(self.staging, RecordKind::Evidence, Scope::One(relative))?;
         report.refused.extend(malformed);
         let committed = self.committed;
         let index = match &mut self.index {
@@ -1214,8 +1408,13 @@ impl<'a> EvidencePromoter<'a> {
     /// stderr like [`Tier::write`]'s own, for the next append or `canon
     /// ledger compact` to finish.
     pub fn archive(self) {
-        let Some((written, location)) = self.last else { return };
-        if let Err(e) = self.committed.archive_after_write(RecordKind::Evidence, &written) {
+        let Some((written, location)) = self.last else {
+            return;
+        };
+        if let Err(e) = self
+            .committed
+            .archive_after_write(RecordKind::Evidence, &written)
+        {
             eprintln!("canon: wrote {location} but could not archive the versions it supersedes ({e}); `canon ledger compact` moves them");
         }
     }
@@ -1229,7 +1428,11 @@ pub const UNASSIGNED_RUN_SEQ: u64 = 0;
 /// (module doc). `None` when it carries no `actor.role` at all: such a
 /// record cannot be promoted under this scheme.
 fn divergence_partition_key(record: &Divergence) -> Option<(ProjectId, RoleId, String)> {
-    Some((record.project_id.clone(), record.envelope.actor.role.clone()?, record.scenario_id.surface_key()))
+    Some((
+        record.project_id.clone(),
+        record.envelope.actor.role.clone()?,
+        record.scenario_id.surface_key(),
+    ))
 }
 
 /// Promote the staged `Divergence` candidates in `scope`: `1 +
@@ -1237,7 +1440,13 @@ fn divergence_partition_key(record: &Divergence) -> Option<(ProjectId, RoleId, S
 /// tier, the `staging_id` recovery [`promote_with_run_seq`] has, and a
 /// refusal (never consuming a `run_seq`) for a candidate with no
 /// derivable partition key.
-fn promote_divergences(staging: &GitTier, committed: &GitTier, scope: Scope<'_>, dry_run: bool, report: &mut PromoteReport) -> Result<(), StoreError> {
+fn promote_divergences(
+    staging: &GitTier,
+    committed: &GitTier,
+    scope: Scope<'_>,
+    dry_run: bool,
+    report: &mut PromoteReport,
+) -> Result<(), StoreError> {
     let (staged, malformed) = staged_in_scope(staging, RecordKind::Divergence, scope)?;
     report.refused.extend(malformed);
 
@@ -1248,18 +1457,38 @@ fn promote_divergences(staging: &GitTier, committed: &GitTier, scope: Scope<'_>,
     let mut next_seq: HashMap<(ProjectId, RoleId, String), u64> = HashMap::new();
     let mut already_committed: HashMap<String, RecoveredCommit> = HashMap::new();
     for raw in &committed_read.records {
-        let Ok(record) = serde_json::from_value::<Divergence>(raw.0.clone()) else { continue };
-        let Some(key) = divergence_partition_key(&record) else { continue };
+        let Ok(record) = serde_json::from_value::<Divergence>(raw.0.clone()) else {
+            continue;
+        };
+        let Some(key) = divergence_partition_key(&record) else {
+            continue;
+        };
         let seq = record.run_seq.get();
         let slot = next_seq.entry(key).or_insert(0);
         *slot = (*slot).max(seq);
 
-        let Some(staging_id) = raw.0.get(STAGING_ID_KEY).and_then(serde_json::Value::as_str) else { continue };
-        if already_committed.get(staging_id).is_some_and(|existing| existing.run_seq <= seq) {
+        let Some(staging_id) = raw
+            .0
+            .get(STAGING_ID_KEY)
+            .and_then(serde_json::Value::as_str)
+        else {
+            continue;
+        };
+        if already_committed
+            .get(staging_id)
+            .is_some_and(|existing| existing.run_seq <= seq)
+        {
             continue;
         }
-        let target = expected_relative_path(RecordKind::Divergence, &raw.0).map_err(StoreError::Layout)?;
-        already_committed.insert(staging_id.to_string(), RecoveredCommit { run_seq: seq, target });
+        let target =
+            expected_relative_path(RecordKind::Divergence, &raw.0).map_err(StoreError::Layout)?;
+        already_committed.insert(
+            staging_id.to_string(),
+            RecoveredCommit {
+                run_seq: seq,
+                target,
+            },
+        );
     }
 
     let mut candidates: Vec<(Divergence, RawRecord)> = Vec::new();
@@ -1269,7 +1498,14 @@ fn promote_divergences(staging: &GitTier, committed: &GitTier, scope: Scope<'_>,
             Err(e) => report.refused.push(refuse("<staging>", format!("candidate re-parse failed after passing the staging read's own validation: {e}"))),
         }
     }
-    candidates.sort_by_cached_key(|(record, raw)| (record.project_id.clone(), record.scenario_id.clone(), record.round, content_digest(&raw.0)));
+    candidates.sort_by_cached_key(|(record, raw)| {
+        (
+            record.project_id.clone(),
+            record.scenario_id.clone(),
+            record.round,
+            content_digest(&raw.0),
+        )
+    });
 
     for (record, raw) in candidates {
         let subject = record.scenario_id.to_string();
@@ -1278,7 +1514,8 @@ fn promote_divergences(staging: &GitTier, committed: &GitTier, scope: Scope<'_>,
             continue;
         };
         let staging_id = staging_candidate_id(&raw.0);
-        let staging_relative = expected_relative_path(RecordKind::Divergence, &raw.0).map_err(StoreError::Layout)?;
+        let staging_relative =
+            expected_relative_path(RecordKind::Divergence, &raw.0).map_err(StoreError::Layout)?;
 
         if let Some(existing) = already_committed.get(&staging_id) {
             if !dry_run {
@@ -1286,7 +1523,11 @@ fn promote_divergences(staging: &GitTier, committed: &GitTier, scope: Scope<'_>,
             }
             report.recovered.push(Promoted {
                 kind: RecordKind::Divergence,
-                assigned: Some(RunSeqAssignment { role: key.1, surface: key.2, run_seq: existing.run_seq }),
+                assigned: Some(RunSeqAssignment {
+                    role: key.1,
+                    surface: key.2,
+                    run_seq: existing.run_seq,
+                }),
                 target: existing.target.clone(),
             });
             continue;
@@ -1298,22 +1539,43 @@ fn promote_divergences(staging: &GitTier, committed: &GitTier, scope: Scope<'_>,
             *slot
         };
         let body = committed_body(&raw.0, seq, &staging_id);
-        let target = expected_relative_path(RecordKind::Divergence, &body).map_err(StoreError::Layout)?;
+        let target =
+            expected_relative_path(RecordKind::Divergence, &body).map_err(StoreError::Layout)?;
         if !dry_run {
             committed.write(&RawWrite(RawRecord(body)))?;
             std::fs::remove_file(staging.root().join(&staging_relative))?;
         }
-        report.promoted.push(Promoted { kind: RecordKind::Divergence, assigned: Some(RunSeqAssignment { role: key.1, surface: key.2, run_seq: seq }), target });
+        report.promoted.push(Promoted {
+            kind: RecordKind::Divergence,
+            assigned: Some(RunSeqAssignment {
+                role: key.1,
+                surface: key.2,
+                run_seq: seq,
+            }),
+            target,
+        });
     }
     Ok(())
 }
 
 /// Promote only the staged `kind` candidates: what `canon gate
 /// promote --kind divergence` runs, the batch of [`promote`] narrowed to one family.
-pub fn promote_only(kind: RecordKind, staging: &GitTier, committed: &GitTier, dry_run: bool) -> Result<PromoteReport, StoreError> {
+pub fn promote_only(
+    kind: RecordKind,
+    staging: &GitTier,
+    committed: &GitTier,
+    dry_run: bool,
+) -> Result<PromoteReport, StoreError> {
     let mut report = PromoteReport::default();
     if let Some(staged_kind) = STAGED_KINDS.into_iter().find(|staged| staged.kind == kind) {
-        promote_kind(staged_kind, staging, committed, Scope::All, dry_run, &mut report)?;
+        promote_kind(
+            staged_kind,
+            staging,
+            committed,
+            Scope::All,
+            dry_run,
+            &mut report,
+        )?;
     }
     Ok(report)
 }
@@ -1328,12 +1590,20 @@ mod tests {
 
     fn tiers(dir: &TempDir) -> (GitTier, GitTier) {
         let ledger_root = dir.path().join(".canon").join("ledger");
-        (GitTier::new(ledger_root.join("_staging")), GitTier::new(ledger_root))
+        (
+            GitTier::new(ledger_root.join("_staging")),
+            GitTier::new(ledger_root),
+        )
     }
 
     fn evidence(role: &str, scenario_id: Option<&str>) -> EvidenceRecord {
         EvidenceRecord::new(
-            Envelope::new(1, RecordKind::Evidence, chrono::Utc::now(), Actor::new("test-agent", RoleId::parse(role).unwrap())),
+            Envelope::new(
+                1,
+                RecordKind::Evidence,
+                chrono::Utc::now(),
+                Actor::new("test-agent", RoleId::parse(role).unwrap()),
+            ),
             None,
             scenario_id.map(|s| ScenarioId::parse(s).unwrap()),
             None,
@@ -1343,7 +1613,12 @@ mod tests {
 
     fn finding(change_id: &str, round: u32, seq: u32) -> canon_model::Finding {
         canon_model::Finding::new(
-            Envelope::new(1, RecordKind::Finding, chrono::Utc::now(), Actor::new("reviewer-1", RoleId::parse("reviewer").unwrap())),
+            Envelope::new(
+                1,
+                RecordKind::Finding,
+                chrono::Utc::now(),
+                Actor::new("reviewer-1", RoleId::parse("reviewer").unwrap()),
+            ),
             canon_model::ChangeId::parse(change_id).unwrap(),
             round,
             seq,
@@ -1366,28 +1641,71 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let (staging, committed) = tiers(&dir);
 
-        staging.write(&finding("s43-findings-are-records", 1, 1)).unwrap();
-        staging.write(&finding("s43-findings-are-records", 1, 2)).unwrap();
-        staging.write(&evidence("implementer", Some("world.firstbuy-hotdeal.14"))).unwrap();
+        staging
+            .write(&finding("s43-findings-are-records", 1, 1))
+            .unwrap();
+        staging
+            .write(&finding("s43-findings-are-records", 1, 2))
+            .unwrap();
+        staging
+            .write(&evidence("implementer", Some("world.firstbuy-hotdeal.14")))
+            .unwrap();
 
         let report = promote(&staging, &committed, false).unwrap();
         assert!(report.is_clean(), "refused: {:?}", report.refused);
 
         // One report, readable per kind — the property `canon gate
         // promote`'s tally line is printed from.
-        let findings: Vec<&Promoted> = report.promoted.iter().filter(|p| p.kind == RecordKind::Finding).collect();
-        assert_eq!(findings.len(), 2, "both findings promoted: {:?}", report.promoted);
-        assert_eq!(report.promoted.iter().filter(|p| p.kind == RecordKind::Evidence).count(), 1);
+        let findings: Vec<&Promoted> = report
+            .promoted
+            .iter()
+            .filter(|p| p.kind == RecordKind::Finding)
+            .collect();
+        assert_eq!(
+            findings.len(),
+            2,
+            "both findings promoted: {:?}",
+            report.promoted
+        );
+        assert_eq!(
+            report
+                .promoted
+                .iter()
+                .filter(|p| p.kind == RecordKind::Evidence)
+                .count(),
+            1
+        );
 
         // Nothing was assigned, and nothing is CLAIMED to have been —
         // a fabricated `run_seq=0` here would be indistinguishable from
         // a real assignment in the promote output.
-        assert!(findings.iter().all(|p| p.assigned.is_none()), "a finding has no run_seq partition to report");
+        assert!(
+            findings.iter().all(|p| p.assigned.is_none()),
+            "a finding has no run_seq partition to report"
+        );
         assert!(findings.iter().all(|p| p.run_seq().is_none()));
-        assert_eq!(findings[0].label(), "finding", "an unassigned kind's label is the kind alone, never a placeholder");
+        assert_eq!(
+            findings[0].label(),
+            "finding",
+            "an unassigned kind's label is the kind alone, never a placeholder"
+        );
 
-        assert!(staging.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.is_empty(), "promotion drains finding staging");
-        assert_eq!(committed.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.len(), 2);
+        assert!(
+            staging
+                .read(&TierQuery::kind(RecordKind::Finding))
+                .unwrap()
+                .records
+                .is_empty(),
+            "promotion drains finding staging"
+        );
+        assert_eq!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Finding))
+                .unwrap()
+                .records
+                .len(),
+            2
+        );
     }
 
     /// 0.16 promote on write: [`promote_staged`] commits the ONE named
@@ -1400,30 +1718,70 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let (staging, committed) = tiers(&dir);
 
-        let bystander = staging.write(&evidence("implementer", Some("world.firstbuy-hotdeal.14"))).unwrap().location;
-        let own = staging.write(&evidence("implementer", Some("world.firstbuy-hotdeal.26"))).unwrap().location;
+        let bystander = staging
+            .write(&evidence("implementer", Some("world.firstbuy-hotdeal.14")))
+            .unwrap()
+            .location;
+        let own = staging
+            .write(&evidence("implementer", Some("world.firstbuy-hotdeal.26")))
+            .unwrap()
+            .location;
         let report = promote_staged(&staging, &committed, Path::new(&own)).unwrap();
-        assert!(report.is_clean() && report.recovered.is_empty(), "{report:?}");
+        assert!(
+            report.is_clean() && report.recovered.is_empty(),
+            "{report:?}"
+        );
         assert_eq!(report.promoted.len(), 1);
-        assert_eq!(report.promoted[0].run_seq(), Some(1), "the same per-(role, surface) run_seq the batch assigns");
-        assert!(!staging.root().join(&own).exists(), "the named candidate leaves staging");
-        assert!(staging.root().join(&bystander).exists(), "every other staged record stays");
+        assert_eq!(
+            report.promoted[0].run_seq(),
+            Some(1),
+            "the same per-(role, surface) run_seq the batch assigns"
+        );
+        assert!(
+            !staging.root().join(&own).exists(),
+            "the named candidate leaves staging"
+        );
+        assert!(
+            staging.root().join(&bystander).exists(),
+            "every other staged record stays"
+        );
 
         // A second finding body under a committed natural key: the
         // `Unique` rule refuses it on this path exactly as in the batch.
-        let first = staging.write(&finding("s43-findings-are-records", 1, 1)).unwrap().location;
-        assert!(promote_staged(&staging, &committed, Path::new(&first)).unwrap().is_clean());
+        let first = staging
+            .write(&finding("s43-findings-are-records", 1, 1))
+            .unwrap()
+            .location;
+        assert!(promote_staged(&staging, &committed, Path::new(&first))
+            .unwrap()
+            .is_clean());
         let mut duplicate = finding("s43-findings-are-records", 1, 1);
         duplicate.summary = "a different finding under the same key".to_string();
         let second = staging.write(&duplicate).unwrap().location;
         let report = promote_staged(&staging, &committed, Path::new(&second)).unwrap();
-        assert_eq!((report.promoted.len(), report.refused.len()), (0, 1), "{report:?}");
-        assert!(staging.root().join(&second).exists(), "a refused candidate stays staged");
+        assert_eq!(
+            (report.promoted.len(), report.refused.len()),
+            (0, 1),
+            "{report:?}"
+        );
+        assert!(
+            staging.root().join(&second).exists(),
+            "a refused candidate stays staged"
+        );
 
         let gone = promote_staged(&staging, &committed, Path::new(&own)).unwrap();
-        assert_eq!(gone.refused.len(), 1, "nothing staged at the path is a refusal, never a silent success: {gone:?}");
-        let outside = promote_staged(&staging, &committed, Path::new("kind=review/x.json")).unwrap();
-        assert_eq!(outside.refused.len(), 1, "a path outside every promotable kind is refused: {outside:?}");
+        assert_eq!(
+            gone.refused.len(),
+            1,
+            "nothing staged at the path is a refusal, never a silent success: {gone:?}"
+        );
+        let outside =
+            promote_staged(&staging, &committed, Path::new("kind=review/x.json")).unwrap();
+        assert_eq!(
+            outside.refused.len(),
+            1,
+            "a path outside every promotable kind is refused: {outside:?}"
+        );
     }
 
     /// The committed body of an unassigned kind is the staged body
@@ -1434,13 +1792,25 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let (staging, committed) = tiers(&dir);
 
-        let record = finding("s43-findings-are-records", 2, 1).fixed_by(Sha::parse("b".repeat(40)).unwrap());
-        let staged_path = staging.root().join(staging.write(&record).unwrap().location);
+        let record =
+            finding("s43-findings-are-records", 2, 1).fixed_by(Sha::parse("b".repeat(40)).unwrap());
+        let staged_path = staging
+            .root()
+            .join(staging.write(&record).unwrap().location);
         let staged_bytes = std::fs::read(&staged_path).unwrap();
 
         let report = promote(&staging, &committed, false).unwrap();
-        let target = &report.promoted.iter().find(|p| p.kind == RecordKind::Finding).expect("the finding promoted").target;
-        assert_eq!(std::fs::read(committed.root().join(target)).unwrap(), staged_bytes, "the committed body must be the staged body, unmodified");
+        let target = &report
+            .promoted
+            .iter()
+            .find(|p| p.kind == RecordKind::Finding)
+            .expect("the finding promoted")
+            .target;
+        assert_eq!(
+            std::fs::read(committed.root().join(target)).unwrap(),
+            staged_bytes,
+            "the committed body must be the staged body, unmodified"
+        );
         assert!(!staged_path.exists(), "the staging source is drained");
     }
 
@@ -1455,20 +1825,48 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let (staging, committed) = tiers(&dir);
 
-        let mut incoherent = serde_json::to_value(finding("s43-findings-are-records", 3, 1)).unwrap();
-        incoherent.as_object_mut().unwrap().insert("disposition".to_string(), serde_json::json!("fixed"));
+        let mut incoherent =
+            serde_json::to_value(finding("s43-findings-are-records", 3, 1)).unwrap();
+        incoherent
+            .as_object_mut()
+            .unwrap()
+            .insert("disposition".to_string(), serde_json::json!("fixed"));
         staging.write(&RawWrite(RawRecord(incoherent))).unwrap();
-        staging.write(&finding("s43-findings-are-records", 3, 2)).unwrap();
+        staging
+            .write(&finding("s43-findings-are-records", 3, 2))
+            .unwrap();
 
         let report = promote(&staging, &committed, false).unwrap();
-        assert_eq!(report.promoted.len(), 1, "only the coherent sibling promotes: {:?}", report.promoted);
+        assert_eq!(
+            report.promoted.len(),
+            1,
+            "only the coherent sibling promotes: {:?}",
+            report.promoted
+        );
         assert_eq!(report.refused.len(), 1);
-        assert_eq!(report.refused[0].violation.class, FailureClass::MalformedEvidence);
+        assert_eq!(
+            report.refused[0].violation.class,
+            FailureClass::MalformedEvidence
+        );
 
         let staged_after = staging.read(&TierQuery::kind(RecordKind::Finding)).unwrap();
-        assert!(staged_after.records.is_empty(), "the coherent one is drained");
-        assert_eq!(staged_after.violations.len(), 1, "the incoherent one stays on disk to be fixed");
-        assert_eq!(committed.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.len(), 1);
+        assert!(
+            staged_after.records.is_empty(),
+            "the coherent one is drained"
+        );
+        assert_eq!(
+            staged_after.violations.len(),
+            1,
+            "the incoherent one stays on disk to be fixed"
+        );
+        assert_eq!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Finding))
+                .unwrap()
+                .records
+                .len(),
+            1
+        );
     }
 
     /// A retry after an interrupted promote of an unassigned kind
@@ -1491,11 +1889,27 @@ mod tests {
         staging.write(&record).unwrap();
 
         let retry = promote(&staging, &committed, false).unwrap();
-        assert!(retry.promoted.is_empty(), "the retry must not write a second record: {:?}", retry.promoted);
+        assert!(
+            retry.promoted.is_empty(),
+            "the retry must not write a second record: {:?}",
+            retry.promoted
+        );
         assert_eq!(retry.recovered.len(), 1);
         assert_eq!(retry.recovered[0].target, first.promoted[0].target);
-        assert_eq!(committed.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.len(), 1, "exactly one committed record, however many retries");
-        assert!(staging.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.is_empty());
+        assert_eq!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Finding))
+                .unwrap()
+                .records
+                .len(),
+            1,
+            "exactly one committed record, however many retries"
+        );
+        assert!(staging
+            .read(&TierQuery::kind(RecordKind::Finding))
+            .unwrap()
+            .records
+            .is_empty());
     }
 
     /// s43 round 1, blocker 1 — the race the required-`--seq` rationale
@@ -1525,23 +1939,52 @@ mod tests {
         reviewer_b.summary = "a completely different defect, same seq".to_string();
         let path_a = staging.write(&reviewer_a).unwrap().location;
         let path_b = staging.write(&reviewer_b).unwrap().location;
-        assert_ne!(path_a, path_b, "the premise: two bodies at one key are two paths, which is why the path check misses");
+        assert_ne!(
+            path_a, path_b,
+            "the premise: two bodies at one key are two paths, which is why the path check misses"
+        );
 
         let report = promote(&staging, &committed, false).unwrap();
 
-        assert_eq!(report.promoted.len(), 1, "exactly one may become durable: {:?}", report.promoted);
-        assert_eq!(report.refused.len(), 1, "the other must be refused, not silently dropped: {:?}", report.refused);
-        assert_eq!(report.refused[0].violation.subject, "s43-findings-are-records_2_5");
+        assert_eq!(
+            report.promoted.len(),
+            1,
+            "exactly one may become durable: {:?}",
+            report.promoted
+        );
+        assert_eq!(
+            report.refused.len(),
+            1,
+            "the other must be refused, not silently dropped: {:?}",
+            report.refused
+        );
+        assert_eq!(
+            report.refused[0].violation.subject,
+            "s43-findings-are-records_2_5"
+        );
 
-        let durable = committed.read(&TierQuery::kind(RecordKind::Finding)).unwrap();
-        assert_eq!(durable.records.len(), 1, "the whole point: one natural key, one durable record");
+        let durable = committed
+            .read(&TierQuery::kind(RecordKind::Finding))
+            .unwrap();
+        assert_eq!(
+            durable.records.len(),
+            1,
+            "the whole point: one natural key, one durable record"
+        );
         assert!(durable.violations.is_empty());
 
         // The loser is PRESERVED, byte-unmodified, for a human to
         // re-number — refusing is not deleting.
         let still_staged = staging.read(&TierQuery::kind(RecordKind::Finding)).unwrap();
-        assert_eq!(still_staged.records.len(), 1, "the refused body stays staged");
-        assert_ne!(still_staged.records[0].0, durable.records[0].0, "and it is the OTHER body, not a copy of the committed one");
+        assert_eq!(
+            still_staged.records.len(),
+            1,
+            "the refused body stays staged"
+        );
+        assert_ne!(
+            still_staged.records[0].0, durable.records[0].0,
+            "and it is the OTHER body, not a copy of the committed one"
+        );
     }
 
     /// The same rule against a key the COMMITTED tier already holds — the
@@ -1552,8 +1995,13 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let (staging, committed) = tiers(&dir);
 
-        staging.write(&finding("s43-findings-are-records", 2, 6)).unwrap();
-        assert_eq!(promote(&staging, &committed, false).unwrap().promoted.len(), 1);
+        staging
+            .write(&finding("s43-findings-are-records", 2, 6))
+            .unwrap();
+        assert_eq!(
+            promote(&staging, &committed, false).unwrap().promoted.len(),
+            1
+        );
 
         let mut latecomer = finding("s43-findings-are-records", 2, 6);
         latecomer.summary = "raised by the other reviewer in the same round".to_string();
@@ -1561,10 +2009,28 @@ mod tests {
 
         let report = promote(&staging, &committed, false).unwrap();
         assert!(report.promoted.is_empty(), "{:?}", report.promoted);
-        assert!(report.recovered.is_empty(), "a DIFFERENT body is not recovery of the committed one");
+        assert!(
+            report.recovered.is_empty(),
+            "a DIFFERENT body is not recovery of the committed one"
+        );
         assert_eq!(report.refused.len(), 1);
-        assert_eq!(committed.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.len(), 1);
-        assert_eq!(staging.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.len(), 1, "the refused candidate is preserved");
+        assert_eq!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Finding))
+                .unwrap()
+                .records
+                .len(),
+            1
+        );
+        assert_eq!(
+            staging
+                .read(&TierQuery::kind(RecordKind::Finding))
+                .unwrap()
+                .records
+                .len(),
+            1,
+            "the refused candidate is preserved"
+        );
     }
 
     /// The exemption `Unique` makes, at the authority: the SAME finding
@@ -1582,25 +2048,51 @@ mod tests {
 
         let open = finding("s44-spec-derived-worklist", 1, 1);
         staging.write(&open).unwrap();
-        assert_eq!(promote(&staging, &committed, false).unwrap().promoted.len(), 1);
+        assert_eq!(
+            promote(&staging, &committed, false).unwrap().promoted.len(),
+            1
+        );
 
         let mut fixed = open.clone().fixed_by(Sha::parse("a".repeat(40)).unwrap());
         fixed.envelope.at = open.envelope.at + chrono::Duration::hours(1);
         staging.write(&fixed).unwrap();
 
         let report = promote(&staging, &committed, false).unwrap();
-        assert!(report.refused.is_empty(), "a disposition transition is the one supersession `Unique` admits: {:?}", report.refused);
+        assert!(
+            report.refused.is_empty(),
+            "a disposition transition is the one supersession `Unique` admits: {:?}",
+            report.refused
+        );
         assert_eq!(report.promoted.len(), 1);
         let dispositions: Vec<String> = committed
             .read_history(RecordKind::Finding)
             .unwrap()
             .records
             .iter()
-            .filter_map(|raw| raw.0.get("disposition").and_then(|d| d.as_str()).map(str::to_string))
+            .filter_map(|raw| {
+                raw.0
+                    .get("disposition")
+                    .and_then(|d| d.as_str())
+                    .map(str::to_string)
+            })
             .collect();
-        assert_eq!(dispositions.len(), 2, "the superseded record STAYS — the pair is the history");
-        assert!(dispositions.contains(&"open".to_string()) && dispositions.contains(&"fixed".to_string()));
-        assert!(staging.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.is_empty(), "an admitted transition drains like any promotion");
+        assert_eq!(
+            dispositions.len(),
+            2,
+            "the superseded record STAYS — the pair is the history"
+        );
+        assert!(
+            dispositions.contains(&"open".to_string())
+                && dispositions.contains(&"fixed".to_string())
+        );
+        assert!(
+            staging
+                .read(&TierQuery::kind(RecordKind::Finding))
+                .unwrap()
+                .records
+                .is_empty(),
+            "an admitted transition drains like any promotion"
+        );
     }
 
     /// The exemption is judged against the CURRENT version, not the
@@ -1628,9 +2120,20 @@ mod tests {
         staging.write(&again).unwrap();
 
         let report = promote(&staging, &committed, false).unwrap();
-        assert!(report.promoted.is_empty(), "the current disposition is already `fixed`, so this body carries no new fact");
+        assert!(
+            report.promoted.is_empty(),
+            "the current disposition is already `fixed`, so this body carries no new fact"
+        );
         assert_eq!(report.refused.len(), 1);
-        assert_eq!(committed.read_history(RecordKind::Finding).unwrap().records.len(), 2, "no third body");
+        assert_eq!(
+            committed
+                .read_history(RecordKind::Finding)
+                .unwrap()
+                .records
+                .len(),
+            2,
+            "no third body"
+        );
     }
 
     /// Two transitions of one key in a SINGLE drain have no defined
@@ -1655,8 +2158,20 @@ mod tests {
 
         let report = promote(&staging, &committed, false).unwrap();
         assert_eq!(report.promoted.len(), 1, "exactly one of the two commits");
-        assert_eq!(report.refused.len(), 1, "the other is refused, not silently dropped");
-        assert_eq!(staging.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.len(), 1, "the refused candidate is preserved");
+        assert_eq!(
+            report.refused.len(),
+            1,
+            "the other is refused, not silently dropped"
+        );
+        assert_eq!(
+            staging
+                .read(&TierQuery::kind(RecordKind::Finding))
+                .unwrap()
+                .records
+                .len(),
+            1,
+            "the refused candidate is preserved"
+        );
     }
 
     /// The exemption is narrow by field, not by kind: a body that moved
@@ -1689,7 +2204,9 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let (staging, committed) = tiers(&dir);
         for seq in 1..=3 {
-            staging.write(&finding("s43-findings-are-records", 7, seq)).unwrap();
+            staging
+                .write(&finding("s43-findings-are-records", 7, seq))
+                .unwrap();
         }
         let report = promote(&staging, &committed, false).unwrap();
         assert!(report.is_clean(), "refused: {:?}", report.refused);
@@ -1711,7 +2228,11 @@ mod tests {
         let break_directory: fn(&Path) = |p| std::fs::create_dir_all(p).unwrap();
         let break_empty: fn(&Path) = |p| std::fs::write(p, b"").unwrap();
 
-        for (label, break_target) in [("truncated file", break_truncated), ("directory", break_directory), ("empty file", break_empty)] {
+        for (label, break_target) in [
+            ("truncated file", break_truncated),
+            ("directory", break_directory),
+            ("empty file", break_empty),
+        ] {
             let dir = TempDir::new().unwrap();
             let (staging, committed) = tiers(&dir);
 
@@ -1723,12 +2244,20 @@ mod tests {
 
             let report = promote(&staging, &committed, false).unwrap();
 
-            assert!(report.recovered.is_empty(), "{label}: a broken target is not a prior successful commit: {:?}", report.recovered);
+            assert!(
+                report.recovered.is_empty(),
+                "{label}: a broken target is not a prior successful commit: {:?}",
+                report.recovered
+            );
             assert!(report.promoted.is_empty(), "{label}: {:?}", report.promoted);
             assert_eq!(report.refused.len(), 1, "{label}: {:?}", report.refused);
 
             assert_eq!(
-                staging.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.len(),
+                staging
+                    .read(&TierQuery::kind(RecordKind::Finding))
+                    .unwrap()
+                    .records
+                    .len(),
                 1,
                 "{label}: the only readable copy of the finding must survive the refusal"
             );
@@ -1743,7 +2272,11 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let root = dir.path();
 
-        assert_eq!(obstruction_at(&root.join("absent.json")), None, "nothing there is an ordinary fresh commit, not an obstruction");
+        assert_eq!(
+            obstruction_at(&root.join("absent.json")),
+            None,
+            "nothing there is an ordinary fresh commit, not an obstruction"
+        );
 
         std::fs::create_dir(root.join("a-dir")).unwrap();
         assert!(obstruction_at(&root.join("a-dir")).is_some());
@@ -1760,12 +2293,33 @@ mod tests {
     fn dry_run_over_an_unassigned_kind_writes_and_deletes_nothing() {
         let dir = TempDir::new().unwrap();
         let (staging, committed) = tiers(&dir);
-        staging.write(&finding("s43-findings-are-records", 5, 1)).unwrap();
+        staging
+            .write(&finding("s43-findings-are-records", 5, 1))
+            .unwrap();
 
         let report = promote(&staging, &committed, true).unwrap();
-        assert_eq!(report.promoted.len(), 1, "the plan still names the candidate");
-        assert!(committed.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.is_empty(), "dry-run must not write");
-        assert_eq!(staging.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.len(), 1, "dry-run must not delete");
+        assert_eq!(
+            report.promoted.len(),
+            1,
+            "the plan still names the candidate"
+        );
+        assert!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Finding))
+                .unwrap()
+                .records
+                .is_empty(),
+            "dry-run must not write"
+        );
+        assert_eq!(
+            staging
+                .read(&TierQuery::kind(RecordKind::Finding))
+                .unwrap()
+                .records
+                .len(),
+            1,
+            "dry-run must not delete"
+        );
     }
 
     /// Every kind an authoring command can stage MUST be registered, or
@@ -1775,7 +2329,14 @@ mod tests {
     #[test]
     fn the_staged_kind_registry_is_exactly_the_kinds_promote_drains() {
         let kinds: Vec<RecordKind> = STAGED_KINDS.iter().map(|staged| staged.kind).collect();
-        assert_eq!(kinds, vec![RecordKind::Evidence, RecordKind::Finding, RecordKind::Divergence]);
+        assert_eq!(
+            kinds,
+            vec![
+                RecordKind::Evidence,
+                RecordKind::Finding,
+                RecordKind::Divergence
+            ]
+        );
     }
 
     #[test]
@@ -1788,26 +2349,42 @@ mod tests {
         let b = ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap();
         assert_eq!(a.surface_key(), b.surface_key());
 
-        staging.write(&evidence("implementer", Some("world.firstbuy-hotdeal.14"))).unwrap();
-        staging.write(&evidence("implementer", Some("world.firstbuy-hotdeal.26"))).unwrap();
+        staging
+            .write(&evidence("implementer", Some("world.firstbuy-hotdeal.14")))
+            .unwrap();
+        staging
+            .write(&evidence("implementer", Some("world.firstbuy-hotdeal.26")))
+            .unwrap();
 
         let report = promote(&staging, &committed, false).unwrap();
         assert!(report.is_clean(), "refused: {:?}", report.refused);
         assert_eq!(report.promoted.len(), 2);
-        let mut seqs: Vec<Option<u64>> = report.promoted.iter().map(super::Promoted::run_seq).collect();
+        let mut seqs: Vec<Option<u64>> = report
+            .promoted
+            .iter()
+            .map(super::Promoted::run_seq)
+            .collect();
         seqs.sort_unstable();
         assert_eq!(seqs, vec![Some(1), Some(2)], "no gaps, strictly increasing");
 
         // Staging is now empty (both candidates landed + were deleted).
-        assert!(staging.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.is_empty());
+        assert!(staging
+            .read(&TierQuery::kind(RecordKind::Evidence))
+            .unwrap()
+            .records
+            .is_empty());
         // Both committed files exist, each carrying its own run_seq.
-        let landed = committed.read(&TierQuery::kind(RecordKind::Evidence)).unwrap();
+        let landed = committed
+            .read(&TierQuery::kind(RecordKind::Evidence))
+            .unwrap();
         assert_eq!(landed.records.len(), 2);
 
         // A THIRD candidate for the SAME (role, surface), promoted in a
         // SEPARATE invocation, continues from the committed max — never
         // restarts at 1.
-        staging.write(&evidence("implementer", Some("world.firstbuy-hotdeal.33"))).unwrap();
+        staging
+            .write(&evidence("implementer", Some("world.firstbuy-hotdeal.33")))
+            .unwrap();
         let report2 = promote(&staging, &committed, false).unwrap();
         assert_eq!(report2.promoted.len(), 1);
         assert_eq!(report2.promoted[0].run_seq(), Some(3));
@@ -1816,8 +2393,13 @@ mod tests {
     /// The names under `<dir>/.canon/<tier>/kind=evidence/`, sorted.
     fn evidence_names(dir: &TempDir, tier: &str) -> Vec<String> {
         let kind_dir = dir.path().join(".canon").join(tier).join("kind=evidence");
-        let mut names: Vec<String> = std::fs::read_dir(kind_dir)
-            .map_or_default(|entries| entries.filter_map(Result::ok).filter(|entry| entry.path().is_file()).map(|entry| entry.file_name().to_string_lossy().into_owned()).collect());
+        let mut names: Vec<String> = std::fs::read_dir(kind_dir).map_or_default(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter(|entry| entry.path().is_file())
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect()
+        });
         names.sort();
         names
     }
@@ -1845,17 +2427,41 @@ mod tests {
 
         let batched = TempDir::new().unwrap();
         let (staging, committed) = tiers(&batched);
-        let locations: Vec<String> = batch.iter().map(|record| staging.write(record).unwrap().location).collect();
+        let locations: Vec<String> = batch
+            .iter()
+            .map(|record| staging.write(record).unwrap().location)
+            .collect();
         let mut promoter = EvidencePromoter::new(&staging, &committed);
-        let reports: Vec<PromoteReport> = locations.iter().map(|location| promoter.promote(Path::new(location)).unwrap()).collect();
-        assert!(evidence_names(&batched, "archive").is_empty(), "nothing is archived until the batch has landed");
+        let reports: Vec<PromoteReport> = locations
+            .iter()
+            .map(|location| promoter.promote(Path::new(location)).unwrap())
+            .collect();
+        assert!(
+            evidence_names(&batched, "archive").is_empty(),
+            "nothing is archived until the batch has landed"
+        );
         promoter.archive();
 
         assert_eq!(reports, expected);
-        assert_eq!(reports.iter().map(|r| r.promoted[0].run_seq()).collect::<Vec<_>>(), vec![Some(1), Some(2), Some(3)]);
-        assert_eq!(evidence_names(&batched, "ledger"), evidence_names(&sequential, "ledger"));
-        assert_eq!(evidence_names(&batched, "archive"), evidence_names(&sequential, "archive"));
-        assert!(!evidence_names(&batched, "archive").is_empty(), "the first version of .14 is superseded, so the pass moved it");
+        assert_eq!(
+            reports
+                .iter()
+                .map(|r| r.promoted[0].run_seq())
+                .collect::<Vec<_>>(),
+            vec![Some(1), Some(2), Some(3)]
+        );
+        assert_eq!(
+            evidence_names(&batched, "ledger"),
+            evidence_names(&sequential, "ledger")
+        );
+        assert_eq!(
+            evidence_names(&batched, "archive"),
+            evidence_names(&sequential, "archive")
+        );
+        assert!(
+            !evidence_names(&batched, "archive").is_empty(),
+            "the first version of .14 is superseded, so the pass moved it"
+        );
     }
 
     /// A record that is not staged is refused by the promoter as it is by
@@ -1872,7 +2478,10 @@ mod tests {
         assert_eq!(refused, expected);
         assert_eq!(refused.refused.len(), 1);
 
-        let location = staging.write(&evidence("implementer", Some("world.firstbuy-hotdeal.14"))).unwrap().location;
+        let location = staging
+            .write(&evidence("implementer", Some("world.firstbuy-hotdeal.14")))
+            .unwrap()
+            .location;
         let report = promoter.promote(Path::new(&location)).unwrap();
         assert_eq!(report.promoted[0].run_seq(), Some(1));
     }
@@ -1893,20 +2502,38 @@ mod tests {
         staging.write(&RawWrite(RawRecord(malformed))).unwrap();
 
         // A well-formed sibling for the SAME (role, surface).
-        staging.write(&evidence("implementer", Some("world.firstbuy-hotdeal.41"))).unwrap();
+        staging
+            .write(&evidence("implementer", Some("world.firstbuy-hotdeal.41")))
+            .unwrap();
 
         let report = promote(&staging, &committed, false).unwrap();
         assert_eq!(report.promoted.len(), 1);
-        assert_eq!(report.promoted[0].run_seq(), Some(1), "the malformed sibling must not have consumed run_seq 1");
+        assert_eq!(
+            report.promoted[0].run_seq(),
+            Some(1),
+            "the malformed sibling must not have consumed run_seq 1"
+        );
         assert_eq!(report.refused.len(), 1);
-        assert_eq!(report.refused[0].violation.class, FailureClass::MalformedEvidence);
+        assert_eq!(
+            report.refused[0].violation.class,
+            FailureClass::MalformedEvidence
+        );
 
         // The malformed staging file is left in place, never committed;
         // the well-formed one is gone (promoted + deleted from staging).
-        let staged_after = staging.read(&TierQuery::kind(RecordKind::Evidence)).unwrap();
+        let staged_after = staging
+            .read(&TierQuery::kind(RecordKind::Evidence))
+            .unwrap();
         assert!(staged_after.records.is_empty());
         assert_eq!(staged_after.violations.len(), 1);
-        assert_eq!(committed.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.len(), 1);
+        assert_eq!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Evidence))
+                .unwrap()
+                .records
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -1931,22 +2558,40 @@ mod tests {
         staging.write(&RawWrite(RawRecord(malformed))).unwrap();
 
         // A well-formed sibling for the SAME (role, surface).
-        staging.write(&evidence("implementer", Some("world.firstbuy-hotdeal.81"))).unwrap();
+        staging
+            .write(&evidence("implementer", Some("world.firstbuy-hotdeal.81")))
+            .unwrap();
 
         let report = promote(&staging, &committed, false).unwrap();
         assert_eq!(report.promoted.len(), 1, "promoted: {:?}", report.promoted);
-        assert_eq!(report.promoted[0].run_seq(), Some(1), "the malformed sibling must not have consumed run_seq 1");
+        assert_eq!(
+            report.promoted[0].run_seq(),
+            Some(1),
+            "the malformed sibling must not have consumed run_seq 1"
+        );
         assert_eq!(report.refused.len(), 1);
-        assert_eq!(report.refused[0].violation.class, FailureClass::MalformedEvidence);
+        assert_eq!(
+            report.refused[0].violation.class,
+            FailureClass::MalformedEvidence
+        );
 
         // The malformed candidate is caught at `staging.read()` time —
         // it lands in `staged.violations`, so it never even reaches
         // `staged.records`, and stays on disk (never deleted, never
         // committed).
-        let staged_after = staging.read(&TierQuery::kind(RecordKind::Evidence)).unwrap();
+        let staged_after = staging
+            .read(&TierQuery::kind(RecordKind::Evidence))
+            .unwrap();
         assert!(staged_after.records.is_empty());
         assert_eq!(staged_after.violations.len(), 1);
-        assert_eq!(committed.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.len(), 1);
+        assert_eq!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Evidence))
+                .unwrap()
+                .records
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -1956,7 +2601,12 @@ mod tests {
 
         // Well-formed EvidenceRecord, but no `actor.role` at all.
         let record = EvidenceRecord::new(
-            Envelope::new(1, RecordKind::Evidence, chrono::Utc::now(), Actor::new_unattributed("legacy-writer")),
+            Envelope::new(
+                1,
+                RecordKind::Evidence,
+                chrono::Utc::now(),
+                Actor::new_unattributed("legacy-writer"),
+            ),
             None,
             Some(ScenarioId::parse("world.firstbuy-hotdeal.50").unwrap()),
             None,
@@ -1967,105 +2617,242 @@ mod tests {
         let report = promote(&staging, &committed, false).unwrap();
         assert!(report.promoted.is_empty());
         assert_eq!(report.refused.len(), 1);
-        assert_eq!(report.refused[0].violation.class, FailureClass::MalformedEvidence);
-        assert!(committed.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.is_empty());
+        assert_eq!(
+            report.refused[0].violation.class,
+            FailureClass::MalformedEvidence
+        );
+        assert!(committed
+            .read(&TierQuery::kind(RecordKind::Evidence))
+            .unwrap()
+            .records
+            .is_empty());
     }
 
     #[test]
     fn dry_run_computes_the_plan_without_writing_or_deleting() {
         let dir = TempDir::new().unwrap();
         let (staging, committed) = tiers(&dir);
-        staging.write(&evidence("implementer", Some("world.firstbuy-hotdeal.60"))).unwrap();
+        staging
+            .write(&evidence("implementer", Some("world.firstbuy-hotdeal.60")))
+            .unwrap();
 
         let report = promote(&staging, &committed, true).unwrap();
         assert_eq!(report.promoted.len(), 1);
         assert_eq!(report.promoted[0].run_seq(), Some(1));
 
-        assert!(committed.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.is_empty(), "dry-run must not write");
-        assert_eq!(staging.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.len(), 1, "dry-run must not delete");
+        assert!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Evidence))
+                .unwrap()
+                .records
+                .is_empty(),
+            "dry-run must not write"
+        );
+        assert_eq!(
+            staging
+                .read(&TierQuery::kind(RecordKind::Evidence))
+                .unwrap()
+                .records
+                .len(),
+            1,
+            "dry-run must not delete"
+        );
     }
 
     #[test]
     fn distinct_surfaces_get_independent_run_seq_sequences() {
         let dir = TempDir::new().unwrap();
         let (staging, committed) = tiers(&dir);
-        staging.write(&evidence("implementer", Some("world.firstbuy-hotdeal.70"))).unwrap();
-        staging.write(&evidence("implementer", Some("place.lock.71"))).unwrap();
+        staging
+            .write(&evidence("implementer", Some("world.firstbuy-hotdeal.70")))
+            .unwrap();
+        staging
+            .write(&evidence("implementer", Some("place.lock.71")))
+            .unwrap();
 
         let report = promote(&staging, &committed, false).unwrap();
         assert!(report.is_clean(), "refused: {:?}", report.refused);
         assert_eq!(report.promoted.len(), 2);
         // Different surfaces -> both independently start at run_seq 1.
         assert!(report.promoted.iter().all(|p| p.run_seq() == Some(1)));
-        let surfaces: std::collections::HashSet<&str> = report.promoted.iter().filter_map(|p| p.surface()).collect();
+        let surfaces: std::collections::HashSet<&str> =
+            report.promoted.iter().filter_map(|p| p.surface()).collect();
         assert_eq!(surfaces.len(), 2);
     }
 
-    fn staged_divergence(project_id: &str, scenario_id: &str, role: Option<&str>, round: u32) -> Divergence {
+    fn staged_divergence(
+        project_id: &str,
+        scenario_id: &str,
+        role: Option<&str>,
+        round: u32,
+    ) -> Divergence {
         let actor = match role {
             Some(role) => Actor::new("reviewer-1", RoleId::parse(role).unwrap()),
             None => Actor::new_unattributed("legacy-writer"),
         };
-        Divergence::new(DivergenceFields { envelope: Envelope::new(1, RecordKind::Divergence, chrono::Utc::now(), actor), project_id: ProjectId::parse(project_id).unwrap(), scenario_id: ScenarioId::parse(scenario_id).unwrap(), sha: canon_model::Sha::parse("a".repeat(40)).unwrap(), status: canon_model::DivergenceStatus::Open, run_seq: canon_model::TotalOrder::new(UNASSIGNED_RUN_SEQ), round, reviewer: "reviewer-1".into(), detail: "detail".into() })
+        Divergence::new(DivergenceFields {
+            envelope: Envelope::new(1, RecordKind::Divergence, chrono::Utc::now(), actor),
+            project_id: ProjectId::parse(project_id).unwrap(),
+            scenario_id: ScenarioId::parse(scenario_id).unwrap(),
+            sha: canon_model::Sha::parse("a".repeat(40)).unwrap(),
+            status: canon_model::DivergenceStatus::Open,
+            run_seq: canon_model::TotalOrder::new(UNASSIGNED_RUN_SEQ),
+            round,
+            reviewer: "reviewer-1".into(),
+            detail: "detail".into(),
+        })
     }
 
     #[test]
     fn divergence_stage_then_promote_assigns_a_monotonic_run_seq() {
         let dir = TempDir::new().unwrap();
         let (staging, committed) = tiers(&dir);
-        staging.write(&staged_divergence("app-a", "world.firstbuy-hotdeal.14", Some("reviewer"), 1)).unwrap();
-        staging.write(&staged_divergence("app-a", "world.firstbuy-hotdeal.26", Some("reviewer"), 1)).unwrap();
+        staging
+            .write(&staged_divergence(
+                "app-a",
+                "world.firstbuy-hotdeal.14",
+                Some("reviewer"),
+                1,
+            ))
+            .unwrap();
+        staging
+            .write(&staged_divergence(
+                "app-a",
+                "world.firstbuy-hotdeal.26",
+                Some("reviewer"),
+                1,
+            ))
+            .unwrap();
 
         let report = promote(&staging, &committed, false).unwrap();
         assert!(report.is_clean(), "refused: {:?}", report.refused);
-        let mut seqs: Vec<Option<u64>> = report.promoted.iter().map(super::Promoted::run_seq).collect();
+        let mut seqs: Vec<Option<u64>> = report
+            .promoted
+            .iter()
+            .map(super::Promoted::run_seq)
+            .collect();
         seqs.sort_unstable();
         assert_eq!(seqs, vec![Some(1), Some(2)]);
-        assert!(staging.read(&TierQuery::kind(RecordKind::Divergence)).unwrap().records.is_empty());
-        assert_eq!(committed.read(&TierQuery::kind(RecordKind::Divergence)).unwrap().records.len(), 2);
+        assert!(staging
+            .read(&TierQuery::kind(RecordKind::Divergence))
+            .unwrap()
+            .records
+            .is_empty());
+        assert_eq!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Divergence))
+                .unwrap()
+                .records
+                .len(),
+            2
+        );
 
-        staging.write(&staged_divergence("app-a", "world.firstbuy-hotdeal.33", Some("reviewer"), 1)).unwrap();
+        staging
+            .write(&staged_divergence(
+                "app-a",
+                "world.firstbuy-hotdeal.33",
+                Some("reviewer"),
+                1,
+            ))
+            .unwrap();
         let report2 = promote_only(RecordKind::Divergence, &staging, &committed, false).unwrap();
         assert_eq!(report2.promoted.len(), 1);
-        assert_eq!(report2.promoted[0].run_seq(), Some(3), "continues from the committed max");
+        assert_eq!(
+            report2.promoted[0].run_seq(),
+            Some(3),
+            "continues from the committed max"
+        );
     }
 
     #[test]
     fn divergence_promote_refuses_a_candidate_with_no_derivable_partition_key() {
         let dir = TempDir::new().unwrap();
         let (staging, committed) = tiers(&dir);
-        staging.write(&staged_divergence("app-a", "world.firstbuy-hotdeal.50", None, 1)).unwrap();
+        staging
+            .write(&staged_divergence(
+                "app-a",
+                "world.firstbuy-hotdeal.50",
+                None,
+                1,
+            ))
+            .unwrap();
 
         let report = promote(&staging, &committed, false).unwrap();
         assert!(report.promoted.is_empty());
         assert_eq!(report.refused.len(), 1);
-        assert_eq!(report.refused[0].violation.class, FailureClass::MalformedEvidence);
-        assert!(committed.read(&TierQuery::kind(RecordKind::Divergence)).unwrap().records.is_empty());
+        assert_eq!(
+            report.refused[0].violation.class,
+            FailureClass::MalformedEvidence
+        );
+        assert!(committed
+            .read(&TierQuery::kind(RecordKind::Divergence))
+            .unwrap()
+            .records
+            .is_empty());
     }
 
     #[test]
     fn divergence_promotion_partitions_run_seq_by_project_id_role_surface() {
         let dir = TempDir::new().unwrap();
         let (staging, committed) = tiers(&dir);
-        staging.write(&staged_divergence("app-a", "world.firstbuy-hotdeal.14", Some("reviewer"), 1)).unwrap();
-        staging.write(&staged_divergence("app-b", "world.firstbuy-hotdeal.26", Some("reviewer"), 1)).unwrap();
+        staging
+            .write(&staged_divergence(
+                "app-a",
+                "world.firstbuy-hotdeal.14",
+                Some("reviewer"),
+                1,
+            ))
+            .unwrap();
+        staging
+            .write(&staged_divergence(
+                "app-b",
+                "world.firstbuy-hotdeal.26",
+                Some("reviewer"),
+                1,
+            ))
+            .unwrap();
 
         let report = promote(&staging, &committed, false).unwrap();
         assert!(report.is_clean(), "refused: {:?}", report.refused);
-        assert!(report.promoted.iter().all(|p| p.run_seq() == Some(1)), "a different project_id starts its own sequence");
+        assert!(
+            report.promoted.iter().all(|p| p.run_seq() == Some(1)),
+            "a different project_id starts its own sequence"
+        );
     }
 
     #[test]
     fn promote_staged_promotes_one_divergence_and_leaves_the_rest_staged() {
         let dir = TempDir::new().unwrap();
         let (staging, committed) = tiers(&dir);
-        let mine = staging.write(&staged_divergence("app-a", "world.firstbuy-hotdeal.14", Some("reviewer"), 1)).unwrap();
-        staging.write(&staged_divergence("app-a", "world.firstbuy-hotdeal.26", Some("reviewer"), 1)).unwrap();
+        let mine = staging
+            .write(&staged_divergence(
+                "app-a",
+                "world.firstbuy-hotdeal.14",
+                Some("reviewer"),
+                1,
+            ))
+            .unwrap();
+        staging
+            .write(&staged_divergence(
+                "app-a",
+                "world.firstbuy-hotdeal.26",
+                Some("reviewer"),
+                1,
+            ))
+            .unwrap();
 
         let report = promote_staged(&staging, &committed, Path::new(&mine.location)).unwrap();
         assert!(report.is_clean(), "refused: {:?}", report.refused);
         assert_eq!(report.promoted.len(), 1);
-        assert_eq!(staging.read(&TierQuery::kind(RecordKind::Divergence)).unwrap().records.len(), 1, "the other candidate is untouched");
+        assert_eq!(
+            staging
+                .read(&TierQuery::kind(RecordKind::Divergence))
+                .unwrap()
+                .records
+                .len(),
+            1,
+            "the other candidate is untouched"
+        );
     }
 
     #[test]
@@ -2081,7 +2868,14 @@ mod tests {
         let retry = promote(&staging, &committed, false).unwrap();
         assert!(retry.promoted.is_empty());
         assert_eq!(retry.recovered.len(), 1);
-        assert_eq!(committed.read(&TierQuery::kind(RecordKind::Divergence)).unwrap().records.len(), 1);
+        assert_eq!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Divergence))
+                .unwrap()
+                .records
+                .len(),
+            1
+        );
     }
 
     /// 0.23 D2: a retry whose original commit was since ARCHIVED (a newer
@@ -2100,19 +2894,63 @@ mod tests {
         let mut newer = evidence("implementer", Some("world.firstbuy-hotdeal.15"));
         newer.envelope.at = original.envelope.at + chrono::Duration::seconds(30);
         staging.write(&newer).unwrap();
-        assert_eq!(promote(&staging, &committed, false).unwrap().promoted.len(), 1);
-        assert_eq!(committed.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.len(), 1, "the first commit is archived now");
-        assert_eq!(committed.read_history(RecordKind::Evidence).unwrap().records.len(), 2);
+        assert_eq!(
+            promote(&staging, &committed, false).unwrap().promoted.len(),
+            1
+        );
+        assert_eq!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Evidence))
+                .unwrap()
+                .records
+                .len(),
+            1,
+            "the first commit is archived now"
+        );
+        assert_eq!(
+            committed
+                .read_history(RecordKind::Evidence)
+                .unwrap()
+                .records
+                .len(),
+            2
+        );
 
         // The interruption, replayed: the original's staging file survives.
         staging.write(&original).unwrap();
         let retry = promote(&staging, &committed, false).unwrap();
-        assert!(retry.promoted.is_empty(), "nothing new is appended: {:?}", retry.promoted);
+        assert!(
+            retry.promoted.is_empty(),
+            "nothing new is appended: {:?}",
+            retry.promoted
+        );
         assert_eq!(retry.recovered.len(), 1);
         assert_eq!(retry.recovered[0].target, first.promoted[0].target);
-        assert_eq!(committed.read_history(RecordKind::Evidence).unwrap().records.len(), 2, "history is unchanged by the retry");
-        assert_eq!(committed.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.len(), 1);
-        assert!(staging.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.is_empty(), "the retry drains staging");
+        assert_eq!(
+            committed
+                .read_history(RecordKind::Evidence)
+                .unwrap()
+                .records
+                .len(),
+            2,
+            "history is unchanged by the retry"
+        );
+        assert_eq!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Evidence))
+                .unwrap()
+                .records
+                .len(),
+            1
+        );
+        assert!(
+            staging
+                .read(&TierQuery::kind(RecordKind::Evidence))
+                .unwrap()
+                .records
+                .is_empty(),
+            "the retry drains staging"
+        );
     }
 
     /// The same for the generic (finding) path: a body already committed at
@@ -2128,13 +2966,33 @@ mod tests {
         fixed.envelope.at = open.envelope.at + chrono::Duration::hours(1);
         staging.write(&fixed).unwrap();
         promote(&staging, &committed, false).unwrap();
-        assert_eq!(committed.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.len(), 1, "the open version is archived");
+        assert_eq!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Finding))
+                .unwrap()
+                .records
+                .len(),
+            1,
+            "the open version is archived"
+        );
 
         staging.write(&open).unwrap();
         let retry = promote(&staging, &committed, false).unwrap();
         assert!(retry.promoted.is_empty(), "{:?}", retry.promoted);
-        assert_eq!(committed.read_history(RecordKind::Finding).unwrap().records.len(), 2, "nothing was appended");
-        assert!(staging.read(&TierQuery::kind(RecordKind::Finding)).unwrap().records.is_empty());
+        assert_eq!(
+            committed
+                .read_history(RecordKind::Finding)
+                .unwrap()
+                .records
+                .len(),
+            2,
+            "nothing was appended"
+        );
+        assert!(staging
+            .read(&TierQuery::kind(RecordKind::Finding))
+            .unwrap()
+            .records
+            .is_empty());
     }
 
     /// The `ReviewEvidence` BLOCKER (module doc's recovery section): the
@@ -2157,26 +3015,62 @@ mod tests {
         staging.write(&record).unwrap();
         let first = promote(&staging, &committed, false).unwrap();
         assert_eq!(first.promoted.len(), 1);
-        assert!(first.recovered.is_empty(), "nothing to recover on a first, uninterrupted promote");
+        assert!(
+            first.recovered.is_empty(),
+            "nothing to recover on a first, uninterrupted promote"
+        );
         assert_eq!(first.promoted[0].run_seq(), Some(1));
 
         // The interruption.
         staging.write(&record).unwrap();
-        assert_eq!(staging.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.len(), 1);
+        assert_eq!(
+            staging
+                .read(&TierQuery::kind(RecordKind::Evidence))
+                .unwrap()
+                .records
+                .len(),
+            1
+        );
 
         let retry = promote(&staging, &committed, false).unwrap();
-        assert!(retry.is_clean(), "a recovery must exit clean or the retry is unusable: {:?}", retry.refused);
-        assert!(retry.promoted.is_empty(), "the retry must not write a second record: {:?}", retry.promoted);
+        assert!(
+            retry.is_clean(),
+            "a recovery must exit clean or the retry is unusable: {:?}",
+            retry.refused
+        );
+        assert!(
+            retry.promoted.is_empty(),
+            "the retry must not write a second record: {:?}",
+            retry.promoted
+        );
         assert_eq!(retry.recovered.len(), 1);
-        assert_eq!(retry.recovered[0].run_seq(), Some(1), "the recovery reports the run_seq the interrupted call already assigned");
-        assert_eq!(retry.recovered[0].target, first.promoted[0].target, "and the committed path that call actually wrote");
+        assert_eq!(
+            retry.recovered[0].run_seq(),
+            Some(1),
+            "the recovery reports the run_seq the interrupted call already assigned"
+        );
+        assert_eq!(
+            retry.recovered[0].target, first.promoted[0].target,
+            "and the committed path that call actually wrote"
+        );
 
         assert_eq!(
-            committed.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.len(),
+            committed
+                .read(&TierQuery::kind(RecordKind::Evidence))
+                .unwrap()
+                .records
+                .len(),
             1,
             "exactly one committed record survives the retry"
         );
-        assert!(staging.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.is_empty(), "the retry drains staging");
+        assert!(
+            staging
+                .read(&TierQuery::kind(RecordKind::Evidence))
+                .unwrap()
+                .records
+                .is_empty(),
+            "the retry drains staging"
+        );
 
         // The identity is per-CANDIDATE, not per-(role, surface): a
         // different attestation in the SAME run_seq partition
@@ -2186,11 +3080,24 @@ mod tests {
         // Distinguished by scenario rather than by `at`, so the assertion
         // does not depend on two `Utc::now()` calls landing in different
         // serialized timestamps.
-        staging.write(&evidence("implementer", Some("world.firstbuy-hotdeal.26"))).unwrap();
+        staging
+            .write(&evidence("implementer", Some("world.firstbuy-hotdeal.26")))
+            .unwrap();
         let third = promote(&staging, &committed, false).unwrap();
-        assert_eq!(third.promoted.len(), 1, "a distinct attestation is not a recovery: {third:?}");
+        assert_eq!(
+            third.promoted.len(),
+            1,
+            "a distinct attestation is not a recovery: {third:?}"
+        );
         assert_eq!(third.promoted[0].run_seq(), Some(2));
-        assert_eq!(committed.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.len(), 2);
+        assert_eq!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Evidence))
+                .unwrap()
+                .records
+                .len(),
+            2
+        );
     }
 
     /// `--dry-run` stays side-effect free on the recovery path too: it
@@ -2209,8 +3116,24 @@ mod tests {
         let dry = promote(&staging, &committed, true).unwrap();
         assert_eq!(dry.recovered.len(), 1);
         assert!(dry.promoted.is_empty());
-        assert_eq!(staging.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.len(), 1, "--dry-run removes nothing");
-        assert_eq!(committed.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.len(), 1, "--dry-run writes nothing");
+        assert_eq!(
+            staging
+                .read(&TierQuery::kind(RecordKind::Evidence))
+                .unwrap()
+                .records
+                .len(),
+            1,
+            "--dry-run removes nothing"
+        );
+        assert_eq!(
+            committed
+                .read(&TierQuery::kind(RecordKind::Evidence))
+                .unwrap()
+                .records
+                .len(),
+            1,
+            "--dry-run writes nothing"
+        );
     }
 
     /// The identity is carried by the committed record itself, so it
@@ -2227,10 +3150,15 @@ mod tests {
         staging.write(&record).unwrap();
         promote(&staging, &committed, false).unwrap();
 
-        let landed = committed.read(&TierQuery::kind(RecordKind::Evidence)).unwrap();
+        let landed = committed
+            .read(&TierQuery::kind(RecordKind::Evidence))
+            .unwrap();
         assert_eq!(landed.records.len(), 1);
         assert_eq!(
-            landed.records[0].0.get(STAGING_ID_KEY).and_then(serde_json::Value::as_str),
+            landed.records[0]
+                .0
+                .get(STAGING_ID_KEY)
+                .and_then(serde_json::Value::as_str),
             Some(staging_candidate_id(&staged_body).as_str()),
             "the committed record must carry the digest of the staged body it came from: {:?}",
             landed.records[0].0

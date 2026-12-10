@@ -1,6 +1,6 @@
 {
   "name": "@journeykit/canon-core-linux-arm64",
-  "version": "0.52.1",
+  "version": "0.53.0",
   "description": "canon CLI binary for linux arm64 (static musl, runs on any Linux libc)",
   "license": "MIT",
   "type": "module",
@@ -20,7 +20,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/journeyWorker/canon.git",
+    "url": "git+https://github.com/monotide-haus/canon.git",
     "directory": "packages/core-linux-arm64"
   }
 }

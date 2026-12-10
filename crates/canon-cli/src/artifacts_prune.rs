@@ -49,7 +49,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use canon_gate::artifact_store::{bound_files, is_sha256_hex, store_dir, ArtifactStoreError, Binder, StoreLock};
+use canon_gate::artifact_store::{
+    bound_files, is_sha256_hex, store_dir, ArtifactStoreError, Binder, StoreLock,
+};
 use canon_gate::GateContext;
 use canon_model::{EvidenceRecord, RecordKind, Review};
 use canon_policy::SchemaRegistry;
@@ -227,13 +229,23 @@ impl Bindings {
     fn bind(&mut self, digest: &str, reason: Reason) {
         // A digest that is no blob name binds nothing in the store.
         if is_sha256_hex(digest) {
-            self.reasons.entry(digest.to_string()).or_default().insert(reason);
+            self.reasons
+                .entry(digest.to_string())
+                .or_default()
+                .insert(reason);
         }
     }
 
     fn read<T: Serialize>(&mut self, what: &str, record: &T) -> Result<(), CliError> {
-        let text = serde_json::to_string(record).map_err(|e| crate::cli_error::failed("INTERNAL", format!("canon could not digest a record the plan read: {e}")).hint(atip::Hint::text("report it with the command line you ran")))?;
-        self.state.insert(format!("{what}:{}", digest_of(text.as_bytes())));
+        let text = serde_json::to_string(record).map_err(|e| {
+            crate::cli_error::failed(
+                "INTERNAL",
+                format!("canon could not digest a record the plan read: {e}"),
+            )
+            .hint(atip::Hint::text("report it with the command line you ran"))
+        })?;
+        self.state
+            .insert(format!("{what}:{}", digest_of(text.as_bytes())));
         Ok(())
     }
 
@@ -261,18 +273,36 @@ fn problem(violation: &canon_model::EvidenceViolation) -> String {
 }
 
 /// A page of raw records read as `T`: one that does not read as it is has a binding no plan can know.
-fn typed<T: serde::de::DeserializeOwned>(what: &str, raw: &canon_model::RawRecord) -> Result<T, CliError> {
-    <T as serde::Deserialize>::deserialize(&raw.0).map_err(|e| unreadable(what, format!("a record does not read as a {what}: {e}")))
+fn typed<T: serde::de::DeserializeOwned>(
+    what: &str,
+    raw: &canon_model::RawRecord,
+) -> Result<T, CliError> {
+    <T as serde::Deserialize>::deserialize(&raw.0)
+        .map_err(|e| unreadable(what, format!("a record does not read as a {what}: {e}")))
 }
 
 /// Every blob the records bind, with why (the module doc's list), and what the plan read to know it.
 fn read_bindings(context: &GateContext, keep_days: Option<u64>) -> Result<Bindings, CliError> {
     // The gate reads only what it can: a record it cannot read is a binding it would miss.
     if let Some(violation) = context.violations.first() {
-        return Err(unreadable("the evidence ledger", format!("{} ({} problem(s) in all)", problem(violation), context.violations.len())));
+        return Err(unreadable(
+            "the evidence ledger",
+            format!(
+                "{} ({} problem(s) in all)",
+                problem(violation),
+                context.violations.len()
+            ),
+        ));
     }
-    if let Some((kind, violation)) = context.corpus_violations.iter().find(|(kind, _)| matches!(kind, RecordKind::Review)) {
-        return Err(unreadable("the reviews", format!("{} record: {}", kind.as_str(), problem(violation))));
+    if let Some((kind, violation)) = context
+        .corpus_violations
+        .iter()
+        .find(|(kind, _)| matches!(kind, RecordKind::Review))
+    {
+        return Err(unreadable(
+            "the reviews",
+            format!("{} record: {}", kind.as_str(), problem(violation)),
+        ));
     }
     let mut bindings = Bindings::default();
 
@@ -292,9 +322,18 @@ fn read_bindings(context: &GateContext, keep_days: Option<u64>) -> Result<Bindin
 
     // Records not promoted yet: promotion makes them the latest, so what they bind stays.
     let staging = GitTier::new(crate::gate::evidence_staging_dir(&context.ctx.ledger_root));
-    let staged = staging.read(&TierQuery::kind(RecordKind::Evidence)).map_err(|e| unreadable("the staged evidence", e))?;
+    let staged = staging
+        .read(&TierQuery::kind(RecordKind::Evidence))
+        .map_err(|e| unreadable("the staged evidence", e))?;
     if let Some(violation) = staged.violations.first() {
-        return Err(unreadable("the staged evidence", format!("{} ({} problem(s) in all)", problem(violation), staged.violations.len())));
+        return Err(unreadable(
+            "the staged evidence",
+            format!(
+                "{} ({} problem(s) in all)",
+                problem(violation),
+                staged.violations.len()
+            ),
+        ));
     }
     for raw in &staged.records {
         let record: EvidenceRecord = typed("staged evidence record", raw)?;
@@ -305,10 +344,22 @@ fn read_bindings(context: &GateContext, keep_days: Option<u64>) -> Result<Bindin
     if let Some(days) = keep_days {
         let cutoff = keep_cutoff(context.now, days);
         let ledger = GitTier::new(context.ctx.ledger_root.clone());
-        for (kind, name) in [(RecordKind::Evidence, "evidence"), (RecordKind::Review, "review")] {
-            let history = ledger.read_history(kind).map_err(|e| unreadable(&format!("the {name} history"), e))?;
+        for (kind, name) in [
+            (RecordKind::Evidence, "evidence"),
+            (RecordKind::Review, "review"),
+        ] {
+            let history = ledger
+                .read_history(kind)
+                .map_err(|e| unreadable(&format!("the {name} history"), e))?;
             if let Some(violation) = history.violations.first() {
-                return Err(unreadable(&format!("the {name} history"), format!("{} ({} problem(s) in all)", problem(violation), history.violations.len())));
+                return Err(unreadable(
+                    &format!("the {name} history"),
+                    format!(
+                        "{} ({} problem(s) in all)",
+                        problem(violation),
+                        history.violations.len()
+                    ),
+                ));
             }
             for raw in &history.records {
                 if kind == RecordKind::Evidence {
@@ -333,7 +384,9 @@ fn read_bindings(context: &GateContext, keep_days: Option<u64>) -> Result<Bindin
 /// The start of the `days` the records are kept for: a record written at or after it is within them.
 fn keep_cutoff(now: DateTime<Utc>, days: u64) -> DateTime<Utc> {
     let days = i64::try_from(days).unwrap_or(i64::MAX);
-    Duration::try_days(days).and_then(|span| now.checked_sub_signed(span)).unwrap_or(DateTime::<Utc>::MIN_UTC)
+    Duration::try_days(days)
+        .and_then(|span| now.checked_sub_signed(span))
+        .unwrap_or(DateTime::<Utc>::MIN_UTC)
 }
 
 /// Every blob of the store.
@@ -348,7 +401,15 @@ fn store_blobs(repo: &Path) -> Result<BTreeMap<String, Blob>, CliError> {
             let message = format!("cannot read {}: {e}", blob.path.display());
             crate::artifacts::store_refusal(&ArtifactStoreError::Io(e), message).hint(atip::Hint::text("check that .canon/artifacts/sha256 is a readable directory, then run the command again"))
         })?;
-        blobs.insert(blob.digest.clone(), Blob { digest: blob.digest, path: blob.path, bytes, reasons: BTreeSet::new() });
+        blobs.insert(
+            blob.digest.clone(),
+            Blob {
+                digest: blob.digest,
+                path: blob.path,
+                bytes,
+                reasons: BTreeSet::new(),
+            },
+        );
     }
     Ok(blobs)
 }
@@ -363,7 +424,13 @@ fn counts<'a>(blobs: impl IntoIterator<Item = &'a Blob>) -> PruneCounts {
 }
 
 /// `canon artifacts prune`.
-pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Page, mode: &Mode, json: bool) -> u8 {
+pub fn run_prune(
+    repo: &crate::cli::RepoArgs,
+    keep_days: Option<u64>,
+    page: &Page,
+    mode: &Mode,
+    json: bool,
+) -> u8 {
     let repo = resolve_repo_root(repo);
 
     let ctx = match crate::gate::checked_ctx(&repo) {
@@ -372,7 +439,9 @@ pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Pag
     };
     let context = match GateContext::load(ctx, &SchemaRegistry::load(), Utc::now()) {
         Ok(context) => context,
-        Err(e) => return crate::read_cause::repo_error(e.to_string()).emit("canon artifacts prune", json),
+        Err(e) => {
+            return crate::read_cause::repo_error(e.to_string()).emit("canon artifacts prune", json)
+        }
     };
     let bindings = match read_bindings(&context, keep_days) {
         Ok(bindings) => bindings,
@@ -387,7 +456,8 @@ pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Pag
             blob.reasons.clone_from(reasons);
         }
     }
-    let (kept, doomed): (Vec<&Blob>, Vec<&Blob>) = blobs.values().partition(|blob| !blob.reasons.is_empty());
+    let (kept, doomed): (Vec<&Blob>, Vec<&Blob>) =
+        blobs.values().partition(|blob| !blob.reasons.is_empty());
     let delete = counts(doomed.iter().copied());
     let keep = counts(kept.iter().copied());
     // The stale temp files of the store: not blobs, so never in the keep or delete lists; a store directory that cannot be read is refused.
@@ -404,15 +474,56 @@ pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Pag
     // every record the keep list came from.
     let mut effects = Vec::new();
     if delete.blobs > 0 {
-        effects.push(Effect::path("delete", format!("{}/", canon_model::paths::ARTIFACTS_SHA256_DIR)).detail(format!("{} blob(s), {} bytes; data.blobs lists them", delete.blobs, delete.bytes)));
+        effects.push(
+            Effect::path(
+                "delete",
+                format!("{}/", canon_model::paths::ARTIFACTS_SHA256_DIR),
+            )
+            .detail(format!(
+                "{} blob(s), {} bytes; data.blobs lists them",
+                delete.blobs, delete.bytes
+            )),
+        );
     }
     if !temps.is_empty() {
-        effects.push(Effect::path("delete", format!("{}/.tmp-*", canon_model::paths::ARTIFACTS_SHA256_DIR)).detail(format!("{} stale temp file(s), {temp_bytes} bytes; data.staleTemps lists them", temps.len())));
+        effects.push(
+            Effect::path(
+                "delete",
+                format!("{}/.tmp-*", canon_model::paths::ARTIFACTS_SHA256_DIR),
+            )
+            .detail(format!(
+                "{} stale temp file(s), {temp_bytes} bytes; data.staleTemps lists them",
+                temps.len()
+            )),
+        );
     }
     let reads = Reads::new()
-        .set("delete", doomed.iter().map(|blob| format!("{} {}", blob.digest, blob.bytes)))
-        .set("keep", kept.iter().map(|blob| format!("{} {}", blob.digest, blob.reasons.iter().map(|reason| reason.as_str()).collect::<Vec<_>>().join(","))))
-        .set("stale-temps", temps.iter().map(|temp| format!("{} {}", temp.name, temp.bytes)))
+        .set(
+            "delete",
+            doomed
+                .iter()
+                .map(|blob| format!("{} {}", blob.digest, blob.bytes)),
+        )
+        .set(
+            "keep",
+            kept.iter().map(|blob| {
+                format!(
+                    "{} {}",
+                    blob.digest,
+                    blob.reasons
+                        .iter()
+                        .map(|reason| reason.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                )
+            }),
+        )
+        .set(
+            "stale-temps",
+            temps
+                .iter()
+                .map(|temp| format!("{} {}", temp.name, temp.bytes)),
+        )
         .set("records", bindings.state.iter());
     let plan = match Plan::new(LEAF, effects, reads) {
         Ok(plan) => plan,
@@ -437,7 +548,14 @@ pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Pag
     let stale_temps_report = PruneTemps {
         files: temps.len(),
         bytes: temp_bytes,
-        items: temps.iter().take(MAX_LISTED_TEMPS).map(|temp| TempFile { name: temp.name.clone(), bytes: temp.bytes }).collect(),
+        items: temps
+            .iter()
+            .take(MAX_LISTED_TEMPS)
+            .map(|temp| TempFile {
+                name: temp.name.clone(),
+                bytes: temp.bytes,
+            })
+            .collect(),
         git_note: (!temps.is_empty()).then(|| TEMP_GIT_NOTE.to_string()),
     };
     let mut kept_reasons: BTreeMap<String, usize> = BTreeMap::new();
@@ -450,11 +568,31 @@ pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Pag
         blobs: keep.blobs,
         bytes: keep.bytes,
         reasons: kept_reasons,
-        items: kept.iter().map(|blob| KeptBlob { sha256: blob.digest.clone(), bytes: blob.bytes, reasons: blob.reasons.iter().map(|reason| reason.as_str().to_string()).collect() }).collect(),
+        items: kept
+            .iter()
+            .map(|blob| KeptBlob {
+                sha256: blob.digest.clone(),
+                bytes: blob.bytes,
+                reasons: blob
+                    .reasons
+                    .iter()
+                    .map(|reason| reason.as_str().to_string())
+                    .collect(),
+            })
+            .collect(),
     };
 
     let kept_after = keep_report.blobs;
-    let mut report = ArtifactsPruneReport { keep_days, delete, keep: keep_report, deleted: PruneDeleted::default(), git_note, stale_temps: stale_temps_report, blobs: Vec::new(), plan: plan.preview() };
+    let mut report = ArtifactsPruneReport {
+        keep_days,
+        delete,
+        keep: keep_report,
+        deleted: PruneDeleted::default(),
+        git_note,
+        stale_temps: stale_temps_report,
+        blobs: Vec::new(),
+        plan: plan.preview(),
+    };
     if !commit {
         return preview(&plan, report, &doomed, page, json);
     }
@@ -479,7 +617,10 @@ pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Pag
         #[cfg(debug_assertions)]
         if done.blobs == 1 {
             if let Some(e) = crate::incomplete::injected_stop("artifacts-prune-after-delete") {
-                stopped = Some(Stop { message: format!("failed to delete the next blob: {e}"), hint: "fix what the message names, then preview and commit again".to_string() });
+                stopped = Some(Stop {
+                    message: format!("failed to delete the next blob: {e}"),
+                    hint: "fix what the message names, then preview and commit again".to_string(),
+                });
                 break;
             }
         }
@@ -503,21 +644,35 @@ pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Pag
             }
             #[cfg(debug_assertions)]
             if done_temps.files == 1 {
-                if let Some(e) = crate::incomplete::injected_stop("artifacts-prune-temp-after-delete") {
-                    stopped = Some(Stop { message: format!("failed to delete the next stale temp file: {e}"), hint: "fix what the message names, then preview and commit again".to_string() });
+                if let Some(e) =
+                    crate::incomplete::injected_stop("artifacts-prune-temp-after-delete")
+                {
+                    stopped = Some(Stop {
+                        message: format!("failed to delete the next stale temp file: {e}"),
+                        hint: "fix what the message names, then preview and commit again"
+                            .to_string(),
+                    });
                     break;
                 }
             }
         }
     }
-    report.deleted = PruneDeleted { counts: done, stale_temps: done_temps };
+    report.deleted = PruneDeleted {
+        counts: done,
+        stale_temps: done_temps,
+    };
     report.stale_temps.items.clear();
     report.plan = plan.committed();
 
     if let Some(stop) = stopped {
         if done.blobs == 0 && done_temps.files == 0 {
             // Nothing was deleted: the same call can run again.
-            return crate::cli_error::failed("WRITE_FAILED", format!("{}; nothing was deleted", stop.message)).hint(atip::Hint::text(stop.hint)).emit("canon artifacts prune", json);
+            return crate::cli_error::failed(
+                "WRITE_FAILED",
+                format!("{}; nothing was deleted", stop.message),
+            )
+            .hint(atip::Hint::text(stop.hint))
+            .emit("canon artifacts prune", json);
         }
         crate::incomplete::read_first("canon artifacts verify --json", "read what the stopped prune left: what it deleted is gone and no blob a record binds was touched");
         crate::json_out::prepend_next(crate::status::NextStep {
@@ -534,7 +689,14 @@ pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Pag
         .emit_with_data("canon artifacts prune", json, &report);
     }
 
-    crate::say!(json, "{CMD}: deleted {} blob(s) ({} bytes), kept {kept_after} blob(s) ({} bytes) from {}/", done.blobs, done.bytes, keep.bytes, canon_model::paths::ARTIFACTS_SHA256_DIR);
+    crate::say!(
+        json,
+        "{CMD}: deleted {} blob(s) ({} bytes), kept {kept_after} blob(s) ({} bytes) from {}/",
+        done.blobs,
+        done.bytes,
+        keep.bytes,
+        canon_model::paths::ARTIFACTS_SHA256_DIR
+    );
     if done.blobs > 0 {
         crate::say!(json, "commit the removal of {} blob(s) from {}/ with the ledger; they stay in git history until the repo owner shrinks it", done.blobs, canon_model::paths::ARTIFACTS_SHA256_DIR);
     }
@@ -565,18 +727,41 @@ fn delete_blob(blob: &Blob, done: &mut PruneCounts) -> Result<(), Stop> {
             Ok(())
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(Stop { message: format!("failed to remove {}: {e}", blob.path.display()), hint: "fix the permissions of the blob directory, then preview and commit again".to_string() }),
+        Err(e) => Err(Stop {
+            message: format!("failed to remove {}: {e}", blob.path.display()),
+            hint: "fix the permissions of the blob directory, then preview and commit again"
+                .to_string(),
+        }),
     }
 }
 
 /// The preview's output: the totals, the page of the blobs to delete, and, when there is something to delete, the commit.
-fn preview(plan: &Plan, mut report: ArtifactsPruneReport, doomed: &[&Blob], page: &Page, json: bool) -> u8 {
-    let items: Vec<PruneBlob> = doomed.iter().map(|blob| PruneBlob { sha256: blob.digest.clone(), bytes: blob.bytes }).collect();
+fn preview(
+    plan: &Plan,
+    mut report: ArtifactsPruneReport,
+    doomed: &[&Blob],
+    page: &Page,
+    json: bool,
+) -> u8 {
+    let items: Vec<PruneBlob> = doomed
+        .iter()
+        .map(|blob| PruneBlob {
+            sha256: blob.digest.clone(),
+            bytes: blob.bytes,
+        })
+        .collect();
     let (listed, meta) = match paginate(LEAF, items, |blob| blob.sha256.clone(), page) {
         Ok(paged) => paged,
         Err(e) => return e.emit("canon artifacts prune", json),
     };
-    crate::say!(json, "{CMD}: delete {} blob(s) ({} bytes), keep {} blob(s) ({} bytes) — nothing written", report.delete.blobs, report.delete.bytes, report.keep.blobs, report.keep.bytes);
+    crate::say!(
+        json,
+        "{CMD}: delete {} blob(s) ({} bytes), keep {} blob(s) ({} bytes) — nothing written",
+        report.delete.blobs,
+        report.delete.bytes,
+        report.keep.blobs,
+        report.keep.bytes
+    );
     for (reason, count) in &report.keep.reasons {
         crate::say!(json, "  keep {count} for {reason}");
     }
@@ -589,7 +774,11 @@ fn preview(plan: &Plan, mut report: ArtifactsPruneReport, doomed: &[&Blob], page
             crate::say!(json, "    {} ({} bytes)", temp.name, temp.bytes);
         }
         if report.stale_temps.items.len() < report.stale_temps.files {
-            crate::say!(json, "    … and {} more (data.staleTemps counts them all)", report.stale_temps.files - report.stale_temps.items.len());
+            crate::say!(
+                json,
+                "    … and {} more (data.staleTemps counts them all)",
+                report.stale_temps.files - report.stale_temps.items.len()
+            );
         }
         if let Some(note) = &report.stale_temps.git_note {
             crate::say!(json, "  {note}");
@@ -611,7 +800,12 @@ fn preview(plan: &Plan, mut report: ArtifactsPruneReport, doomed: &[&Blob], page
         return 0;
     }
     if json {
-        crate::json_out::data_with_next_and_meta(LEAF, &report, &plan.next_step("the plan only lists what it deletes; deleting takes its planDigest"), meta.to_json());
+        crate::json_out::data_with_next_and_meta(
+            LEAF,
+            &report,
+            &plan.next_step("the plan only lists what it deletes; deleting takes its planDigest"),
+            meta.to_json(),
+        );
     } else {
         println!("{}", plan.commit_hint());
     }

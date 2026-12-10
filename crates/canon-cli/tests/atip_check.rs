@@ -22,63 +22,116 @@ fn fixture_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/atip/canon.fixture.json")
 }
 
-const KEYS: [&str; 8] = ["prepare", "env", "setup", "timeoutSeconds", "probe", "notRun", "registry", "operations"];
-const ENTRY_KEYS: [&str; 8] = ["ok", "paged", "preview", "missingValue", "fields", "domainRejects", "allowedEffects", "batchFailsAt"];
+const KEYS: [&str; 8] = [
+    "prepare",
+    "env",
+    "setup",
+    "timeoutSeconds",
+    "probe",
+    "notRun",
+    "registry",
+    "operations",
+];
+const ENTRY_KEYS: [&str; 8] = [
+    "ok",
+    "paged",
+    "preview",
+    "missingValue",
+    "fields",
+    "domainRejects",
+    "allowedEffects",
+    "batchFailsAt",
+];
 
 /// The name of the input schema of an operation: the one `schemas` has that ends in `Input`.
 fn input_schema(operation: &str) -> Option<String> {
-    harness::spec()["schemas"][operation]["schemas"].as_object()?.keys().find(|name| name.ends_with("Input")).cloned()
+    harness::spec()["schemas"][operation]["schemas"]
+        .as_object()?
+        .keys()
+        .find(|name| name.ends_with("Input"))
+        .cloned()
 }
 
 /// What is wrong with `fixture` as a fixture for canon's catalog: a key the checker does not read, a request that names no operation of the catalog or sits under another
 /// operation, arguments the operation's input schema refuses, a `domainRejects` for an argument the operation lacks.
 fn problems(fixture: &Value) -> Vec<String> {
     let mut found = Vec::new();
-    let Some(object) = fixture.as_object() else { return vec!["the fixture is not an object".to_string()] };
+    let Some(object) = fixture.as_object() else {
+        return vec!["the fixture is not an object".to_string()];
+    };
     for key in object.keys() {
         if !KEYS.contains(&key.as_str()) {
             found.push(format!("`{key}` is no member canon's fixture uses"));
         }
     }
     if fixture["registry"] != "from-schema" {
-        found.push("`registry` is `from-schema`: the checker reads canon's own registry".to_string());
+        found.push(
+            "`registry` is `from-schema`: the checker reads canon's own registry".to_string(),
+        );
     }
     let known = |operation: &str| harness::spec()["operations"].get(operation).is_some();
-    let request_problems = |at: &str, request: &Value, under: Option<&str>, found: &mut Vec<String>| {
-        let Some(operation) = request["operation"].as_str() else {
-            found.push(format!("{at}: a request names no operation"));
-            return;
-        };
-        if !known(operation) {
-            found.push(format!("{at}: `{operation}` is no operation of the catalog"));
-            return;
-        }
-        if under.is_some_and(|key| key != operation) {
-            found.push(format!("{at}: the request is for `{operation}`, under `{}`", under.unwrap_or_default()));
-        }
-        if let Some(name) = input_schema(operation) {
-            if !harness::schema_validator(harness::leaf(&operation.replace('.', " ")), &name).is_valid(&request["arguments"]) {
-                found.push(format!("{at}: the arguments {} are no input of `{operation}`", request["arguments"]));
+    let request_problems =
+        |at: &str, request: &Value, under: Option<&str>, found: &mut Vec<String>| {
+            let Some(operation) = request["operation"].as_str() else {
+                found.push(format!("{at}: a request names no operation"));
+                return;
+            };
+            if !known(operation) {
+                found.push(format!(
+                    "{at}: `{operation}` is no operation of the catalog"
+                ));
+                return;
             }
-        }
-    };
-    for (at, request) in fixture["setup"].as_array().into_iter().flatten().enumerate() {
+            if under.is_some_and(|key| key != operation) {
+                found.push(format!(
+                    "{at}: the request is for `{operation}`, under `{}`",
+                    under.unwrap_or_default()
+                ));
+            }
+            if let Some(name) = input_schema(operation) {
+                if !harness::schema_validator(harness::leaf(&operation.replace('.', " ")), &name)
+                    .is_valid(&request["arguments"])
+                {
+                    found.push(format!(
+                        "{at}: the arguments {} are no input of `{operation}`",
+                        request["arguments"]
+                    ));
+                }
+            }
+        };
+    for (at, request) in fixture["setup"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
         request_problems(&format!("setup[{at}]"), request, None, &mut found);
     }
     request_problems("probe", &fixture["probe"], None, &mut found);
-    for operation in fixture["notRun"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+    for operation in fixture["notRun"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
         if !known(operation) {
-            found.push(format!("notRun: `{operation}` is no operation of the catalog"));
+            found.push(format!(
+                "notRun: `{operation}` is no operation of the catalog"
+            ));
         }
     }
     for (operation, entry) in fixture["operations"].as_object().into_iter().flatten() {
         if !known(operation) {
-            found.push(format!("operations.{operation}: no operation of the catalog"));
+            found.push(format!(
+                "operations.{operation}: no operation of the catalog"
+            ));
             continue;
         }
         for (key, value) in entry.as_object().into_iter().flatten() {
             if !ENTRY_KEYS.contains(&key.as_str()) {
-                found.push(format!("operations.{operation}.{key}: no member the checker reads"));
+                found.push(format!(
+                    "operations.{operation}.{key}: no member the checker reads"
+                ));
                 continue;
             }
             let at = format!("operations.{operation}.{key}");
@@ -96,8 +149,17 @@ fn problems(fixture: &Value) -> Vec<String> {
                     }
                 }
                 "domainRejects" => {
-                    let arguments: BTreeSet<String> = harness::arguments(&harness::spec()["operations"][operation]).iter().filter_map(|argument| argument["name"].as_str().map(str::to_string)).collect();
-                    for name in value.as_object().into_iter().flatten().map(|(name, _)| name) {
+                    let arguments: BTreeSet<String> =
+                        harness::arguments(&harness::spec()["operations"][operation])
+                            .iter()
+                            .filter_map(|argument| argument["name"].as_str().map(str::to_string))
+                            .collect();
+                    for name in value
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .map(|(name, _)| name)
+                    {
                         if !arguments.contains(name) {
                             found.push(format!("{at}: `{name}` is no argument of `{operation}`"));
                         }
@@ -111,30 +173,69 @@ fn problems(fixture: &Value) -> Vec<String> {
 }
 
 fn committed() -> Value {
-    serde_json::from_str(&std::fs::read_to_string(fixture_path()).expect("tests/atip/canon.fixture.json")).expect("the fixture is JSON")
+    serde_json::from_str(
+        &std::fs::read_to_string(fixture_path()).expect("tests/atip/canon.fixture.json"),
+    )
+    .expect("the fixture is JSON")
 }
 
 #[test]
 fn atip_check_39_the_canon_fixture_is_a_fixture_for_the_catalog() {
     let fixture = committed();
     assert_eq!(problems(&fixture), Vec::<String>::new());
-    assert_eq!((fixture["probe"]["operation"].clone(), fixture["registry"].clone(), fixture.get("warnings").cloned()), (json!("status"), json!("from-schema"), None));
+    assert_eq!(
+        (
+            fixture["probe"]["operation"].clone(),
+            fixture["registry"].clone(),
+            fixture.get("warnings").cloned()
+        ),
+        (json!("status"), json!("from-schema"), None)
+    );
     let mut keys: Vec<&String> = fixture.as_object().expect("object").keys().collect();
     keys.sort();
-    assert_eq!(keys, ["env", "notRun", "operations", "prepare", "probe", "registry", "setup", "timeoutSeconds"]);
+    assert_eq!(
+        keys,
+        [
+            "env",
+            "notRun",
+            "operations",
+            "prepare",
+            "probe",
+            "registry",
+            "setup",
+            "timeoutSeconds"
+        ]
+    );
     // the remote moves run against the canon server in the process of the `remote-fake` build (src/remote/fake.rs)
     assert_eq!(fixture["env"], json!({"CANON_REMOTE": "fake"}));
     // The calls the L0 and L1 checks need: a page and a next step, and a refusal of a missing value.
-    assert!(fixture["operations"]["query"]["ok"].as_array().is_some_and(|calls| !calls.is_empty()));
-    assert!(fixture["operations"]["query"]["paged"].as_array().is_some_and(|calls| !calls.is_empty()));
-    assert!(fixture["operations"]["findings.close"]["missingValue"].as_array().is_some_and(|calls| !calls.is_empty()));
+    assert!(fixture["operations"]["query"]["ok"]
+        .as_array()
+        .is_some_and(|calls| !calls.is_empty()));
+    assert!(fixture["operations"]["query"]["paged"]
+        .as_array()
+        .is_some_and(|calls| !calls.is_empty()));
+    assert!(fixture["operations"]["findings.close"]["missingValue"]
+        .as_array()
+        .is_some_and(|calls| !calls.is_empty()));
     for operation in ["artifacts.prune", "ledger.compact", "migrate", "purge"] {
-        assert!(fixture["operations"][operation]["preview"].as_array().is_some_and(|calls| !calls.is_empty()), "{operation} has a preview");
+        assert!(
+            fixture["operations"][operation]["preview"]
+                .as_array()
+                .is_some_and(|calls| !calls.is_empty()),
+            "{operation} has a preview"
+        );
     }
     // `notRun` is what does not end on its own: the dashboard server, and nothing else
     assert_eq!(fixture["notRun"], json!(["dashboard"]));
-    for operation in harness::leaves_with_effect(&["destructive"]).iter().map(|node| node["operation"].as_str().expect("operation")) {
-        assert!(fixture["operations"][operation]["preview"].is_array(), "the destructive operation {operation} has a preview");
+    for operation in harness::leaves_with_effect(&["destructive"])
+        .iter()
+        .map(|node| node["operation"].as_str().expect("operation"))
+    {
+        assert!(
+            fixture["operations"][operation]["preview"].is_array(),
+            "the destructive operation {operation} has a preview"
+        );
     }
 }
 
@@ -146,14 +247,44 @@ fn atip_check_40_a_fixture_that_is_not_one_for_the_catalog_is_found() {
         problems(&fixture)
     };
     for (name, found) in [
-        ("an operation the catalog lacks", stale(&|f| f["operations"]["finding.close"] = json!({}))),
-        ("a request under another operation", stale(&|f| f["operations"]["query"]["ok"] = json!([{ "operation": "status", "arguments": {} }]))),
-        ("an argument the operation does not take", stale(&|f| f["operations"]["query"]["ok"][0]["arguments"]["nosuch"] = json!(1))),
-        ("an entry member the checker does not read", stale(&|f| f["operations"]["query"]["rejects"] = json!([]))),
-        ("a key the fixture does not use", stale(&|f| f["warnings"] = json!({}))),
-        ("a registry copied by hand", stale(&|f| f["registry"] = json!([{ "code": "INTERNAL", "refused": false, "retryable": false }]))),
-        ("domainRejects for an argument that is not there", stale(&|f| f["operations"]["query"]["domainRejects"]["nosuch"] = json!(["x"]))),
-        ("a setup request for an operation the catalog lacks", stale(&|f| f["setup"][1]["operation"] = json!("subject.new"))),
+        (
+            "an operation the catalog lacks",
+            stale(&|f| f["operations"]["finding.close"] = json!({})),
+        ),
+        (
+            "a request under another operation",
+            stale(&|f| {
+                f["operations"]["query"]["ok"] =
+                    json!([{ "operation": "status", "arguments": {} }]);
+            }),
+        ),
+        (
+            "an argument the operation does not take",
+            stale(&|f| f["operations"]["query"]["ok"][0]["arguments"]["nosuch"] = json!(1)),
+        ),
+        (
+            "an entry member the checker does not read",
+            stale(&|f| f["operations"]["query"]["rejects"] = json!([])),
+        ),
+        (
+            "a key the fixture does not use",
+            stale(&|f| f["warnings"] = json!({})),
+        ),
+        (
+            "a registry copied by hand",
+            stale(&|f| {
+                f["registry"] =
+                    json!([{ "code": "INTERNAL", "refused": false, "retryable": false }]);
+            }),
+        ),
+        (
+            "domainRejects for an argument that is not there",
+            stale(&|f| f["operations"]["query"]["domainRejects"]["nosuch"] = json!(["x"])),
+        ),
+        (
+            "a setup request for an operation the catalog lacks",
+            stale(&|f| f["setup"][1]["operation"] = json!("subject.new")),
+        ),
     ] {
         assert!(!found.is_empty(), "{name} must be noticed");
     }

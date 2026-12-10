@@ -1,5 +1,7 @@
 # Competitor research (0.19)
 
+> Research record, values not updated
+
 Research scope: primary READMEs, official documentation, and source/templates for the four tools in the website matrix. Links below are to the reviewed sources (current repository `main`/`latest` pages).
 
 ## Comparison

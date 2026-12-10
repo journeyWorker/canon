@@ -72,8 +72,8 @@
 
 use std::path::PathBuf;
 
-use canon_model::ids::{ChangeId, TaskId};
 use crate::task_rows::first_row_line_break;
+use canon_model::ids::{ChangeId, TaskId};
 
 /// The plan document one [`PlanWriteBack::locate_task`] call resolved a
 /// task's row to — a single `document_path` today (every dialect canon
@@ -131,7 +131,11 @@ pub enum WriteBackError {
     /// it to the gate-red exit `1` it uses for every other "this evidence
     /// cannot support a flip" outcome.
     #[error("evidence note for task {task_id} carries the line separator {separator:?} at byte offset {offset} — a flipped row's evidence suffix must be a single line, since a separator there appends an unevidenced row instead (MultiLineEvidenceNote)")]
-    MultiLineEvidenceNote { task_id: TaskId, offset: usize, separator: char },
+    MultiLineEvidenceNote {
+        task_id: TaskId,
+        offset: usize,
+        separator: char,
+    },
 }
 
 /// One plan-dialect's OPTIONAL write-back capability (s35 design D1).
@@ -167,7 +171,12 @@ pub trait PlanWriteBack: Send + Sync {
     /// earlier refusal already covers every note. Adding the guard there
     /// would only downgrade "this dialect cannot flip at all" to a
     /// complaint about the note.
-    fn flip_task(&self, document: &str, task_id: &TaskId, evidence_note: &str) -> Result<FlipDocOutcome, WriteBackError>;
+    fn flip_task(
+        &self,
+        document: &str,
+        task_id: &TaskId,
+        evidence_note: &str,
+    ) -> Result<FlipDocOutcome, WriteBackError>;
 
     /// Where this dialect's S10 `tasks.vocab.yaml` typed-task file for
     /// `change_id` lives under `root` — `None` for a dialect with no
@@ -192,7 +201,11 @@ pub trait PlanWriteBack: Send + Sync {
 /// which inputs are safe.
 pub fn reject_multi_line_note(task_id: &TaskId, evidence_note: &str) -> Result<(), WriteBackError> {
     match first_row_line_break(evidence_note) {
-        Some((offset, separator)) => Err(WriteBackError::MultiLineEvidenceNote { task_id: task_id.clone(), offset, separator }),
+        Some((offset, separator)) => Err(WriteBackError::MultiLineEvidenceNote {
+            task_id: task_id.clone(),
+            offset,
+            separator,
+        }),
         None => Ok(()),
     }
 }

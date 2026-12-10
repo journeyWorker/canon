@@ -1,5 +1,7 @@
 # Decisions (phase 8, 2026-10-21)
 
+> Research record, values not updated
+
 Operator chose bundles A (skill text) and B (CLI and records); bundle 0 (measure first) and C (unscheduled) are deferred. Source: `CANON-ADOPTION-BRIEF.md`.
 
 | # | Pattern | Decision | Bundle | Rationale |

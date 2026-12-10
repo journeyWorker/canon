@@ -113,7 +113,12 @@ pub struct FamilyEnvelope<K> {
 
 impl<K> FamilyEnvelope<K> {
     pub fn new(schema: u32, kind: K, at: DateTime<Utc>, actor: Actor) -> Self {
-        Self { schema, kind, at, actor }
+        Self {
+            schema,
+            kind,
+            at,
+            actor,
+        }
     }
 }
 
@@ -170,16 +175,26 @@ impl LeafGrammar {
 /// `<8-digit-date>T<6-digit-time>-<lane>-<hex-sha-prefix>-<6-hex-digest>.json`
 /// (`tools/parity.py::_RUN_FN_RE`, ported as a hand-written scan).
 fn is_timestamped_json_leaf(leaf: &str) -> bool {
-    let Some(stem) = leaf.strip_suffix(".json") else { return false };
+    let Some(stem) = leaf.strip_suffix(".json") else {
+        return false;
+    };
     let parts: Vec<&str> = stem.splitn(4, '-').collect();
-    let [stamp, lane, sha, digest] = parts.as_slice() else { return false };
+    let [stamp, lane, sha, digest] = parts.as_slice() else {
+        return false;
+    };
     let stamp_ok = stamp.len() == 15
         && stamp.as_bytes()[8] == b'T'
         && stamp[..8].chars().all(|c| c.is_ascii_digit())
         && stamp[9..].chars().all(|c| c.is_ascii_digit());
     let lane_ok = !lane.is_empty() && lane.chars().all(|c| c.is_ascii_lowercase());
-    let sha_ok = sha.len() >= 6 && sha.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase());
-    let digest_ok = digest.len() == 6 && digest.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase());
+    let sha_ok = sha.len() >= 6
+        && sha
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase());
+    let digest_ok = digest.len() == 6
+        && digest
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase());
     stamp_ok && lane_ok && sha_ok && digest_ok
 }
 
@@ -188,12 +203,22 @@ fn is_timestamped_json_leaf(leaf: &str) -> bool {
 /// (`4-4-…`, `1-1-…`); validated as "both integers", not "both equal",
 /// since nothing in the donor's own code asserts equality either.
 fn is_divergence_jsonl_leaf(leaf: &str) -> bool {
-    let Some(stem) = leaf.strip_suffix(".jsonl") else { return false };
+    let Some(stem) = leaf.strip_suffix(".jsonl") else {
+        return false;
+    };
     let parts: Vec<&str> = stem.splitn(4, '-').collect();
-    let [round_a, round_b, sha, rand] = parts.as_slice() else { return false };
+    let [round_a, round_b, sha, rand] = parts.as_slice() else {
+        return false;
+    };
     let is_digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
-    let sha_ok = sha.len() >= 6 && sha.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase());
-    let rand_ok = !rand.is_empty() && rand.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase());
+    let sha_ok = sha.len() >= 6
+        && sha
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase());
+    let rand_ok = !rand.is_empty()
+        && rand
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase());
     is_digits(round_a) && is_digits(round_b) && sha_ok && rand_ok
 }
 
@@ -387,8 +412,15 @@ pub struct LayoutViolation {
 /// this function's, so `layout_problem` stays format-agnostic (JSON,
 /// YAML, and Gherkin content all resolve to the same `ResolvedPartition`
 /// shape before reaching here).
-pub fn layout_problem(descriptor: &LayoutDescriptor, relative_path: &Path, resolved: &ResolvedPartition) -> Option<LayoutViolation> {
-    let components: Vec<String> = relative_path.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+pub fn layout_problem(
+    descriptor: &LayoutDescriptor,
+    relative_path: &Path,
+    resolved: &ResolvedPartition,
+) -> Option<LayoutViolation> {
+    let components: Vec<String> = relative_path
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
     let mut expected_prefix: Vec<String> = Vec::new();
     if !descriptor.root_dir.is_empty() {
         expected_prefix.push(descriptor.root_dir.to_string());
@@ -463,7 +495,8 @@ pub fn layout_problem(descriptor: &LayoutDescriptor, relative_path: &Path, resol
             leaf
         }
         _ => {
-            let max_segments = expected_prefix.len() + if optional_segment.is_some() { 2 } else { 1 };
+            let max_segments =
+                expected_prefix.len() + if optional_segment.is_some() { 2 } else { 1 };
             return Some(LayoutViolation {
                 expected: expected_str(),
                 actual: relative_path.display().to_string(),
@@ -488,7 +521,10 @@ pub fn layout_problem(descriptor: &LayoutDescriptor, relative_path: &Path, resol
         return Some(LayoutViolation {
             expected: expected_str(),
             actual: relative_path.display().to_string(),
-            detail: format!("leaf filename `{leaf}` does not match the `{}` grammar", leaf_grammar_label(descriptor.leaf)),
+            detail: format!(
+                "leaf filename `{leaf}` does not match the `{}` grammar",
+                leaf_grammar_label(descriptor.leaf)
+            ),
         });
     }
     None
@@ -555,7 +591,8 @@ mod tests {
             leaf_name: Some("idolive.hub.25.json".to_string()),
             optional_segment: None,
         };
-        let extra_segment = Path::new("ledger/kind=review/area=idolive/surface=hub/idolive.hub.25.json");
+        let extra_segment =
+            Path::new("ledger/kind=review/area=idolive/surface=hub/idolive.hub.25.json");
         assert!(layout_problem(&descriptor, extra_segment, &resolved).is_some());
     }
 
@@ -563,7 +600,11 @@ mod tests {
     fn feature_lives_directly_under_the_spec_root() {
         let descriptor = FamilyKind::Feature.layout_descriptor();
         assert_eq!(descriptor.corpus_dir(), Path::new("kind=feature"));
-        let resolved = ResolvedPartition { values: vec![("area", "idolive".to_string())], leaf_name: None, optional_segment: None };
+        let resolved = ResolvedPartition {
+            values: vec![("area", "idolive".to_string())],
+            leaf_name: None,
+            optional_segment: None,
+        };
         let flat = Path::new("features/idolive/idolive-hub.feature");
         assert!(layout_problem(&descriptor, flat, &resolved).is_some());
         let pre_0_17 = Path::new("features/kind=feature/area=idolive/idolive-hub.feature");
@@ -576,11 +617,17 @@ mod tests {
     fn divergence_three_key_partition_matches_real_shape() {
         let descriptor = FamilyKind::Divergence.layout_descriptor();
         let resolved = ResolvedPartition {
-            values: vec![("lane", "code".to_string()), ("area", "idolive".to_string()), ("surface", "idolive-hub".to_string())],
+            values: vec![
+                ("lane", "code".to_string()),
+                ("area", "idolive".to_string()),
+                ("surface", "idolive-hub".to_string()),
+            ],
             leaf_name: None,
             optional_segment: None,
         };
-        let path = Path::new("divergences/lane=code/area=idolive/surface=idolive-hub/4-4-6e00ea28-e16b3d.jsonl");
+        let path = Path::new(
+            "divergences/lane=code/area=idolive/surface=idolive-hub/4-4-6e00ea28-e16b3d.jsonl",
+        );
         assert_eq!(layout_problem(&descriptor, path, &resolved), None);
     }
 
@@ -592,11 +639,15 @@ mod tests {
             leaf_name: None,
             optional_segment: Some("hub".to_string()),
         };
-        let with_surface = Path::new("inventory/kind=inventory/area=idolive/surface=hub/idolive-hub.yaml");
+        let with_surface =
+            Path::new("inventory/kind=inventory/area=idolive/surface=hub/idolive-hub.yaml");
         assert_eq!(layout_problem(&descriptor, with_surface, &resolved), None);
 
         let without_surface = Path::new("inventory/kind=inventory/area=idolive/idolive-hub.yaml");
-        assert_eq!(layout_problem(&descriptor, without_surface, &resolved), None);
+        assert_eq!(
+            layout_problem(&descriptor, without_surface, &resolved),
+            None
+        );
     }
 
     #[test]
@@ -607,7 +658,8 @@ mod tests {
             leaf_name: None,
             optional_segment: Some("hub".to_string()),
         };
-        let wrong_surface = Path::new("inventory/kind=inventory/area=idolive/surface=wrong/idolive-hub.yaml");
+        let wrong_surface =
+            Path::new("inventory/kind=inventory/area=idolive/surface=wrong/idolive-hub.yaml");
         assert!(layout_problem(&descriptor, wrong_surface, &resolved).is_some());
     }
 
@@ -622,7 +674,8 @@ mod tests {
             leaf_name: None,
             optional_segment: Some("hub".to_string()),
         };
-        let too_deep = Path::new("inventory/kind=inventory/area=idolive/surface=hub/extra/idolive-hub.yaml");
+        let too_deep =
+            Path::new("inventory/kind=inventory/area=idolive/surface=hub/extra/idolive-hub.yaml");
         assert!(layout_problem(&descriptor, too_deep, &resolved).is_some());
     }
 }

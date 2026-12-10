@@ -47,7 +47,10 @@ a feature, a one-line request included. A human is needed once per scope:
      briefs in one question.
   3. **Count only an explicit approval.** A question or a condition is a
      revision request (change the brief, check, show and ask again); no answer
-     records nothing.
+     records nothing. A go-ahead from anyone other than the approver (a
+     secretary, a proxy, a provisional approval) lets the work start but is no
+     approval: record only the approver's own answer to that request, or
+     `--delegated` under a `delegation:` entry of the approved policy.
   4. **Record it** with the relay option:
      `canon briefs approve <slug> <slug> --approver <their name> --note "<their words>" --relayed-via <ask|AskUserQuestion|chat> --actor <your actor id> --digest <slug>=<digest shown>`
      (one or more slugs, each with its own `--digest`, one answer for all, nothing written if any is refused).
@@ -459,6 +462,8 @@ evidence rather than bypassing the gate.
 
 Every name below is a guide built into the binary. Load only the one the
 current step needs.
+
+The canonical list of these names is `docs/cli/canon.cli.json`.
 
 | Name | What it is for |
 | --- | --- |

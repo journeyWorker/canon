@@ -28,7 +28,12 @@ use crate::span::Severity;
 const DEFAULT_PROFILE: &str = "default";
 
 fn resolve_diag(code: &str, message: impl Into<String>) -> Diagnostic {
-    Diagnostic { code: code.to_string(), severity: Severity::Error, message: message.into(), subject: "canon.project.yaml".to_string() }
+    Diagnostic {
+        code: code.to_string(),
+        severity: Severity::Error,
+        message: message.into(),
+        subject: "canon.project.yaml".to_string(),
+    }
 }
 
 /// Resolve `project_dir`'s active vocabulary (canon.core + every consumer
@@ -41,7 +46,10 @@ fn resolve_diag(code: &str, message: impl Into<String>) -> Diagnostic {
 /// all). Pure, total, NEVER panics — every failure degrades to a usable
 /// (possibly core-only) snapshot plus a diagnostic, mirroring
 /// `resolve_document_snapshot`'s exact fail-soft contract.
-pub fn resolve_snapshot(project_dir: &Path, profile: Option<&str>) -> (CapabilitySnapshot, Vec<Diagnostic>) {
+pub fn resolve_snapshot(
+    project_dir: &Path,
+    profile: Option<&str>,
+) -> (CapabilitySnapshot, Vec<Diagnostic>) {
     let mut diags = Vec::new();
 
     let project = match load_project(project_dir) {
@@ -53,13 +61,25 @@ pub fn resolve_snapshot(project_dir: &Path, profile: Option<&str>) -> (Capabilit
     };
 
     let (vocab_dir, graph, selected_owned) = match &project {
-        Some(p) => (p.vocab_dir.clone(), p.graph.clone(), profile.map_or_else(|| p.graph.default_profile.clone(), str::to_string)),
-        None => (project_dir.join(canon_model::paths::VOCAB_DIR), ProfileGraph::empty(DEFAULT_PROFILE), profile.map_or_else(|| DEFAULT_PROFILE.to_string(), str::to_string)),
+        Some(p) => (
+            p.vocab_dir.clone(),
+            p.graph.clone(),
+            profile.map_or_else(|| p.graph.default_profile.clone(), str::to_string),
+        ),
+        None => (
+            project_dir.join(canon_model::paths::VOCAB_DIR),
+            ProfileGraph::empty(DEFAULT_PROFILE),
+            profile.map_or_else(|| DEFAULT_PROFILE.to_string(), str::to_string),
+        ),
     };
     let selected = selected_owned.as_str();
 
     let (installed, load_errs) = load_plugins_dir(&vocab_dir);
-    diags.extend(load_errs.into_iter().map(|e| resolve_diag(e.code(), format!("{e:?}"))));
+    diags.extend(
+        load_errs
+            .into_iter()
+            .map(|e| resolve_diag(e.code(), format!("{e:?}"))),
+    );
 
     let active = match resolve_activation(&graph, selected, &installed) {
         Ok(active) => active,
@@ -69,16 +89,27 @@ pub fn resolve_snapshot(project_dir: &Path, profile: Option<&str>) -> (Capabilit
             // caller still gets a usable snapshot (mirrors
             // resolve_document_snapshot's own fallback).
             let fallback_graph = ProfileGraph::empty(DEFAULT_PROFILE);
-            let active = resolve_activation(&fallback_graph, DEFAULT_PROFILE, &installed).unwrap_or_default();
-            let (mut snap, assemble_errs) = crate::manifest::assemble::assemble_snapshot(&active, &installed);
-            diags.extend(assemble_errs.into_iter().map(|e| resolve_diag(e.code(), format!("{e:?}"))));
+            let active = resolve_activation(&fallback_graph, DEFAULT_PROFILE, &installed)
+                .unwrap_or_default();
+            let (mut snap, assemble_errs) =
+                crate::manifest::assemble::assemble_snapshot(&active, &installed);
+            diags.extend(
+                assemble_errs
+                    .into_iter()
+                    .map(|e| resolve_diag(e.code(), format!("{e:?}"))),
+            );
             snap.evidence_kinds = crate::policy_bridge::evidence_kind_domain(project_dir);
             return (snap, diags);
         }
     };
 
-    let (mut snapshot, assemble_errs) = crate::manifest::assemble::assemble_snapshot(&active, &installed);
-    diags.extend(assemble_errs.into_iter().map(|e| resolve_diag(e.code(), format!("{e:?}"))));
+    let (mut snapshot, assemble_errs) =
+        crate::manifest::assemble::assemble_snapshot(&active, &installed);
+    diags.extend(
+        assemble_errs
+            .into_iter()
+            .map(|e| resolve_diag(e.code(), format!("{e:?}"))),
+    );
 
     // D4: the evidence-kind domain is snapshot-dependent-but-not-manifest-
     // declared -- folded in after assembly, from S5's live policy.
@@ -114,7 +145,11 @@ mod tests {
             ".canon/vocab/canon.core/directives/task.yaml",
             "directives:\n  - name: task\n    attrs:\n      - name: desc\n        type: string\n        required: true\n      - name: status\n        type: { domain: task-status }\n        required: true\n",
         );
-        write(project_dir, ".canon/vocab/canon.core/enums.yaml", "enums:\n  task-status: [open, done]\n");
+        write(
+            project_dir,
+            ".canon/vocab/canon.core/enums.yaml",
+            "enums:\n  task-status: [open, done]\n",
+        );
     }
 
     #[test]
@@ -124,7 +159,10 @@ mod tests {
         let (snap, diags) = resolve_snapshot(tmp.path(), None);
         assert!(diags.is_empty(), "diags: {diags:?}");
         assert!(snap.directive("task").is_some());
-        assert_eq!(snap.enums.get("task-status"), Some(&vec!["open".to_string(), "done".to_string()]));
+        assert_eq!(
+            snap.enums.get("task-status"),
+            Some(&vec!["open".to_string(), "done".to_string()])
+        );
     }
 
     #[test]
@@ -140,7 +178,11 @@ mod tests {
     fn an_unknown_profile_falls_back_to_core_only_with_a_diagnostic() {
         let tmp = tempfile::TempDir::new().unwrap();
         write_canon_core(tmp.path());
-        write(tmp.path(), "canon.project.yaml", "defaultProfile: default\nprofiles:\n  default:\n    plugins: {}\n");
+        write(
+            tmp.path(),
+            "canon.project.yaml",
+            "defaultProfile: default\nprofiles:\n  default:\n    plugins: {}\n",
+        );
         let (snap, diags) = resolve_snapshot(tmp.path(), Some("does-not-exist"));
         assert!(diags.iter().any(|d| d.code == "E-PROFILE-UNKNOWN"));
         // Still usable: canon.core resolved via the core-only fallback.
@@ -194,7 +236,11 @@ mod tests {
 
         // A manifest content change with no code change at all: one new
         // enum member in canon.core's own enums.yaml.
-        write(tmp.path(), ".canon/vocab/canon.core/enums.yaml", "enums:\n  task-status: [open, done, blocked]\n");
+        write(
+            tmp.path(),
+            ".canon/vocab/canon.core/enums.yaml",
+            "enums:\n  task-status: [open, done, blocked]\n",
+        );
         let (after, _) = resolve_snapshot(tmp.path(), None);
 
         assert_ne!(before.capability_version, after.capability_version);

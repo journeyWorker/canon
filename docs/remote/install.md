@@ -10,16 +10,16 @@ developer / CI ──atip/2 over HTTPS──▶ canon server ──admin token�
        └────────────── git over HTTPS (narrowed token) ───────────▶ Forgejo git
 ```
 
-The canon server, its image `ghcr.io/journeyworker/canon-server` and the chart `oci://ghcr.io/journeyworker/charts/canon-remote`
+The canon server, its image `ghcr.io/monotide-haus/canon-server` and the chart `oci://ghcr.io/monotide-haus/charts/canon-remote`
 (the source is `deploy/chart/canon-remote`) are released with the canon CLI of the same version, from the same tag.
 
 ## The release and its digests
 
-Each release pushes the image `ghcr.io/journeyworker/canon-server:<version>` for linux/amd64 and linux/arm64. A stable
+Each release pushes the image `ghcr.io/monotide-haus/canon-server:<version>` for linux/amd64 and linux/arm64. A stable
 release also tags it `latest`, with the same digest. The image runs as the non-root user `canon` (uid 1000) and holds git,
-which `check` and `backup` run. The release also pushes the chart `oci://ghcr.io/journeyworker/charts/canon-remote:<version>`.
+which `check` and `backup` run. The release also pushes the chart `oci://ghcr.io/monotide-haus/charts/canon-remote:<version>`.
 The release run's summary (the GitHub Actions run of `publish.yml` for the tag) names the image's digest, for example
-`ghcr.io/journeyworker/canon-server:0.52.1@sha256:…`. A tag can be moved; a digest names fixed bytes. To run exactly what
+`ghcr.io/monotide-haus/canon-server:0.53.0@sha256:…`. A tag can be moved; a digest names fixed bytes. To run exactly what
 the release pushed, pin that digest as shown below.
 
 ## What you need
@@ -55,14 +55,17 @@ Sign-in sources and quotas are Forgejo's own settings.
    `kubectl create secret generic canon-remote-forgejo-admin --from-literal=username=forgejo-admin --from-literal=password=…`
 2. Set `canonServer.config.url`, `canonServer.config.owners` and Forgejo's own settings (`forgejo.gitea.config.server.ROOT_URL`,
    the ingress, `forgejo.gitea.config.database` for Postgres) in your values file.
-3. `helm install canon-remote oci://ghcr.io/journeyworker/charts/canon-remote --version <version> -f values.yaml`. From a
+3. `helm install canon-remote oci://ghcr.io/monotide-haus/charts/canon-remote --version <version> -f values.yaml`. From a
    checkout of the tag, the same chart is `helm dependency build deploy/chart/canon-remote && helm install canon-remote deploy/chart/canon-remote -f values.yaml`.
    The chart runs the image tag of its own version (`canonServer.image.tag`). To pin the bytes, add the digest from the
    release summary: `--set canonServer.image.digest=sha256:<digest>`, which makes the image `…:<version>@sha256:<digest>`.
    The `prepare` hook Job runs after every install and upgrade. It signs in as the admin user once and keeps the server's admin token in
    the Secret `canonServer.tokenSecret`. It makes the CI and land accounts, and each organization with its `writers` team.
-   Running it again adds nothing. The server is ready before that Secret exists, so `--wait`, Flux and Argo CD finish;
-   until the hook has run, its calls that need Forgejo answer `UPSTREAM_UNAVAILABLE`.
+   Running it again adds nothing. The pod's readiness probe is `GET /v1/openapi.json`, which needs neither Forgejo nor that Secret, so the pod is ready before the hook runs and `--wait`, Flux and Argo CD finish.
+   Until the hook has run, every call that needs Forgejo, `server.get` (`GET /v1/server`) included, answers `UPSTREAM_UNAVAILABLE` naming the missing token file;
+   Forgejo's `REQUIRE_SIGNIN_VIEW` refuses anonymous calls, so the server reads Forgejo only with a credential: its admin token, or the caller's `Forgejo-Token`.
+   The probe does not follow Forgejo or the token, so an upgrade's new pod becomes ready (and replaces the old one) even if it cannot reach Forgejo
+   or holds a token Forgejo refuses. After every install and upgrade, check that `GET /v1/server` answers 200 (`canon remote check` reads it); monitor that URL too.
 4. `kubectl exec deploy/canon-remote-canon-server -- canon-server check --config /etc/canon/canon-server.yaml` runs the
    conformance check (below).
 
@@ -80,7 +83,7 @@ released image instead, replace the `build:` block under `x-canon-server` with t
 
 ```yaml
 x-canon-server: &canon-server
-  image: ghcr.io/journeyworker/canon-server:<version>@sha256:<digest>
+  image: ghcr.io/monotide-haus/canon-server:<version>@sha256:<digest>
 ```
 
 ## The conformance check

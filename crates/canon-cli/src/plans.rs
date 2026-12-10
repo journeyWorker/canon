@@ -125,8 +125,8 @@ use canon_store::tier::StoreError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::json_out::Report;
 use crate::context::resolve_repo_root;
+use crate::json_out::Report;
 use crate::stores::StoreCliError;
 
 #[derive(Debug, thiserror::Error)]
@@ -142,7 +142,10 @@ pub enum PlansError {
     /// canon.yaml that is not there is the first-run state with no plan sources; answering zero sources for any other read would hide a `plans:`
     /// section that is there. [`PlansError::cli_error`] tells the causes apart.
     #[error("cannot read `{path}`: {source}")]
-    CanonYamlRead { path: String, source: std::io::Error },
+    CanonYamlRead {
+        path: String,
+        source: std::io::Error,
+    },
     #[error(transparent)]
     Open(#[from] StoreCliError),
     #[error(transparent)]
@@ -163,13 +166,15 @@ impl PlansError {
     /// failure, which each command answers with its own code.
     pub(crate) fn cli_error(&self) -> Option<crate::cli_error::CliError> {
         match self {
-            Self::CanonYamlRead { source, .. } => Some(crate::read_cause::plan_canon_yaml_error(source, self.to_string())),
+            Self::CanonYamlRead { source, .. } => Some(crate::read_cause::plan_canon_yaml_error(
+                source,
+                self.to_string(),
+            )),
             Self::Open(error) => Some(crate::read_cause::store_cli_error(error)),
             _ => None,
         }
     }
 }
-
 
 /// One resolved `(dialect, root)` source, from EITHER `canon.yaml`
 /// `plans.sources[]` or the `--dialect`/`--source` one-shot override —
@@ -187,7 +192,10 @@ impl PlanSource {
     /// directory exists.
     fn native(repo: &Path) -> Option<Self> {
         let root = repo.join(canon_model::paths::CHANGES_DIR);
-        root.is_dir().then(|| PlanSource { dialect: canon_ingest::NATIVE_DIALECT.to_string(), root })
+        root.is_dir().then(|| PlanSource {
+            dialect: canon_ingest::NATIVE_DIALECT.to_string(),
+            root,
+        })
     }
 
     pub(crate) fn dialect(&self) -> &str {
@@ -317,7 +325,12 @@ struct RawPlanSource {
 /// One `scan(digest) -> gate -> parse -> collision-filter -> persist`
 /// pass over every configured plan source, in config/one-shot order
 /// (module doc).
-fn run_pass(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_run: bool) -> Result<PlansOutcome, PlansError> {
+fn run_pass(
+    repo: &Path,
+    dialect: Option<&str>,
+    source: Option<&Path>,
+    dry_run: bool,
+) -> Result<PlansOutcome, PlansError> {
     run_pass_for(repo, dialect, source, dry_run, !dry_run, false)
 }
 
@@ -327,7 +340,14 @@ fn run_pass(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_run: 
 /// `judge_only` reads and parses the sources without opening any store: the sources are judged before a store (the progress db is created
 /// as it opens) is touched, so a refusal leaves the tree as it was. Every admitted candidate then counts as persisted, which is what a
 /// preview of a writable store answers.
-fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_run: bool, will_write: bool, judge_only: bool) -> Result<PlansOutcome, PlansError> {
+fn run_pass_for(
+    repo: &Path,
+    dialect: Option<&str>,
+    source: Option<&Path>,
+    dry_run: bool,
+    will_write: bool,
+    judge_only: bool,
+) -> Result<PlansOutcome, PlansError> {
     let repo = resolve_repo_root(repo);
     let canon_yaml_path = repo.join("canon.yaml");
 
@@ -336,13 +356,20 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
         // Absent `plans:` (config-driven path only — the one-shot pair
         // always yields exactly one source) — a clean, explicit
         // no-op; never a hardcoded default root (task 3.2).
-        return Ok(PlansOutcome { dry_run, ..PlansOutcome::default() });
+        return Ok(PlansOutcome {
+            dry_run,
+            ..PlansOutcome::default()
+        });
     }
     validate_source_roots(&sources)?;
 
     // Opening the store attaches the progress db (creating it), and an import persists changes and tasks: the stores they land in must take a write before the store is opened, so a refusal changes nothing.
     if will_write {
-        crate::write_mode::check_kinds_writable(&canon_yaml_path, &[RecordKind::Change, RecordKind::Task]).map_err(PlansError::Unavailable)?;
+        crate::write_mode::check_kinds_writable(
+            &canon_yaml_path,
+            &[RecordKind::Change, RecordKind::Task],
+        )
+        .map_err(PlansError::Unavailable)?;
     }
     let (store, git_root) = if judge_only {
         (None, checked_ledger_root(&repo, &canon_yaml_path)?)
@@ -359,11 +386,17 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
     // never a text-level "any path segment named canon" match. A
     // no-op whenever a dialect's input set (the common case) never
     // nests either dir.
-    let excluded_dirs: Vec<PathBuf> = vec![canonicalize_or(&git_root), canonicalize_or(&repo.join(".canon/ingest"))];
+    let excluded_dirs: Vec<PathBuf> = vec![
+        canonicalize_or(&git_root),
+        canonicalize_or(&repo.join(".canon/ingest")),
+    ];
 
     let cursors = CursorStore::open(repo.join(".canon/ingest/cursors"));
 
-    let mut outcome = PlansOutcome { dry_run, ..PlansOutcome::default() };
+    let mut outcome = PlansOutcome {
+        dry_run,
+        ..PlansOutcome::default()
+    };
     let mut seen_change_ids: BTreeSet<ChangeId> = BTreeSet::new();
     let mut pending_cursors: Vec<SourceCursor> = Vec::new();
     let mut adoptions = Adoptions::default();
@@ -372,8 +405,11 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
         // Validated at `resolve_sources`/`load_plan_sources_from_config`
         // time — every `src.dialect` is a registered id by construction.
         let entry = src.entry().expect("dialect validated before the scan loop");
-        let cursor_id = plan_source_cursor_id(&src.dialect, entry.adapter.parse_version(), &src.root);
-        let handle = entry.adapter.resolve_source(&PlanSourceConfig { root: Some(src.root.clone()) });
+        let cursor_id =
+            plan_source_cursor_id(&src.dialect, entry.adapter.parse_version(), &src.root);
+        let handle = entry.adapter.resolve_source(&PlanSourceConfig {
+            root: Some(src.root.clone()),
+        });
 
         // The dialect's own input set (`PlanAdapter::source_files`),
         // never a walk of the whole root (module doc).
@@ -381,7 +417,11 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
             .as_ref()
             .map_or_default(|h| entry.adapter.source_files(h))
             .into_iter()
-            .filter(|path| !excluded_dirs.iter().any(|dir| canonicalize_or(path).starts_with(dir)))
+            .filter(|path| {
+                !excluded_dirs
+                    .iter()
+                    .any(|dir| canonicalize_or(path).starts_with(dir))
+            })
             .collect();
         let mut present_digests: BTreeMap<String, String> = BTreeMap::new();
         let mut readable: Vec<(PathBuf, i64, u64, String)> = Vec::new();
@@ -399,7 +439,10 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
         }
 
         let cursor = cursors.read(&cursor_id);
-        let unchanged = read_errors == 0 && cursor.as_ref().is_some_and(|c| c.source_unchanged(&present_digests));
+        let unchanged = read_errors == 0
+            && cursor
+                .as_ref()
+                .is_some_and(|c| c.source_unchanged(&present_digests));
 
         if unchanged {
             outcome.sources.push(PlanSourceSummary {
@@ -420,7 +463,12 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
             continue;
         }
 
-        let PlanParseOutcome { changes, tasks, unmapped, malformed } = handle.map_or_default(|h| entry.adapter.parse(&h));
+        let PlanParseOutcome {
+            changes,
+            tasks,
+            unmapped,
+            malformed,
+        } = handle.map_or_default(|h| entry.adapter.parse(&h));
         let changes_parsed = changes.len();
         let tasks_parsed = tasks.len();
 
@@ -428,13 +476,33 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
         // shared decision `crate::dispatch`'s `--task` admission also
         // calls ([`admit_source_candidates`], extracted in s41
         // (`review-hardening`)) — never a second local copy of it.
-        let SourceAdmission { changes: accepted_changes, tasks: accepted_tasks, duplicate_change_ids } =
-            admit_source_candidates(&mut seen_change_ids, changes, tasks);
+        let SourceAdmission {
+            changes: accepted_changes,
+            tasks: accepted_tasks,
+            duplicate_change_ids,
+        } = admit_source_candidates(&mut seen_change_ids, changes, tasks);
         let duplicate_change_id = duplicate_change_ids.len();
 
-        let Persisted { changes_persisted, changes_unwritten, tasks_persisted, tasks_unwritten } = match &store {
-            Some(store) => persist_candidates(store, &mut adoptions, accepted_changes, accepted_tasks, &mut outcome, dry_run)?,
-            None => Persisted { changes_persisted: accepted_changes.len(), changes_unwritten: 0, tasks_persisted: accepted_tasks.len(), tasks_unwritten: 0 },
+        let Persisted {
+            changes_persisted,
+            changes_unwritten,
+            tasks_persisted,
+            tasks_unwritten,
+        } = match &store {
+            Some(store) => persist_candidates(
+                store,
+                &mut adoptions,
+                accepted_changes,
+                accepted_tasks,
+                &mut outcome,
+                dry_run,
+            )?,
+            None => Persisted {
+                changes_persisted: accepted_changes.len(),
+                changes_unwritten: 0,
+                tasks_persisted: accepted_tasks.len(),
+                tasks_unwritten: 0,
+            },
         };
 
         // s23 durable-import-diagnostics: a malformed-nonzero,
@@ -442,12 +510,14 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
         // ONE shared local, read by both the cursor-eligibility check
         // below AND the non-clean-source flag further down, so the
         // two never independently drift (design.md R2).
-        let malformed_zero_persisted = !malformed.is_empty() && changes_persisted == 0 && tasks_persisted == 0;
+        let malformed_zero_persisted =
+            !malformed.is_empty() && changes_persisted == 0 && tasks_persisted == 0;
 
         // Cursor advances ONLY when this source's pass was fully
         // durable (task 3.4/spec) — a collision-skip alone never
         // blocks it (a deliberate, successful outcome, not a failure).
-        let fully_durable = changes_unwritten == 0 && tasks_unwritten == 0 && !malformed_zero_persisted;
+        let fully_durable =
+            changes_unwritten == 0 && tasks_unwritten == 0 && !malformed_zero_persisted;
         if fully_durable && !dry_run {
             let mut fresh = SourceCursor::empty(cursor_id);
             for (path, mtime_ms, size, digest) in &readable {
@@ -469,7 +539,11 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
         // (`malformed` empty) is never flagged. Reads the shared
         // `malformed_zero_persisted` local above (s23 design.md R2).
         if malformed_zero_persisted {
-            outcome.non_clean_sources.push(NonCleanSource { dialect: src.dialect.clone(), root: src.root.display().to_string(), malformed: malformed.len() });
+            outcome.non_clean_sources.push(NonCleanSource {
+                dialect: src.dialect.clone(),
+                root: src.root.display().to_string(),
+                malformed: malformed.len(),
+            });
         }
 
         outcome.sources.push(PlanSourceSummary {
@@ -503,7 +577,12 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
 /// One `canon ingest-plans` pass ([`run_pass`]); a pass in which every source
 /// was already imported (skipped unchanged, or persisting nothing) and nothing
 /// was left unwritten is marked unchanged ([`crate::json_out::mark_unchanged`]).
-pub fn run(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_run: bool) -> Result<PlansOutcome, PlansError> {
+pub fn run(
+    repo: &Path,
+    dialect: Option<&str>,
+    source: Option<&Path>,
+    dry_run: bool,
+) -> Result<PlansOutcome, PlansError> {
     // A source that yields nothing usable is a refusal, and a refusal changes nothing (spec 8.3, 11.2): the sources are judged by a
     // preview pass before the first record is persisted.
     if !dry_run {
@@ -514,7 +593,9 @@ pub fn run(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_run: b
     let nothing_new = outcome.unwritten_changes.is_empty()
         && outcome.unwritten_tasks.is_empty()
         && outcome.non_clean_sources.is_empty()
-        && outcome.sources.iter().all(|src| src.skipped_unchanged || (src.changes_persisted == 0 && src.tasks_persisted == 0));
+        && outcome.sources.iter().all(|src| {
+            src.skipped_unchanged || (src.changes_persisted == 0 && src.tasks_persisted == 0)
+        });
     if nothing_new {
         crate::json_out::mark_unchanged();
     }
@@ -528,10 +609,22 @@ fn refuse_unusable_sources(outcome: &PlansOutcome) -> Result<(), PlansError> {
     }
     let mut causes = Vec::new();
     for flagged in &outcome.non_clean_sources {
-        let Some(source) = outcome.sources.iter().find(|s| s.dialect == flagged.dialect && s.root == flagged.root) else { continue };
+        let Some(source) = outcome
+            .sources
+            .iter()
+            .find(|s| s.dialect == flagged.dialect && s.root == flagged.root)
+        else {
+            continue;
+        };
         for entry in &source.malformed {
-            let hint = entry.hint.as_deref().map_or_default(|hint| format!(" ({hint})"));
-            causes.push(format!("{} source `{}`: `{}` is malformed ({}){hint}", flagged.dialect, flagged.root, entry.path, entry.reason));
+            let hint = entry
+                .hint
+                .as_deref()
+                .map_or_default(|hint| format!(" ({hint})"));
+            causes.push(format!(
+                "{} source `{}`: `{}` is malformed ({}){hint}",
+                flagged.dialect, flagged.root, entry.path, entry.reason
+            ));
         }
     }
     if causes.is_empty() {
@@ -551,16 +644,27 @@ fn checked_ledger_root(repo: &Path, canon_yaml_path: &Path) -> Result<PathBuf, P
 
 /// Whether `canon.yaml` is there and holds more than blanks: a missing or empty file is the first-run state, which stores to the defaults.
 fn canon_yaml_has_text(canon_yaml_path: &Path) -> bool {
-    !std::fs::read_to_string(canon_yaml_path).unwrap_or_default().trim().is_empty()
+    !std::fs::read_to_string(canon_yaml_path)
+        .unwrap_or_default()
+        .trim()
+        .is_empty()
 }
 
 /// The store an import persists through, plus the ledger root.
 fn open_store(repo: &Path, canon_yaml_path: &Path) -> Result<(Store, PathBuf), PlansError> {
-    let store = if canon_yaml_has_text(canon_yaml_path) { crate::stores::open_store(canon_yaml_path)? } else { Store::new(repo, false) };
+    let store = if canon_yaml_has_text(canon_yaml_path) {
+        crate::stores::open_store(canon_yaml_path)?
+    } else {
+        Store::new(repo, false)
+    };
     Ok((store, repo.join(canon_store::storage::LEDGER_ROOT)))
 }
 
 /// One source's persisted/unwritten tallies.
+#[expect(
+    clippy::struct_field_names,
+    reason = "each field pairs a persisted count with its unwritten count"
+)]
 struct Persisted {
     changes_persisted: usize,
     changes_unwritten: usize,
@@ -571,8 +675,20 @@ struct Persisted {
 /// Persist admitted candidates (module doc "Persistence + the
 /// `unwritten` seam"), each `Change` first carrying its adoption
 /// ([`Adoptions::carry`]). Unwritten bodies land in `outcome`.
-fn persist_candidates(store: &Store, adoptions: &mut Adoptions, changes: Vec<Change>, tasks: Vec<Task>, outcome: &mut PlansOutcome, dry_run: bool) -> Result<Persisted, PlansError> {
-    let mut persisted = Persisted { changes_persisted: 0, changes_unwritten: 0, tasks_persisted: 0, tasks_unwritten: 0 };
+fn persist_candidates(
+    store: &Store,
+    adoptions: &mut Adoptions,
+    changes: Vec<Change>,
+    tasks: Vec<Task>,
+    outcome: &mut PlansOutcome,
+    dry_run: bool,
+) -> Result<Persisted, PlansError> {
+    let mut persisted = Persisted {
+        changes_persisted: 0,
+        changes_unwritten: 0,
+        tasks_persisted: 0,
+        tasks_unwritten: 0,
+    };
     for mut change in changes {
         adoptions.carry(store, &mut change)?;
         match persist_or_unwritten(store, change, dry_run)? {
@@ -630,7 +746,12 @@ impl Adoptions {
                 .collect();
             self.0 = Some(adopted);
         }
-        change.subject_ids = self.0.as_ref().and_then(|adopted| adopted.get(&change.change_id)).cloned().unwrap_or_default();
+        change.subject_ids = self
+            .0
+            .as_ref()
+            .and_then(|adopted| adopted.get(&change.change_id))
+            .cloned()
+            .unwrap_or_default();
         Ok(())
     }
 }
@@ -654,24 +775,49 @@ pub(crate) struct ChangeRefresh {
 /// source and finds these records already written.
 ///
 /// [`PlanAdapter::parse_change`]: canon_ingest::PlanAdapter::parse_change
-pub(crate) fn refresh_change(repo: &Path, change_id: &ChangeId) -> Result<ChangeRefresh, PlansError> {
+pub(crate) fn refresh_change(
+    repo: &Path,
+    change_id: &ChangeId,
+) -> Result<ChangeRefresh, PlansError> {
     let repo = resolve_repo_root(repo);
     let sources = load_plan_sources_from_config(&repo.join("canon.yaml"), &repo)?;
     let (store, _) = open_store(&repo, &repo.join("canon.yaml"))?;
     let mut adoptions = Adoptions::default();
     let mut seen_change_ids: BTreeSet<ChangeId> = BTreeSet::new();
     let mut unwritten = PlansOutcome::default();
-    let mut refresh = ChangeRefresh { changes_parsed: 0, malformed: 0 };
+    let mut refresh = ChangeRefresh {
+        changes_parsed: 0,
+        malformed: 0,
+    };
     for src in &sources {
-        let entry = src.entry().ok_or_else(|| PlansError::Config(format!("`{}` is not a registered plan dialect", src.dialect)))?;
-        let Some(handle) = entry.adapter.resolve_source(&PlanSourceConfig { root: Some(src.root.clone()) }) else {
+        let entry = src.entry().ok_or_else(|| {
+            PlansError::Config(format!(
+                "`{}` is not a registered plan dialect",
+                src.dialect
+            ))
+        })?;
+        let Some(handle) = entry.adapter.resolve_source(&PlanSourceConfig {
+            root: Some(src.root.clone()),
+        }) else {
             continue;
         };
-        let PlanParseOutcome { changes, tasks, malformed, .. } = entry.adapter.parse_change(&handle, change_id);
+        let PlanParseOutcome {
+            changes,
+            tasks,
+            malformed,
+            ..
+        } = entry.adapter.parse_change(&handle, change_id);
         refresh.changes_parsed += changes.len();
         refresh.malformed += malformed.len();
         let admitted = admit_source_candidates(&mut seen_change_ids, changes, tasks);
-        persist_candidates(&store, &mut adoptions, admitted.changes, admitted.tasks, &mut unwritten, false)?;
+        persist_candidates(
+            &store,
+            &mut adoptions,
+            admitted.changes,
+            admitted.tasks,
+            &mut unwritten,
+            false,
+        )?;
     }
     Ok(refresh)
 }
@@ -733,7 +879,7 @@ pub(crate) fn admit_source_candidates(
     let mut accepted_changes = Vec::with_capacity(changes.len());
     for change in changes {
         if seen_change_ids.contains(&change.change_id) {
-            duplicate_change_ids.insert(change.change_id.clone());
+            duplicate_change_ids.insert(change.change_id);
         } else {
             seen_change_ids.insert(change.change_id.clone());
             accepted_changes.push(change);
@@ -743,14 +889,26 @@ pub(crate) fn admit_source_candidates(
     // source's tasks may precede the duplicate `Change` that disowns
     // them, so a streaming filter would admit half of them by ordering
     // accident.
-    let accepted_tasks: Vec<Task> = tasks.into_iter().filter(|t| !duplicate_change_ids.contains(&t.task_id.change_id())).collect();
-    SourceAdmission { changes: accepted_changes, tasks: accepted_tasks, duplicate_change_ids }
+    let accepted_tasks: Vec<Task> = tasks
+        .into_iter()
+        .filter(|t| !duplicate_change_ids.contains(&t.task_id.change_id()))
+        .collect();
+    SourceAdmission {
+        changes: accepted_changes,
+        tasks: accepted_tasks,
+        duplicate_change_ids,
+    }
 }
 
 /// `(--dialect, --source)` one-shot override (design D2, task 3.3) or
 /// `canon.yaml` `plans:` (task 3.2) — never both attempted, never a
 /// silent fallback between them.
-fn resolve_sources(repo: &Path, canon_yaml_path: &Path, dialect: Option<&str>, source: Option<&Path>) -> Result<Vec<PlanSource>, PlansError> {
+fn resolve_sources(
+    repo: &Path,
+    canon_yaml_path: &Path,
+    dialect: Option<&str>,
+    source: Option<&Path>,
+) -> Result<Vec<PlanSource>, PlansError> {
     match (dialect, source) {
         (Some(d), Some(s)) => {
             ensure_dialect_registered(d)?;
@@ -767,11 +925,17 @@ fn ensure_dialect_registered(dialect: &str) -> Result<(), PlansError> {
     if plan_registry::find(dialect).is_some() {
         return Ok(());
     }
-    Err(PlansError::Config(format!("`{dialect}` is not a registered plan dialect (registered: {}); fix the dialect id", registered_dialect_ids().join(", "))))
+    Err(PlansError::Config(format!(
+        "`{dialect}` is not a registered plan dialect (registered: {}); fix the dialect id",
+        registered_dialect_ids().join(", ")
+    )))
 }
 
 fn registered_dialect_ids() -> Vec<&'static str> {
-    let mut ids: Vec<&str> = plan_registry::registry().iter().map(canon_ingest::PlanAdapterEntry::dialect_id).collect();
+    let mut ids: Vec<&str> = plan_registry::registry()
+        .iter()
+        .map(canon_ingest::PlanAdapterEntry::dialect_id)
+        .collect();
     ids.sort_unstable();
     ids
 }
@@ -779,9 +943,15 @@ fn registered_dialect_ids() -> Vec<&'static str> {
 /// Every plan source the config-driven readers read: canon's own
 /// `.canon/changes/` first when it exists (module doc), then
 /// `canon.yaml`'s `plans.sources` ([`configured_plan_sources`]).
-pub(crate) fn load_plan_sources_from_config(canon_yaml_path: &Path, repo: &Path) -> Result<Vec<PlanSource>, PlansError> {
+pub(crate) fn load_plan_sources_from_config(
+    canon_yaml_path: &Path,
+    repo: &Path,
+) -> Result<Vec<PlanSource>, PlansError> {
     let configured = configured_plan_sources(canon_yaml_path, repo)?;
-    Ok(PlanSource::native(repo).into_iter().chain(configured).collect())
+    Ok(PlanSource::native(repo)
+        .into_iter()
+        .chain(configured)
+        .collect())
 }
 
 /// The change ids and the task ids the plan sources declare right now
@@ -789,14 +959,30 @@ pub(crate) fn load_plan_sources_from_config(canon_yaml_path: &Path, repo: &Path)
 /// from the plan documents themselves and not from any stored record: what
 /// `canon query` and `canon status` hold a finding's or an evidence record's
 /// `change_id` and `task_id` against (0.30 `record-links`).
-pub(crate) fn declared_ids(repo: &Path) -> Result<(BTreeSet<String>, BTreeSet<String>), PlansError> {
+pub(crate) fn declared_ids(
+    repo: &Path,
+) -> Result<(BTreeSet<String>, BTreeSet<String>), PlansError> {
     let mut changes = BTreeSet::new();
     let mut tasks = BTreeSet::new();
     for source in load_plan_sources_from_config(&repo.join("canon.yaml"), repo)? {
-        let Some(entry) = source.entry() else { continue };
-        let Some(handle) = entry.adapter.resolve_source(&PlanSourceConfig { root: Some(source.root.clone()) }) else { continue };
-        let PlanParseOutcome { changes: parsed_changes, tasks: parsed_tasks, .. } = entry.adapter.parse(&handle);
-        changes.extend(parsed_changes.iter().map(|change| change.change_id.to_string()));
+        let Some(entry) = source.entry() else {
+            continue;
+        };
+        let Some(handle) = entry.adapter.resolve_source(&PlanSourceConfig {
+            root: Some(source.root.clone()),
+        }) else {
+            continue;
+        };
+        let PlanParseOutcome {
+            changes: parsed_changes,
+            tasks: parsed_tasks,
+            ..
+        } = entry.adapter.parse(&handle);
+        changes.extend(
+            parsed_changes
+                .iter()
+                .map(|change| change.change_id.to_string()),
+        );
         tasks.extend(parsed_tasks.iter().map(|task| task.task_id.to_string()));
     }
     Ok((changes, tasks))
@@ -804,7 +990,10 @@ pub(crate) fn declared_ids(repo: &Path) -> Result<(BTreeSet<String>, BTreeSet<St
 
 /// Parse `canon.yaml`'s `plans:` section (task 3.2; see module doc for
 /// the fail-soft-on-absent vs fail-loud-on-present split).
-fn configured_plan_sources(canon_yaml_path: &Path, repo: &Path) -> Result<Vec<PlanSource>, PlansError> {
+fn configured_plan_sources(
+    canon_yaml_path: &Path,
+    repo: &Path,
+) -> Result<Vec<PlanSource>, PlansError> {
     // A canon.yaml that is not there: fail-soft (no config at all is a
     // legitimate first-run state) -- zero sources, same as an absent
     // `plans:` section. Any other failure of the read (the system refused
@@ -814,7 +1003,12 @@ fn configured_plan_sources(canon_yaml_path: &Path, repo: &Path) -> Result<Vec<Pl
     let text = match canon_store::eio::read_to_string(canon_yaml_path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(source) => return Err(PlansError::CanonYamlRead { path: canon_yaml_path.display().to_string(), source }),
+        Err(source) => {
+            return Err(PlansError::CanonYamlRead {
+                path: canon_yaml_path.display().to_string(),
+                source,
+            })
+        }
     };
     // A PRESENT but non-YAML canon.yaml fails LOUD -- a syntax typo in
     // a canon.yaml meant to set `plans.sources` must never silently
@@ -845,8 +1039,15 @@ fn configured_plan_sources(canon_yaml_path: &Path, repo: &Path) -> Result<Vec<Pl
                 registered_dialect_ids().join(", ")
             )));
         }
-        let root = if s.root.is_absolute() { s.root } else { repo.join(&s.root) };
-        sources.push(PlanSource { dialect: s.dialect, root });
+        let root = if s.root.is_absolute() {
+            s.root
+        } else {
+            repo.join(&s.root)
+        };
+        sources.push(PlanSource {
+            dialect: s.dialect,
+            root,
+        });
     }
     Ok(sources)
 }
@@ -858,7 +1059,11 @@ fn configured_plan_sources(canon_yaml_path: &Path, repo: &Path) -> Result<Vec<Pl
 fn validate_source_roots(sources: &[PlanSource]) -> Result<(), PlansError> {
     for src in sources {
         if !src.root.exists() {
-            return Err(PlansError::Config(format!("plan source (dialect `{}`) root `{}` does not exist", src.dialect, src.root.display())));
+            return Err(PlansError::Config(format!(
+                "plan source (dialect `{}`) root `{}` does not exist",
+                src.dialect,
+                src.root.display()
+            )));
         }
     }
     Ok(())
@@ -895,7 +1100,11 @@ fn plan_source_cursor_id(dialect: &str, parse_version: u32, root: &Path) -> Stri
 fn file_stat(path: &Path) -> (i64, u64) {
     match std::fs::metadata(path) {
         Ok(meta) => {
-            let mtime_ms = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+            let mtime_ms = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
             (mtime_ms, meta.len())
         }
         Err(_) => (0, 0),
@@ -922,8 +1131,16 @@ fn canonicalize_or(path: &Path) -> PathBuf {
 /// non-fatal; the caller reports the record and does not advance this
 /// source's cursor. Any OTHER `StoreError` (Io/Json/Layout/…) is a
 /// genuine failure and propagates.
-fn persist_or_unwritten<T: CanonRecord>(store: &Store, record: T, dry_run: bool) -> Result<Option<T>, PlansError> {
-    let written = if dry_run { store.check_persist::<T>() } else { store.persist(&record).map(drop) };
+fn persist_or_unwritten<T: CanonRecord>(
+    store: &Store,
+    record: T,
+    dry_run: bool,
+) -> Result<Option<T>, PlansError> {
+    let written = if dry_run {
+        store.check_persist::<T>()
+    } else {
+        store.persist(&record).map(drop)
+    };
     match written {
         Ok(()) => Ok(None),
         Err(StoreError::DuplicatePath { .. }) => Ok(None),
@@ -937,11 +1154,16 @@ fn persist_or_unwritten<T: CanonRecord>(store: &Store, record: T, dry_run: bool)
 pub fn format_human(outcome: &PlansOutcome) -> String {
     let mut out = String::new();
     if outcome.dry_run {
-        out.push_str("dry run: nothing is written; `persisted` counts what a real pass would persist\n");
+        out.push_str(
+            "dry run: nothing is written; `persisted` counts what a real pass would persist\n",
+        );
     }
     for src in &outcome.sources {
         if src.skipped_unchanged {
-            out.push_str(&format!("{} ({}): skipped unchanged (watermark)\n", src.dialect, src.root));
+            out.push_str(&format!(
+                "{} ({}): skipped unchanged (watermark)\n",
+                src.dialect, src.root
+            ));
             continue;
         }
         out.push_str(&format!(
@@ -959,7 +1181,10 @@ pub fn format_human(outcome: &PlansOutcome) -> String {
         ));
         for entry in &src.malformed {
             match &entry.hint {
-                Some(hint) => out.push_str(&format!("  malformed ({}): {} — {hint}\n", entry.path, entry.reason)),
+                Some(hint) => out.push_str(&format!(
+                    "  malformed ({}): {} — {hint}\n",
+                    entry.path, entry.reason
+                )),
                 None => out.push_str(&format!("  malformed ({}): {}\n", entry.path, entry.reason)),
             }
         }
@@ -1003,7 +1228,10 @@ pub fn format_unwritten_json(outcome: &PlansOutcome) -> Option<String> {
         changes: &'a [Change],
         tasks: &'a [Task],
     }
-    let body = UnwrittenBody { changes: &outcome.unwritten_changes, tasks: &outcome.unwritten_tasks };
+    let body = UnwrittenBody {
+        changes: &outcome.unwritten_changes,
+        tasks: &outcome.unwritten_tasks,
+    };
     Some(serde_json::to_string_pretty(&body).expect("unwritten body always serializes"))
 }
 
@@ -1043,8 +1271,18 @@ mod tests {
     /// filename-hostile character.
     #[test]
     fn a_cursor_id_stays_a_safe_bare_filename_component() {
-        let id = plan_source_cursor_id("openspec", 2, Path::new("/tmp/plans/../weird path/openspec"));
-        assert!(id.starts_with("plan-openspec-v2-"), "expected the dialect and version segments up front, got `{id}`");
-        assert!(id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'), "cursor id `{id}` must stay filename-safe");
+        let id = plan_source_cursor_id(
+            "openspec",
+            2,
+            Path::new("/tmp/plans/../weird path/openspec"),
+        );
+        assert!(
+            id.starts_with("plan-openspec-v2-"),
+            "expected the dialect and version segments up front, got `{id}`"
+        );
+        assert!(
+            id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'),
+            "cursor id `{id}` must stay filename-safe"
+        );
     }
 }

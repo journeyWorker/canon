@@ -1,6 +1,6 @@
 {
   "name": "@journeykit/canon",
-  "version": "0.52.1",
+  "version": "0.53.0",
   "description": "canon \u2014 harness knowledge substrate. JS launcher: platform detection + native binary resolution.",
   "license": "MIT",
   "type": "module",
@@ -22,7 +22,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/journeyWorker/canon.git",
+    "url": "git+https://github.com/monotide-haus/canon.git",
     "directory": "packages/cli"
   },
   "scripts": {

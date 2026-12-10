@@ -65,7 +65,10 @@ pub struct ReportInputs {
 
 impl ReportInputs {
     pub fn new(repo_root: impl Into<PathBuf>, roots: Roots) -> Self {
-        Self { repo_root: repo_root.into(), roots }
+        Self {
+            repo_root: repo_root.into(),
+            roots,
+        }
     }
 }
 
@@ -101,7 +104,10 @@ pub fn write_report(inputs: &ReportInputs, report_path: &Path) -> Result<String,
 /// `canon report --check`: [`report`] regenerated in memory, byte-
 /// diffed against `report_path` ([`check::check`]) — never a
 /// heuristic freshness check (design D2).
-pub fn check_report(inputs: &ReportInputs, report_path: &Path) -> Result<CheckOutcome, ReportError> {
+pub fn check_report(
+    inputs: &ReportInputs,
+    report_path: &Path,
+) -> Result<CheckOutcome, ReportError> {
     let content = report(inputs)?;
     check::check(report_path, &content)
 }

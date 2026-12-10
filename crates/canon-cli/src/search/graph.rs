@@ -89,11 +89,20 @@ pub struct Graph {
 }
 
 fn text(body: &Value, field: &str) -> Option<String> {
-    body.get(field).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string)
+    body.get(field)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
 fn strings(body: &Value, field: &str) -> Vec<String> {
-    body.get(field).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()
+    body.get(field)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect()
 }
 
 /// Every string of `value`, in document order, one per line: the text a record is searched by. The
@@ -124,13 +133,30 @@ fn record_title(version: &Version) -> String {
         RecordKind::Finding => pick("summary"),
         RecordKind::ChangeState => pick("reason"),
         RecordKind::Review => {
-            let target = pick("scenario_id").or_else(|| pick("change_id")).unwrap_or_default();
-            Some(format!("{} reviewed {target}", pick("reviewer").unwrap_or_default()).trim().to_string())
+            let target = pick("scenario_id")
+                .or_else(|| pick("change_id"))
+                .unwrap_or_default();
+            Some(
+                format!("{} reviewed {target}", pick("reviewer").unwrap_or_default())
+                    .trim()
+                    .to_string(),
+            )
         }
         RecordKind::Evidence => {
-            let subject = pick("scenario_id").or_else(|| pick("task_id")).or_else(|| pick("run_id")).unwrap_or_default();
-            let class = body.get("evidence").and_then(|e| text(e, "kind")).unwrap_or_default();
-            Some(format!("{subject} {class} {}", pick("verdict").unwrap_or_default()).split_whitespace().collect::<Vec<_>>().join(" "))
+            let subject = pick("scenario_id")
+                .or_else(|| pick("task_id"))
+                .or_else(|| pick("run_id"))
+                .unwrap_or_default();
+            let class = body
+                .get("evidence")
+                .and_then(|e| text(e, "kind"))
+                .unwrap_or_default();
+            Some(
+                format!("{subject} {class} {}", pick("verdict").unwrap_or_default())
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            )
         }
         _ => pick("title").or_else(|| pick("summary")),
     }
@@ -171,7 +197,12 @@ fn references_of(kind: RecordKind, body: &Value) -> Vec<Reference> {
     let mut out = Vec::new();
     let mut one = |field: &'static str, target: Target, project: Option<String>| {
         if let Some(id) = text(body, field) {
-            out.push(Reference { field, target, id, project });
+            out.push(Reference {
+                field,
+                target,
+                id,
+                project,
+            });
         }
     };
     match kind {
@@ -209,13 +240,21 @@ fn references_of(kind: RecordKind, body: &Value) -> Vec<Reference> {
     let lists: &[(&'static str, Target)] = match kind {
         RecordKind::Change => &[("subject_ids", Target::Subject)],
         RecordKind::Subject => &[("change_ids", Target::Change)],
-        RecordKind::Task => &[("scenario_refs", Target::Scenario), ("depends_on", Target::Task)],
+        RecordKind::Task => &[
+            ("scenario_refs", Target::Scenario),
+            ("depends_on", Target::Task),
+        ],
         RecordKind::Finding => &[("scenario_ids", Target::Scenario)],
         _ => &[],
     };
     for (field, target) in lists {
         for id in strings(body, field) {
-            out.push(Reference { field, target: *target, id, project: None });
+            out.push(Reference {
+                field,
+                target: *target,
+                id,
+                project: None,
+            });
         }
     }
     out
@@ -247,11 +286,23 @@ pub fn build(corpus: &Corpus) -> Graph {
     // commits) names each by its digest too.
     let mut per_key: HashMap<(RecordKind, &str), usize> = HashMap::new();
     for version in corpus.versions.iter().filter(|v| v.current) {
-        *per_key.entry((version.kind, version.key.as_str())).or_insert(0) += 1;
+        *per_key
+            .entry((version.kind, version.key.as_str()))
+            .or_insert(0) += 1;
     }
     let node_id = |version: &Version| -> String {
-        if per_key.get(&(version.kind, version.key.as_str())).copied().unwrap_or(0) > 1 {
-            format!("{}:{}@{}", version.kind.as_str(), version.key, version.digest)
+        if per_key
+            .get(&(version.kind, version.key.as_str()))
+            .copied()
+            .unwrap_or(0)
+            > 1
+        {
+            format!(
+                "{}:{}@{}",
+                version.kind.as_str(),
+                version.key,
+                version.digest
+            )
         } else {
             format!("{}:{}", version.kind.as_str(), version.key)
         }
@@ -259,7 +310,17 @@ pub fn build(corpus: &Corpus) -> Graph {
     let mut current: Vec<(String, &Version)> = Vec::new();
     for version in corpus.versions.iter().filter(|v| v.current) {
         let id = node_id(version);
-        nodes.insert(id.clone(), Node { id: id.clone(), kind: version.kind.as_str().to_string(), title: record_title(version), body: record_body(version), placeholder: false, refs: 0 });
+        nodes.insert(
+            id.clone(),
+            Node {
+                id: id.clone(),
+                kind: version.kind.as_str().to_string(),
+                title: record_title(version),
+                body: record_body(version),
+                placeholder: false,
+                refs: 0,
+            },
+        );
         current.push((id, version));
     }
 
@@ -269,7 +330,17 @@ pub fn build(corpus: &Corpus) -> Graph {
     let mut scenario_nodes: Vec<(String, &FeatureScenario)> = Vec::new();
     for scenario in &corpus.scenarios {
         let id = scenario_node_id(&scenario.project, &scenario.scenario_id);
-        nodes.insert(id.clone(), Node { id: id.clone(), kind: "scenario".to_string(), title: scenario.title.clone(), body: scenario.text.clone(), placeholder: false, refs: 0 });
+        nodes.insert(
+            id.clone(),
+            Node {
+                id: id.clone(),
+                kind: "scenario".to_string(),
+                title: scenario.title.clone(),
+                body: scenario.text.clone(),
+                placeholder: false,
+                refs: 0,
+            },
+        );
         scenario_nodes.push((id, scenario));
     }
 
@@ -277,7 +348,17 @@ pub fn build(corpus: &Corpus) -> Graph {
     let brief_id = |brief: &BriefNode| format!("brief:{}#{}", brief.change, brief.name);
     for brief in &corpus.briefs {
         let id = brief_id(brief);
-        nodes.insert(id.clone(), Node { id: id.clone(), kind: "brief".to_string(), title: brief.title.clone(), body: brief.text.clone(), placeholder: false, refs: 0 });
+        nodes.insert(
+            id.clone(),
+            Node {
+                id,
+                kind: "brief".to_string(),
+                title: brief.title.clone(),
+                body: brief.text.clone(),
+                placeholder: false,
+                refs: 0,
+            },
+        );
     }
 
     // Lookup tables for the reference fields.
@@ -286,7 +367,10 @@ pub fn build(corpus: &Corpus) -> Graph {
     let mut reviews_by_id: HashMap<String, Vec<String>> = HashMap::new();
     for (id, version) in &current {
         if let Some(target) = target_of(version.kind) {
-            by_key.entry((target, version.key.clone())).or_default().push(id.clone());
+            by_key
+                .entry((target, version.key.clone()))
+                .or_default()
+                .push(id.clone());
         }
         if version.kind == RecordKind::Review {
             if let Some(review_id) = text(&version.body.0, "review_id") {
@@ -295,10 +379,19 @@ pub fn build(corpus: &Corpus) -> Graph {
         }
     }
     for (id, scenario) in &scenario_nodes {
-        scenarios_by_id.entry(scenario.scenario_id.clone()).or_default().push((scenario.project.clone(), id.clone()));
+        scenarios_by_id
+            .entry(scenario.scenario_id.clone())
+            .or_default()
+            .push((scenario.project.clone(), id.clone()));
     }
-    for (id, version) in current.iter().filter(|(_, v)| v.kind == RecordKind::Scenario) {
-        if let (Some(project), Some(scenario_id)) = (text(&version.body.0, "project_id"), text(&version.body.0, "scenario_id")) {
+    for (id, version) in current
+        .iter()
+        .filter(|(_, v)| v.kind == RecordKind::Scenario)
+    {
+        if let (Some(project), Some(scenario_id)) = (
+            text(&version.body.0, "project_id"),
+            text(&version.body.0, "scenario_id"),
+        ) {
             let entry = scenarios_by_id.entry(scenario_id).or_default();
             // The record's node and the file's node of one scenario are one scenario.
             if !entry.iter().any(|(p, _)| *p == project) {
@@ -313,26 +406,64 @@ pub fn build(corpus: &Corpus) -> Graph {
         }
         for reference in references_of(version.kind, &version.body.0) {
             let targets: Vec<String> = match reference.target {
-                Target::Scenario => scenarios_by_id.get(&reference.id).into_iter().flatten().filter(|(project, _)| reference.project.as_ref().is_none_or(|wanted| wanted == project)).map(|(_, node)| node.clone()).collect(),
-                Target::Review => reviews_by_id.get(&reference.id).cloned().unwrap_or_default(),
-                other => by_key.get(&(other, reference.id.clone())).cloned().unwrap_or_default(),
+                Target::Scenario => scenarios_by_id
+                    .get(&reference.id)
+                    .into_iter()
+                    .flatten()
+                    .filter(|(project, _)| {
+                        reference
+                            .project
+                            .as_ref()
+                            .is_none_or(|wanted| wanted == project)
+                    })
+                    .map(|(_, node)| node.clone())
+                    .collect(),
+                Target::Review => reviews_by_id
+                    .get(&reference.id)
+                    .cloned()
+                    .unwrap_or_default(),
+                other => by_key
+                    .get(&(other, reference.id.clone()))
+                    .cloned()
+                    .unwrap_or_default(),
             };
             for to in targets {
                 if to != *id && nodes.contains_key(&to) {
-                    edges.insert(Edge { from: id.clone(), to, rel: reference.field.to_string() });
+                    edges.insert(Edge {
+                        from: id.clone(),
+                        to,
+                        rel: reference.field.to_string(),
+                    });
                 }
             }
         }
     }
 
     // A change_state also reaches the subjects of its change: the closing says which subjects stop requiring the change.
-    for (id, version) in current.iter().filter(|(_, v)| v.kind == RecordKind::ChangeState) {
-        let Some(change) = text(&version.body.0, "change_id") else { continue };
-        let subjects: Vec<String> = current.iter().filter(|(_, v)| v.kind == RecordKind::Change && v.key == change).flat_map(|(_, v)| strings(&v.body.0, "subject_ids")).collect();
+    for (id, version) in current
+        .iter()
+        .filter(|(_, v)| v.kind == RecordKind::ChangeState)
+    {
+        let Some(change) = text(&version.body.0, "change_id") else {
+            continue;
+        };
+        let subjects: Vec<String> = current
+            .iter()
+            .filter(|(_, v)| v.kind == RecordKind::Change && v.key == change)
+            .flat_map(|(_, v)| strings(&v.body.0, "subject_ids"))
+            .collect();
         for subject in subjects {
-            for to in by_key.get(&(Target::Subject, subject)).into_iter().flatten() {
+            for to in by_key
+                .get(&(Target::Subject, subject))
+                .into_iter()
+                .flatten()
+            {
                 if nodes.contains_key(to) {
-                    edges.insert(Edge { from: id.clone(), to: to.clone(), rel: "subject_ids".to_string() });
+                    edges.insert(Edge {
+                        from: id.clone(),
+                        to: to.clone(),
+                        rel: "subject_ids".to_string(),
+                    });
                 }
             }
         }
@@ -341,10 +472,16 @@ pub fn build(corpus: &Corpus) -> Graph {
     // Flow tags.
     for (id, scenario) in &scenario_nodes {
         for tag in &scenario.flows {
-            let Some((change, step)) = tag.rsplit_once('.') else { continue };
+            let Some((change, step)) = tag.rsplit_once('.') else {
+                continue;
+            };
             let to = format!("brief:{change}#{step}");
             if nodes.contains_key(&to) {
-                edges.insert(Edge { from: id.clone(), to, rel: "flow".to_string() });
+                edges.insert(Edge {
+                    from: id.clone(),
+                    to,
+                    rel: "flow".to_string(),
+                });
             }
         }
     }
@@ -353,13 +490,27 @@ pub fn build(corpus: &Corpus) -> Graph {
     let mut placeholder_refs: BTreeMap<String, usize> = BTreeMap::new();
     for found in &corpus.dangling {
         let placeholder = format!("{}:{}", found.target, found.id);
-        let from = current.iter().find(|(_, v)| v.kind == found.kind && v.key == found.key && v.digest == found.digest).map(|(id, _)| id.clone());
+        let from = current
+            .iter()
+            .find(|(_, v)| v.kind == found.kind && v.key == found.key && v.digest == found.digest)
+            .map(|(id, _)| id.clone());
         let Some(from) = from else { continue };
         // A non-committed record (git-ignored, derived) may hold the id: it is not a source, so the node
         // is marked a placeholder all the same and keeps its text, which stays searchable.
         *placeholder_refs.entry(placeholder.clone()).or_insert(0) += 1;
-        nodes.entry(placeholder.clone()).or_insert_with(|| Node { id: placeholder.clone(), kind: found.target.to_string(), title: format!("{} {} (no committed source)", found.target, found.id), body: String::new(), placeholder: true, refs: 0 });
-        edges.insert(Edge { from, to: placeholder, rel: found.field.to_string() });
+        nodes.entry(placeholder.clone()).or_insert_with(|| Node {
+            id: placeholder.clone(),
+            kind: found.target.to_string(),
+            title: format!("{} {} (no committed source)", found.target, found.id),
+            body: String::new(),
+            placeholder: true,
+            refs: 0,
+        });
+        edges.insert(Edge {
+            from,
+            to: placeholder,
+            rel: found.field.to_string(),
+        });
     }
     for (id, refs) in placeholder_refs {
         if let Some(node) = nodes.get_mut(&id) {
@@ -369,7 +520,10 @@ pub fn build(corpus: &Corpus) -> Graph {
     }
 
     // The review loop.
-    let node_of: HashMap<(RecordKind, &str, &str), String> = current.iter().map(|(id, v)| ((v.kind, v.key.as_str(), v.digest.as_str()), id.clone())).collect();
+    let node_of: HashMap<(RecordKind, &str, &str), String> = current
+        .iter()
+        .map(|(id, v)| ((v.kind, v.key.as_str(), v.digest.as_str()), id.clone()))
+        .collect();
     let items = items_of(&corpus.versions, &node_of);
     let links = chain_links(&items);
     for link in &links {
@@ -380,43 +534,120 @@ pub fn build(corpus: &Corpus) -> Graph {
         let counts = |item: &Item| item.kind == RecordKind::Finding || item.current;
         if let (Some(a), Some(b)) = (&from.node, &to.node) {
             if counts(from) && counts(to) && a != b {
-                edges.insert(Edge { from: a.clone(), to: b.clone(), rel: link.rel.to_string() });
+                edges.insert(Edge {
+                    from: a.clone(),
+                    to: b.clone(),
+                    rel: link.rel.to_string(),
+                });
             }
         }
     }
 
     edges.retain(|edge| nodes.contains_key(&edge.from) && nodes.contains_key(&edge.to));
-    Graph { nodes: nodes.into_values().collect(), edges: edges.into_iter().collect(), items, links }
+    Graph {
+        nodes: nodes.into_values().collect(),
+        edges: edges.into_iter().collect(),
+        items,
+        links,
+    }
 }
 
 /// The items of the review loop: every version of every finding, review and evidence record.
-fn items_of(versions: &[Version], node_of: &HashMap<(RecordKind, &str, &str), String>) -> Vec<Item> {
+fn items_of(
+    versions: &[Version],
+    node_of: &HashMap<(RecordKind, &str, &str), String>,
+) -> Vec<Item> {
     let mut items = Vec::new();
     let mut findings: BTreeMap<&str, Vec<&Version>> = BTreeMap::new();
     for version in versions {
         let id = format!("{}:{}", version.kind.as_str(), version.key);
-        let node = node_of.get(&(version.kind, version.key.as_str(), version.digest.as_str())).cloned();
+        let node = node_of
+            .get(&(version.kind, version.key.as_str(), version.digest.as_str()))
+            .cloned();
         let body = &version.body.0;
         match version.kind {
-            RecordKind::Finding => findings.entry(version.key.as_str()).or_default().push(version),
-            RecordKind::Review => items.push(Item { id, kind: version.kind, role: "review", version: version.digest.clone(), at: version.at.clone(), sha: text(body, "pin").filter(|pin| is_sha(pin)), sha_alt: None, review_id: text(body, "review_id"), current: version.current, node, body: loop_fields(body) }),
-            RecordKind::Evidence => items.push(Item { id, kind: version.kind, role: "evidence", version: version.digest.clone(), at: version.at.clone(), sha: text(body, "evidence_sha"), sha_alt: None, review_id: None, current: version.current, node, body: loop_fields(body) }),
+            RecordKind::Finding => findings
+                .entry(version.key.as_str())
+                .or_default()
+                .push(version),
+            RecordKind::Review => items.push(Item {
+                id,
+                kind: version.kind,
+                role: "review",
+                version: version.digest.clone(),
+                at: version.at.clone(),
+                sha: text(body, "pin").filter(|pin| is_sha(pin)),
+                sha_alt: None,
+                review_id: text(body, "review_id"),
+                current: version.current,
+                node,
+                body: loop_fields(body),
+            }),
+            RecordKind::Evidence => items.push(Item {
+                id,
+                kind: version.kind,
+                role: "evidence",
+                version: version.digest.clone(),
+                at: version.at.clone(),
+                sha: text(body, "evidence_sha"),
+                sha_alt: None,
+                review_id: None,
+                current: version.current,
+                node,
+                body: loop_fields(body),
+            }),
             _ => {}
         }
     }
     for (key, mut group) in findings {
         group.sort_by(|a, b| (&a.at, &a.digest).cmp(&(&b.at, &b.digest)));
         let id = format!("finding:{key}");
-        let node = group.iter().find(|v| v.current).and_then(|v| node_of.get(&(v.kind, v.key.as_str(), v.digest.as_str())).cloned());
+        let node = group.iter().find(|v| v.current).and_then(|v| {
+            node_of
+                .get(&(v.kind, v.key.as_str(), v.digest.as_str()))
+                .cloned()
+        });
         let first = group[0];
-        let (first_body, fixed_body) = (&first.body.0, group.iter().rev().find(|v| text(&v.body.0, "disposition").as_deref() == Some("fixed")));
-        items.push(Item { id: id.clone(), kind: RecordKind::Finding, role: "finding", version: first.digest.clone(), at: first.at.clone(), sha: text(first_body, "reviewed_sha"), sha_alt: text(first_body, "introduced_by"), review_id: text(first_body, "review_id"), current: first.current, node: node.clone(), body: loop_fields(first_body) });
+        let (first_body, fixed_body) = (
+            &first.body.0,
+            group
+                .iter()
+                .rev()
+                .find(|v| text(&v.body.0, "disposition").as_deref() == Some("fixed")),
+        );
+        items.push(Item {
+            id: id.clone(),
+            kind: RecordKind::Finding,
+            role: "finding",
+            version: first.digest.clone(),
+            at: first.at.clone(),
+            sha: text(first_body, "reviewed_sha"),
+            sha_alt: text(first_body, "introduced_by"),
+            review_id: text(first_body, "review_id"),
+            current: first.current,
+            node: node.clone(),
+            body: loop_fields(first_body),
+        });
         if let Some(fixed) = fixed_body {
             let fixed_body = &fixed.body.0;
-            items.push(Item { id, kind: RecordKind::Finding, role: "fix", version: fixed.digest.clone(), at: fixed.at.clone(), sha: text(fixed_body, "resolution_sha"), sha_alt: text(fixed_body, "introduced_by"), review_id: text(fixed_body, "review_id"), current: fixed.current, node, body: loop_fields(fixed_body) });
+            items.push(Item {
+                id,
+                kind: RecordKind::Finding,
+                role: "fix",
+                version: fixed.digest.clone(),
+                at: fixed.at.clone(),
+                sha: text(fixed_body, "resolution_sha"),
+                sha_alt: text(fixed_body, "introduced_by"),
+                review_id: text(fixed_body, "review_id"),
+                current: fixed.current,
+                node,
+                body: loop_fields(fixed_body),
+            });
         }
     }
-    items.sort_by(|a, b| (&a.at, &a.id, a.role, &a.version).cmp(&(&b.at, &b.id, b.role, &b.version)));
+    items.sort_by(|a, b| {
+        (&a.at, &a.id, a.role, &a.version).cmp(&(&b.at, &b.id, b.role, &b.version))
+    });
     items
 }
 
@@ -427,23 +658,33 @@ fn is_sha(text: &str) -> bool {
 /// A finding's `(round, seq)` and change: the order of its rounds.
 fn round_of(item: &Item) -> Option<(String, u64, u64)> {
     let change = text(&item.body, "change_id")?;
-    Some((change, item.body.get("round")?.as_u64()?, item.body.get("seq")?.as_u64()?))
+    Some((
+        change,
+        item.body.get("round")?.as_u64()?,
+        item.body.get("seq")?.as_u64()?,
+    ))
 }
 
 /// Whether `review` covers the change or a scenario of the finding `item`.
 fn covers(review: &Item, finding: &Item) -> bool {
-    let same_change = text(&review.body, "change_id").is_some_and(|change| round_of(finding).is_some_and(|(c, _, _)| c == change));
+    let same_change = text(&review.body, "change_id")
+        .is_some_and(|change| round_of(finding).is_some_and(|(c, _, _)| c == change));
     let scenario = text(&review.body, "scenario_id");
     same_change || scenario.is_some_and(|id| strings(&finding.body, "scenario_ids").contains(&id))
 }
 
 /// Whether the evidence `item` is about a scenario that `other`, a finding or a review, points at.
 fn about_same_scenario(evidence: &Item, other: &Item) -> bool {
-    let Some(scenario) = text(&evidence.body, "scenario_id") else { return false };
+    let Some(scenario) = text(&evidence.body, "scenario_id") else {
+        return false;
+    };
     let project = text(&evidence.body, "project_id");
     match other.kind {
         RecordKind::Finding => strings(&other.body, "scenario_ids").contains(&scenario),
-        _ => text(&other.body, "scenario_id").is_some_and(|id| id == scenario) && project.is_none_or(|p| text(&other.body, "project_id").is_none_or(|q| p == q)),
+        _ => {
+            text(&other.body, "scenario_id").is_some_and(|id| id == scenario)
+                && project.is_none_or(|p| text(&other.body, "project_id").is_none_or(|q| p == q))
+        }
     }
 }
 
@@ -458,22 +699,52 @@ fn about_same_scenario(evidence: &Item, other: &Item) -> bool {
 ///   that finding or review points at the evidence's scenario.
 pub fn chain_links(items: &[Item]) -> Vec<ChainLink> {
     let mut links: BTreeSet<(usize, usize, &'static str)> = BTreeSet::new();
-    let by_role = |role: &str| -> Vec<usize> { items.iter().enumerate().filter(|(_, i)| i.role == role).map(|(n, _)| n).collect() };
-    let (findings, fixes, reviews, evidence) = (by_role("finding"), by_role("fix"), by_role("review"), by_role("evidence"));
+    let by_role = |role: &str| -> Vec<usize> {
+        items
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| i.role == role)
+            .map(|(n, _)| n)
+            .collect()
+    };
+    let (findings, fixes, reviews, evidence) = (
+        by_role("finding"),
+        by_role("fix"),
+        by_role("review"),
+        by_role("evidence"),
+    );
 
     for &f in &findings {
-        let Some(run) = &items[f].review_id else { continue };
-        let carrying: Vec<usize> = reviews.iter().copied().filter(|&r| items[r].review_id.as_ref() == Some(run)).collect();
-        let covering: Vec<usize> = carrying.iter().copied().filter(|&r| covers(&items[r], &items[f])).collect();
-        for r in if covering.is_empty() { carrying } else { covering } {
+        let Some(run) = &items[f].review_id else {
+            continue;
+        };
+        let carrying: Vec<usize> = reviews
+            .iter()
+            .copied()
+            .filter(|&r| items[r].review_id.as_ref() == Some(run))
+            .collect();
+        let covering: Vec<usize> = carrying
+            .iter()
+            .copied()
+            .filter(|&r| covers(&items[r], &items[f]))
+            .collect();
+        for r in if covering.is_empty() {
+            carrying
+        } else {
+            covering
+        } {
             links.insert((f, r, "review_id"));
         }
     }
     for &x in &fixes {
         let Some(sha) = &items[x].sha else { continue };
-        let Some(order) = round_of(&items[x]).map(|(c, round, seq)| (c, (round, seq))) else { continue };
+        let Some(order) = round_of(&items[x]).map(|(c, round, seq)| (c, (round, seq))) else {
+            continue;
+        };
         for &f in &findings {
-            let Some((change, round, seq)) = round_of(&items[f]) else { continue };
+            let Some((change, round, seq)) = round_of(&items[f]) else {
+                continue;
+            };
             if change != order.0 || (round, seq) <= order.1 {
                 continue;
             }
@@ -493,10 +764,15 @@ pub fn chain_links(items: &[Item]) -> Vec<ChainLink> {
     for &e in &evidence {
         let Some(sha) = &items[e].sha else { continue };
         for &other in findings.iter().chain(&fixes).chain(&reviews) {
-            if items[other].sha.as_ref() == Some(sha) && about_same_scenario(&items[e], &items[other]) {
+            if items[other].sha.as_ref() == Some(sha)
+                && about_same_scenario(&items[e], &items[other])
+            {
                 links.insert((e, other, "evidence-at-commit"));
             }
         }
     }
-    links.into_iter().map(|(from, to, rel)| ChainLink { from, to, rel }).collect()
+    links
+        .into_iter()
+        .map(|(from, to, rel)| ChainLink { from, to, rel })
+        .collect()
 }

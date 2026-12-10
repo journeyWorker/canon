@@ -556,16 +556,7 @@ verified apart from what it only claims.
 
 ### What each harness gives you
 
-Last reviewed 2026-10-21. A cell marked `verify` is unconfirmed here: check
-the harness before relying on it; a harness version moves faster than this
-text.
-
-| Harness | In-harness subagents | Isolation | Ask the human | Hooks | Skipped |
-|---|---|---|---|---|---|
-| claude (`.claude`) | yes, a subagent tool; a child shares your environment, so pass the role in the task | a subagent can run in its own git worktree | yes, a question tool | yes, in the harness settings; `scripts/canon-retrieve-pre-dispatch.sh` is a sidecar, not installed | none |
-| codex (`.agents`) | `verify`: none when #39 was filed; start the reviewer as a new `codex exec` run | none from canon: use a separate worktree you create | no in `codex exec`; ask in the chat | `verify` | in-harness spawn, unless a newer version provides it |
-| omp (`.omp`) | yes, the task tool | `verify` | yes, an ask tool | yes | none |
-| pi (`.pi`) | `verify`: assume none; start a new `pi` process | none from canon | `verify` | `verify` | in-harness spawn, isolation |
+What each harness gives you (in-harness subagents, isolation, asking the human, hooks, what is skipped) is the table in `docs/design/harness-support.gen.md`, made from `docs/design/harness-support.json`. Each row carries the date it was last reviewed. A cell marked `verify` is unconfirmed: check the harness before relying on it; a harness version moves faster than that table.
 
 Where a harness has no subagent tool, the reviewer is still a separate
 process with its own session id: start it from the shell with its own
@@ -590,7 +581,7 @@ When `canon status` or `canon briefs get <slug>` names a delegation step for you
 
 1. A reviewer in a separate process and session records the plan review: `canon reviews brief <slug> --actor <reviewer id> --session <its session> --round <n> --verdict approve|revise --digest <slug>=<digest>`, where `<digest>` is the last line `canon briefs get <slug> --body` printed, and each finding with `canon findings create --change <slug> --review <review id> --round <n> --seq <k> --severity blocker`: P0 and P1 are `blocker` (with `--introduced-rev` or `--introduced-unknown`), P2 `should-fix`, P3 `note`.
 2. On `revise`, or an open `blocker`, the planner fixes the brief, runs `canon briefs check`, closes the findings (`canon findings close <slug>_<n>_<k> --disposition fixed`, or `rejected --reason "<why>"`), and a new independent reviewer records the next round. The earlier review no longer counts: it was of another text. Repeat until the latest review is an `approve` with no open `blocker`. If round 3 still leaves P0 or P1 findings, stop and report to the owner.
-3. Approve with one call: `canon briefs approve <slug> --as orchestrator --actor <your actor id> --delegated` (several slugs take one call; none is written unless every one is approvable). There is no name, answer, relay tool or digest to give: canon writes them. `DELEGATION_REQUIRED` names the condition not met in its `reason` (`NO_GRANT`, `POLICY_UNAPPROVED`, `NO_REVIEW`, `REVIEW_REVISE`, `SAME_ACTOR`, `OPEN_BLOCKER`), and nothing is written.
+3. Approve with one call: `canon briefs approve <slug> --as orchestrator --actor <your actor id> --delegated` (several slugs take one call; none is written unless every one is approvable). There is no name, answer, relay tool or digest to give: canon writes them. `DELEGATION_REQUIRED` names the condition not met in its `reason` (`NO_GRANT`, `SCOPE_KINDS`, `SCOPE_UNDECLARED`, `SCOPE_UNTOUCHED`, `SCOPE_WHEN`, `POLICY_UNAPPROVED`, `NO_REVIEW`, `REVIEW_REVISE`, `SAME_ACTOR`, `OPEN_BLOCKER`, in the order canon reads them), and nothing is written. A `SCOPE_*` reason means the brief is outside the entry's scope (`kinds`, `untouched`, `when`): no review or policy approval changes that, so the human approves it (`canon briefs approve --approver <name> --note <words>`), or the planner declares `touches` for `SCOPE_UNDECLARED`; the entry's scope is the owner's to change (`canon policy approve`).
 
 The reviewer must be another actor than the one approving: canon compares the actor ids only, so the separate session is yours to keep. The `Approved:` line says `(delegated to <role> <actor> under policy <digest> after review <id>)`, and `status`, `briefs get` and the dashboard show it apart from a human's answer and a relayed one. To take a delegation back the owner deletes the entry and runs `canon policy approve`.
 

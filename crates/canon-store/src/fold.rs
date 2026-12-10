@@ -39,9 +39,9 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
 use canon_model::fold::BindingSnapshot;
 use canon_model::{EvidenceRecord, ProjectId, ScenarioId};
+use chrono::{DateTime, Utc};
 
 /// Fold `items` into one winner per `key(item)`: the item with the
 /// greatest `(at(item), schema(item), digest(item))` triple wins,
@@ -78,7 +78,9 @@ where
         let item_order = (at(&item), schema(&item), digest(&item).to_string());
         let k = key(&item);
         let replace = match latest.get(&k) {
-            Some(existing) => (at(existing), schema(existing), digest(existing).to_string()) < item_order,
+            Some(existing) => {
+                (at(existing), schema(existing), digest(existing).to_string()) < item_order
+            }
             None => true,
         };
         if replace {
@@ -115,7 +117,9 @@ where
 /// is the lowest crate both callers already depend on, and the only one
 /// holding both `fold_latest_by_key` and
 /// [`crate::partition::content_digest`].
-pub fn live_bindings_of(evidence: &[EvidenceRecord]) -> BTreeMap<(ProjectId, ScenarioId), BindingSnapshot> {
+pub fn live_bindings_of(
+    evidence: &[EvidenceRecord],
+) -> BTreeMap<(ProjectId, ScenarioId), BindingSnapshot> {
     struct Candidate {
         key: (ProjectId, ScenarioId),
         at: DateTime<Utc>,
@@ -134,11 +138,30 @@ pub fn live_bindings_of(evidence: &[EvidenceRecord]) -> BTreeMap<(ProjectId, Sce
         let app_sha = record.evidence_sha.clone()?;
         let at = record.envelope.at;
         let schema = record.envelope.schema;
-        let digest = crate::partition::content_digest(&serde_json::to_value(record).unwrap_or_default());
-        Some(Candidate { key: (project_id, scenario_id), at, schema, digest, snapshot: BindingSnapshot { app_sha, reserved_digest: None } })
+        let digest =
+            crate::partition::content_digest(&serde_json::to_value(record).unwrap_or_default());
+        Some(Candidate {
+            key: (project_id, scenario_id),
+            at,
+            schema,
+            digest,
+            snapshot: BindingSnapshot {
+                app_sha,
+                reserved_digest: None,
+            },
+        })
     });
 
-    fold_latest_by_key(candidates, |c| c.key.clone(), |c| c.at, |c| c.schema, |c| c.digest.as_str()).into_values().map(|c| (c.key, c.snapshot)).collect()
+    fold_latest_by_key(
+        candidates,
+        |c| c.key.clone(),
+        |c| c.at,
+        |c| c.schema,
+        |c| c.digest.as_str(),
+    )
+    .into_values()
+    .map(|c| (c.key, c.snapshot))
+    .collect()
 }
 
 #[cfg(test)]
@@ -161,12 +184,28 @@ mod tests {
     #[test]
     fn latest_at_wins_per_key() {
         let items = vec![
-            Item { key: "a", at: at(1), schema: 1, digest: "z", tag: "stale" },
-            Item { key: "a", at: at(2), schema: 1, digest: "a", tag: "fresh" },
+            Item {
+                key: "a",
+                at: at(1),
+                schema: 1,
+                digest: "z",
+                tag: "stale",
+            },
+            Item {
+                key: "a",
+                at: at(2),
+                schema: 1,
+                digest: "a",
+                tag: "fresh",
+            },
         ];
         let folded = fold_latest_by_key(items, |i| i.key, |i| i.at, |i| i.schema, |i| i.digest);
         assert_eq!(folded.len(), 1);
-        assert_eq!(folded.get("a").unwrap().tag, "fresh", "a strictly greater `at` wins regardless of digest");
+        assert_eq!(
+            folded.get("a").unwrap().tag,
+            "fresh",
+            "a strictly greater `at` wins regardless of digest"
+        );
     }
 
     #[test]
@@ -174,8 +213,20 @@ mod tests {
         // Iteration order does NOT determine the winner when `at`
         // genuinely differs — only the latest `at` does.
         let items = vec![
-            Item { key: "a", at: at(2), schema: 1, digest: "a", tag: "fresh" },
-            Item { key: "a", at: at(1), schema: 1, digest: "z", tag: "stale" },
+            Item {
+                key: "a",
+                at: at(2),
+                schema: 1,
+                digest: "a",
+                tag: "fresh",
+            },
+            Item {
+                key: "a",
+                at: at(1),
+                schema: 1,
+                digest: "z",
+                tag: "stale",
+            },
         ];
         let folded = fold_latest_by_key(items, |i| i.key, |i| i.at, |i| i.schema, |i| i.digest);
         assert_eq!(folded.get("a").unwrap().tag, "fresh");
@@ -187,15 +238,32 @@ mod tests {
         // ever resolves a tie, it never lets an older-`at` record with a
         // newer format generation supersede a genuinely newer record.
         let items = vec![
-            Item { key: "a", at: at(9), schema: 1, digest: "aaa", tag: "newer-at-older-schema" },
-            Item { key: "a", at: at(1), schema: 7, digest: "zzz", tag: "older-at-newer-schema" },
+            Item {
+                key: "a",
+                at: at(9),
+                schema: 1,
+                digest: "aaa",
+                tag: "newer-at-older-schema",
+            },
+            Item {
+                key: "a",
+                at: at(1),
+                schema: 7,
+                digest: "zzz",
+                tag: "older-at-newer-schema",
+            },
         ];
         let folded = fold_latest_by_key(items, |i| i.key, |i| i.at, |i| i.schema, |i| i.digest);
-        assert_eq!(folded.get("a").unwrap().tag, "newer-at-older-schema", "a strictly greater `at` must win regardless of schema or digest");
+        assert_eq!(
+            folded.get("a").unwrap().tag,
+            "newer-at-older-schema",
+            "a strictly greater `at` must win regardless of schema or digest"
+        );
     }
 
     #[test]
-    fn an_equal_at_tie_goes_to_the_greater_schema_even_when_the_lower_schema_has_the_greater_digest() {
+    fn an_equal_at_tie_goes_to_the_greater_schema_even_when_the_lower_schema_has_the_greater_digest(
+    ) {
         // The `s38-evidence-bearing-memory` defect in miniature: two
         // generations of ONE natural key sharing a byte-stable `at`
         // (s20 D7's `file_modified_at`, unmoved by a canon code
@@ -205,8 +273,20 @@ mod tests {
         // not luck, decides.
         let same_at = at(5);
         let items = vec![
-            Item { key: "a", at: same_at, schema: 1, digest: "zzz", tag: "stale-generation" },
-            Item { key: "a", at: same_at, schema: 2, digest: "aaa", tag: "fresh-generation" },
+            Item {
+                key: "a",
+                at: same_at,
+                schema: 1,
+                digest: "zzz",
+                tag: "stale-generation",
+            },
+            Item {
+                key: "a",
+                at: same_at,
+                schema: 2,
+                digest: "aaa",
+                tag: "fresh-generation",
+            },
         ];
         let folded = fold_latest_by_key(items, |i| i.key, |i| i.at, |i| i.schema, |i| i.digest);
         assert_eq!(folded.get("a").unwrap().tag, "fresh-generation", "an equal-`at` tie must go to the greater `Envelope.schema`, never to the greater digest of an older format generation");
@@ -219,14 +299,42 @@ mod tests {
         // item carries, so neither iteration order nor which generation
         // the caller happened to scan first can change the winner.
         let same_at = at(5);
-        let stale = Item { key: "a", at: same_at, schema: 1, digest: "zzz", tag: "stale-generation" };
-        let fresh = Item { key: "a", at: same_at, schema: 2, digest: "aaa", tag: "fresh-generation" };
+        let stale = Item {
+            key: "a",
+            at: same_at,
+            schema: 1,
+            digest: "zzz",
+            tag: "stale-generation",
+        };
+        let fresh = Item {
+            key: "a",
+            at: same_at,
+            schema: 2,
+            digest: "aaa",
+            tag: "fresh-generation",
+        };
 
-        let stale_first = fold_latest_by_key(vec![stale.clone(), fresh.clone()], |i| i.key, |i| i.at, |i| i.schema, |i| i.digest);
-        let fresh_first = fold_latest_by_key(vec![fresh, stale], |i| i.key, |i| i.at, |i| i.schema, |i| i.digest);
+        let stale_first = fold_latest_by_key(
+            vec![stale.clone(), fresh.clone()],
+            |i| i.key,
+            |i| i.at,
+            |i| i.schema,
+            |i| i.digest,
+        );
+        let fresh_first = fold_latest_by_key(
+            vec![fresh, stale],
+            |i| i.key,
+            |i| i.at,
+            |i| i.schema,
+            |i| i.digest,
+        );
 
         assert_eq!(stale_first.get("a").unwrap().tag, "fresh-generation");
-        assert_eq!(fresh_first.get("a").unwrap().tag, "fresh-generation", "construction order must never change the winner");
+        assert_eq!(
+            fresh_first.get("a").unwrap().tag,
+            "fresh-generation",
+            "construction order must never change the winner"
+        );
     }
 
     #[test]
@@ -235,8 +343,20 @@ mod tests {
         // final, total tie-break (s21 D3, unweakened).
         let same_at = at(5);
         let items = vec![
-            Item { key: "a", at: same_at, schema: 1, digest: "zzz", tag: "greater-digest-first" },
-            Item { key: "a", at: same_at, schema: 1, digest: "aaa", tag: "lesser-digest-second" },
+            Item {
+                key: "a",
+                at: same_at,
+                schema: 1,
+                digest: "zzz",
+                tag: "greater-digest-first",
+            },
+            Item {
+                key: "a",
+                at: same_at,
+                schema: 1,
+                digest: "aaa",
+                tag: "lesser-digest-second",
+            },
         ];
         let folded = fold_latest_by_key(items, |i| i.key, |i| i.at, |i| i.schema, |i| i.digest);
         assert_eq!(folded.get("a").unwrap().tag, "greater-digest-first", "an equal-`at` tie must go to the item with the greater digest, not the later-iterated one");
@@ -251,21 +371,61 @@ mod tests {
         // first and once iterated second, must produce the SAME
         // winner both times.
         let same_at = at(5);
-        let greater = Item { key: "a", at: same_at, schema: 1, digest: "zzz", tag: "greater" };
-        let lesser = Item { key: "a", at: same_at, schema: 1, digest: "aaa", tag: "lesser" };
+        let greater = Item {
+            key: "a",
+            at: same_at,
+            schema: 1,
+            digest: "zzz",
+            tag: "greater",
+        };
+        let lesser = Item {
+            key: "a",
+            at: same_at,
+            schema: 1,
+            digest: "aaa",
+            tag: "lesser",
+        };
 
-        let greater_first = fold_latest_by_key(vec![greater.clone(), lesser.clone()], |i| i.key, |i| i.at, |i| i.schema, |i| i.digest);
-        let lesser_first = fold_latest_by_key(vec![lesser, greater], |i| i.key, |i| i.at, |i| i.schema, |i| i.digest);
+        let greater_first = fold_latest_by_key(
+            vec![greater.clone(), lesser.clone()],
+            |i| i.key,
+            |i| i.at,
+            |i| i.schema,
+            |i| i.digest,
+        );
+        let lesser_first = fold_latest_by_key(
+            vec![lesser, greater],
+            |i| i.key,
+            |i| i.at,
+            |i| i.schema,
+            |i| i.digest,
+        );
 
         assert_eq!(greater_first.get("a").unwrap().tag, "greater");
-        assert_eq!(lesser_first.get("a").unwrap().tag, "greater", "construction order must never change the winner");
+        assert_eq!(
+            lesser_first.get("a").unwrap().tag,
+            "greater",
+            "construction order must never change the winner"
+        );
     }
 
     #[test]
     fn distinct_keys_are_kept_independently() {
         let items = vec![
-            Item { key: "a", at: at(1), schema: 1, digest: "d1", tag: "a-only" },
-            Item { key: "b", at: at(1), schema: 1, digest: "d2", tag: "b-only" },
+            Item {
+                key: "a",
+                at: at(1),
+                schema: 1,
+                digest: "d1",
+                tag: "a-only",
+            },
+            Item {
+                key: "b",
+                at: at(1),
+                schema: 1,
+                digest: "d2",
+                tag: "b-only",
+            },
         ];
         let folded = fold_latest_by_key(items, |i| i.key, |i| i.at, |i| i.schema, |i| i.digest);
         assert_eq!(folded.len(), 2);
@@ -275,7 +435,13 @@ mod tests {
 
     #[test]
     fn empty_input_folds_to_an_empty_map() {
-        let folded = fold_latest_by_key(Vec::<Item>::new(), |i| i.key, |i| i.at, |i| i.schema, |i| i.digest);
+        let folded = fold_latest_by_key(
+            Vec::<Item>::new(),
+            |i| i.key,
+            |i| i.at,
+            |i| i.schema,
+            |i| i.digest,
+        );
         assert!(folded.is_empty());
     }
 }

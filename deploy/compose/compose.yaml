@@ -15,7 +15,7 @@ name: canon-remote
 
 # The canon server, built from this checkout's deploy/image/Dockerfile (`source`: compiled from the repository at the tag
 # you checked out). To run the published image instead, replace `build:` with the digest the release names (its job
-# summary, "canon-server image"): `image: ghcr.io/journeyworker/canon-server:<version>@sha256:<digest>`. See docs/remote/install.md.
+# summary, "canon-server image"): `image: ghcr.io/monotide-haus/canon-server:<version>@sha256:<digest>`. See docs/remote/install.md.
 x-canon-server: &canon-server
   build:
     context: ../..

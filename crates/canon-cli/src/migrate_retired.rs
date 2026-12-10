@@ -31,15 +31,25 @@ pub struct Plan {
 }
 
 fn rel(repo: &Path, path: &Path) -> String {
-    path.strip_prefix(repo).unwrap_or(path).components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
+    path.strip_prefix(repo)
+        .unwrap_or(path)
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// Every file and link under `dir`, links not followed.
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
-    let mut entries: Vec<_> = std::fs::read_dir(dir).map_err(|e| format!("cannot read `{}`: {e}", dir.display()))?.filter_map(Result::ok).collect();
+    let mut entries: Vec<_> = std::fs::read_dir(dir)
+        .map_err(|e| format!("cannot read `{}`: {e}", dir.display()))?
+        .filter_map(Result::ok)
+        .collect();
     entries.sort_by_key(std::fs::DirEntry::file_name);
     for entry in entries {
-        let kind = entry.file_type().map_err(|e| format!("cannot read `{}`: {e}", entry.path().display()))?;
+        let kind = entry
+            .file_type()
+            .map_err(|e| format!("cannot read `{}`: {e}", entry.path().display()))?;
         if kind.is_dir() {
             walk(&entry.path(), out)?;
         } else {
@@ -53,7 +63,9 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
 pub fn plan(repo: &Path, ledger: &Path) -> Result<Plan, String> {
     let mut plan = Plan::default();
     for root in crate::migrate_names::roots(ledger) {
-        let Ok(entries) = std::fs::read_dir(&root) else { continue };
+        let Ok(entries) = std::fs::read_dir(&root) else {
+            continue;
+        };
         let mut kinds: Vec<_> = entries
             .filter_map(Result::ok)
             .filter_map(|entry| {
@@ -63,11 +75,13 @@ pub fn plan(repo: &Path, ledger: &Path) -> Result<Plan, String> {
             .collect();
         kinds.sort_by(|a, b| a.1.cmp(&b.1));
         for (kind, path) in kinds {
-            let meta = std::fs::symlink_metadata(&path).map_err(|e| format!("cannot read `{}`: {e}", rel(repo, &path)))?;
+            let meta = std::fs::symlink_metadata(&path)
+                .map_err(|e| format!("cannot read `{}`: {e}", rel(repo, &path)))?;
             if meta.is_dir() {
                 let mut found = Vec::new();
                 walk(&path, &mut found)?;
-                plan.files.extend(found.iter().map(|file| (kind, rel(repo, file))));
+                plan.files
+                    .extend(found.iter().map(|file| (kind, rel(repo, file))));
                 plan.dirs.push(rel(repo, &path));
             } else {
                 plan.files.push((kind, rel(repo, &path)));
@@ -78,8 +92,11 @@ pub fn plan(repo: &Path, ledger: &Path) -> Result<Plan, String> {
     let read_at = crate::migrate_progress::db_for_plan(repo);
     if read_at.is_file() {
         let names: Vec<&str> = RetiredKind::ALL.iter().map(|k| k.as_str()).collect();
-        let tier = SqliteTier::connect_read_only(&read_at).map_err(|e| format!("cannot open {}: {e}", rel(repo, &read_at)))?;
-        let keys = tier.row_keys_of_kinds(&names).map_err(|e| format!("cannot read {}: {e}", rel(repo, &read_at)))?;
+        let tier = SqliteTier::connect_read_only(&read_at)
+            .map_err(|e| format!("cannot open {}: {e}", rel(repo, &read_at)))?;
+        let keys = tier
+            .row_keys_of_kinds(&names)
+            .map_err(|e| format!("cannot read {}: {e}", rel(repo, &read_at)))?;
         if !keys.is_empty() {
             plan.db = Some((repo.join(canon_store::storage::PROGRESS_DB), keys));
         }
@@ -94,13 +111,31 @@ impl Plan {
     }
 
     fn row_counts(&self) -> Vec<(&'static str, usize)> {
-        let Some((_, keys)) = &self.db else { return Vec::new() };
-        RetiredKind::ALL.iter().map(|kind| (kind.as_str(), keys.iter().filter(|(k, _, _)| k == kind.as_str()).count())).filter(|(_, n)| *n > 0).collect()
+        let Some((_, keys)) = &self.db else {
+            return Vec::new();
+        };
+        RetiredKind::ALL
+            .iter()
+            .map(|kind| {
+                (
+                    kind.as_str(),
+                    keys.iter().filter(|(k, _, _)| k == kind.as_str()).count(),
+                )
+            })
+            .filter(|(_, n)| *n > 0)
+            .collect()
     }
 
     /// The plan's effects: one `delete` per file, one per kind of rows.
     pub fn effects(&self) -> Vec<Effect> {
-        let mut out: Vec<Effect> = self.files.iter().map(|(kind, path)| Effect::path("delete", path.clone()).detail(format!("a record of the retired `{}` kind", kind.as_str()))).collect();
+        let mut out: Vec<Effect> = self
+            .files
+            .iter()
+            .map(|(kind, path)| {
+                Effect::path("delete", path.clone())
+                    .detail(format!("a record of the retired `{}` kind", kind.as_str()))
+            })
+            .collect();
         for (kind, count) in self.row_counts() {
             out.push(Effect::record("delete", format!("sqlite:{}:{kind}", canon_store::storage::PROGRESS_DB)).detail(format!("{count} row(s) of the retired `{kind}` kind; `canon migrate-revert` restores them only from the backup this run takes first")));
         }
@@ -109,7 +144,13 @@ impl Plan {
 
     /// What the plan read besides the files' bytes: the key of every row it would delete.
     pub fn row_keys(&self) -> Vec<String> {
-        self.db.iter().flat_map(|(_, keys)| keys.iter().map(|(kind, id, digest)| format!("{kind}:{id}:{digest}"))).collect()
+        self.db
+            .iter()
+            .flat_map(|(_, keys)| {
+                keys.iter()
+                    .map(|(kind, id, digest)| format!("{kind}:{id}:{digest}"))
+            })
+            .collect()
     }
 
     /// The paths the step writes to, for the writability check.
@@ -139,7 +180,8 @@ impl Plan {
     /// Delete what the plan lists. The rows go in one transaction.
     pub fn apply(&self, repo: &Path) -> Result<(), String> {
         for (_, path) in &self.files {
-            std::fs::remove_file(repo.join(path)).map_err(|e| format!("could not delete {path}: {e}"))?;
+            std::fs::remove_file(repo.join(path))
+                .map_err(|e| format!("could not delete {path}: {e}"))?;
         }
         let mut dirs: Vec<&String> = self.dirs.iter().collect();
         dirs.sort_by_key(|dir| std::cmp::Reverse(dir.len()));
@@ -148,9 +190,12 @@ impl Plan {
         }
         if let Some((db, _)) = &self.db {
             let names: Vec<&str> = RetiredKind::ALL.iter().map(|k| k.as_str()).collect();
-            let tier = SqliteTier::connect(db).map_err(|e| format!("cannot open {}: {e}", rel(repo, db)))?;
-            tier.delete_rows_of_kinds(&names).map_err(|e| format!("could not delete the rows of {}: {e}", rel(repo, db)))?;
-            tier.checkpoint().map_err(|e| format!("could not checkpoint {}: {e}", rel(repo, db)))?;
+            let tier = SqliteTier::connect(db)
+                .map_err(|e| format!("cannot open {}: {e}", rel(repo, db)))?;
+            tier.delete_rows_of_kinds(&names)
+                .map_err(|e| format!("could not delete the rows of {}: {e}", rel(repo, db)))?;
+            tier.checkpoint()
+                .map_err(|e| format!("could not checkpoint {}: {e}", rel(repo, db)))?;
         }
         Ok(())
     }

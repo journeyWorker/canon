@@ -1,3 +1,5 @@
+> Research record, values not updated
+
 **Verdict: Ship with changes.** The unified spec (`canon.cli.json`), compile-time `Report` typing, and `{ok, data, meta, error}` envelope solve canon’s worst drift and parsing hazards, but the proposed renames introduce a direct flag collision (`--commit`), violate the plan’s own verb bans (`artifacts move`), and leave operand rules and `--input` edge cases underspecified. Fix the blockers below before cutting 0.28 so the single-release cutover truly lands once.
 
 ---

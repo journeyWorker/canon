@@ -1,5 +1,7 @@
 # Vendor Audit — cursor-pstack — Synthesis
 
+> Research record, values not updated
+
 Rollup of the 5 per-surface audits at `docs/research/vendor-audits/cursor-pstack/`
 (`p-principles`, `p-mode`, `p-verification`, `p-reasoning`, `p-harness`), taken at
 vendor commit `190d287`, pstack plugin version 0.15.29

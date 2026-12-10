@@ -35,17 +35,46 @@ delegation:
     to: orchestrator            # one canon role (planner, implementer, reviewer, orchestrator)
     acts: [brief-approve]       # the one act of this release
     requires: clean-plan-review # the one condition of this release; the key is required
+    untouched: [deletion, contact, hands, money]  # optional (0.53): the brief's `touches` holds none of these
+    kinds: [feature, chore]     # optional (0.53): the brief's kind
+    when: {cel: '"pelago" in record.subject_ids'}  # optional (0.53): over the brief's `Change` record
 ```
 
-All four keys are required and unknown keys are refused. With the entry and an approved policy the role may run
-`canon briefs approve <slug> --as <role> --actor <id> --delegated`, which canon grants when the latest plan review of the brief
-as it is now (`canon reviews brief`) is an `approve` by another actor with no open `blocker` finding. An entry that is invalid
+The four keys `approver`, `to`, `acts` and `requires` are required; `kinds`, `untouched` and `when` (0.53) are optional; any other
+key is refused. With the entry and an approved policy the role may run
+`canon briefs approve <slug> --as <role> --actor <id> --delegated`, which canon grants when the brief is inside the entry's scope
+(below) and the latest plan review of the brief as it is now (`canon reviews brief`) is an `approve` by another actor with no open
+`blocker` finding. An entry that is invalid
 (a key missing or unknown, an act this release does not know, a `to` that is no canon role, a blank `approver`, two entries
-for one role, or a key that is not a list) gives no authority and `canon status` and `canon init-check` say
+for one role, a key that is not a list, or a scope key with a wrong value) gives no authority and `canon status` and `canon init-check` say
 `DELEGATION_INVALID`, with the entry's position in the list (from 0) as the `field`. Editing the policy undoes its approval,
 so the delegation stops until a human runs `canon policy approve`; `canon briefs approve` never approves a changed `delegation:`
 along with a brief (`policyHeld` names it). `canon init` writes no entry, only a commented example. To withdraw a
 delegation, delete the entry and run `canon policy approve`; an `Approved:` line already written stays.
+
+### The scope of a `delegation:` entry (0.53)
+
+The scope keys limit which briefs an entry takes. An entry with none takes every brief, as in 0.52.1, and writes the same `Approved:`
+line; a scope is not written in the line, the policy digest in it binds the scope. The keys are AND: the brief must be inside every
+key the entry has.
+
+- `kinds`: a non-empty list of `feature` and `chore`; the brief's kind (`kind:` in its frontmatter, `feature` without it) must be one
+  of them. Outside it the reason is `SCOPE_KINDS`.
+- `untouched`: a non-empty list of `deletion`, `contact`, `hands` and `money`; the brief's frontmatter `touches` (a list of the same four
+  values, written by the planner and checked against the brief by the independent plan reviewer; `touches: []` says none of them)
+  must hold none of them. A brief with no `touches` key is outside the entry (`SCOPE_UNDECLARED`): add the key, which changes the brief,
+  so it needs a new plan review. A `touches` that holds a listed value is `SCOPE_UNTOUCHED`: a human approves that brief.
+- `when`: a mapping with the one key `cel`, an expression of canon's one CEL dialect over the brief's latest `Change` record. Read
+  `record.change_id` and `record.subject_ids` only: `title`, `summary` and `status` are the text of the day the change was imported and
+  go stale when the brief is edited. The entry is invalid when the expression does not compile. At approval, an expression that is false,
+  is not a bool, errors or runs out of time, and a brief with no `Change` record, are `SCOPE_WHEN`.
+
+A brief outside the scope is refused with `DELEGATION_REQUIRED` and the reason of the first key it is outside of, in the order
+`SCOPE_KINDS`, `SCOPE_UNDECLARED`, `SCOPE_UNTOUCHED`, `SCOPE_WHEN`; nothing is written. These are read after `NO_GRANT` and before
+`POLICY_UNAPPROVED`, because no review or policy approval moves a brief into the scope. `canon briefs get` (`data.delegation[].unmet`)
+and `canon status` judge each entry on its own scope: a brief outside an entry gets no delegated step from it and the human's approval
+stays; the human approves it with `canon briefs approve --approver <name> --note <words>`. The scope is part of `delegation:`: editing it
+changes the policy's digest, so the owner runs `canon policy approve` again before the new scope stands.
 
 ## The starter policy `canon init` writes
 
@@ -53,6 +82,8 @@ A fresh `canon init` writes `.canon/policy.yaml` (skip it with
 `--no-policy`; an existing file is never overwritten). `--policy
 light|standard|strict` picks how much it asks for; the default is
 `strict`:
+
+The canonical list of these level names is `docs/cli/canon.cli.json`.
 
 | Level | `spec_coverage` |
 |---|---|

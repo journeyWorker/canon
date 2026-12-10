@@ -19,7 +19,8 @@ fn repo_root() -> PathBuf {
 
 /// The words of a command line as a POSIX shell reads it: whitespace separates, single and double quotes group.
 fn shell_words(line: &str) -> Vec<String> {
-    let (mut out, mut current, mut quote, mut any) = (Vec::new(), String::new(), None::<char>, false);
+    let (mut out, mut current, mut quote, mut any) =
+        (Vec::new(), String::new(), None::<char>, false);
     for c in line.chars() {
         match (c, quote) {
             ('"' | '\'', None) => {
@@ -61,9 +62,14 @@ fn problem(hint: &str, root: &clap::Command) -> Option<String> {
     let mut rest = hint;
     while let Some(open) = rest.find('<') {
         stripped.push_str(&rest[..open]);
-        let Some(close) = rest[open..].find('>') else { return Some("an unclosed `<`".to_string()) };
+        let Some(close) = rest[open..].find('>') else {
+            return Some("an unclosed `<`".to_string());
+        };
         let name = &rest[open + 1..open + close];
-        let ok = name.starts_with(|c: char| c.is_ascii_uppercase()) && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
+        let ok = name.starts_with(|c: char| c.is_ascii_uppercase())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
         if !ok {
             return Some(format!("`<{name}>` is not an `<UPPER_CASE>` placeholder"));
         }
@@ -85,8 +91,11 @@ fn problem(hint: &str, root: &clap::Command) -> Option<String> {
     if words[1] == "schema" {
         let catalog = &canon_cli::spec::projection().catalog;
         for word in words[2..].iter().take_while(|word| !word.starts_with('-')) {
-            if catalog.operation(word).is_none() && !catalog.collections.contains_key(word.as_str()) {
-                return Some(format!("`canon schema` names `{word}`, which is neither an operation nor a collection"));
+            if catalog.operation(word).is_none() && !catalog.collections.contains_key(word.as_str())
+            {
+                return Some(format!(
+                    "`canon schema` names `{word}`, which is neither an operation nor a collection"
+                ));
             }
         }
         return None;
@@ -94,7 +103,19 @@ fn problem(hint: &str, root: &clap::Command) -> Option<String> {
     match command.try_get_matches_from(words) {
         Ok(_) => None,
         Err(error) => match error.kind() {
-            ErrorKind::UnknownArgument | ErrorKind::InvalidSubcommand | ErrorKind::TooManyValues | ErrorKind::WrongNumberOfValues | ErrorKind::NoEquals => Some(format!("not a command line of canon: {}", error.render().to_string().lines().next().unwrap_or_default())),
+            ErrorKind::UnknownArgument
+            | ErrorKind::InvalidSubcommand
+            | ErrorKind::TooManyValues
+            | ErrorKind::WrongNumberOfValues
+            | ErrorKind::NoEquals => Some(format!(
+                "not a command line of canon: {}",
+                error
+                    .render()
+                    .to_string()
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+            )),
             _ => None,
         },
     }
@@ -110,15 +131,25 @@ fn atip_contract11_10_every_hint_the_conformance_corpus_froze_follows_the_same_r
             let path = entry.expect("entry").path();
             if path.is_dir() {
                 stack.push(path);
-            } else if path.extension().is_some_and(|e| e == "out") && path.parent().and_then(Path::file_name).is_some_and(|n| n == "expected") {
+            } else if path.extension().is_some_and(|e| e == "out")
+                && path
+                    .parent()
+                    .and_then(Path::file_name)
+                    .is_some_and(|n| n == "expected")
+            {
                 files.push(path);
             }
         }
     }
     let (mut seen, mut problems) = (0, Vec::new());
     for file in files {
-        for line in fs::read_to_string(&file).expect("read").lines().filter(|line| line.starts_with("{\"ok\":false")) {
-            let document: serde_json::Value = serde_json::from_str(line).expect("a frozen envelope is JSON");
+        for line in fs::read_to_string(&file)
+            .expect("read")
+            .lines()
+            .filter(|line| line.starts_with("{\"ok\":false"))
+        {
+            let document: serde_json::Value =
+                serde_json::from_str(line).expect("a frozen envelope is JSON");
             if let Some(hint) = document["error"]["hint"]["text"].as_str() {
                 seen += 1;
                 if let Some(why) = problem(hint, &root) {
@@ -128,12 +159,19 @@ fn atip_contract11_10_every_hint_the_conformance_corpus_froze_follows_the_same_r
         }
     }
     assert!(seen > 0, "the corpus froze {seen} hints");
-    assert!(problems.is_empty(), "frozen hints that break 7.1.2:\n{}", problems.join("\n"));
+    assert!(
+        problems.is_empty(),
+        "frozen hints that break 7.1.2:\n{}",
+        problems.join("\n")
+    );
 }
 
 /// Every command word path of canon's tree: `(path, is_group)`, the root first (`[]`).
 fn nodes(command: &clap::Command, path: &mut Vec<String>, out: &mut Vec<(Vec<String>, bool)>) {
-    let children: Vec<&clap::Command> = command.get_subcommands().filter(|sub| sub.get_name() != "help").collect();
+    let children: Vec<&clap::Command> = command
+        .get_subcommands()
+        .filter(|sub| sub.get_name() != "help")
+        .collect();
     out.push((path.clone(), !children.is_empty()));
     for child in children {
         path.push(child.get_name().to_string());
@@ -145,7 +183,8 @@ fn nodes(command: &clap::Command, path: &mut Vec<String>, out: &mut Vec<(Vec<Str
 /// The hints the binary builds at run time (the removed-spelling hints of `canon brief` and `canon report` run bare,
 /// the usage hints made from the clap tree): every group run bare, every leaf with an option it does not have.
 #[test]
-fn atip_contract11_10_every_hint_the_binary_prints_for_a_bare_group_or_a_bad_option_follows_the_rule() {
+fn atip_contract11_10_every_hint_the_binary_prints_for_a_bare_group_or_a_bad_option_follows_the_rule(
+) {
     let root = canon_cli::cli::command();
     let mut all = Vec::new();
     nodes(&root, &mut Vec::new(), &mut all);
@@ -153,14 +192,20 @@ fn atip_contract11_10_every_hint_the_binary_prints_for_a_bare_group_or_a_bad_opt
     let (mut seen, mut groups, mut problems) = (0, 0, Vec::new());
     for (path, is_group) in &all {
         let mut args: Vec<&str> = path.iter().map(String::as_str).collect();
-        if !is_group {
-            args.push("--no-such-option-for-the-test");
-        } else {
+        if *is_group {
             groups += 1;
+        } else {
+            args.push("--no-such-option-for-the-test");
         }
         args.push("--json");
-        let out = hermetic::canon().args(&args).current_dir(dir.path()).env_remove("CANON_ROLE").output().expect("spawn canon");
-        let document: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{args:?}: stdout is not JSON ({e})"));
+        let out = hermetic::canon()
+            .args(&args)
+            .current_dir(dir.path())
+            .env_remove("CANON_ROLE")
+            .output()
+            .expect("spawn canon");
+        let document: serde_json::Value = serde_json::from_slice(&out.stdout)
+            .unwrap_or_else(|e| panic!("{args:?}: stdout is not JSON ({e})"));
         if let Some(hint) = document["error"]["hint"]["text"].as_str() {
             seen += 1;
             if let Some(why) = problem(hint, &root) {
@@ -168,11 +213,22 @@ fn atip_contract11_10_every_hint_the_binary_prints_for_a_bare_group_or_a_bad_opt
             }
         }
     }
-    assert!(groups > 0 && seen > 0, "the run covered {groups} groups and {seen} hints");
-    assert!(problems.is_empty(), "hints the binary prints that break 7.1.2:\n{}", problems.join("\n"));
+    assert!(
+        groups > 0 && seen > 0,
+        "the run covered {groups} groups and {seen} hints"
+    );
+    assert!(
+        problems.is_empty(),
+        "hints the binary prints that break 7.1.2:\n{}",
+        problems.join("\n")
+    );
     // The two removed groups of 0.28 answer with a sentence, not a command line.
     for group in ["brief", "report"] {
-        let out = hermetic::canon().args([group, "--json"]).current_dir(dir.path()).output().expect("spawn canon");
+        let out = hermetic::canon()
+            .args([group, "--json"])
+            .current_dir(dir.path())
+            .output()
+            .expect("spawn canon");
         let document: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
         let hint = document["error"]["hint"]["text"].as_str().expect("a hint");
         assert!(!hint.starts_with("canon "), "{group}: {hint}");

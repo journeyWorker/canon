@@ -1,5 +1,7 @@
 # Vendor Audit — addyosmani-agent-skills — Synthesis
 
+> Research record, values not updated
+
 Rollup of the 5 per-surface audits at `docs/research/vendor-audits/addyosmani-agent-skills/`
 (`a-define-plan`, `a-build-verify`, `a-ship-ops`, `a-harness`, `a-evals`).
 Every claim cites a source audit (`[<slug>.md §X.Y]`) plus the vendor `path:line`, or is prefixed

@@ -1,5 +1,7 @@
 # Canon 0.28 CLI review
 
+> Research record, values not updated
+
 ## Verdict
 
 **Ship with changes.** The generated-spec, typed-report, clean-cutover, and preview/commit direction is strong, but the plan is not yet implementable from the skill alone because the final grammar, schema-version contract, batch atomicity, output variants, and several operand/required-option shapes are still underspecified.

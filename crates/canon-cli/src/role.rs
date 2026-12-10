@@ -23,7 +23,9 @@ use crate::cli_error::CliError;
 /// The environment variable that declares the role.
 pub const ENV: &str = "CANON_ROLE";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum, JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 #[value(rename_all = "lowercase")]
 pub enum Role {
@@ -34,7 +36,12 @@ pub enum Role {
 }
 
 /// Every role, in the order `schema` and `status` list them.
-pub const ALL: &[Role] = &[Role::Planner, Role::Implementer, Role::Reviewer, Role::Orchestrator];
+pub const ALL: &[Role] = &[
+    Role::Planner,
+    Role::Implementer,
+    Role::Reviewer,
+    Role::Orchestrator,
+];
 
 /// The role resolved at startup by [`init`]: `--as`, else `CANON_ROLE`.
 static DECLARED: OnceLock<Option<Role>> = OnceLock::new();
@@ -52,7 +59,9 @@ impl Role {
     /// The role named by `text` (trimmed, case-insensitive), or `None`.
     pub fn parse(text: &str) -> Option<Role> {
         let text = text.trim();
-        ALL.iter().copied().find(|role| role.as_str().eq_ignore_ascii_case(text))
+        ALL.iter()
+            .copied()
+            .find(|role| role.as_str().eq_ignore_ascii_case(text))
     }
 
     /// The declared role: `flag` when given, else the one [`init`] resolved
@@ -61,7 +70,9 @@ impl Role {
     pub fn current(flag: Option<Role>) -> Option<Role> {
         flag.or_else(|| match DECLARED.get() {
             Some(role) => *role,
-            None => std::env::var(ENV).ok().and_then(|value| Role::parse(&value)),
+            None => std::env::var(ENV)
+                .ok()
+                .and_then(|value| Role::parse(&value)),
         })
     }
 }
@@ -75,8 +86,14 @@ pub fn declared() -> Option<Role> {
 /// The attribution of a record a leaf writes without a `--role` option: the
 /// declared role when there is one (D12), else `fallback` (what the leaf
 /// recorded before roles were declared; `None` records no role), in `session` when `--session` named one.
-pub fn attributed(agent_id: &str, fallback: Option<&canon_model::RoleId>, session: Option<&canon_model::SessionId>) -> canon_model::Actor {
-    let declared = Role::current(None).map(|role| canon_model::RoleId::parse(role.as_str()).expect("a role name is a valid role id"));
+pub fn attributed(
+    agent_id: &str,
+    fallback: Option<&canon_model::RoleId>,
+    session: Option<&canon_model::SessionId>,
+) -> canon_model::Actor {
+    let declared = Role::current(None).map(|role| {
+        canon_model::RoleId::parse(role.as_str()).expect("a role name is a valid role id")
+    });
     let actor = match declared.as_ref().or(fallback) {
         Some(role) => canon_model::Actor::new(agent_id, role.clone()),
         None => canon_model::Actor::new_unattributed(agent_id),
@@ -105,10 +122,14 @@ fn policy_roles(repo: &std::path::Path) -> Vec<String> {
                     match key.as_str() {
                         Some("risk_routing") => {
                             if let Value::Mapping(routes) = child {
-                                out.extend(routes.keys().filter_map(|k| k.as_str().map(str::to_string)));
+                                out.extend(
+                                    routes.keys().filter_map(|k| k.as_str().map(str::to_string)),
+                                );
                             }
                         }
-                        Some("role" | "roles" | "required_roles" | "require_roles") => collect_strings(child, out),
+                        Some("role" | "roles" | "required_roles" | "require_roles") => {
+                            collect_strings(child, out);
+                        }
                         _ => {}
                     }
                     walk(child, out);
@@ -133,8 +154,12 @@ fn policy_roles(repo: &std::path::Path) -> Vec<String> {
             _ => {}
         }
     }
-    let Ok(text) = std::fs::read_to_string(repo.join(canon_model::paths::POLICY_FILE)) else { return Vec::new() };
-    let Ok(document) = serde_yaml::from_str::<serde_yaml::Value>(&text) else { return Vec::new() };
+    let Ok(text) = std::fs::read_to_string(repo.join(canon_model::paths::POLICY_FILE)) else {
+        return Vec::new();
+    };
+    let Ok(document) = serde_yaml::from_str::<serde_yaml::Value>(&text) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     walk(&document, &mut out);
     out
@@ -152,7 +177,11 @@ pub fn warn_if_unknown(role: &canon_model::RoleId, repo: &std::path::Path) {
     if named.iter().any(|known| known == value) {
         return;
     }
-    let known: Vec<&str> = ALL.iter().map(|r| r.as_str()).chain(named.iter().map(String::as_str)).collect();
+    let known: Vec<&str> = ALL
+        .iter()
+        .map(|r| r.as_str())
+        .chain(named.iter().map(String::as_str))
+        .collect();
     let nearest = crate::suggest::nearest(value, known.iter().copied());
     let message = match nearest.first() {
         Some(closest) => format!("role `{value}` is not a known role (planner, implementer, reviewer, orchestrator, or one the policy names); did you mean `{closest}`?"),
@@ -176,8 +205,18 @@ pub fn unknown_env_role() -> Option<CliError> {
         return None;
     }
     Some(
-        crate::cli_error::refused("ROLE_INVALID", format!("{ENV} holds a value that is not a role"))
-            .expected(["planner", "implementer", "reviewer", "orchestrator"]).hint(atip::Hint::text(format!("use one of: {}; or pass --as <role>", ALL.iter().map(|r| r.as_str()).collect::<Vec<_>>().join(", ")))),
+        crate::cli_error::refused(
+            "ROLE_INVALID",
+            format!("{ENV} holds a value that is not a role"),
+        )
+        .expected(["planner", "implementer", "reviewer", "orchestrator"])
+        .hint(atip::Hint::text(format!(
+            "use one of: {}; or pass --as <role>",
+            ALL.iter()
+                .map(|r| r.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))),
     )
 }
 
@@ -185,8 +224,16 @@ pub fn unknown_env_role() -> Option<CliError> {
 /// unknown `CANON_ROLE` value declares nothing and is the refusal [`unknown_env_role`] returns, which `main` raises as the last
 /// validator of step 6 (spec 10.8.1: a check that depends on an environment value is a validator), unless the flag overrides it.
 pub fn declare(flag: Option<Role>) -> Option<CliError> {
-    let error = if flag.is_some() { None } else { unknown_env_role() };
-    let role = flag.or_else(|| std::env::var(ENV).ok().and_then(|value| Role::parse(&value)));
+    let error = if flag.is_some() {
+        None
+    } else {
+        unknown_env_role()
+    };
+    let role = flag.or_else(|| {
+        std::env::var(ENV)
+            .ok()
+            .and_then(|value| Role::parse(&value))
+    });
     DECLARED.get_or_init(|| role);
     error
 }

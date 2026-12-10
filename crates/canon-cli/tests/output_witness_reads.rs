@@ -3,9 +3,9 @@
 //! context pack, a prompt bundle), the human-only acceptance of a divergence, and the
 //! failure envelopes of leaves whose refusals no other test provokes.
 
+mod harness;
 #[path = "support/hermetic.rs"]
 mod hermetic;
-mod harness;
 
 use std::path::{Path, PathBuf};
 
@@ -17,10 +17,17 @@ fn run(repo: &Path, home: &Path, args: &[&str]) -> (i32, Value) {
     let mut argv = strs(args);
     argv.push("--json".into());
     let out = canon_in(repo, home, &argv, &[]);
-    assert!(out.stderr.is_empty(), "stderr in JSON mode: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.stderr.is_empty(),
+        "stderr in JSON mode: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let document = document(&out);
     let problems = validate_document(&document);
-    assert!(problems.is_empty(), "canon {args:?}: {problems:?}\n{document}");
+    assert!(
+        problems.is_empty(),
+        "canon {args:?}: {problems:?}\n{document}"
+    );
     (out.status.code().unwrap(), document)
 }
 
@@ -34,12 +41,27 @@ fn repo_copy() -> (TempDir, TempDir, PathBuf) {
 #[test]
 fn an_adapter_response_is_validated_and_refused_authorization_with_its_report() {
     let (home, _scratch, repo) = repo_copy();
-    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/adapter/claude.json"), repo.join("response.json")).unwrap();
-    let (code, valid) = run(&repo, home.path(), &["adapter-validate", "--response", "response.json"]);
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/adapter/claude.json"),
+        repo.join("response.json"),
+    )
+    .unwrap();
+    let (code, valid) = run(
+        &repo,
+        home.path(),
+        &["adapter-validate", "--response", "response.json"],
+    );
     assert_eq!((code, &valid["ok"]), (0, &Value::Bool(true)));
-    let (code, refused) = run(&repo, home.path(), &["adapter-authorize", "--response", "response.json"]);
+    let (code, refused) = run(
+        &repo,
+        home.path(),
+        &["adapter-authorize", "--response", "response.json"],
+    );
     assert_eq!(code, 1, "no policy: default denial");
-    assert_eq!(refused["data"]["executionAuthorized"], false, "the report stays in data on exit 1");
+    assert_eq!(
+        refused["data"]["executionAuthorized"], false,
+        "the report stays in data on exit 1"
+    );
 }
 
 #[test]
@@ -49,22 +71,71 @@ fn a_context_pack_and_a_prompt_bundle_are_shown_and_verified_after_they_are_adde
     std::fs::write(repo.join("manifest.json"), r#"{"manifestVersion":1,"capabilityVersion":1,"selectedDocs":["doc.md"],"examples":[],"toolSchemas":[],"injectedGuidance":[]}"#).unwrap();
     git(&repo, &["add", "-A"]);
     git(&repo, &["commit", "-q", "-m", "manifest"]);
-    let (code, added) = run(&repo, home.path(), &["context-packs", "create", "--manifest", "manifest.json"]);
+    let (code, added) = run(
+        &repo,
+        home.path(),
+        &["context-packs", "create", "--manifest", "manifest.json"],
+    );
     assert_eq!(code, 0);
-    let id = added["data"]["id"].as_str().expect("the pack's id").to_string();
+    let id = added["data"]["id"]
+        .as_str()
+        .expect("the pack's id")
+        .to_string();
     assert_eq!(run(&repo, home.path(), &["context-packs", "get", &id]).0, 0);
-    assert_eq!(run(&repo, home.path(), &["context-packs", "verify", &id]).0, 0);
+    assert_eq!(
+        run(&repo, home.path(), &["context-packs", "verify", &id]).0,
+        0
+    );
 
-    assert_eq!(run(&repo, home.path(), &["prompts", "create", "--id", "reviewer@v1", "--manifest", "manifest.json"]).0, 0);
+    assert_eq!(
+        run(
+            &repo,
+            home.path(),
+            &[
+                "prompts",
+                "create",
+                "--id",
+                "reviewer@v1",
+                "--manifest",
+                "manifest.json"
+            ]
+        )
+        .0,
+        0
+    );
     let (code, shown) = run(&repo, home.path(), &["prompts", "get", "reviewer@v1"]);
-    assert_eq!((code, shown["data"]["name"].as_str()), (0, Some("reviewer")));
+    assert_eq!(
+        (code, shown["data"]["name"].as_str()),
+        (0, Some("reviewer"))
+    );
 }
 
 fn record_scenario_divergence(repo: &Path, home: &Path) {
     let (code, _) = run(
         repo,
         home,
-        &["evidence", "add", "--project", "root", "--scenario", "auth.login.02", "--class", "test-run", "--ref", "npm test", "--verdict", "divergent", "--summary", "1 failed", "--actor", "impl", "--session", "s1", "--role", "implementer"],
+        &[
+            "evidence",
+            "add",
+            "--project",
+            "root",
+            "--scenario",
+            "auth.login.02",
+            "--class",
+            "test-run",
+            "--ref",
+            "npm test",
+            "--verdict",
+            "divergent",
+            "--summary",
+            "1 failed",
+            "--actor",
+            "impl",
+            "--session",
+            "s1",
+            "--role",
+            "implementer",
+        ],
     );
     assert_eq!(code, 0);
 }
@@ -76,23 +147,66 @@ fn a_reviewer_accepts_a_divergent_scenario_attested_by_another_actor() {
     let (code, accepted) = run(
         &repo,
         home.path(),
-        &["divergences", "accept", "auth.login.02", "--project", "root", "--reason", "the engine drops the event", "--tracking", "https://example.com/engine/issues/1", "--actor", "rev", "--role", "reviewer", "--session", "s9"],
+        &[
+            "divergences",
+            "accept",
+            "auth.login.02",
+            "--project",
+            "root",
+            "--reason",
+            "the engine drops the event",
+            "--tracking",
+            "https://example.com/engine/issues/1",
+            "--actor",
+            "rev",
+            "--role",
+            "reviewer",
+            "--session",
+            "s9",
+        ],
     );
-    assert_eq!((code, &accepted["ok"]), (0, &Value::Bool(true)), "{accepted}");
+    assert_eq!(
+        (code, &accepted["ok"]),
+        (0, &Value::Bool(true)),
+        "{accepted}"
+    );
 }
 
 #[test]
 fn leaves_whose_refusals_no_other_test_provokes_answer_with_the_failure_envelope() {
     let (home, _scratch, repo) = repo_copy();
     for (args, leaf, code) in [
-        (vec!["completion", "no-such-shell"], "completion", "INPUT_INVALID"),
-        (vec!["selftest", "--suite", "no-such-suite"], "selftest", "INPUT_INVALID"),
-        (vec!["demo-init", "--repo", "canon.yaml"], "demo-init", "WRITE_INVALID"),
-        (vec!["subjects", "get", "no-such-subject"], "subjects.get", "SUBJECT_NOT_FOUND"),
+        (
+            vec!["completion", "no-such-shell"],
+            "completion",
+            "INPUT_INVALID",
+        ),
+        (
+            vec!["selftest", "--suite", "no-such-suite"],
+            "selftest",
+            "INPUT_INVALID",
+        ),
+        (
+            vec!["demo-init", "--repo", "canon.yaml"],
+            "demo-init",
+            "WRITE_INVALID",
+        ),
+        (
+            vec!["subjects", "get", "no-such-subject"],
+            "subjects.get",
+            "SUBJECT_NOT_FOUND",
+        ),
     ] {
         let (exit, body) = run(&repo, home.path(), &args);
         assert_eq!(exit, 2, "{args:?}");
-        assert_eq!((body["meta"]["operation"].as_str(), body["error"]["code"].as_str()), (Some(leaf), Some(code)), "{body}");
+        assert_eq!(
+            (
+                body["meta"]["operation"].as_str(),
+                body["error"]["code"].as_str()
+            ),
+            (Some(leaf), Some(code)),
+            "{body}"
+        );
     }
 }
 
@@ -101,7 +215,10 @@ fn every_batch_leaf_answers_a_one_element_batch_with_its_batch_report() {
     let base_home = TempDir::new().unwrap();
     let base = fixture(base_home.path());
     let mut problems = Vec::new();
-    for node in leaves().into_iter().filter(|node| node["input"]["batch"] == true) {
+    for node in leaves()
+        .into_iter()
+        .filter(|node| node["input"]["batch"] == true)
+    {
         let path = path_of(node);
         let operation = node["operation"].as_str().expect("an operation id");
         let home = TempDir::new().unwrap();
@@ -110,7 +227,21 @@ fn every_batch_leaf_answers_a_one_element_batch_with_its_batch_report() {
         match path.as_str() {
             "briefs approve" => request["changes"][0] = "add-login".into(),
             "changes reopen" => {
-                ok(&built.dir, home.path(), &["changes", "defer", "add-login", "--approver", "alice", "--reason", "waiting on the vendor", "--ref", "chat 2026-11-16"]);
+                ok(
+                    &built.dir,
+                    home.path(),
+                    &[
+                        "changes",
+                        "defer",
+                        "add-login",
+                        "--approver",
+                        "alice",
+                        "--reason",
+                        "waiting on the vendor",
+                        "--ref",
+                        "chat 2026-11-16",
+                    ],
+                );
             }
             "divergences accept" => {
                 record_scenario_divergence(&built.dir, home.path());
@@ -118,8 +249,14 @@ fn every_batch_leaf_answers_a_one_element_batch_with_its_batch_report() {
             }
             "plugins sync" => request["id"] = "porting".into(),
             "reviews brief" => {
-                let brief = document(&ok(&built.dir, home.path(), &["briefs", "get", "add-login", "--body", "--json"]));
-                let digest = brief["data"]["digest"].as_str().expect("the brief has a digest");
+                let brief = document(&ok(
+                    &built.dir,
+                    home.path(),
+                    &["briefs", "get", "add-login", "--body", "--json"],
+                ));
+                let digest = brief["data"]["digest"]
+                    .as_str()
+                    .expect("the brief has a digest");
                 request["digest"] = format!("add-login={digest}").into();
             }
             "reviews change" => request["change"] = "tidy".into(),
@@ -131,10 +268,19 @@ fn every_batch_leaf_answers_a_one_element_batch_with_its_batch_report() {
         let input = serde_json::to_string(&batch).unwrap();
         let mut argv: Vec<_> = path.split(' ').map(str::to_string).collect();
         argv.extend(["--input".into(), input, "--json".into()]);
-        let envs: Vec<_> = built.envs.iter().map(|(key, value)| (key.as_str(), value.as_str())).collect();
+        let envs: Vec<_> = built
+            .envs
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect();
         let out = canon_in(&built.dir, home.path(), &argv, &envs);
         let body = document(&out);
-        let output = node["outputs"].as_array().unwrap().iter().find(|output| output["batch"] == true).expect("a batch operation declares its batch output");
+        let output = node["outputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|output| output["batch"] == true)
+            .expect("a batch operation declares its batch output");
         let report = report_of(output);
         let items = body["data"]["items"].as_array();
         let one_item = items.is_some_and(|items| items.len() == 1 && items[0]["index"] == 0);
@@ -148,15 +294,34 @@ fn every_batch_leaf_answers_a_one_element_batch_with_its_batch_report() {
                 && item["status"] == "failed"
                 && item["error"]["code"] == "STRATEGY_NOT_FOUND"
         } else {
-            out.status.success() && body["ok"] == true && matches!(item["status"].as_str(), Some("written" | "unchanged"))
+            out.status.success()
+                && body["ok"] == true
+                && matches!(item["status"].as_str(), Some("written" | "unchanged"))
         };
         let validator = schema_validator(node, &report);
-        let errors: Vec<_> = validator.iter_errors(&body["data"]).map(|e| format!("{e} at {}", e.instance_path())).collect();
-        let request = atip::check::Request { operation: Some(operation.to_string()), batch: Some(batch), ..Default::default() };
+        let errors: Vec<_> = validator
+            .iter_errors(&body["data"])
+            .map(|e| format!("{e} at {}", e.instance_path()))
+            .collect();
+        let request = atip::check::Request {
+            operation: Some(operation.to_string()),
+            batch: Some(batch),
+            ..Default::default()
+        };
         let envelope = atip::check::envelope_problems(catalog(), &body, Some(&request));
         let meta = &body["meta"];
-        if meta["operation"] != operation || meta["output"] != report || meta["schemaVersion"] != output["schemaVersion"] || !one_item || !valid_outcome || !errors.is_empty() || !envelope.is_empty() {
-            problems.push(format!("{path} ({report}, exit {:?}): {errors:?} {envelope:?}\n{body}", out.status.code()));
+        if meta["operation"] != operation
+            || meta["output"] != report
+            || meta["schemaVersion"] != output["schemaVersion"]
+            || !one_item
+            || !valid_outcome
+            || !errors.is_empty()
+            || !envelope.is_empty()
+        {
+            problems.push(format!(
+                "{path} ({report}, exit {:?}): {errors:?} {envelope:?}\n{body}",
+                out.status.code()
+            ));
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));

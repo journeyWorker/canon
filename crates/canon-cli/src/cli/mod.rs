@@ -36,34 +36,34 @@ pub mod subject;
 pub mod task;
 pub mod top;
 
-pub use top::*;
-pub use policy::PolicyCommand;
-pub use context_pack::ContextPackCommand;
 pub use adapter::AdapterCommand;
-pub use prompt::PromptCommand;
-pub use strategy::StrategyCommand;
-pub use regime::RegimeCommand;
-pub use report::ReportCommand;
-pub use task::TaskCommand;
-pub use demo::DemoCommand;
-pub use dispatch::DispatchCommand;
-pub use ingest::IngestCommand;
-pub use gate::GateCommand;
-pub use evidence::EvidenceCommand;
-pub use finding::FindingCommand;
-pub use review::ReviewCommand;
-pub use divergence::DivergenceCliCommand;
-pub use inventory::InventoryCommand;
-pub use plugin::PluginCommand;
-pub use scenario::ScenarioCommand;
-pub use feature::FeatureCommand;
+pub use artifacts::ArtifactsCommand;
 pub use brief::BriefCommand;
 pub use change::ChangeCommand;
-pub use subject::SubjectCommand;
-pub use skills::SkillsCommand;
+pub use context_pack::ContextPackCommand;
+pub use demo::DemoCommand;
+pub use dispatch::DispatchCommand;
+pub use divergence::DivergenceCliCommand;
+pub use evidence::EvidenceCommand;
+pub use feature::FeatureCommand;
+pub use finding::FindingCommand;
+pub use gate::GateCommand;
+pub use ingest::IngestCommand;
+pub use inventory::InventoryCommand;
 pub use ledger::LedgerCommand;
+pub use plugin::PluginCommand;
+pub use policy::PolicyCommand;
+pub use prompt::PromptCommand;
+pub use regime::RegimeCommand;
 pub use remote::RemoteCommand;
-pub use artifacts::ArtifactsCommand;
+pub use report::ReportCommand;
+pub use review::ReviewCommand;
+pub use scenario::ScenarioCommand;
+pub use skills::SkillsCommand;
+pub use strategy::StrategyCommand;
+pub use subject::SubjectCommand;
+pub use task::TaskCommand;
+pub use top::*;
 
 use clap::{CommandFactory, Parser, Subcommand};
 
@@ -90,9 +90,13 @@ pub fn command() -> clap::Command {
 
 fn command_without_negatives() -> clap::Command {
     let skills = atip::project::skills_command().mut_subcommand("get", |get| {
-        get.mut_arg("id", |id| id.help("The guide id; `canon skills list` lists the guides"))
+        get.mut_arg("id", |id| {
+            id.help("The guide id; `canon skills list` lists the guides")
+        })
     });
-    let root = Cli::command().subcommand(atip::project::schema_command()).subcommand(skills);
+    let root = Cli::command()
+        .subcommand(atip::project::schema_command())
+        .subcommand(skills);
     atip::project::point_help_at_schema(root, "canon", atip::doc::Level::L2)
 }
 
@@ -143,42 +147,65 @@ pub struct Cli {
 pub enum Command {
     // ── Getting started ──
     /// Set up canon in a repo (canon.yaml, a starter policy, the AGENTS.md block, a plans home)
-    #[command(after_help = "Examples:\n  canon init\n  canon init --policy light\n  canon init --harness claude --harness codex\n  canon init --no-agents-md --no-policy\n  canon init-check\n\nPolicy levels (--policy, default strict): light requires evidence on every\nscenario; standard adds a `@case:failure` scenario per feature surface; strict\nadds independent review. The level is the first line of .canon/policy.yaml and\n`canon status` shows it.\n\nHarnesses (--harness, --no-harness): init never asks. Without either it takes the\ndetected harnesses (.claude, .codex, .omp, .pi directories), on a terminal or\nnot; with none detected it installs nothing and says how to choose. The answer is\nrecorded as `skills: { providers: [...] }` in canon.yaml (`--no-harness`\nrecords `[]`). `--harness` is given once per name, each one of claude, codex, omp or\npi in lowercase; a name given twice counts once, and `--harness` with `--no-harness`\nis refused.\n\nRerunning in a repo that has canon.yaml leaves canon.yaml and .canon/policy.yaml\nalone and only refreshes the canon block in AGENTS.md.")]
+    #[command(
+        after_help = "Examples:\n  canon init\n  canon init --policy light\n  canon init --harness claude --harness codex\n  canon init --no-agents-md --no-policy\n  canon init-check\n\nPolicy levels (--policy, default strict): light requires evidence on every\nscenario; standard adds a `@case:failure` scenario per feature surface; strict\nadds independent review. The level is the first line of .canon/policy.yaml and\n`canon status` shows it.\n\nHarnesses (--harness, --no-harness): init never asks. Without either it takes the\ndetected harnesses (.claude, .codex, .omp, .pi directories), on a terminal or\nnot; with none detected it installs nothing and says how to choose. The answer is\nrecorded as `skills: { providers: [...] }` in canon.yaml (`--no-harness`\nrecords `[]`). `--harness` is given once per name, each one of claude, codex, omp or\npi in lowercase; a name given twice counts once, and `--harness` with `--no-harness`\nis refused.\n\nRerunning in a repo that has canon.yaml leaves canon.yaml and .canon/policy.yaml\nalone and only refreshes the canon block in AGENTS.md."
+    )]
     Init(InitArgs),
     /// Validate an existing canon.yaml instead of writing one: what `canon init` would refuse, and nothing written
-    #[command(name = "init-check", after_help = "Examples:\n  canon init-check\n  canon init-check --repo ~/work/myrepo --json")]
+    #[command(
+        name = "init-check",
+        after_help = "Examples:\n  canon init-check\n  canon init-check --repo ~/work/myrepo --json"
+    )]
     InitCheck(InitCheckArgs),
     /// Bring a repo from an earlier canon up to date: the 0.17 layout (specs, changes, approvals, skills, .gitignore), the 0.28 hooks, scripts and skill stub (backed up under .canon/migrate-backup/), the 0.23 latest-only ledger (superseded versions to .canon/archive) and 0.23 review pins
-    #[command(after_help = "Examples:\n  canon migrate\n  canon migrate --commit --plan-digest <PLAN_DIGEST>\n  canon migrate-revert\n  canon migrate-revert --commit --plan-digest <PLAN_DIGEST>\n\nThe bare run prints the plan and its planDigest and writes nothing; --commit --plan-digest applies exactly that plan. Idempotent:\na second run finds nothing to move, and a run that stopped partway is finished\nby the next one.\n\n- A spec root's features/kind=feature/ moves to <root>/kind=feature/ (git mv in a\n  git work tree). A root at the repo-level `specs` moves to .canon/specs, and\n  canon.yaml records `former_roots: [specs]` so reviews pinned before the move\n  still find their scenarios.\n- Changes `canon changes create` wrote under openspec/changes move to\n  .canon/changes/<slug>/ (proposal.md -> brief.md, tasks.md alongside); every\n  other change stays and is named. A change counts as canon's when its files are\n  still that command's scaffold and its first stored version was already adopted:\n  0.16 kept no durable provenance. A false positive keeps its content and ids and\n  is one `git mv` to undo; --dry-run shows exactly which changes move.\n  canon init's `{ dialect: openspec, root: . }` source goes once nothing unread is\n  left under it.\n- An external proposal.md's Approved: line is copied into a canon pointer\n  brief, .canon/changes/<change>/brief.md, with a Source: line.\n- skills.providers is written from the install lock; missing canon .gitignore\n  lines are added; the scenario index is rebuilt (full sync).\n- 0.27 hooks, scripts and skill (0.28 D9): a hook command `canon tasks done` (any removed\n  command spelling) becomes `canon tasks done`; a canon-owned script that calls a removed\n  spelling is regenerated; a full skill projection is replaced by the stub that points to\n  `canon skills get canon`. Every file it rewrites is first copied under\n  .canon/migrate-backup/<timestamp>/.\n- Superseded ledger versions move to .canon/archive (`canon ledger compact`);\n  `canon query --history` still reads them.\n- Reviews written before 0.23 are re-pinned to what their evidence says: a\n  review current under the old rule stays current, a stale one stays stale.\n\n--revert undoes a committed run: before it acts, --commit copies everything it may touch\n(canon.yaml, .gitignore, .canon/ with progress.db, the spec roots, openspec changes, hooks and\nskill) and the git index entries of those paths under .canon/migrate-backup/<timestamp>/.\n--revert restores that state (files moved back, files it wrote removed, the git mv's undone,\nprogress.db restored) and gives Postgres rows and R2 objects their old keys from the plan's\nrecorded ones (set the DSN variable the canon.yaml names). It restores the newest backup, or\nthe one --backup names, previews first like the migrate, and discards anything written\nunder those paths since the migrate.\n\nRefuses (exit 2, nothing written) on uncommitted changes under a path it\nmoves, on a destination that already exists, on a change directory that could\nstop halfway, and on a canon.yaml edit it cannot make with every other byte\nkept. canon.yaml is written atomically.\n- Change briefs in the 0.30 format (`canon:` comments, Korean headings) are rewritten to the 0.31\n  format: comments gone, waivers in the frontmatter, headings in English. The plan says first whether it\n  re-binds an `Approved:` digest or a chore review pin; then `--commit` is the human's (ACTOR_DENIED for\n  every agent role). `--revert` restores them byte for byte and refuses, naming the file, when one changed\n  since the migrate.")]
+    #[command(
+        after_help = "Examples:\n  canon migrate\n  canon migrate --commit --plan-digest <PLAN_DIGEST>\n  canon migrate-revert\n  canon migrate-revert --commit --plan-digest <PLAN_DIGEST>\n\nThe bare run prints the plan and its planDigest and writes nothing; --commit --plan-digest applies exactly that plan. Idempotent:\na second run finds nothing to move, and a run that stopped partway is finished\nby the next one.\n\n- A spec root's features/kind=feature/ moves to <root>/kind=feature/ (git mv in a\n  git work tree). A root at the repo-level `specs` moves to .canon/specs, and\n  canon.yaml records `former_roots: [specs]` so reviews pinned before the move\n  still find their scenarios.\n- Changes `canon changes create` wrote under openspec/changes move to\n  .canon/changes/<slug>/ (proposal.md -> brief.md, tasks.md alongside); every\n  other change stays and is named. A change counts as canon's when its files are\n  still that command's scaffold and its first stored version was already adopted:\n  0.16 kept no durable provenance. A false positive keeps its content and ids and\n  is one `git mv` to undo; --dry-run shows exactly which changes move.\n  canon init's `{ dialect: openspec, root: . }` source goes once nothing unread is\n  left under it.\n- An external proposal.md's Approved: line is copied into a canon pointer\n  brief, .canon/changes/<change>/brief.md, with a Source: line.\n- skills.providers is written from the install lock; missing canon .gitignore\n  lines are added; the scenario index is rebuilt (full sync).\n- 0.27 hooks, scripts and skill (0.28 D9): a hook command `canon tasks done` (any removed\n  command spelling) becomes `canon tasks done`; a canon-owned script that calls a removed\n  spelling is regenerated; a full skill projection is replaced by the stub that points to\n  `canon skills get canon`. Every file it rewrites is first copied under\n  .canon/migrate-backup/<timestamp>/.\n- Superseded ledger versions move to .canon/archive (`canon ledger compact`);\n  `canon query --history` still reads them.\n- Reviews written before 0.23 are re-pinned to what their evidence says: a\n  review current under the old rule stays current, a stale one stays stale.\n\n--revert undoes a committed run: before it acts, --commit copies everything it may touch\n(canon.yaml, .gitignore, .canon/ with progress.db, the spec roots, openspec changes, hooks and\nskill) and the git index entries of those paths under .canon/migrate-backup/<timestamp>/.\n--revert restores that state (files moved back, files it wrote removed, the git mv's undone,\nprogress.db restored) and gives Postgres rows and R2 objects their old keys from the plan's\nrecorded ones (set the DSN variable the canon.yaml names). It restores the newest backup, or\nthe one --backup names, previews first like the migrate, and discards anything written\nunder those paths since the migrate.\n\nRefuses (exit 2, nothing written) on uncommitted changes under a path it\nmoves, on a destination that already exists, on a change directory that could\nstop halfway, and on a canon.yaml edit it cannot make with every other byte\nkept. canon.yaml is written atomically.\n- Change briefs in the 0.30 format (`canon:` comments, Korean headings) are rewritten to the 0.31\n  format: comments gone, waivers in the frontmatter, headings in English. The plan says first whether it\n  re-binds an `Approved:` digest or a chore review pin; then `--commit` is the human's (ACTOR_DENIED for\n  every agent role). `--revert` restores them byte for byte and refuses, naming the file, when one changed\n  since the migrate."
+    )]
     Migrate(MigrateArgs),
     /// Undo the last committed migrate (restores what it backed up, undoes its moves): the bare run previews and prints its planDigest, `--commit --plan-digest <PLAN_DIGEST>` acts
-    #[command(name = "migrate-revert", after_help = "Examples:\n  canon migrate-revert\n  canon migrate-revert --commit --plan-digest <PLAN_DIGEST>\n  canon migrate-revert --backup .canon/migrate-backup/<stamp>")]
+    #[command(
+        name = "migrate-revert",
+        after_help = "Examples:\n  canon migrate-revert\n  canon migrate-revert --commit --plan-digest <PLAN_DIGEST>\n  canon migrate-revert --backup .canon/migrate-backup/<stamp>"
+    )]
     MigrateRevert(MigrateRevertArgs),
     /// Record who approved the gate's policy (.canon/policy.yaml) and which bytes
-    #[command(after_help = "Examples:\n  canon policy approve --approver alice --note 'reviewed the starter policy'\n\nWrites .canon/policy.approval.json (commit it): the policy's sha256, who\napproved it, when, and the note. `canon gate check` and `canon status` print an\nadvisory while the policy was never approved. A policy that changed since its\napproval (or whose approval cannot be read) fails closed: `gate check` exits 1\nand `subjects move` refuses to ship or reopen; `--override-reason` does not\nwaive it. `canon policy get` reads the approval back.")]
+    #[command(
+        after_help = "Examples:\n  canon policy approve --approver alice --note 'reviewed the starter policy'\n\nWrites .canon/policy.approval.json (commit it): the policy's sha256, who\napproved it, when, and the note. `canon gate check` and `canon status` print an\nadvisory while the policy was never approved. A policy that changed since its\napproval (or whose approval cannot be read) fails closed: `gate check` exits 1\nand `subjects move` refuses to ship or reopen; `--override-reason` does not\nwaive it. `canon policy get` reads the approval back."
+    )]
     Policy {
         #[command(subcommand)]
         action: PolicyCommand,
     },
     /// Try the evidence loop end-to-end: scaffold the demo repo (gate starts RED)
-    #[command(name = "demo-init", after_help = "Examples:\n  canon demo-init --repo /tmp/canon-demo && cd /tmp/canon-demo\n  canon gate check   # RED\n  canon demo-review && canon gate check   # GREEN")]
+    #[command(
+        name = "demo-init",
+        after_help = "Examples:\n  canon demo-init --repo /tmp/canon-demo && cd /tmp/canon-demo\n  canon gate check   # RED\n  canon demo-review && canon gate check   # GREEN"
+    )]
     DemoInit(demo::DemoInitArgs),
     /// Record the demo repo's missing reviewer evidence (gate turns GREEN)
     #[command(name = "demo-review")]
     DemoReview(demo::DemoReviewArgs),
     /// Show where this repo stands: subjects by status, their gaps, and the next commands
-    #[command(after_help = "Examples:\n  canon status\n  canon status --json\n\nA read: exits 0 whatever it finds, and writes nothing. The counts come from the\nsame joins `canon gate check` and `canon subjects move` use.\n\n`briefs` lists one entry per change the subject answers for: tagged by one of its\nscenarios, with an `Approved:` line, or a chore; each has a status (approved,\nunapproved, changed) and a reason. A never-approved untagged feature change is a\npending draft (`pendingDrafts`) and blocks nothing. `statusVersion` is 4.")]
+    #[command(
+        after_help = "Examples:\n  canon status\n  canon status --json\n\nA read: exits 0 whatever it finds, and writes nothing. The counts come from the\nsame joins `canon gate check` and `canon subjects move` use.\n\n`briefs` lists one entry per change the subject answers for: tagged by one of its\nscenarios, with an `Approved:` line, or a chore; each has a status (approved,\nunapproved, changed) and a reason. A never-approved untagged feature change is a\npending draft (`pendingDrafts`) and blocks nothing. `statusVersion` is 4."
+    )]
     Status(StatusArgs),
     /// Show what you can author here: record kinds, fields, enums, policies
     Context(ContextArgs),
     /// Create, inspect, and verify reproducible context packs
-    #[command(name = "context-packs", after_help = "Examples:\n  canon context-packs create --manifest .canon/context-manifest.json\n  canon context-packs get sha256:<pack-digest> --repo . --json\n  canon context-packs verify sha256:<pack-digest>")]
+    #[command(
+        name = "context-packs",
+        after_help = "Examples:\n  canon context-packs create --manifest .canon/context-manifest.json\n  canon context-packs get sha256:<pack-digest> --repo . --json\n  canon context-packs verify sha256:<pack-digest>"
+    )]
     ContextPack {
         #[command(subcommand)]
         action: ContextPackCommand,
     },
     /// Read and validate one provider-neutral adapter response envelope without executing a provider
-    #[command(name = "adapter-validate", after_help = "Examples:\n  canon adapter-validate --response response.json\n  canon adapter-validate --response response.json --repo . --json")]
+    #[command(
+        name = "adapter-validate",
+        after_help = "Examples:\n  canon adapter-validate --response response.json\n  canon adapter-validate --response response.json --repo . --json"
+    )]
     AdapterValidate(adapter::AdapterValidateArgs),
     /// Authorize an adapter response's declared capabilities against repository policy (preflight only)
     #[command(name = "adapter-authorize")]
@@ -195,7 +222,10 @@ pub enum Command {
     },
     // ── Specs & authoring ──
     /// Validate a spec/artifact corpus against canon's format
-    #[command(name = "format", after_help = "Examples:\n  canon format                  Every configured spec root\n  canon format spec\n  canon format spec --repo ~/work/myrepo")]
+    #[command(
+        name = "format",
+        after_help = "Examples:\n  canon format                  Every configured spec root\n  canon format spec\n  canon format spec --repo ~/work/myrepo"
+    )]
     Format(FormatArgs),
     /// Scaffold a new .feature spec file
     #[command(name = "features")]
@@ -216,13 +246,19 @@ pub enum Command {
         action: SubjectCommand,
     },
     /// Write a plan change (.canon/changes/<slug>/brief.md) and adopt it into a subject; a human can defer, drop or reopen it
-    #[command(name = "changes", after_help = "Examples:\n  canon changes create --id add-login --subject auth --title 'Add login'\n  canon changes defer add-login --reason 'waiting on the vendor' --ref 'chat 2026-11-16' --approver Ana\n  canon changes drop add-login --reason 'not building it' --ref 'chat 2026-11-16' --approver Ana\n  canon changes reopen add-login --reason 'the vendor answered' --approver Ana\n\n`defer`, `drop` and `reopen` record a human's decision (`change_state`), like `briefs approve`: an agent\nrole is refused (ACTOR_DENIED) unless it relays the human's explicit answer with --relayed-via. A closed\n(deferred or dropped) change is no longer required by `gate check`, `status` or the ship guard, and the\nscenarios only it made are set aside; nothing is deleted.")]
+    #[command(
+        name = "changes",
+        after_help = "Examples:\n  canon changes create --id add-login --subject auth --title 'Add login'\n  canon changes defer add-login --reason 'waiting on the vendor' --ref 'chat 2026-11-16' --approver Ana\n  canon changes drop add-login --reason 'not building it' --ref 'chat 2026-11-16' --approver Ana\n  canon changes reopen add-login --reason 'the vendor answered' --approver Ana\n\n`defer`, `drop` and `reopen` record a human's decision (`change_state`), like `briefs approve`: an agent\nrole is refused (ACTOR_DENIED) unless it relays the human's explicit answer with --relayed-via. A closed\n(deferred or dropped) change is no longer required by `gate check`, `status` or the ship guard, and the\nscenarios only it made are set aside; nothing is deleted."
+    )]
     Change {
         #[command(subcommand)]
         action: ChangeCommand,
     },
     /// Check a change's brief (PRD format) and see the next steps; never edits
-    #[command(name = "briefs", after_help = "Examples:\n  canon briefs get add-login           State and the next one to three steps\n  canon briefs check add-login         Findings; exit 0 clean, 1 blockers, 2 refused\n  canon briefs check add-login --json\n\nThe brief is the PRD `canon changes create` writes: sections are found by their\nEnglish `##` heading (Intent, Desired outcome, …), never by a comment.")]
+    #[command(
+        name = "briefs",
+        after_help = "Examples:\n  canon briefs get add-login           State and the next one to three steps\n  canon briefs check add-login         Findings; exit 0 clean, 1 blockers, 2 refused\n  canon briefs check add-login --json\n\nThe brief is the PRD `canon changes create` writes: sections are found by their\nEnglish `##` heading (Intent, Desired outcome, …), never by a comment."
+    )]
     Brief {
         #[command(subcommand)]
         action: BriefCommand,
@@ -234,19 +270,26 @@ pub enum Command {
     },
     // ── Evidence loop ──
     /// Run evidence gates, promote staged records, install hooks
-    #[command(after_help = "Examples:\n  canon gate check\n  canon tasks done 3 --parent my-change\n  canon gate install-hooks")]
+    #[command(
+        after_help = "Examples:\n  canon gate check\n  canon tasks done 3 --parent my-change\n  canon gate install-hooks"
+    )]
     Gate {
         #[command(subcommand)]
         action: GateCommand,
     },
     /// Flip a plan task's checkbox once committed evidence supports it
-    #[command(name = "tasks", after_help = "Examples:\n  canon tasks done 3 --parent my-change")]
+    #[command(
+        name = "tasks",
+        after_help = "Examples:\n  canon tasks done 3 --parent my-change"
+    )]
     Task {
         #[command(subcommand)]
         action: TaskCommand,
     },
     /// Author a staged, attributed evidence attestation for a plan task
-    #[command(after_help = "Examples:\n  canon evidence add --task my-change#3.1 --class test-run --ref 'cargo test -p canon-cli' --role implementer\n  canon evidence add-all --report junit:target/report.xml --ref 'cargo test' --role implementer\n\nThe loop:\n  canon evidence add ...    Record an EvidenceRecord (promoted in the same run under\n                            `write: { promote: auto }`, which `canon init` writes)\n  canon tasks done <n> --parent <change>   Flip the checkbox on it\nUnder `write.promote: manual` (no `write:` key), run `canon gate promote` after\neach add to commit it (assigns run_seq).\n\nSee `canon evidence add --help` for exactly what the gate does and does not check.")]
+    #[command(
+        after_help = "Examples:\n  canon evidence add --task my-change#3.1 --class test-run --ref 'cargo test -p canon-cli' --role implementer\n  canon evidence add-all --report junit:target/report.xml --ref 'cargo test' --role implementer\n\nThe loop:\n  canon evidence add ...    Record an EvidenceRecord (promoted in the same run under\n                            `write: { promote: auto }`, which `canon init` writes)\n  canon tasks done <n> --parent <change>   Flip the checkbox on it\nUnder `write.promote: manual` (no `write:` key), run `canon gate promote` after\neach add to commit it (assigns run_seq).\n\nSee `canon evidence add --help` for exactly what the gate does and does not check."
+    )]
     Evidence {
         #[command(subcommand)]
         action: Box<EvidenceCommand>,
@@ -257,7 +300,10 @@ pub enum Command {
         action: ArtifactsCommand,
     },
     /// Record one code-review finding as a durable record
-    #[command(name = "findings", after_help = "Examples:\n  canon findings create --change s43-findings-are-records --round 1 --seq 1 \\\n      --severity blocker --disposition open --actor review-voice \\\n      --summary 'a release metric is asserted, never computed'\n  canon findings close s43-findings-are-records_1_1 \\\n      --disposition fixed --resolution-rev $(git rev-parse HEAD)\n\nThe loop:\n  canon findings create ...   Record a Finding\n  canon findings close ...    Record its disposition TRANSITION, once fixed\nEach is promoted in the same run under `write: { promote: auto }`, which\n`canon init` writes. Under `write.promote: manual` (no `write:` key), run\n`canon gate promote` after each to commit it.")]
+    #[command(
+        name = "findings",
+        after_help = "Examples:\n  canon findings create --change s43-findings-are-records --round 1 --seq 1 \\\n      --severity blocker --disposition open --actor review-voice \\\n      --summary 'a release metric is asserted, never computed'\n  canon findings close s43-findings-are-records_1_1 \\\n      --disposition fixed --resolution-rev $(git rev-parse HEAD)\n\nThe loop:\n  canon findings create ...   Record a Finding\n  canon findings close ...    Record its disposition TRANSITION, once fixed\nEach is promoted in the same run under `write: { promote: auto }`, which\n`canon init` writes. Under `write.promote: manual` (no `write:` key), run\n`canon gate promote` after each to commit it."
+    )]
     Finding {
         #[command(subcommand)]
         action: FindingCommand,
@@ -302,10 +348,14 @@ pub enum Command {
     /// Read stored records
     Query(QueryArgs),
     /// Search records, brief sections and scenario text, with each hit's neighbors in the record graph
-    #[command(after_help = "Examples:\n  canon search timeout\n  canon search \"token is logged\" --node-kind finding --json\n  canon search 한글 --expand 2 --top 5\n\nFinds the nodes whose text holds the text typed (a record, a brief section or flow step, a\nscenario's title, steps and tables) and lists each hit with its neighbors: the records it\nnames or that name it, the review loop around a finding, the brief step a scenario covers. A\nreference no committed source holds is a neighbor marked `placeholder`. Hits are ranked by\nfull-text score (ties by id) and only current versions are hits.\n\nA read that first brings a derived index up to date: .canon/index/search.db, gitignored and\nrebuilt in full when any input changed; deleting it changes nothing but data.index.rebuilt.\nExit 0 with empty hits when nothing matches; exit 2 for an empty text.")]
+    #[command(
+        after_help = "Examples:\n  canon search timeout\n  canon search \"token is logged\" --node-kind finding --json\n  canon search 한글 --expand 2 --top 5\n\nFinds the nodes whose text holds the text typed (a record, a brief section or flow step, a\nscenario's title, steps and tables) and lists each hit with its neighbors: the records it\nnames or that name it, the review loop around a finding, the brief step a scenario covers. A\nreference no committed source holds is a neighbor marked `placeholder`. Hits are ranked by\nfull-text score (ties by id) and only current versions are hits.\n\nA read that first brings a derived index up to date: .canon/index/search.db, gitignored and\nrebuilt in full when any input changed; deleting it changes nothing but data.index.rebuilt.\nExit 0 with empty hits when nothing matches; exit 2 for an empty text."
+    )]
     Search(SearchArgs),
     /// Follow a finding's review loop in time order: review, finding, fix, re-review, evidence
-    #[command(after_help = "Examples:\n  canon trace s43-findings-are-records_1_2\n  canon trace 5fa1e16 --json\n  canon trace 01J9ZXQ4M2K7V8R3T5W6Y0N1PA\n\nThe operand is a finding key, a commit sha (the first 7 or more characters) or a review id. The\nchain holds every record joined to it by the review loop (the review that raised a finding, the\nrefix commit, the re-review pinned at it, the evidence at those commits), one entry per version,\nthe ledger archive's old versions included, oldest first. Reads the same derived index as\n`canon search`. Exit 2 for an id no record says, an ambiguous sha prefix or an operand of none\nof the three shapes.")]
+    #[command(
+        after_help = "Examples:\n  canon trace s43-findings-are-records_1_2\n  canon trace 5fa1e16 --json\n  canon trace 01J9ZXQ4M2K7V8R3T5W6Y0N1PA\n\nThe operand is a finding key, a commit sha (the first 7 or more characters) or a review id. The\nchain holds every record joined to it by the review loop (the review that raised a finding, the\nrefix commit, the re-review pinned at it, the evidence at those commits), one entry per version,\nthe ledger archive's old versions included, oldest first. Reads the same derived index as\n`canon search`. Exit 2 for an id no record says, an ambiguous sha prefix or an operand of none\nof the three shapes."
+    )]
     Trace(TraceArgs),
     /// Export a redacted retention manifest without deleting records
     Export(ExportArgs),
@@ -335,13 +385,17 @@ pub enum Command {
     #[command(name = "skills-doctor")]
     SkillsDoctor(skills::SkillsDoctorArgs),
     /// Keep the ledger to the current version of each record
-    #[command(after_help = "Examples:\n  canon ledger compact\n  canon ledger compact --commit --plan-digest <PLAN_DIGEST>\n\nThe bare run previews the move and prints its planDigest.\n\nMoves every superseded version of a record (an evidence record a newer one replaced, a\nscenario or finding rewritten since) from .canon/ledger to .canon/archive, once. The\nledger then holds the current decision per key, and every default read (status, gate\ncheck, guards, query) reads only that; `canon query --kind <kind> --history` reads the\narchive too. Appending a new version moves the versions it supersedes on its own, so\nthis is for a ledger written before 0.23, or after an interrupted move. Idempotent;\n`canon migrate` runs it. A record that carries a standing claim (a flagged overlay, a\nbrief override, an approval at the current evidence) stays in the ledger.")]
+    #[command(
+        after_help = "Examples:\n  canon ledger compact\n  canon ledger compact --commit --plan-digest <PLAN_DIGEST>\n\nThe bare run previews the move and prints its planDigest.\n\nMoves every superseded version of a record (an evidence record a newer one replaced, a\nscenario or finding rewritten since) from .canon/ledger to .canon/archive, once. The\nledger then holds the current decision per key, and every default read (status, gate\ncheck, guards, query) reads only that; `canon query --kind <kind> --history` reads the\narchive too. Appending a new version moves the versions it supersedes on its own, so\nthis is for a ledger written before 0.23, or after an interrupted move. Idempotent;\n`canon migrate` runs it. A record that carries a standing claim (a flagged overlay, a\nbrief override, an approval at the current evidence) stays in the ledger."
+    )]
     Ledger {
         #[command(subcommand)]
         action: LedgerCommand,
     },
     /// Remote mode: the records in a records repository of a canon server, `.canon/` its local copy
-    #[command(after_help = "Examples:\n  canon remote get\n  canon remote login --url https://canon.example.com --token-stdin < token.txt\n  canon remote enable --url https://canon.example.com\n  canon remote sync\n  canon remote publish\n  canon remote land --from-ci\n\nIn remote mode (`storage.mode: remote` in canon.yaml) every record write is one commit\npushed to the records branch of the product branch before the command answers; reads\nfetch for two seconds and answer from the copy when the server is slow.")]
+    #[command(
+        after_help = "Examples:\n  canon remote get\n  canon remote login --url https://canon.example.com --token-stdin < token.txt\n  canon remote enable --url https://canon.example.com\n  canon remote sync\n  canon remote publish\n  canon remote land --from-ci\n\nIn remote mode (`storage.mode: remote` in canon.yaml) every record write is one commit\npushed to the records branch of the product branch before the command answers; reads\nfetch for two seconds and answer from the copy when the server is slow."
+    )]
     Remote {
         #[command(subcommand)]
         action: RemoteCommand,
@@ -349,7 +403,9 @@ pub enum Command {
     /// Run canon's built-in fixture self-tests
     Selftest(SelftestArgs),
     /// Write the shell completion script for canon (bash, zsh or fish)
-    #[command(after_help = "Examples:\n  canon completion zsh > ~/.zfunc/_canon\n  canon completion bash > /etc/bash_completion.d/canon\n  canon completion fish > ~/.config/fish/completions/canon.fish\n\nThe script is generated from the command tree, so it completes exactly what the parser accepts. It needs no repo and no network.")]
+    #[command(
+        after_help = "Examples:\n  canon completion zsh > ~/.zfunc/_canon\n  canon completion bash > /etc/bash_completion.d/canon\n  canon completion fish > ~/.config/fish/completions/canon.fish\n\nThe script is generated from the command tree, so it completes exactly what the parser accepts. It needs no repo and no network."
+    )]
     Completion(CompletionArgs),
 }
 
@@ -361,16 +417,27 @@ pub const SAFE_INTEGER: u64 = atip::catalog::SAFE_INTEGER as u64;
 /// `+0` the number 0, a negative value refused, and nothing above 2^53-1 rounded into range. The error names the bounds.
 fn safe_uint(text: &str, min: u64) -> Result<u64, String> {
     let unsigned = text.strip_prefix('+').unwrap_or(text);
-    let (negative, digits) = unsigned.strip_prefix('-').map_or((false, unsigned), |digits| (true, digits));
+    let (negative, digits) = unsigned
+        .strip_prefix('-')
+        .map_or((false, unsigned), |digits| (true, digits));
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(format!("not an integer from {min} to {SAFE_INTEGER}"));
     }
-    let value = digits.parse::<u128>().ok().filter(|value| *value <= u128::from(SAFE_INTEGER));
+    let value = digits
+        .parse::<u128>()
+        .ok()
+        .filter(|value| *value <= u128::from(SAFE_INTEGER));
     match value {
-        Some(value) if negative && value != 0 => Err(format!("negative: an integer from {min} to {SAFE_INTEGER}")),
-        Some(value) if value < u128::from(min) => Err(format!("below {min}: an integer from {min} to {SAFE_INTEGER}")),
+        Some(value) if negative && value != 0 => {
+            Err(format!("negative: an integer from {min} to {SAFE_INTEGER}"))
+        }
+        Some(value) if value < u128::from(min) => Err(format!(
+            "below {min}: an integer from {min} to {SAFE_INTEGER}"
+        )),
         Some(value) => Ok(u64::try_from(value).unwrap_or(SAFE_INTEGER)),
-        None => Err(format!("beyond 9007199254740991 (2^53-1): an integer from {min} to {SAFE_INTEGER}")),
+        None => Err(format!(
+            "beyond 9007199254740991 (2^53-1): an integer from {min} to {SAFE_INTEGER}"
+        )),
     }
 }
 
@@ -438,7 +505,11 @@ pub struct SafetyArgs {
     // them by their bare names only while the help is the standard one, and a doc comment would drop the stop.
     #[arg(long, help = "Make the change; without it the command only previews.")]
     pub commit: bool,
-    #[arg(long, value_name = "PLAN_DIGEST", help = "The digest of the preview this commit carries out.")]
+    #[arg(
+        long,
+        value_name = "PLAN_DIGEST",
+        help = "The digest of the preview this commit carries out."
+    )]
     pub plan_digest: Option<String>,
 }
 
@@ -491,7 +562,9 @@ impl std::ops::Deref for RepoArgs {
     fn deref(&self) -> &std::path::PathBuf {
         self.resolved.get_or_init(|| match &self.repo {
             // `--repo .` names the current directory itself, not "search upward".
-            Some(dir) if dir.as_os_str() == "." => std::env::current_dir().unwrap_or_else(|_| dir.clone()),
+            Some(dir) if dir.as_os_str() == "." => {
+                std::env::current_dir().unwrap_or_else(|_| dir.clone())
+            }
             Some(dir) => dir.clone(),
             None => crate::context::discover_repo_root(),
         })

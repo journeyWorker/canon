@@ -13,10 +13,21 @@ use std::process::Output;
 use serde_json::Value;
 use tempfile::TempDir;
 
-const NEW_RULES: [&str; 6] = ["prose.code-citation", "prose.parenthetical", "prose.decision-history", "prose.ai-vocabulary", "prose.ko-ending", "prose.length"];
+const NEW_RULES: [&str; 6] = [
+    "prose.code-citation",
+    "prose.parenthetical",
+    "prose.decision-history",
+    "prose.ai-vocabulary",
+    "prose.ko-ending",
+    "prose.length",
+];
 
 fn run(repo: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).current_dir(repo).output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .current_dir(repo)
+        .output()
+        .expect("spawn canon binary")
 }
 
 fn stdout(o: &Output) -> String {
@@ -25,12 +36,21 @@ fn stdout(o: &Output) -> String {
 
 fn ok(repo: &Path, args: &[&str]) -> Output {
     let out = run(repo, args);
-    assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     out
 }
 
 fn fixture(name: &str) -> String {
-    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/briefs").join(name)).unwrap_or_else(|e| panic!("fixture {name}: {e}"))
+    std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/briefs")
+            .join(name),
+    )
+    .unwrap_or_else(|e| panic!("fixture {name}: {e}"))
 }
 
 /// A `canon init` repo (`language:` set when `lang` is given) with
@@ -42,8 +62,25 @@ fn repo_with_change(lang: Option<&str>) -> TempDir {
         init.extend(["--language", lang]);
     }
     ok(dir.path(), &init);
-    ok(dir.path(), &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(dir.path(), &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(
+        dir.path(),
+        &[
+            "subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo",
+        ],
+    );
+    ok(
+        dir.path(),
+        &[
+            "changes",
+            "create",
+            "--id",
+            "add-login",
+            "--subject",
+            "demo",
+            "--title",
+            "Add login",
+        ],
+    );
     dir
 }
 
@@ -53,7 +90,8 @@ fn write_brief(repo: &Path, text: &str) {
 
 fn check(repo: &Path) -> (i32, Value) {
     let out = run(repo, &["briefs", "check", "add-login", "--json"]);
-    let json: Value = serde_json::from_str(&stdout(&out)).unwrap_or_else(|e| panic!("not json ({e}): {}", stdout(&out)));
+    let json: Value = serde_json::from_str(&stdout(&out))
+        .unwrap_or_else(|e| panic!("not json ({e}): {}", stdout(&out)));
     // The report rides in `data`, also when blockers fail the envelope.
     (out.status.code().unwrap(), json["data"].clone())
 }
@@ -70,23 +108,39 @@ fn findings(report: &Value) -> Vec<&Value> {
 }
 
 fn rules(report: &Value) -> Vec<String> {
-    findings(report).iter().map(|f| f["rule"].as_str().unwrap().to_string()).collect()
+    findings(report)
+        .iter()
+        .map(|f| f["rule"].as_str().unwrap().to_string())
+        .collect()
 }
 
 fn rules_in(report: &Value, section: &str) -> Vec<String> {
-    findings(report).iter().filter(|f| f["section"] == section).map(|f| f["rule"].as_str().unwrap().to_string()).collect()
+    findings(report)
+        .iter()
+        .filter(|f| f["section"] == section)
+        .map(|f| f["rule"].as_str().unwrap().to_string())
+        .collect()
 }
 
 fn hits<'a>(report: &'a Value, rule: &str) -> Vec<&'a Value> {
-    findings(report).into_iter().filter(|f| f["rule"] == rule).collect()
+    findings(report)
+        .into_iter()
+        .filter(|f| f["rule"] == rule)
+        .collect()
 }
 
 fn hits_owned(report: &Value, rule: &str) -> Vec<String> {
-    hits(report, rule).iter().map(|f| f["section"].as_str().unwrap_or("brief").to_string()).collect()
+    hits(report, rule)
+        .iter()
+        .map(|f| f["section"].as_str().unwrap_or("brief").to_string())
+        .collect()
 }
 
 fn new_rules(report: &Value) -> Vec<String> {
-    rules(report).into_iter().filter(|r| NEW_RULES.contains(&r.as_str())).collect()
+    rules(report)
+        .into_iter()
+        .filter(|r| NEW_RULES.contains(&r.as_str()))
+        .collect()
 }
 
 /// `text` with `from` replaced by `to`, which must be there.
@@ -100,27 +154,63 @@ fn swap(text: &str, from: &str, to: &str) -> String {
 #[test]
 fn authoring_brief_check_01_a_brief_is_judged_in_the_language_it_is_written_in() {
     let dir = repo_with_change(None);
-    assert!(!std::fs::read_to_string(dir.path().join("canon.yaml")).unwrap().contains("\nlanguage:"), "no language: is set");
+    assert!(
+        !std::fs::read_to_string(dir.path().join("canon.yaml"))
+            .unwrap()
+            .contains("\nlanguage:"),
+        "no language: is set"
+    );
 
     write_brief(dir.path(), &fixture("good-ko-lantern.md"));
     let (code, report) = check(dir.path());
-    assert_eq!((code, report["language"].as_str(), report["languageSource"].as_str()), (0, Some("ko"), Some("detected")), "{report}");
+    assert_eq!(
+        (
+            code,
+            report["language"].as_str(),
+            report["languageSource"].as_str()
+        ),
+        (0, Some("ko"), Some("detected")),
+        "{report}"
+    );
     assert!(report.get("languageNote").is_none(), "{report}");
     assert_eq!(rules(&report), Vec::<String>::new(), "{report}");
     let human = stdout(&run(dir.path(), &["briefs", "check", "add-login"]));
-    assert_eq!(human.lines().filter(|l| l.trim_start().starts_with("language:")).count(), 1, "{human}");
+    assert_eq!(
+        human
+            .lines()
+            .filter(|l| l.trim_start().starts_with("language:"))
+            .count(),
+        1,
+        "{human}"
+    );
     assert!(human.contains("language: ko (detected)"), "{human}");
 
     write_brief(dir.path(), &fixture("good-en-cobalt.md"));
     let (_, report) = check(dir.path());
-    assert_eq!((report["language"].as_str(), report["languageSource"].as_str()), (Some("en"), Some("detected")), "{report}");
-    assert!(stdout(&run(dir.path(), &["briefs", "check", "add-login"])).contains("language: en (detected)"));
+    assert_eq!(
+        (
+            report["language"].as_str(),
+            report["languageSource"].as_str()
+        ),
+        (Some("en"), Some("detected")),
+        "{report}"
+    );
+    assert!(stdout(&run(dir.path(), &["briefs", "check", "add-login"]))
+        .contains("language: en (detected)"));
 
     // The same Korean that the `en` rules would have waved through is judged by the `ko` rules.
     write_brief(dir.path(), &fixture("bad-ko-tidepool.md"));
     let (code, report) = check(dir.path());
-    assert_eq!((code, report["language"].as_str()), (0, Some("ko")), "advisories never fail the check");
-    assert!(!hits(&report, "prose.ko-ending").is_empty() && !hits(&report, "prose.colloquial").is_empty(), "{report}");
+    assert_eq!(
+        (code, report["language"].as_str()),
+        (0, Some("ko")),
+        "advisories never fail the check"
+    );
+    assert!(
+        !hits(&report, "prose.ko-ending").is_empty()
+            && !hits(&report, "prose.colloquial").is_empty(),
+        "{report}"
+    );
 
     // `canon brief show` reads the same resolution.
     assert!(stdout(&run(dir.path(), &["briefs", "get", "add-login"])).contains("polish"));
@@ -134,22 +224,51 @@ fn authoring_brief_check_02_a_configured_language_overrides_and_a_disagreeing_te
     write_brief(dir.path(), &fixture("bad-ko-tidepool.md"));
     let (code, report) = check(dir.path());
     assert_eq!(code, 0, "{report}");
-    assert_eq!((report["language"].as_str(), report["languageSource"].as_str()), (Some("en"), Some("configured")), "{report}");
+    assert_eq!(
+        (
+            report["language"].as_str(),
+            report["languageSource"].as_str()
+        ),
+        (Some("en"), Some("configured")),
+        "{report}"
+    );
     assert!(report["languageNote"].is_string(), "{report}");
     let human = stdout(&run(dir.path(), &["briefs", "check", "add-login"]));
-    assert_eq!(human.lines().filter(|l| l.trim_start().starts_with("language:")).count(), 1, "{human}");
+    assert_eq!(
+        human
+            .lines()
+            .filter(|l| l.trim_start().starts_with("language:"))
+            .count(),
+        1,
+        "{human}"
+    );
     // Judged in `en`: no Korean-only rule fires, the language-free ones still do.
     let found = rules(&report);
-    assert!(!found.contains(&"prose.ko-ending".to_string()) && !found.contains(&"prose.colloquial".to_string()), "{found:?}");
-    assert!(found.contains(&"prose.code-citation".to_string()), "{found:?}");
+    assert!(
+        !found.contains(&"prose.ko-ending".to_string())
+            && !found.contains(&"prose.colloquial".to_string()),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&"prose.code-citation".to_string()),
+        "{found:?}"
+    );
 
     // Dates are language-independent; the Korean phrase list runs only on Korean-judged text.
-    let dated = swap(&fixture("good-ko-lantern.md"), "- 태그를 읽지 못하면 책을 되돌려 주고 대출 목록은 바꾸지 않는다.", "- 2026-09-14 회의에서 결정했으며 대출 목록은 바꾸지 않는다.\n- 회의 뒤에 결정했다.");
+    let dated = swap(
+        &fixture("good-ko-lantern.md"),
+        "- 태그를 읽지 못하면 책을 되돌려 주고 대출 목록은 바꾸지 않는다.",
+        "- 2026-09-14 회의에서 결정했으며 대출 목록은 바꾸지 않는다.\n- 회의 뒤에 결정했다.",
+    );
     let under_en = judged(Some("en"), &dated);
     let found = hits(&under_en, "prose.decision-history");
     assert_eq!(found.len(), 1, "configured en: the date is one finding and the Korean phrase sentence draws none: {under_en}");
     assert_eq!(found[0]["matched"], "2026-09-14");
-    assert_eq!(hits(&judged(None, &dated), "prose.decision-history").len(), 2, "detected ko: the date sentence and the phrase sentence");
+    assert_eq!(
+        hits(&judged(None, &dated), "prose.decision-history").len(),
+        2,
+        "detected ko: the date sentence and the phrase sentence"
+    );
 
     // `ko` configured over an English brief reads as en the other way round; a matching text has no note.
     let ko = repo_with_change(Some("ko"));
@@ -158,8 +277,12 @@ fn authoring_brief_check_02_a_configured_language_overrides_and_a_disagreeing_te
     assert!(report["languageNote"].is_string(), "{report}");
     write_brief(ko.path(), &fixture("good-ko-lantern.md"));
     let (_, report) = check(ko.path());
-    assert!(report.get("languageNote").is_none() && report["languageSource"] == "configured", "{report}");
-    assert!(stdout(&run(ko.path(), &["briefs", "check", "add-login"])).contains("language: ko (configured)"));
+    assert!(
+        report.get("languageNote").is_none() && report["languageSource"] == "configured",
+        "{report}"
+    );
+    assert!(stdout(&run(ko.path(), &["briefs", "check", "add-login"]))
+        .contains("language: ko (configured)"));
 }
 
 /// authoring.brief-check.03: a section whose own script differs from the
@@ -168,11 +291,22 @@ fn authoring_brief_check_02_a_configured_language_overrides_and_a_disagreeing_te
 fn authoring_brief_check_03_a_section_in_another_script_is_judged_in_its_own_language() {
     // An English brief whose questions are written in Korean.
     let en = fixture("good-en-cobalt.md");
-    let mixed = swap(&en, "- Assumed: invitees outside the organization share no calendar by default.", "- 조직 밖 초대 대상자의 캘린더 공유 기본값을 정해야 합니다.");
+    let mixed = swap(
+        &en,
+        "- Assumed: invitees outside the organization share no calendar by default.",
+        "- 조직 밖 초대 대상자의 캘린더 공유 기본값을 정해야 합니다.",
+    );
     let report = judged(None, &mixed);
     assert_eq!(report["language"], "en", "{report}");
-    assert_eq!(rules_in(&report, "questions"), ["prose.ko-ending"], "the Korean section gets the Korean rules: {report}");
-    assert!(rules_in(&report, "detail").is_empty() && rules_in(&report, "intent").is_empty(), "{report}");
+    assert_eq!(
+        rules_in(&report, "questions"),
+        ["prose.ko-ending"],
+        "the Korean section gets the Korean rules: {report}"
+    );
+    assert!(
+        rules_in(&report, "detail").is_empty() && rules_in(&report, "intent").is_empty(),
+        "{report}"
+    );
 
     // A Korean brief whose acceptance is English: judged by the English lists.
     let ko = fixture("good-ko-lantern.md");
@@ -184,23 +318,47 @@ fn authoring_brief_check_03_a_section_in_another_script_is_judged_in_its_own_lan
     let report = judged(None, &mixed);
     assert_eq!(report["language"], "ko", "{report}");
     let in_acceptance = rules_in(&report, "acceptance");
-    assert!(in_acceptance.contains(&"prose.connective".to_string()) && in_acceptance.contains(&"prose.degree".to_string()), "{in_acceptance:?}");
+    assert!(
+        in_acceptance.contains(&"prose.connective".to_string())
+            && in_acceptance.contains(&"prose.degree".to_string()),
+        "{in_acceptance:?}"
+    );
     assert!(rules_in(&report, "outcome").is_empty(), "{report}");
 
     // A configured language is not overridden per section: the same Korean section that drew prose.ko-ending
     // above draws nothing when `en` is configured, and the Korean-only rule runs on it when `ko` is.
-    let korean_questions = swap(&en, "- Assumed: invitees outside the organization share no calendar by default.", "- 조직 밖 초대 대상자의 캘린더 공유 기본값을 정해야 합니다.");
+    let korean_questions = swap(
+        &en,
+        "- Assumed: invitees outside the organization share no calendar by default.",
+        "- 조직 밖 초대 대상자의 캘린더 공유 기본값을 정해야 합니다.",
+    );
     let configured_en = judged(Some("en"), &korean_questions);
     assert_eq!(configured_en["languageSource"], "configured");
-    assert_eq!(rules_in(&configured_en, "questions"), Vec::<String>::new(), "{configured_en}");
+    assert_eq!(
+        rules_in(&configured_en, "questions"),
+        Vec::<String>::new(),
+        "{configured_en}"
+    );
     let configured_ko = judged(Some("ko"), &korean_questions);
-    assert_eq!(rules_in(&configured_ko, "questions"), ["prose.ko-ending"], "{configured_ko}");
+    assert_eq!(
+        rules_in(&configured_ko, "questions"),
+        ["prose.ko-ending"],
+        "{configured_ko}"
+    );
 }
 
 /// A complete brief (Japanese or Chinese headings and body) with a code
 /// citation, a date and asides in it: the mechanisms the rules would read
 /// in a language canon ships a list for.
-fn cjk_brief(intent: &str, outcome: &str, step: &str, detail: &str, acceptance: &str, none: &str, headings: [&str; 7]) -> String {
+fn cjk_brief(
+    intent: &str,
+    outcome: &str,
+    step: &str,
+    detail: &str,
+    acceptance: &str,
+    none: &str,
+    headings: [&str; 7],
+) -> String {
     let marked = |key: &str, role: &str, heading: &str, body: &str| {
         let _ = (role, heading);
         let english = match key {
@@ -219,7 +377,12 @@ fn cjk_brief(intent: &str, outcome: &str, step: &str, detail: &str, acceptance: 
         marked("intent", "context", headings[0], intent),
         marked("outcome", "normative", headings[1], outcome),
         marked("flow", "normative", headings[2], step),
-        marked("detail", "normative", headings[3], &format!("### F1 {}\n\n{detail}", headings[3])),
+        marked(
+            "detail",
+            "normative",
+            headings[3],
+            &format!("### F1 {}\n\n{detail}", headings[3])
+        ),
         marked("acceptance", "normative", headings[4], acceptance),
         marked("questions", "question", headings[5], none),
         marked("out-of-scope", "context", headings[6], none),
@@ -240,17 +403,35 @@ fn authoring_brief_check_04_other_cjk_scripts_are_named_and_get_no_prose_rules()
         ["意図", "期待する結果", "ユーザーの流れ", "ステップの詳細", "受け入れ条件", "質問と前提", "対象外"],
     );
     let report = judged(None, &ja);
-    assert_eq!((report["language"].as_str(), report["languageSource"].as_str()), (Some("ja"), Some("detected")), "{report}");
-    assert_eq!(rules(&report), Vec::<String>::new(), "no prose rule reads ja text: {report}");
+    assert_eq!(
+        (
+            report["language"].as_str(),
+            report["languageSource"].as_str()
+        ),
+        (Some("ja"), Some("detected")),
+        "{report}"
+    );
+    assert_eq!(
+        rules(&report),
+        Vec::<String>::new(),
+        "no prose rule reads ja text: {report}"
+    );
 
     // The structure rules still apply to it.
     let dir = repo_with_change(None);
-    write_brief(dir.path(), &swap(&ja, "## Out of scope\n", "Out of scope\n"));
+    write_brief(
+        dir.path(),
+        &swap(&ja, "## Out of scope\n", "Out of scope\n"),
+    );
     let (code, report) = check(dir.path());
     assert_eq!(code, 1, "{report}");
     assert_eq!(report["language"], "ja");
-    assert!(rules(&report).contains(&"brief.section-missing".to_string()), "{report}");
-    assert!(stdout(&run(dir.path(), &["briefs", "check", "add-login"])).contains("language: ja (detected)"));
+    assert!(
+        rules(&report).contains(&"brief.section-missing".to_string()),
+        "{report}"
+    );
+    assert!(stdout(&run(dir.path(), &["briefs", "check", "add-login"]))
+        .contains("language: ja (detected)"));
 
     let zh = cjk_brief(
         "团队成员在选择会议时间时看不到谁有空，因此很难找到合适的时间。按照 2026-10-01 会议上定下的方案，组织者选择时段时显示每位受邀者的忙碌时段。",
@@ -262,7 +443,14 @@ fn authoring_brief_check_04_other_cjk_scripts_are_named_and_get_no_prose_rules()
         ["意图", "期望结果", "用户流程", "步骤详情", "验收条件", "问题与假设", "不在范围内"],
     );
     let report = judged(None, &zh);
-    assert_eq!((report["language"].as_str(), report["languageSource"].as_str()), (Some("zh"), Some("detected")), "{report}");
+    assert_eq!(
+        (
+            report["language"].as_str(),
+            report["languageSource"].as_str()
+        ),
+        (Some("zh"), Some("detected")),
+        "{report}"
+    );
     assert_eq!(rules(&report), Vec::<String>::new(), "{report}");
 }
 
@@ -274,20 +462,49 @@ fn authoring_brief_check_05_intent_and_questions_are_judged_with_the_style_rules
     let en = fixture("good-en-cobalt.md");
     let long_sentence = "word ".repeat(40);
     let text = swap(&en, "Team members pick meeting times without seeing who is busy.", &format!("Therefore it is important that members see who is busy, {long_sentence}see `PickerState` and src/picker/state.rs. We decided this on 2026-10-01."));
-    let text = swap(&text, "- Assumed: invitees outside the organization share no calendar by default.", "- Is this very hard to build, see `slot_picker` in docs/notes.md?");
+    let text = swap(
+        &text,
+        "- Assumed: invitees outside the organization share no calendar by default.",
+        "- Is this very hard to build, see `slot_picker` in docs/notes.md?",
+    );
     let text = swap(&text, "Recurring meetings.", &format!("Therefore it is important to skip recurring meetings, see `rrule_parser` and src/rrule.rs, decided on 2026-10-02. {}", "Recurring meetings are not part of this change. ".repeat(20)));
     let report = judged(None, &text);
     let intent = rules_in(&report, "intent");
-    for rule in ["prose.connective", "prose.evaluative", "prose.code-citation", "prose.decision-history"] {
-        assert!(intent.contains(&rule.to_string()), "{rule} missing from intent: {intent:?}");
+    for rule in [
+        "prose.connective",
+        "prose.evaluative",
+        "prose.code-citation",
+        "prose.decision-history",
+    ] {
+        assert!(
+            intent.contains(&rule.to_string()),
+            "{rule} missing from intent: {intent:?}"
+        );
     }
-    for never in ["prose.sentence-length", "prose.paragraph-length", "prose.key-sentence"] {
-        assert!(!intent.contains(&never.to_string()), "{never} must stay on normative sections: {intent:?}");
+    for never in [
+        "prose.sentence-length",
+        "prose.paragraph-length",
+        "prose.key-sentence",
+    ] {
+        assert!(
+            !intent.contains(&never.to_string()),
+            "{never} must stay on normative sections: {intent:?}"
+        );
     }
     let questions = rules_in(&report, "questions");
-    assert!(questions.contains(&"prose.degree".to_string()) && questions.contains(&"prose.code-citation".to_string()), "{questions:?}");
-    assert!(!questions.contains(&"prose.decision-history".to_string()), "a question may name when something was decided: {questions:?}");
-    assert!(rules_in(&report, "out-of-scope").is_empty(), "out of scope is not judged, not even for length: {report}");
+    assert!(
+        questions.contains(&"prose.degree".to_string())
+            && questions.contains(&"prose.code-citation".to_string()),
+        "{questions:?}"
+    );
+    assert!(
+        !questions.contains(&"prose.decision-history".to_string()),
+        "a question may name when something was decided: {questions:?}"
+    );
+    assert!(
+        rules_in(&report, "out-of-scope").is_empty(),
+        "out of scope is not judged, not even for length: {report}"
+    );
 }
 
 /// authoring.brief-check.06: `prose.code-citation` names the path,
@@ -302,25 +519,58 @@ fn authoring_brief_check_06_a_code_citation_is_flagged_and_provenance_goes_on_on
     assert_eq!(found.len(), 1, "{report}");
     assert_eq!(found[0]["section"], "detail");
     let matched = found[0]["matched"].as_str().unwrap();
-    assert!(matched.contains("src/calendar/blocks.ts:42") && matched.contains("BlockLayout::draw()"), "{matched}");
+    assert!(
+        matched.contains("src/calendar/blocks.ts:42") && matched.contains("BlockLayout::draw()"),
+        "{matched}"
+    );
 
     // The same file on a `Source:` line, and UI text in the flow, are not citations.
-    let sourced = swap(&en, "### F2 No shared calendar", "Source: src/calendar/blocks.ts:42\n\n### F2 No shared calendar");
-    let sourced = swap(&sourced, "sees a \"No calendar shared\" label", "sees the `No calendar shared` label and the `Add invitee` button");
-    assert!(hits(&judged(None, &sourced), "prose.code-citation").is_empty(), "a Source line inside a judged section is exempt");
+    let sourced = swap(
+        &en,
+        "### F2 No shared calendar",
+        "Source: src/calendar/blocks.ts:42\n\n### F2 No shared calendar",
+    );
+    let sourced = swap(
+        &sourced,
+        "sees a \"No calendar shared\" label",
+        "sees the `No calendar shared` label and the `Add invitee` button",
+    );
+    assert!(
+        hits(&judged(None, &sourced), "prose.code-citation").is_empty(),
+        "a Source line inside a judged section is exempt"
+    );
     // Without the exemption the same line in the same section is a citation.
-    let unsourced = swap(&en, "### F2 No shared calendar", "Provenance: src/calendar/blocks.ts:42\n\n### F2 No shared calendar");
-    assert_eq!(hits(&judged(None, &unsourced), "prose.code-citation").len(), 1);
+    let unsourced = swap(
+        &en,
+        "### F2 No shared calendar",
+        "Provenance: src/calendar/blocks.ts:42\n\n### F2 No shared calendar",
+    );
+    assert_eq!(
+        hits(&judged(None, &unsourced), "prose.code-citation").len(),
+        1
+    );
     // A command, a slash between words and product names are not citations.
     let commands = swap(&en, "- The invitee row shows the label and no blocks.", "- Run `canon brief check`, read/write access, src/dst pairs, an `iPhone` user and Next.js pages show the label and no blocks.");
     assert!(hits(&judged(None, &commands), "prose.code-citation").is_empty());
-    let app = swap(&en, "- The invitee row shows the label and no blocks.", "- The pick is saved by App.js as usual.");
-    assert_eq!(hits(&judged(None, &app), "prose.code-citation").len(), 1, "App.js is a file; Next.js above is a product");
+    let app = swap(
+        &en,
+        "- The invitee row shows the label and no blocks.",
+        "- The pick is saved by App.js as usual.",
+    );
+    assert_eq!(
+        hits(&judged(None, &app), "prose.code-citation").len(),
+        1,
+        "App.js is a file; Next.js above is a product"
+    );
     let ko_slash = swap(&fixture("good-ko-lantern.md"), "- 반납함은 책 태그를 읽고 대출 목록에서 해당 책을 지운다.", "- 문자/메일 알림과 Next.js로 만든 화면에서 반납함은 책 태그를 읽고 대출 목록에서 해당 책을 지운다.");
     assert!(hits(&judged(None, &ko_slash), "prose.code-citation").is_empty());
 
     // Korean sentences cite the same way.
-    let ko = swap(&fixture("good-ko-lantern.md"), "- 반납함은 책 태그를 읽고 대출 목록에서 해당 책을 지운다.", "- 반납함은 책 태그를 읽고 `loan_list`에서 해당 책을 지운다 (`src/kiosk/return.rs:31`).");
+    let ko = swap(
+        &fixture("good-ko-lantern.md"),
+        "- 반납함은 책 태그를 읽고 대출 목록에서 해당 책을 지운다.",
+        "- 반납함은 책 태그를 읽고 `loan_list`에서 해당 책을 지운다 (`src/kiosk/return.rs:31`).",
+    );
     let found = hits(&judged(None, &ko), "prose.code-citation").len();
     assert_eq!(found, 1);
 }
@@ -352,26 +602,71 @@ fn authoring_brief_check_07_asides_above_the_density_are_flagged() {
 #[test]
 fn authoring_brief_check_08_dates_and_decision_notes_are_history_not_behavior() {
     let ko = fixture("good-ko-lantern.md");
-    let text = swap(&ko, "무인 반납함은 책을 넣어도", "2026-09-14 회의에서 결정했으며 무인 반납함은 책을 넣어도");
+    let text = swap(
+        &ko,
+        "무인 반납함은 책을 넣어도",
+        "2026-09-14 회의에서 결정했으며 무인 반납함은 책을 넣어도",
+    );
     let text = swap(&text, "- 태그를 읽지 못하면 책을 되돌려 주고 대출 목록은 바꾸지 않는다.", "- 태그를 읽지 못하면 책을 되돌려 주고 대출 목록은 바꾸지 않는다. 이 동작은 10월 21일부터 적용한다.");
-    let text = swap(&text, "- 영수증 용지가 떨어지면 화면 영수증만 보여 주는 것으로 가정한다.", "- 영수증 용지 문제는 2026-10-03 회의에서 결정했다.");
+    let text = swap(
+        &text,
+        "- 영수증 용지가 떨어지면 화면 영수증만 보여 주는 것으로 가정한다.",
+        "- 영수증 용지 문제는 2026-10-03 회의에서 결정했다.",
+    );
     let report = judged(None, &text);
     let found = hits(&report, "prose.decision-history");
-    let matched: Vec<(&str, String)> = found.iter().map(|f| (f["section"].as_str().unwrap(), f["matched"].as_str().unwrap().to_string())).collect();
-    assert_eq!(matched.len(), 2, "intent and detail only, not the question: {report}");
-    assert_eq!(found[0]["matched"], "2026-09-14", "the matched value is its own field: {report}");
+    let matched: Vec<(&str, String)> = found
+        .iter()
+        .map(|f| {
+            (
+                f["section"].as_str().unwrap(),
+                f["matched"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        matched.len(),
+        2,
+        "intent and detail only, not the question: {report}"
+    );
+    assert_eq!(
+        found[0]["matched"], "2026-09-14",
+        "the matched value is its own field: {report}"
+    );
     assert_eq!(matched[0].0, "intent");
-    assert_eq!((matched[1].0, matched[1].1.as_str()), ("detail", "10월 21일"), "a date that is part of the behavior is still a finding, to be waived: {matched:?}");
+    assert_eq!(
+        (matched[1].0, matched[1].1.as_str()),
+        ("detail", "10월 21일"),
+        "a date that is part of the behavior is still a finding, to be waived: {matched:?}"
+    );
 
     // A sentence with a date and a phrase is one finding; a table cell is read too.
-    let both = swap(&ko, "무인 반납함은 책을 넣어도", "2026-09-14 회의에서 결정했으며 무인 반납함은 책을 넣어도");
-    assert_eq!(hits(&judged(None, &both), "prose.decision-history").len(), 1);
-    let cell = swap(&ko, "### F2 인식 실패\n", "| 항목 | 비고 |\n|---|---|\n| 반납 | 2026-09-14 |\n\n### F2 인식 실패\n");
-    assert_eq!(hits(&judged(None, &cell), "prose.decision-history").len(), 1);
+    let both = swap(
+        &ko,
+        "무인 반납함은 책을 넣어도",
+        "2026-09-14 회의에서 결정했으며 무인 반납함은 책을 넣어도",
+    );
+    assert_eq!(
+        hits(&judged(None, &both), "prose.decision-history").len(),
+        1
+    );
+    let cell = swap(
+        &ko,
+        "### F2 인식 실패\n",
+        "| 항목 | 비고 |\n|---|---|\n| 반납 | 2026-09-14 |\n\n### F2 인식 실패\n",
+    );
+    assert_eq!(
+        hits(&judged(None, &cell), "prose.decision-history").len(),
+        1
+    );
 
     // A waiver keeps an effective date.
     let waived = waive(
-        &swap(&ko, "- 태그를 읽지 못하면 책을 되돌려 주고 대출 목록은 바꾸지 않는다.", "- 2026-12-01부터 연체 시 추가 요금이 붙는다."),
+        &swap(
+            &ko,
+            "- 태그를 읽지 못하면 책을 되돌려 주고 대출 목록은 바꾸지 않는다.",
+            "- 2026-12-01부터 연체 시 추가 요금이 붙는다.",
+        ),
         "prose.decision-history",
         "detail",
         "effective date",
@@ -385,21 +680,42 @@ fn authoring_brief_check_08_dates_and_decision_notes_are_history_not_behavior() 
 #[test]
 fn authoring_brief_check_09_stock_ai_vocabulary_is_named_in_each_language() {
     let en = fixture("good-en-cobalt.md");
-    let text = swap(&en, "Show each invitee's busy blocks while the organizer chooses a slot.", "Leverage a seamless, robust picker as the north star.");
+    let text = swap(
+        &en,
+        "Show each invitee's busy blocks while the organizer chooses a slot.",
+        "Leverage a seamless, robust picker as the north star.",
+    );
     let report = judged(None, &text);
     let found = hits(&report, "prose.ai-vocabulary");
     assert_eq!(found.len(), 1, "one finding per sentence: {report}");
     assert_eq!(found[0]["section"], "intent");
-    assert!(["leverag", "seamless", "robust", "north star"].iter().any(|w| found[0]["matched"].as_str().unwrap().contains(w)), "{found:?}");
+    assert!(
+        ["leverag", "seamless", "robust", "north star"]
+            .iter()
+            .any(|w| found[0]["matched"].as_str().unwrap().contains(w)),
+        "{found:?}"
+    );
     // The plain words next to them are not on the list.
-    let plain = swap(&en, "Show each invitee's busy blocks while the organizer chooses a slot.", "Use a smooth picker that shows every invitee's busy blocks.");
+    let plain = swap(
+        &en,
+        "Show each invitee's busy blocks while the organizer chooses a slot.",
+        "Use a smooth picker that shows every invitee's busy blocks.",
+    );
     assert!(hits(&judged(None, &plain), "prose.ai-vocabulary").is_empty());
 
-    let ko = swap(&fixture("good-ko-lantern.md"), "반납 직후 화면과 문자로 영수증을 보여 준다.", "원활하고 견고한 반납 경험이 이번 변경의 북극성이다.");
+    let ko = swap(
+        &fixture("good-ko-lantern.md"),
+        "반납 직후 화면과 문자로 영수증을 보여 준다.",
+        "원활하고 견고한 반납 경험이 이번 변경의 북극성이다.",
+    );
     let found = hits(&judged(None, &ko), "prose.ai-vocabulary").len();
     assert_eq!(found, 1);
     // The ㅂ-irregular adnominal form is caught too.
-    let smooth = swap(&fixture("good-ko-lantern.md"), "반납 직후 화면과 문자로 영수증을 보여 준다.", "매끄러운 화면으로 영수증을 보여 준다.");
+    let smooth = swap(
+        &fixture("good-ko-lantern.md"),
+        "반납 직후 화면과 문자로 영수증을 보여 준다.",
+        "매끄러운 화면으로 영수증을 보여 준다.",
+    );
     assert_eq!(hits(&judged(None, &smooth), "prose.ai-vocabulary").len(), 1);
 }
 
@@ -414,17 +730,30 @@ fn authoring_brief_check_10_a_korean_sentence_not_ending_in_da_is_flagged() {
     let ko = fixture("good-ko-lantern.md");
     let text = swap(&ko, "- 문자 수신에 동의한 이용자에게는 같은 내용을 문자로도 보낸다.", "- 문자 수신에 동의한 이용자에게는 같은 내용을 문자로도 보냅니다.\n- 영수증을 확인하세요.\n- 다음 화면으로 넘어갑시다.\n- 책을 다시 넣어라.\n- 영수증 화면.");
     let report = judged(None, &text);
-    let endings: Vec<String> = hits(&report, "prose.ko-ending").iter().map(|f| f["matched"].as_str().unwrap().to_string()).collect();
+    let endings: Vec<String> = hits(&report, "prose.ko-ending")
+        .iter()
+        .map(|f| f["matched"].as_str().unwrap().to_string())
+        .collect();
     assert_eq!(endings.len(), 3, "{report}");
     assert_eq!(endings, ["~니다", "~시다", "~라"]);
     // The polite `~세요` is prose.colloquial's, not reported twice.
     let colloquial = hits(&report, "prose.colloquial");
     assert_eq!(colloquial.len(), 1, "{report}");
-    assert!(colloquial[0]["excerpt"].as_str().unwrap().contains("확인하세요"));
+    assert!(colloquial[0]["excerpt"]
+        .as_str()
+        .unwrap()
+        .contains("확인하세요"));
     // A flow step is exempt; English text never gets the rule.
     let flow = swap(&ko, "→ 영수증 화면이 열린다.", "→ 영수증 화면이 열립니다.");
-    assert!(hits(&judged(None, &flow), "prose.ko-ending").is_empty(), "flow-step clauses are exempt");
-    let en = swap(&fixture("good-en-cobalt.md"), "Recurring meetings.", "Recurring meetings are planned.");
+    assert!(
+        hits(&judged(None, &flow), "prose.ko-ending").is_empty(),
+        "flow-step clauses are exempt"
+    );
+    let en = swap(
+        &fixture("good-en-cobalt.md"),
+        "Recurring meetings.",
+        "Recurring meetings are planned.",
+    );
     assert!(hits(&judged(None, &en), "prose.ko-ending").is_empty());
 }
 
@@ -433,8 +762,13 @@ fn authoring_brief_check_10_a_korean_sentence_not_ending_in_da_is_flagged() {
 #[test]
 fn authoring_brief_check_11_a_section_or_brief_over_its_character_budget_is_flagged() {
     let ko = fixture("good-ko-lantern.md");
-    let long = "이용자는 반납함 앞에서 책을 넣고 화면에 뜨는 안내를 읽은 뒤 영수증을 받아 간다. ".repeat(8);
-    let text = swap(&ko, "무인 반납함은 책을 넣어도", &format!("{long}무인 반납함은 책을 넣어도"));
+    let long = "이용자는 반납함 앞에서 책을 넣고 화면에 뜨는 안내를 읽은 뒤 영수증을 받아 간다. "
+        .repeat(8);
+    let text = swap(
+        &ko,
+        "무인 반납함은 책을 넣어도",
+        &format!("{long}무인 반납함은 책을 넣어도"),
+    );
     let report = judged(None, &text);
     let found = hits(&report, "prose.length");
     assert_eq!(found.len(), 1, "{report}");
@@ -442,20 +776,47 @@ fn authoring_brief_check_11_a_section_or_brief_over_its_character_budget_is_flag
 
     // The whole brief against its own budget: the finding has no section.
     let filler: String = (0..80).map(|i| format!("- 항목 {i}: 반납함은 책 태그를 읽고 대출 목록에서 해당 책을 지운 뒤 영수증을 보여 준다.\n")).collect();
-    let text = swap(&ko, "### F2 인식 실패\n", &format!("{filler}\n### F2 인식 실패\n"));
+    let text = swap(
+        &ko,
+        "### F2 인식 실패\n",
+        &format!("{filler}\n### F2 인식 실패\n"),
+    );
     let report = judged(None, &text);
-    let total: Vec<&Value> = findings(&report).into_iter().filter(|f| f["rule"] == "prose.length" && f["section"].is_null()).collect();
+    let total: Vec<&Value> = findings(&report)
+        .into_iter()
+        .filter(|f| f["rule"] == "prose.length" && f["section"].is_null())
+        .collect();
     assert_eq!(total.len(), 1, "{report}");
     // English budgets are larger: the same brief length is fine in en.
     // An English brief whose detail is over the Korean budget (2500) and under the English one (3500).
     let en = fixture("good-en-cobalt.md");
-    let filler: String = (0..40).map(|i| format!("- Rule {i}: the invitee row draws one merged block for overlapping busy time.\n")).collect();
-    let en_long = swap(&en, "### F2 No shared calendar", &format!("{filler}\n### F2 No shared calendar"));
-    assert!(hits(&judged(None, &en_long), "prose.length").is_empty(), "within the English budget");
+    let filler: String = (0..40)
+        .map(|i| {
+            format!(
+                "- Rule {i}: the invitee row draws one merged block for overlapping busy time.\n"
+            )
+        })
+        .collect();
+    let en_long = swap(
+        &en,
+        "### F2 No shared calendar",
+        &format!("{filler}\n### F2 No shared calendar"),
+    );
+    assert!(
+        hits(&judged(None, &en_long), "prose.length").is_empty(),
+        "within the English budget"
+    );
     let as_ko = hits_owned(&judged(Some("ko"), &en_long), "prose.length");
-    assert!(as_ko.contains(&"detail".to_string()), "the same brief is over the Korean budget when ko is configured: {as_ko:?}");
+    assert!(
+        as_ko.contains(&"detail".to_string()),
+        "the same brief is over the Korean budget when ko is configured: {as_ko:?}"
+    );
     // Out of scope has no budget of its own: a long one is not flagged for itself.
-    let long_scope = swap(&ko, "연체료 정산은 다루지 않는다.", &"연체료 정산은 다루지 않는다. ".repeat(30));
+    let long_scope = swap(
+        &ko,
+        "연체료 정산은 다루지 않는다.",
+        &"연체료 정산은 다루지 않는다. ".repeat(30),
+    );
     assert!(rules_in(&judged(None, &long_scope), "out-of-scope").is_empty());
 }
 
@@ -478,49 +839,138 @@ fn authoring_brief_check_12_a_waiver_clears_each_new_rule_in_its_section() {
         }
     }
     for rule in NEW_RULES {
-        assert!(waived.iter().any(|(r, _)| r == rule), "the bad fixture shows {rule}: {waived:?}");
+        assert!(
+            waived.iter().any(|(r, _)| r == rule),
+            "the bad fixture shows {rule}: {waived:?}"
+        );
     }
     let report = judged(None, &text);
     assert_eq!(new_rules(&report), Vec::<String>::new(), "{report}");
-    assert!(report["waivers"].as_array().unwrap().iter().all(|w| w["applied"] == true && w["severity"] == "advisory"), "{report}");
+    assert!(
+        report["waivers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|w| w["applied"] == true && w["severity"] == "advisory"),
+        "{report}"
+    );
 
     // A waiver for another section clears nothing.
-    let elsewhere = waive(&fixture("bad-ko-tidepool.md"), "prose.ko-ending", "intent", "x", None);
+    let elsewhere = waive(
+        &fixture("bad-ko-tidepool.md"),
+        "prose.ko-ending",
+        "intent",
+        "x",
+        None,
+    );
     assert!(!hits(&judged(None, &elsewhere), "prose.ko-ending").is_empty());
 
     // `match="<text>"` clears only the findings that contain it: an effective date is waived, the dated decision note stays.
     let ko = fixture("good-ko-lantern.md");
-    let detail = swap(&ko, "- 태그를 읽지 못하면 책을 되돌려 주고 대출 목록은 바꾸지 않는다.", "- 연체 요금은 2026-12-01부터 붙는다.\n- 이 방식은 2026-09-14 회의에서 결정했다.");
-    assert_eq!(hits(&judged(None, &detail), "prose.decision-history").len(), 2);
-    let only = waive(&detail, "prose.decision-history", "detail", "effective date", Some("2026-12-01"));
+    let detail = swap(
+        &ko,
+        "- 태그를 읽지 못하면 책을 되돌려 주고 대출 목록은 바꾸지 않는다.",
+        "- 연체 요금은 2026-12-01부터 붙는다.\n- 이 방식은 2026-09-14 회의에서 결정했다.",
+    );
+    assert_eq!(
+        hits(&judged(None, &detail), "prose.decision-history").len(),
+        2
+    );
+    let only = waive(
+        &detail,
+        "prose.decision-history",
+        "detail",
+        "effective date",
+        Some("2026-12-01"),
+    );
     let report = judged(None, &only);
     let left = hits(&report, "prose.decision-history");
     assert_eq!(left.len(), 1, "{report}");
-    assert_eq!(left[0]["matched"], "2026-09-14", "the dated decision note stays: {report}");
-    assert_eq!((report["waivers"][0]["match"].as_str(), report["waivers"][0]["applied"].as_bool()), (Some("2026-12-01"), Some(true)), "{report}");
+    assert_eq!(
+        left[0]["matched"], "2026-09-14",
+        "the dated decision note stays: {report}"
+    );
+    assert_eq!(
+        (
+            report["waivers"][0]["match"].as_str(),
+            report["waivers"][0]["applied"].as_bool()
+        ),
+        (Some("2026-12-01"), Some(true)),
+        "{report}"
+    );
     // The matched value is its own field: a date past the 80-character excerpt is still matched.
     let long = swap(&ko, "- 태그를 읽지 못하면 책을 되돌려 주고 대출 목록은 바꾸지 않는다.", "- 이용자가 반납함 앞에서 책을 넣고 화면에 뜨는 안내를 읽은 뒤 영수증을 받아 가는 동안 연체 요금은 계속 계산되며 대출 목록에서 책이 빠지기 전까지 하루 단위로 쌓이고 이 요금은 2026-12-01부터 붙는다.");
     let unwaived = judged(None, &long);
-    let cut = hits(&unwaived, "prose.decision-history")[0]["excerpt"].as_str().unwrap().to_string();
-    assert!(!cut.contains("2026-12-01"), "the date is past the cut excerpt: {cut}");
-    let report = judged(None, &waive(&long, "prose.decision-history", "detail", "effective date", Some("2026-12-01")));
-    assert!(hits(&report, "prose.decision-history").is_empty(), "{report}");
+    let cut = hits(&unwaived, "prose.decision-history")[0]["excerpt"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        !cut.contains("2026-12-01"),
+        "the date is past the cut excerpt: {cut}"
+    );
+    let report = judged(
+        None,
+        &waive(
+            &long,
+            "prose.decision-history",
+            "detail",
+            "effective date",
+            Some("2026-12-01"),
+        ),
+    );
+    assert!(
+        hits(&report, "prose.decision-history").is_empty(),
+        "{report}"
+    );
     // Without match the waiver clears the rule in the whole section, as before.
     let whole = waive(&detail, "prose.decision-history", "detail", "all", None);
     assert!(hits(&judged(None, &whole), "prose.decision-history").is_empty());
     // A reason that only mentions `match=` inside its quotes is a plain, section-wide waiver.
-    let inside_reason = waive(&detail, "prose.decision-history", "detail", "x match=y", None);
+    let inside_reason = waive(
+        &detail,
+        "prose.decision-history",
+        "detail",
+        "x match=y",
+        None,
+    );
     let report = judged(None, &inside_reason);
-    assert!(rules(&report).iter().all(|r| r != "brief.waiver-invalid") && hits(&report, "prose.decision-history").is_empty(), "{report}");
+    assert!(
+        rules(&report).iter().all(|r| r != "brief.waiver-invalid")
+            && hits(&report, "prose.decision-history").is_empty(),
+        "{report}"
+    );
     // `match=` compares the matched text and the excerpt, never the hint: words from the hint clear nothing.
     for hint_word in ["effective date", "date", "waive", "reason"] {
-        let text = waive(&detail, "prose.decision-history", "detail", "x", Some(hint_word));
-        assert_eq!(hits(&judged(None, &text), "prose.decision-history").len(), 2, "match={hint_word:?} must clear nothing");
+        let text = waive(
+            &detail,
+            "prose.decision-history",
+            "detail",
+            "x",
+            Some(hint_word),
+        );
+        assert_eq!(
+            hits(&judged(None, &text), "prose.decision-history").len(),
+            2,
+            "match={hint_word:?} must clear nothing"
+        );
     }
     // A match that fits nothing waives nothing; a malformed match is a blocker.
-    let nothing = waive(&detail, "prose.decision-history", "detail", "x", Some("2030-01-01"));
+    let nothing = waive(
+        &detail,
+        "prose.decision-history",
+        "detail",
+        "x",
+        Some("2030-01-01"),
+    );
     let report = judged(None, &nothing);
-    assert_eq!((hits(&report, "prose.decision-history").len(), report["waivers"][0]["applied"].as_bool()), (2, Some(false)));
+    assert_eq!(
+        (
+            hits(&report, "prose.decision-history").len(),
+            report["waivers"][0]["applied"].as_bool()
+        ),
+        (2, Some(false))
+    );
     for malformed in [
         "rule: prose.nope\n    section: detail\n    reason: x\n",
         "rule: prose.decision-history\n    section: detail\n    reason: \"\"\n",
@@ -530,8 +980,19 @@ fn authoring_brief_check_12_a_waiver_clears_each_new_rule_in_its_section() {
     ] {
         let text = format!("---\nwaive:\n  - {malformed}---\n\n{detail}");
         let report = judged(None, &text);
-        assert_eq!(rules(&report).iter().filter(|r| *r == "brief.waiver-invalid").count(), 1, "{malformed}: {report}");
-        assert_eq!(hits(&report, "prose.decision-history").len(), 2, "an invalid waiver clears nothing: {report}");
+        assert_eq!(
+            rules(&report)
+                .iter()
+                .filter(|r| *r == "brief.waiver-invalid")
+                .count(),
+            1,
+            "{malformed}: {report}"
+        );
+        assert_eq!(
+            hits(&report, "prose.decision-history").len(),
+            2,
+            "an invalid waiver clears nothing: {report}"
+        );
     }
 }
 
@@ -539,25 +1000,49 @@ fn authoring_brief_check_12_a_waiver_clears_each_new_rule_in_its_section() {
 /// rule (and every other), the bad fixtures show each mechanism.
 #[test]
 fn authoring_brief_check_13_good_briefs_are_clean_and_bad_briefs_show_every_mechanism() {
-    for name in ["good-ko-lantern.md", "good-ko-puddle.md", "good-en-cobalt.md", "good-en-meadow.md"] {
+    for name in [
+        "good-ko-lantern.md",
+        "good-ko-puddle.md",
+        "good-en-cobalt.md",
+        "good-en-meadow.md",
+    ] {
         let report = judged(None, &fixture(name));
         assert_eq!(rules(&report), Vec::<String>::new(), "{name}: {report}");
     }
-    for name in ["bad-ko-tidepool.md", "bad-ko-ledgerleaf.md", "bad-ko-marigold.md"] {
+    for name in [
+        "bad-ko-tidepool.md",
+        "bad-ko-ledgerleaf.md",
+        "bad-ko-marigold.md",
+    ] {
         let report = judged(None, &fixture(name));
         assert_eq!(report["language"], "ko", "{name}");
         let found = rules(&report);
-        for rule in ["prose.code-citation", "prose.parenthetical", "prose.decision-history", "prose.ai-vocabulary"] {
-            assert!(found.contains(&rule.to_string()), "{name} lacks {rule}: {found:?}");
+        for rule in [
+            "prose.code-citation",
+            "prose.parenthetical",
+            "prose.decision-history",
+            "prose.ai-vocabulary",
+        ] {
+            assert!(
+                found.contains(&rule.to_string()),
+                "{name} lacks {rule}: {found:?}"
+            );
         }
         assert!(found.contains(&"prose.ko-ending".to_string()), "{name}");
-        assert!(rules_in(&report, "intent").contains(&"prose.parenthetical".to_string()) || rules_in(&report, "intent").contains(&"prose.length".to_string()), "{name}: {found:?}");
+        assert!(
+            rules_in(&report, "intent").contains(&"prose.parenthetical".to_string())
+                || rules_in(&report, "intent").contains(&"prose.length".to_string()),
+            "{name}: {found:?}"
+        );
     }
     // `prose.length` is shown by the longest bad brief and every one of them is over some budget.
     let long = judged(None, &fixture("bad-ko-tidepool.md"));
     assert!(!hits(&long, "prose.length").is_empty(), "{long}");
     for name in ["bad-ko-ledgerleaf.md", "bad-ko-marigold.md"] {
-        assert!(!hits(&judged(None, &fixture(name)), "prose.length").is_empty(), "{name}");
+        assert!(
+            !hits(&judged(None, &fixture(name)), "prose.length").is_empty(),
+            "{name}"
+        );
     }
 }
 
@@ -567,15 +1052,27 @@ fn authoring_brief_check_13_good_briefs_are_clean_and_bad_briefs_show_every_mech
 fn authoring_brief_check_14_status_counts_the_findings_of_the_detected_language() {
     let dir = repo_with_change(None);
     write_brief(dir.path(), &fixture("bad-ko-tidepool.md"));
-    let status: Value = serde_json::from_str(&stdout(&ok(dir.path(), &["status", "--json"]))).unwrap();
+    let status: Value =
+        serde_json::from_str(&stdout(&ok(dir.path(), &["status", "--json"]))).unwrap();
     let (_, report) = check(dir.path());
     let advisories = report["counts"]["advisories"].as_u64().unwrap();
     assert!(advisories > 0, "{report}");
-    assert_eq!(status["data"]["subjects"][0]["briefs"][0]["findings"]["advisories"].as_u64(), Some(advisories), "status and brief check agree: {status}");
+    assert_eq!(
+        status["data"]["subjects"][0]["briefs"][0]["findings"]["advisories"].as_u64(),
+        Some(advisories),
+        "status and brief check agree: {status}"
+    );
 
     write_brief(dir.path(), &fixture("good-ko-lantern.md"));
-    let status: Value = serde_json::from_str(&stdout(&ok(dir.path(), &["status", "--json"]))).unwrap();
-    assert_eq!(status["data"]["subjects"][0]["briefs"][0]["findings"]["advisories"].as_u64().unwrap_or(0), 0, "{status}");
+    let status: Value =
+        serde_json::from_str(&stdout(&ok(dir.path(), &["status", "--json"]))).unwrap();
+    assert_eq!(
+        status["data"]["subjects"][0]["briefs"][0]["findings"]["advisories"]
+            .as_u64()
+            .unwrap_or(0),
+        0,
+        "{status}"
+    );
 }
 
 /// authoring.brief-check.15: a markdown table is not read as sentences.
@@ -584,43 +1081,104 @@ fn authoring_brief_check_15_a_markdown_table_is_not_measured_as_a_sentence() {
     let ko = fixture("good-ko-lantern.md");
     let rows: String = (1..=6).map(|i| format!("| 상태 {i} | 반납함은 책 태그를 읽고 대출 목록에서 해당 책을 지운 뒤 영수증을 화면과 문자로 보여 준다 | 이용자에게 보인다 |\n")).collect();
     let table = format!("| 상태 | 동작 | 결과 |\n|---|---|---|\n{rows}\n");
-    let text = swap(&ko, "### F2 인식 실패\n", &format!("{table}### F2 인식 실패\n"));
+    let text = swap(
+        &ko,
+        "### F2 인식 실패\n",
+        &format!("{table}### F2 인식 실패\n"),
+    );
     let report = judged(None, &text);
-    assert_eq!(rules(&report), Vec::<String>::new(), "no sentence, paragraph, aside or ending rule reads a table: {report}");
+    assert_eq!(
+        rules(&report),
+        Vec::<String>::new(),
+        "no sentence, paragraph, aside or ending rule reads a table: {report}"
+    );
 
     // The token rules read the cells: a path with a line, an identifier, a dated decision note, stock vocabulary.
-    let cells = "| 2026-09-14 회의에서 결정했다 | `src/kiosk/return.rs:31`, `loan_list` | 원활한 경험 |\n";
-    let text = swap(&ko, "### F2 인식 실패\n", &format!("| 항목 | 값 | 비고 |\n|---|---|---|\n{cells}\n### F2 인식 실패\n"));
+    let cells =
+        "| 2026-09-14 회의에서 결정했다 | `src/kiosk/return.rs:31`, `loan_list` | 원활한 경험 |\n";
+    let text = swap(
+        &ko,
+        "### F2 인식 실패\n",
+        &format!("| 항목 | 값 | 비고 |\n|---|---|---|\n{cells}\n### F2 인식 실패\n"),
+    );
     let report = judged(None, &text);
     let found = rules_in(&report, "detail");
-    for rule in ["prose.decision-history", "prose.code-citation", "prose.ai-vocabulary"] {
-        assert!(found.contains(&rule.to_string()), "{rule} missing from {found:?}");
+    for rule in [
+        "prose.decision-history",
+        "prose.code-citation",
+        "prose.ai-vocabulary",
+    ] {
+        assert!(
+            found.contains(&rule.to_string()),
+            "{rule} missing from {found:?}"
+        );
     }
-    assert!(!found.contains(&"prose.sentence-length".to_string()) && !found.contains(&"prose.parenthetical".to_string()), "{found:?}");
+    assert!(
+        !found.contains(&"prose.sentence-length".to_string())
+            && !found.contains(&"prose.parenthetical".to_string()),
+        "{found:?}"
+    );
 
     // `prose.length` still counts the table's characters.
     let big: String = (0..40).map(|i| format!("| 상태 {i} | 반납함은 책 태그를 읽고 대출 목록에서 해당 책을 지운 뒤 영수증을 화면과 문자로 보여 준다 | 이용자에게 보인다 |\n")).collect();
-    let text = swap(&ko, "### F2 인식 실패\n", &format!("| 상태 | 동작 | 결과 |\n|---|---|---|\n{big}\n### F2 인식 실패\n"));
+    let text = swap(
+        &ko,
+        "### F2 인식 실패\n",
+        &format!("| 상태 | 동작 | 결과 |\n|---|---|---|\n{big}\n### F2 인식 실패\n"),
+    );
     let report = judged(None, &text);
-    assert_eq!(hits_owned(&report, "prose.length").first().map(String::as_str), Some("detail"), "{report}");
+    assert_eq!(
+        hits_owned(&report, "prose.length")
+            .first()
+            .map(String::as_str),
+        Some("detail"),
+        "{report}"
+    );
 }
 
 /// Runs each row of a sentence corpus (`expect<TAB>kind<TAB>sentence`) in
 /// the detail section of a good fixture (Korean rows in the Korean one) and
 /// checks that `rule` fires on exactly the `hit` rows, in-process.
 fn corpus_misses(file: &str, rule: &str) -> Vec<String> {
-    use canon_cli::{brief_check::{evaluate, prose_tally}, language::resolve};
-    let table = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(file)).unwrap();
+    use canon_cli::{
+        brief_check::{evaluate, prose_tally},
+        language::resolve,
+    };
+    let table = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(file),
+    )
+    .unwrap();
     let (ko, en) = (fixture("good-ko-lantern.md"), fixture("good-en-cobalt.md"));
     let mut wrong = Vec::new();
     let mut rows = 0;
-    for line in table.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+    for line in table
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+    {
         let mut cols = line.splitn(3, '\t');
-        let (expect, kind, sentence) = (cols.next().unwrap(), cols.next().unwrap(), cols.next().unwrap());
-        let (base, anchor) = if sentence.is_ascii() { (&en, "### F2 No shared calendar\n") } else { (&ko, "### F2 인식 실패\n") };
-        let inserted = if kind == "item" { format!("- {sentence}\n\n") } else { format!("{sentence}\n\n") };
+        let (expect, kind, sentence) = (
+            cols.next().unwrap(),
+            cols.next().unwrap(),
+            cols.next().unwrap(),
+        );
+        let (base, anchor) = if sentence.is_ascii() {
+            (&en, "### F2 No shared calendar\n")
+        } else {
+            (&ko, "### F2 인식 실패\n")
+        };
+        let inserted = if kind == "item" {
+            format!("- {sentence}\n\n")
+        } else {
+            format!("{sentence}\n\n")
+        };
         let text = swap(base, anchor, &format!("{inserted}{anchor}"));
-        let found = evaluate(&text, &resolve(None, &prose_tally(&text)), None).findings.iter().filter(|f| f.rule == rule && f.section.as_deref() == Some("detail")).count();
+        let found = evaluate(&text, &resolve(None, &prose_tally(&text)), None)
+            .findings
+            .iter()
+            .filter(|f| f.rule == rule && f.section.as_deref() == Some("detail"))
+            .count();
         rows += 1;
         if (expect == "hit") != (found == 1) || found > 1 {
             wrong.push(format!("{expect} {kind}: {sentence} (found {found})"));
@@ -635,20 +1193,35 @@ fn corpus_misses(file: &str, rule: &str) -> Vec<String> {
 #[test]
 fn authoring_brief_check_08_corpus() {
     let wrong = corpus_misses("prose-decision-history.tsv", "prose.decision-history");
-    assert!(wrong.is_empty(), "{} row(s) wrong:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} row(s) wrong:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
 
 /// authoring.brief-check.10: the ko-ending corpus, in both directions.
 #[test]
 fn authoring_brief_check_10_corpus() {
     let wrong = corpus_misses("prose-ko-ending.tsv", "prose.ko-ending");
-    assert!(wrong.is_empty(), "{} row(s) wrong:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} row(s) wrong:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
 
 /// `text` with one more entry in its frontmatter `waive` list (a new frontmatter when it has none).
 fn waive(text: &str, rule: &str, section: &str, reason: &str, matching: Option<&str>) -> String {
     let q = |v: &str| serde_json::to_string(v).unwrap();
-    let mut entry = format!("  - rule: {}\n    section: {}\n    reason: {}\n", q(rule), q(section), q(reason));
+    let mut entry = format!(
+        "  - rule: {}\n    section: {}\n    reason: {}\n",
+        q(rule),
+        q(section),
+        q(reason)
+    );
     if let Some(m) = matching {
         entry.push_str(&format!("    match: {}\n", q(m)));
     }

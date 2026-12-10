@@ -33,7 +33,10 @@ pub const CODES: &[CodeInfo] = &[
 /// # Panics
 /// When `code` is not in [`CODES`]: a bug of the server.
 pub fn row(code: &str) -> &'static CodeInfo {
-    CODES.iter().find(|row| row.code == code).unwrap_or_else(|| panic!("{code} is not in the server's registry"))
+    CODES
+        .iter()
+        .find(|row| row.code == code)
+        .unwrap_or_else(|| panic!("{code} is not in the server's registry"))
 }
 
 /// An error of `code` with `message`.

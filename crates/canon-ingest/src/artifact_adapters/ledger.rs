@@ -79,8 +79,8 @@ use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 use serde::Deserialize;
 
 use crate::artifact_adapter::{
-    ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey, ArtifactParseOutcome, ArtifactSourceConfig, ArtifactSourceHandle,
-    resolve_path_source,
+    resolve_path_source, ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey,
+    ArtifactParseOutcome, ArtifactSourceConfig, ArtifactSourceHandle,
 };
 use crate::scanner;
 
@@ -108,7 +108,9 @@ impl ArtifactAdapter for LedgerAdapter {
             ArtifactSourceHandle::Records(_) => return ArtifactParseOutcome::empty(),
         };
 
-        let files = scanner::scan_dir(root, |p| p.extension().and_then(|e| e.to_str()) == Some("json"));
+        let files = scanner::scan_dir(root, |p| {
+            p.extension().and_then(|e| e.to_str()) == Some("json")
+        });
 
         let mut events = Vec::new();
         let mut skipped = 0usize;
@@ -183,7 +185,8 @@ fn parse_ledger_file(root: &Path, path: &Path) -> Option<Vec<ArtifactEvent>> {
     match record_kind.as_str() {
         "run" | "drill" => parse_flat_record(&record, &record_kind, &components, path, &value),
         "review" | "design-review" | "code-review" | "clear" => {
-            parse_partitioned_record(&record, &record_kind, &components, &value).map(|event| vec![event])
+            parse_partitioned_record(&record, &record_kind, &components, &value)
+                .map(|event| vec![event])
         }
         // Unrecognized kind — this adapter has no `ArtifactEventKind`
         // to classify it under; skip rather than guess.
@@ -196,14 +199,23 @@ fn parse_ledger_file(root: &Path, path: &Path) -> Option<Vec<ArtifactEvent>> {
 /// `scenario_id`. Always [`ArtifactEventKind::NonVerdict`] (design
 /// D1) — one event per parseable entry in `scenario_ids`, each
 /// carrying its OWN area (that scenario id's first dot-segment).
-fn parse_flat_record(record: &LedgerRecord, kind: &str, components: &[String], path: &Path, value: &serde_json::Value) -> Option<Vec<ArtifactEvent>> {
+fn parse_flat_record(
+    record: &LedgerRecord,
+    kind: &str,
+    components: &[String],
+    path: &Path,
+    value: &serde_json::Value,
+) -> Option<Vec<ArtifactEvent>> {
     if components.len() != 2 || components[0] != format!("kind={kind}") {
         return None;
     }
     let raw_ids = record.scenario_ids.as_ref()?;
     let at = resolve_at(record.at.as_deref(), path)?;
 
-    let scenarios: Vec<ScenarioId> = raw_ids.iter().filter_map(|s| ScenarioId::parse(s.clone()).ok()).collect();
+    let scenarios: Vec<ScenarioId> = raw_ids
+        .iter()
+        .filter_map(|s| ScenarioId::parse(s.clone()).ok())
+        .collect();
     if scenarios.is_empty() {
         // Either an empty array or every entry unparseable — no
         // join-spine identity to anchor any event on.
@@ -235,7 +247,12 @@ fn parse_flat_record(record: &LedgerRecord, kind: &str, components: &[String], p
 /// segments, `area` recomputed from `scenario_id` (never trusted from
 /// the directory, ledger-reader.md §3.3) and the basename validated
 /// to equal `<scenario_id>.json` exactly.
-fn parse_partitioned_record(record: &LedgerRecord, kind: &str, components: &[String], value: &serde_json::Value) -> Option<ArtifactEvent> {
+fn parse_partitioned_record(
+    record: &LedgerRecord,
+    kind: &str,
+    components: &[String],
+    value: &serde_json::Value,
+) -> Option<ArtifactEvent> {
     if components.len() != 3 || components[0] != format!("kind={kind}") {
         return None;
     }
@@ -253,14 +270,14 @@ fn parse_partitioned_record(record: &LedgerRecord, kind: &str, components: &[Str
         "review" => ArtifactEventKind::ReviewPromotion,
         "clear" => ArtifactEventKind::ClearAfterFlagged,
         "design-review" => {
-            if is_faithful(&record.verdict) {
+            if is_faithful(record.verdict.as_deref()) {
                 ArtifactEventKind::NonVerdict
             } else {
                 ArtifactEventKind::DesignReviewFinding
             }
         }
         "code-review" => {
-            if is_faithful(&record.verdict) {
+            if is_faithful(record.verdict.as_deref()) {
                 ArtifactEventKind::NonVerdict
             } else {
                 ArtifactEventKind::CodeReviewFinding
@@ -284,8 +301,8 @@ fn parse_partitioned_record(record: &LedgerRecord, kind: &str, components: &[Str
 /// A `verdict` field closes a finding only when it is exactly
 /// `"faithful"` — see module doc's dispatch section for why no other
 /// value (including a hypothetical `"n-a"`) is carved out here.
-fn is_faithful(verdict: &Option<String>) -> bool {
-    verdict.as_deref() == Some("faithful")
+fn is_faithful(verdict: Option<&str>) -> bool {
+    verdict == Some("faithful")
 }
 
 /// `_area_of` (ledger-reader.md §3.3): a `scenario_id`'s first
@@ -293,11 +310,18 @@ fn is_faithful(verdict: &Option<String>) -> bool {
 /// is already a validated [`ScenarioId`] (exactly three dot-segments),
 /// so the first `.`-split segment always exists.
 fn area_of(scenario: &ScenarioId) -> String {
-    scenario.as_str().split('.').next().expect("ScenarioId grammar guarantees at least one dot-segment").to_string()
+    scenario
+        .as_str()
+        .split('.')
+        .next()
+        .expect("ScenarioId grammar guarantees at least one dot-segment")
+        .to_string()
 }
 
 fn parse_at(raw: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(raw).ok().map(|dt| dt.with_timezone(&Utc))
+    DateTime::parse_from_rfc3339(raw)
+        .ok()
+        .map(|dt| dt.with_timezone(&Utc))
 }
 
 /// Resolve a `run`/`drill` record's timestamp: prefer the record's own
@@ -329,8 +353,11 @@ fn filename_stamp(path: &Path) -> Option<DateTime<Utc>> {
 /// actually under `root` (never happens for paths `scanner::scan_dir`
 /// itself returned, but kept total rather than panicking).
 fn relative_components(root: &Path, path: &Path) -> Vec<String> {
-    path.strip_prefix(root)
-        .map_or_default(|rel| rel.components().filter_map(|c| c.as_os_str().to_str().map(str::to_string)).collect())
+    path.strip_prefix(root).map_or_default(|rel| {
+        rel.components()
+            .filter_map(|c| c.as_os_str().to_str().map(str::to_string))
+            .collect()
+    })
 }
 
 #[cfg(test)]
@@ -338,7 +365,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::verdict::{Becomes, Polarity, attach_regime_key, derive_verdict};
+    use crate::verdict::{attach_regime_key, derive_verdict, Becomes, Polarity};
 
     fn fixture_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ledger")
@@ -346,8 +373,13 @@ mod tests {
 
     fn parse_fixture() -> ArtifactParseOutcome {
         let adapter = LedgerAdapter;
-        let config = ArtifactSourceConfig { ledger_root: Some(fixture_root()), ..Default::default() };
-        let source = adapter.resolve_source(&config).expect("ledger_root configured");
+        let config = ArtifactSourceConfig {
+            ledger_root: Some(fixture_root()),
+            ..Default::default()
+        };
+        let source = adapter
+            .resolve_source(&config)
+            .expect("ledger_root configured");
         adapter.parse(&source)
     }
 
@@ -359,7 +391,9 @@ mod tests {
     #[test]
     fn resolve_source_is_none_when_unconfigured() {
         let adapter = LedgerAdapter;
-        assert!(adapter.resolve_source(&ArtifactSourceConfig::default()).is_none());
+        assert!(adapter
+            .resolve_source(&ArtifactSourceConfig::default())
+            .is_none());
     }
 
     #[test]
@@ -369,7 +403,9 @@ mod tests {
         // no compiled-in donor-repo fallback to prove absent by
         // omission.
         let adapter = LedgerAdapter;
-        assert!(adapter.resolve_source(&ArtifactSourceConfig::default()).is_none());
+        assert!(adapter
+            .resolve_source(&ArtifactSourceConfig::default())
+            .is_none());
     }
 
     #[test]
@@ -389,9 +425,22 @@ mod tests {
         assert_eq!(outcome.skipped, 1);
 
         let kinds: Vec<ArtifactEventKind> = outcome.events.iter().map(|e| e.kind).collect();
-        assert!(kinds.contains(&ArtifactEventKind::ReviewPromotion), "kind=review must yield ReviewPromotion");
-        assert!(kinds.contains(&ArtifactEventKind::CodeReviewFinding), "non-faithful code-review must yield CodeReviewFinding");
-        assert_eq!(kinds.iter().filter(|k| **k == ArtifactEventKind::NonVerdict).count(), 2, "both run scenario_ids yield NonVerdict");
+        assert!(
+            kinds.contains(&ArtifactEventKind::ReviewPromotion),
+            "kind=review must yield ReviewPromotion"
+        );
+        assert!(
+            kinds.contains(&ArtifactEventKind::CodeReviewFinding),
+            "non-faithful code-review must yield CodeReviewFinding"
+        );
+        assert_eq!(
+            kinds
+                .iter()
+                .filter(|k| **k == ArtifactEventKind::NonVerdict)
+                .count(),
+            2,
+            "both run scenario_ids yield NonVerdict"
+        );
 
         for event in &outcome.events {
             assert_eq!(event.adapter_id, "ledger");
@@ -401,7 +450,11 @@ mod tests {
     #[test]
     fn review_promotion_without_authoring_role_yields_no_verdict() {
         let outcome = parse_fixture();
-        let promotion = outcome.events.iter().find(|e| e.kind == ArtifactEventKind::ReviewPromotion).expect("review event present");
+        let promotion = outcome
+            .events
+            .iter()
+            .find(|e| e.kind == ArtifactEventKind::ReviewPromotion)
+            .expect("review event present");
         // Today's donor `review` shape carries no authoring-role
         // field — degrade to no verdict, never a fabricated role.
         assert!(promotion.authoring_role.is_none());
@@ -412,7 +465,11 @@ mod tests {
     #[test]
     fn code_review_finding_becomes_dev_failure_guardrail_candidate() {
         let outcome = parse_fixture();
-        let finding = outcome.events.iter().find(|e| e.kind == ArtifactEventKind::CodeReviewFinding).expect("code-review finding present");
+        let finding = outcome
+            .events
+            .iter()
+            .find(|e| e.kind == ArtifactEventKind::CodeReviewFinding)
+            .expect("code-review finding present");
         let row = derive_verdict(finding.kind, None).expect("open finding must derive a verdict");
         assert_eq!(row.role.as_str(), "dev");
         assert_eq!(row.polarity, Polarity::Failure);
@@ -425,7 +482,11 @@ mod tests {
     #[test]
     fn run_records_are_non_verdict_and_carry_their_own_area() {
         let outcome = parse_fixture();
-        let runs: Vec<_> = outcome.events.iter().filter(|e| e.detail.get("kind").and_then(|v| v.as_str()) == Some("run")).collect();
+        let runs: Vec<_> = outcome
+            .events
+            .iter()
+            .filter(|e| e.detail.get("kind").and_then(|v| v.as_str()) == Some("run"))
+            .collect();
         assert_eq!(runs.len(), 2);
         for run in &runs {
             assert!(derive_verdict(run.kind, None).is_none());
@@ -442,7 +503,17 @@ mod tests {
             .filter_map(|event| {
                 let row = derive_verdict(event.kind, event.authoring_role.as_ref())?;
                 let area = event.area.clone().unwrap_or_default();
-                Some(attach_regime_key(row, event.join_key.clone(), "canon", &area, "abc123", event.trust_level.clone()).expect("valid regime key"))
+                Some(
+                    attach_regime_key(
+                        row,
+                        event.join_key.clone(),
+                        "canon",
+                        &area,
+                        "abc123",
+                        event.trust_level.clone(),
+                    )
+                    .expect("valid regime key"),
+                )
             })
             .collect();
         verdicts.sort_by(|a, b| a.regime_key.as_str().cmp(b.regime_key.as_str()));
@@ -468,11 +539,21 @@ mod tests {
     fn re_parsing_the_unchanged_fixture_is_idempotent() {
         let first = parse_fixture();
         let second = parse_fixture();
-        assert_eq!(first, second, "re-parsing an unchanged corpus must yield byte-identical events/skipped counts");
+        assert_eq!(
+            first, second,
+            "re-parsing an unchanged corpus must yield byte-identical events/skipped counts"
+        );
 
-        let first_json = serde_json::to_value(first.events.iter().map(|e| &e.detail).collect::<Vec<_>>()).unwrap();
-        let second_json = serde_json::to_value(second.events.iter().map(|e| &e.detail).collect::<Vec<_>>()).unwrap();
-        assert_eq!(serde_json::to_vec(&first_json).unwrap(), serde_json::to_vec(&second_json).unwrap());
+        let first_json =
+            serde_json::to_value(first.events.iter().map(|e| &e.detail).collect::<Vec<_>>())
+                .unwrap();
+        let second_json =
+            serde_json::to_value(second.events.iter().map(|e| &e.detail).collect::<Vec<_>>())
+                .unwrap();
+        assert_eq!(
+            serde_json::to_vec(&first_json).unwrap(),
+            serde_json::to_vec(&second_json).unwrap()
+        );
     }
 
     // ── Inline record-level tests (synthetic records, no fixture files) ──
@@ -491,10 +572,19 @@ mod tests {
             r#"{"schema":1,"kind":"review","scenario_id":"world.firstbuy-hotdeal.26","authoring_role":"content","upstream_ref":"x","pin":"p","reviewer":"r","at":"2026-07-09T10:00:00Z"}"#,
         );
         let record: LedgerRecord = serde_json::from_value(value.clone()).unwrap();
-        let components = vec!["kind=review".to_string(), "area=world".to_string(), "world.firstbuy-hotdeal.26.json".to_string()];
-        let event = parse_partitioned_record(&record, "review", &components, &value).expect("well-formed record parses");
-        assert_eq!(event.authoring_role.as_ref().map(RoleId::as_str), Some("content"));
-        let row = derive_verdict(event.kind, event.authoring_role.as_ref()).expect("authoring role present must derive a verdict");
+        let components = vec![
+            "kind=review".to_string(),
+            "area=world".to_string(),
+            "world.firstbuy-hotdeal.26.json".to_string(),
+        ];
+        let event = parse_partitioned_record(&record, "review", &components, &value)
+            .expect("well-formed record parses");
+        assert_eq!(
+            event.authoring_role.as_ref().map(RoleId::as_str),
+            Some("content")
+        );
+        let row = derive_verdict(event.kind, event.authoring_role.as_ref())
+            .expect("authoring role present must derive a verdict");
         assert_eq!(row.role.as_str(), "content");
         assert_eq!(row.polarity, Polarity::Success);
         assert_eq!(row.becomes, Becomes::StrategyCandidate);
@@ -506,8 +596,13 @@ mod tests {
             r#"{"schema":1,"kind":"code-review","scenario_id":"world.firstbuy-hotdeal.14","verdict":"faithful","port_ref":"x","upstream_ref":"y","pin":"p","reviewer":"r","at":"2026-07-08T20:05:49Z"}"#,
         );
         let record: LedgerRecord = serde_json::from_value(value.clone()).unwrap();
-        let components = vec!["kind=code-review".to_string(), "area=world".to_string(), "world.firstbuy-hotdeal.14.json".to_string()];
-        let event = parse_partitioned_record(&record, "code-review", &components, &value).expect("well-formed record parses");
+        let components = vec![
+            "kind=code-review".to_string(),
+            "area=world".to_string(),
+            "world.firstbuy-hotdeal.14.json".to_string(),
+        ];
+        let event = parse_partitioned_record(&record, "code-review", &components, &value)
+            .expect("well-formed record parses");
         assert_eq!(event.kind, ArtifactEventKind::NonVerdict);
         assert!(derive_verdict(event.kind, None).is_none());
     }
@@ -518,8 +613,13 @@ mod tests {
             r#"{"schema":1,"kind":"design-review","scenario_id":"world.firstbuy-hotdeal.14","upstream_ref":"y","pin":"p","reviewer":"r","at":"2026-07-08T20:05:49Z"}"#,
         );
         let record: LedgerRecord = serde_json::from_value(value.clone()).unwrap();
-        let components = vec!["kind=design-review".to_string(), "area=world".to_string(), "world.firstbuy-hotdeal.14.json".to_string()];
-        let event = parse_partitioned_record(&record, "design-review", &components, &value).expect("well-formed record parses");
+        let components = vec![
+            "kind=design-review".to_string(),
+            "area=world".to_string(),
+            "world.firstbuy-hotdeal.14.json".to_string(),
+        ];
+        let event = parse_partitioned_record(&record, "design-review", &components, &value)
+            .expect("well-formed record parses");
         assert_eq!(event.kind, ArtifactEventKind::DesignReviewFinding);
         let row = derive_verdict(event.kind, None).unwrap();
         assert_eq!(row.role.as_str(), "design");
@@ -527,10 +627,17 @@ mod tests {
 
     #[test]
     fn clear_record_becomes_clear_after_flagged() {
-        let value = value_of(r#"{"schema":1,"kind":"clear","scenario_id":"world.firstbuy-hotdeal.14","reviewer":"r","pin":"p","at":"2026-07-09T09:00:00Z"}"#);
+        let value = value_of(
+            r#"{"schema":1,"kind":"clear","scenario_id":"world.firstbuy-hotdeal.14","reviewer":"r","pin":"p","at":"2026-07-09T09:00:00Z"}"#,
+        );
         let record: LedgerRecord = serde_json::from_value(value.clone()).unwrap();
-        let components = vec!["kind=clear".to_string(), "area=world".to_string(), "world.firstbuy-hotdeal.14.json".to_string()];
-        let event = parse_partitioned_record(&record, "clear", &components, &value).expect("well-formed record parses");
+        let components = vec![
+            "kind=clear".to_string(),
+            "area=world".to_string(),
+            "world.firstbuy-hotdeal.14.json".to_string(),
+        ];
+        let event = parse_partitioned_record(&record, "clear", &components, &value)
+            .expect("well-formed record parses");
         assert_eq!(event.kind, ArtifactEventKind::ClearAfterFlagged);
         let row = derive_verdict(event.kind, None).unwrap();
         assert_eq!(row.role.as_str(), "review");
@@ -542,17 +649,29 @@ mod tests {
         // ledger-reader.md §3.3's central gotcha: `area` is derived
         // from `scenario_id`, never trusted from the directory it
         // happens to sit in.
-        let value = value_of(r#"{"schema":1,"kind":"review","scenario_id":"world.firstbuy-hotdeal.26","reviewer":"r","pin":"p","at":"2026-07-09T10:00:00Z"}"#);
+        let value = value_of(
+            r#"{"schema":1,"kind":"review","scenario_id":"world.firstbuy-hotdeal.26","reviewer":"r","pin":"p","at":"2026-07-09T10:00:00Z"}"#,
+        );
         let record: LedgerRecord = serde_json::from_value(value.clone()).unwrap();
-        let components = vec!["kind=review".to_string(), "area=promise-date".to_string(), "world.firstbuy-hotdeal.26.json".to_string()];
+        let components = vec![
+            "kind=review".to_string(),
+            "area=promise-date".to_string(),
+            "world.firstbuy-hotdeal.26.json".to_string(),
+        ];
         assert!(parse_partitioned_record(&record, "review", &components, &value).is_none());
     }
 
     #[test]
     fn filename_not_matching_scenario_id_is_layout_malformed() {
-        let value = value_of(r#"{"schema":1,"kind":"review","scenario_id":"world.firstbuy-hotdeal.26","reviewer":"r","pin":"p","at":"2026-07-09T10:00:00Z"}"#);
+        let value = value_of(
+            r#"{"schema":1,"kind":"review","scenario_id":"world.firstbuy-hotdeal.26","reviewer":"r","pin":"p","at":"2026-07-09T10:00:00Z"}"#,
+        );
         let record: LedgerRecord = serde_json::from_value(value.clone()).unwrap();
-        let components = vec!["kind=review".to_string(), "area=world".to_string(), "wrong-name.json".to_string()];
+        let components = vec![
+            "kind=review".to_string(),
+            "area=world".to_string(),
+            "wrong-name.json".to_string(),
+        ];
         assert!(parse_partitioned_record(&record, "review", &components, &value).is_none());
     }
 
@@ -562,7 +681,9 @@ mod tests {
         // `kind=review/` directory — `parse_ledger_file` dispatches on
         // the RECORD's own kind, so it expects a `kind=clear/...`
         // layout and rejects the mismatch.
-        let value = value_of(r#"{"schema":1,"kind":"clear","scenario_id":"world.firstbuy-hotdeal.26","reviewer":"r","pin":"p","at":"2026-07-09T10:00:00Z"}"#);
+        let value = value_of(
+            r#"{"schema":1,"kind":"clear","scenario_id":"world.firstbuy-hotdeal.26","reviewer":"r","pin":"p","at":"2026-07-09T10:00:00Z"}"#,
+        );
         let dir = tempfile::tempdir().unwrap();
         let kind_dir = dir.path().join("kind=review").join("area=world");
         std::fs::create_dir_all(&kind_dir).unwrap();
@@ -573,22 +694,36 @@ mod tests {
 
     #[test]
     fn missing_scenario_ids_on_a_run_record_is_malformed() {
-        let value = value_of(r#"{"schema":1,"kind":"run","result":"pass","by":"flutter-test-machine","at":"2026-07-07T15:52:27Z"}"#);
+        let value = value_of(
+            r#"{"schema":1,"kind":"run","result":"pass","by":"flutter-test-machine","at":"2026-07-07T15:52:27Z"}"#,
+        );
         let record: LedgerRecord = serde_json::from_value(value.clone()).unwrap();
-        let components = vec!["kind=run".to_string(), "20260707T155227-unit-x.json".to_string()];
+        let components = vec![
+            "kind=run".to_string(),
+            "20260707T155227-unit-x.json".to_string(),
+        ];
         let path = PathBuf::from("/root/kind=run/20260707T155227-unit-x.json");
         assert!(parse_flat_record(&record, "run", &components, &path, &value).is_none());
     }
 
     #[test]
     fn run_record_falls_back_to_filename_stamp_when_at_is_absent() {
-        let value = value_of(r#"{"schema":1,"kind":"run","scenario_ids":["world.firstbuy-hotdeal.26"],"result":"pass"}"#);
+        let value = value_of(
+            r#"{"schema":1,"kind":"run","scenario_ids":["world.firstbuy-hotdeal.26"],"result":"pass"}"#,
+        );
         let record: LedgerRecord = serde_json::from_value(value.clone()).unwrap();
-        let components = vec!["kind=run".to_string(), "20260707T155227-unit-2745ca4c8-efd5b2.json".to_string()];
+        let components = vec![
+            "kind=run".to_string(),
+            "20260707T155227-unit-2745ca4c8-efd5b2.json".to_string(),
+        ];
         let path = PathBuf::from("/root/kind=run/20260707T155227-unit-2745ca4c8-efd5b2.json");
-        let events = parse_flat_record(&record, "run", &components, &path, &value).expect("well-formed record parses");
+        let events = parse_flat_record(&record, "run", &components, &path, &value)
+            .expect("well-formed record parses");
         assert_eq!(events.len(), 1);
-        assert_eq!(events[0].at, Utc.with_ymd_and_hms(2026, 7, 7, 15, 52, 27).unwrap());
+        assert_eq!(
+            events[0].at,
+            Utc.with_ymd_and_hms(2026, 7, 7, 15, 52, 27).unwrap()
+        );
     }
 
     #[test]
@@ -603,7 +738,9 @@ mod tests {
 
     #[test]
     fn unrecognized_kind_is_rejected() {
-        let value = value_of(r#"{"schema":1,"kind":"portreview","scenario_id":"world.firstbuy-hotdeal.26","at":"2026-07-09T10:00:00Z"}"#);
+        let value = value_of(
+            r#"{"schema":1,"kind":"portreview","scenario_id":"world.firstbuy-hotdeal.26","at":"2026-07-09T10:00:00Z"}"#,
+        );
         let dir = tempfile::tempdir().unwrap();
         let kind_dir = dir.path().join("kind=portreview");
         std::fs::create_dir_all(&kind_dir).unwrap();

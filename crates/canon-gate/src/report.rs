@@ -107,11 +107,7 @@ impl GateReport {
     /// violation was found (`"gate-red"`) — the gate fails loud, never
     /// a silent pass on a non-empty violation set.
     pub fn exit_code(&self) -> i32 {
-        if self.is_clean() {
-            0
-        } else {
-            1
-        }
+        i32::from(!self.is_clean())
     }
 }
 
@@ -137,13 +133,19 @@ mod tests {
         report.push(violation(FailureClass::UncoveredCell));
         assert!(!report.is_clean());
         assert_eq!(report.exit_code(), 1);
-        assert_eq!(report.lines(), vec!["uncovered-cell subject — detail".to_string()]);
+        assert_eq!(
+            report.lines(),
+            vec!["uncovered-cell subject — detail".to_string()]
+        );
     }
 
     #[test]
     fn extend_folds_every_checks_violations_into_one_flat_report() {
         let mut report = GateReport::new();
-        report.extend(vec![violation(FailureClass::UncoveredCell), violation(FailureClass::StaleEvidence)]);
+        report.extend(vec![
+            violation(FailureClass::UncoveredCell),
+            violation(FailureClass::StaleEvidence),
+        ]);
         report.extend(vec![violation(FailureClass::MalformedEvidence)]);
         assert_eq!(report.violations.len(), 3);
         assert_eq!(report.exit_code(), 1);

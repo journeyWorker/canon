@@ -10,15 +10,27 @@ use base64::Engine as _;
 /// password `x-oauth-basic`).
 pub fn run(dir: &Path, token: Option<&str>, args: &[&str]) -> std::io::Result<Output> {
     let mut command = Command::new("git");
-    command.current_dir(dir).args(args).env("GIT_TERMINAL_PROMPT", "0").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null");
-    let mut config: Vec<(&str, String)> = vec![("credential.helper", String::new()), ("user.name", "canon-server".into()), ("user.email", "canon-server@canon.invalid".into())];
+    command
+        .current_dir(dir)
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null");
+    let mut config: Vec<(&str, String)> = vec![
+        ("credential.helper", String::new()),
+        ("user.name", "canon-server".into()),
+        ("user.email", "canon-server@canon.invalid".into()),
+    ];
     if let Some(token) = token {
-        let basic = base64::engine::general_purpose::STANDARD.encode(format!("{token}:x-oauth-basic"));
+        let basic =
+            base64::engine::general_purpose::STANDARD.encode(format!("{token}:x-oauth-basic"));
         config.push(("http.extraHeader", format!("Authorization: Basic {basic}")));
     }
     command.env("GIT_CONFIG_COUNT", config.len().to_string());
     for (at, (key, value)) in config.iter().enumerate() {
-        command.env(format!("GIT_CONFIG_KEY_{at}"), key).env(format!("GIT_CONFIG_VALUE_{at}"), value);
+        command
+            .env(format!("GIT_CONFIG_KEY_{at}"), key)
+            .env(format!("GIT_CONFIG_VALUE_{at}"), value);
     }
     command.output()
 }

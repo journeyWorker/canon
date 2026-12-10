@@ -59,7 +59,8 @@ pub fn contains_marker(text: &str, marker: &str) -> bool {
     let bytes = lower.as_bytes();
     lower.match_indices(marker).any(|(start, hit)| {
         let end = start + hit.len();
-        !continues_token(bytes[..start].iter().rev().copied()) && !continues_token(bytes[end..].iter().copied())
+        !continues_token(bytes[..start].iter().rev().copied())
+            && !continues_token(bytes[end..].iter().copied())
     })
 }
 
@@ -100,8 +101,16 @@ pub struct EvidenceNote {
 }
 
 impl EvidenceNote {
-    pub fn new(task_id: TaskId, summary: impl Into<String>, command_result: Option<String>) -> Self {
-        Self { task_id, summary: summary.into(), command_result }
+    pub fn new(
+        task_id: TaskId,
+        summary: impl Into<String>,
+        command_result: Option<String>,
+    ) -> Self {
+        Self {
+            task_id,
+            summary: summary.into(),
+            command_result,
+        }
     }
 }
 
@@ -120,7 +129,10 @@ impl EvidenceNote {
 /// fallback covers that case); `Some(Err(_))` for present-but-unparseable,
 /// never silently folded into "absent" (the identical bypass-avoidance
 /// discipline `trust_ladder_tag_of`'s own doc names).
-pub fn evidence_note_of(raw: &serde_json::Value, task_id: &TaskId) -> Option<Result<EvidenceNote, serde_json::Error>> {
+pub fn evidence_note_of(
+    raw: &serde_json::Value,
+    task_id: &TaskId,
+) -> Option<Result<EvidenceNote, serde_json::Error>> {
     #[derive(Deserialize)]
     struct RawEvidenceNote {
         summary: String,
@@ -129,7 +141,10 @@ pub fn evidence_note_of(raw: &serde_json::Value, task_id: &TaskId) -> Option<Res
     }
 
     let value = raw.get("evidence_note")?;
-    Some(serde_json::from_value::<RawEvidenceNote>(value.clone()).map(|r| EvidenceNote::new(task_id.clone(), r.summary, r.command_result)))
+    Some(
+        serde_json::from_value::<RawEvidenceNote>(value.clone())
+            .map(|r| EvidenceNote::new(task_id.clone(), r.summary, r.command_result)),
+    )
 }
 
 /// `scanFakeMarkers`'s two detection rules (module doc), run ONLY over
@@ -138,7 +153,11 @@ pub fn evidence_note_of(raw: &serde_json::Value, task_id: &TaskId) -> Option<Res
 /// finding as a [`FailureClass::FabricatedEvidence`] [`Violation`];
 /// empty means clean.
 pub fn scan_fake_markers(note: &EvidenceNote) -> Vec<Violation> {
-    scan_note_text(note.task_id.as_str(), &note.summary, note.command_result.as_deref())
+    scan_note_text(
+        note.task_id.as_str(),
+        &note.summary,
+        note.command_result.as_deref(),
+    )
 }
 
 /// [`scan_fake_markers`]'s rules over a note's two fields, reported
@@ -146,7 +165,11 @@ pub fn scan_fake_markers(note: &EvidenceNote) -> Vec<Violation> {
 /// `--summary` is scanned by the identical rules: it never reaches a plan
 /// row, but it lands in the same `evidence_note` companion a reader
 /// trusts.
-pub fn scan_note_text(subject: &str, summary: &str, command_result: Option<&str>) -> Vec<Violation> {
+pub fn scan_note_text(
+    subject: &str,
+    summary: &str,
+    command_result: Option<&str>,
+) -> Vec<Violation> {
     let mut violations = Vec::new();
 
     let mut fields: Vec<(&'static str, &str)> = vec![("summary", summary)];
@@ -187,7 +210,11 @@ mod tests {
 
     #[test]
     fn a_clean_note_with_a_real_command_result_produces_no_violations() {
-        let note = EvidenceNote::new(task_id(), "cargo test -p canon-gate: 40 passed, 0 failed", Some("test result: ok. 40 passed; 0 failed".to_string()));
+        let note = EvidenceNote::new(
+            task_id(),
+            "cargo test -p canon-gate: 40 passed, 0 failed",
+            Some("test result: ok. 40 passed; 0 failed".to_string()),
+        );
         assert!(scan_fake_markers(&note).is_empty());
     }
 
@@ -227,7 +254,11 @@ mod tests {
 
     #[test]
     fn a_blocklist_hit_inside_the_command_result_field_is_also_scanned() {
-        let note = EvidenceNote::new(task_id(), "ran the suite", Some("TBD: forgot to capture the real output".to_string()));
+        let note = EvidenceNote::new(
+            task_id(),
+            "ran the suite",
+            Some("TBD: forgot to capture the real output".to_string()),
+        );
         assert_eq!(scan_fake_markers(&note).len(), 1);
     }
 
@@ -241,8 +272,15 @@ mod tests {
         // process; this test documents that guarantee rather than
         // exercising a code path that doesn't exist.
         let ambient_chat_reply = "yeah this would pass, TBD on the edge cases, n/a for now";
-        let note = EvidenceNote::new(task_id(), "cargo test -p canon-gate: 40 passed", Some("test result: ok".to_string()));
-        assert!(!ambient_chat_reply.is_empty(), "the ambient text exists but is never passed to the scanner");
+        let note = EvidenceNote::new(
+            task_id(),
+            "cargo test -p canon-gate: 40 passed",
+            Some("test result: ok".to_string()),
+        );
+        assert!(
+            !ambient_chat_reply.is_empty(),
+            "the ambient text exists but is never passed to the scanner"
+        );
         assert!(scan_fake_markers(&note).is_empty());
     }
 
@@ -265,10 +303,16 @@ mod tests {
             ("status tbd - later", &["tbd"]),
             ("it Would Pass", &["would pass"]),
             ("TBD입니다", &["tbd"]),
-            ("smoke: TBD, n/a for the rest; it would pass", &["would pass", "tbd", "n/a"]),
+            (
+                "smoke: TBD, n/a for the rest; it would pass",
+                &["would pass", "tbd", "n/a"],
+            ),
             ("ran it; n/a\nfor the GPU path", &["n/a"]),
             // negatives: paths, file names, URLs, longer words
-            ("loader reads pack.json/atlas JSON and names the bad file", &[]),
+            (
+                "loader reads pack.json/atlas JSON and names the bad file",
+                &[],
+            ),
             ("cat assets/n/a/sprite.png", &[]),
             ("wrote n/a.json", &[]),
             ("see https://example.com/tbd for the plan", &[]),
@@ -282,9 +326,16 @@ mod tests {
             ("cargo test -p canon-gate: 40 passed, 0 failed", &[]),
         ];
         for (summary, hits) in table {
-            let found: Vec<&str> = FABRICATION_BLOCKLIST.into_iter().filter(|marker| contains_marker(summary, marker)).collect();
+            let found: Vec<&str> = FABRICATION_BLOCKLIST
+                .into_iter()
+                .filter(|marker| contains_marker(summary, marker))
+                .collect();
             assert_eq!(&found, hits, "summary {summary:?}");
-            assert_eq!(scan_note_text("a.b.01", summary, Some("ok")).len(), hits.len(), "summary {summary:?}");
+            assert_eq!(
+                scan_note_text("a.b.01", summary, Some("ok")).len(),
+                hits.len(),
+                "summary {summary:?}"
+            );
         }
     }
 
@@ -293,20 +344,29 @@ mod tests {
     /// note is still fabricated, and the flip it was meant to justify is
     /// blocked.
     #[test]
-    fn a_standalone_marker_beside_a_path_holding_its_letters_is_still_a_finding_and_blocks_the_flip() {
+    fn a_standalone_marker_beside_a_path_holding_its_letters_is_still_a_finding_and_blocks_the_flip(
+    ) {
         let note = EvidenceNote::new(task_id(), "loaded pack.json/atlas; GPU path: n/a", None);
         let violations = scan_fake_markers(&note);
         assert_eq!(violations.len(), 1, "{violations:?}");
         assert_eq!(violations[0].class, FailureClass::FabricatedEvidence);
 
         let record = canon_model::EvidenceRecord::new(
-            canon_model::Envelope::new(1, canon_model::RecordKind::Evidence, chrono::Utc::now(), canon_model::Actor::new("impl", canon_model::RoleId::parse("implementer").unwrap())),
+            canon_model::Envelope::new(
+                1,
+                canon_model::RecordKind::Evidence,
+                chrono::Utc::now(),
+                canon_model::Actor::new("impl", canon_model::RoleId::parse("implementer").unwrap()),
+            ),
             Some(task_id()),
             None,
             None,
             canon_model::EvidenceVerdict::Faithful,
         );
         let decision = crate::gate_task(&task_id(), &[record], &[note]);
-        assert!(matches!(decision, crate::TaskFlipDecision::Blocked { ref violations } if violations.iter().all(|v| v.class == FailureClass::FabricatedEvidence)), "{decision:?}");
+        assert!(
+            matches!(decision, crate::TaskFlipDecision::Blocked { ref violations } if violations.iter().all(|v| v.class == FailureClass::FabricatedEvidence)),
+            "{decision:?}"
+        );
     }
 }

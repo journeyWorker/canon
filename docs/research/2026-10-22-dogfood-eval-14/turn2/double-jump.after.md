@@ -1,5 +1,7 @@
 # 공중 두 번째 점프
 
+> 조사 기록, 값 갱신 없음
+
 Source: 엔진의 플레이어 이동, 입력, 충돌, 시뮬레이션 코드(src/engine)와 core-play 시나리오 platformer.movement.03의 테스트(tests/movement.test.ts).
 
 <!-- canon:section intent role=context -->

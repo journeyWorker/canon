@@ -14,5 +14,9 @@
 #[test]
 fn canon_vocab_selftest_passes_against_the_real_repo_fixture_corpus() {
     let result = canon_vocab::selftest();
-    assert!(result.is_ok(), "canon-vocab selftest failures: {:#?}", result.err());
+    assert!(
+        result.is_ok(),
+        "canon-vocab selftest failures: {:#?}",
+        result.err()
+    );
 }

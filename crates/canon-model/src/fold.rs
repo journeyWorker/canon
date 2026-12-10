@@ -62,11 +62,17 @@ pub enum FoldedState {
     Open,
     Resolved,
     StillDivergent,
-    Deferred { reason: String, expiry: DateTime<Utc> },
+    Deferred {
+        reason: String,
+        expiry: DateTime<Utc>,
+    },
     /// A reviewer accepted the gap (`DivergenceStatus::Accepted`) and it
     /// has not lapsed. Whether the evidence it pinned is still the
     /// latest is the gate's question, not the fold's.
-    Accepted { tracking: String, expiry: Option<DateTime<Utc>> },
+    Accepted {
+        tracking: String,
+        expiry: Option<DateTime<Utc>>,
+    },
     /// The group's winning record claims `Resolved`, but the supplied
     /// `live_bindings` re-check shows the CURRENT ledger's binding no
     /// longer matches what was resolved (design D8's no-TOCTOU
@@ -90,7 +96,10 @@ pub fn fold_to_current_state(
 ) -> BTreeMap<(ProjectId, ScenarioId), FoldedState> {
     let mut groups: BTreeMap<(ProjectId, ScenarioId), Vec<&Divergence>> = BTreeMap::new();
     for record in records {
-        groups.entry((record.project_id.clone(), record.scenario_id.clone())).or_default().push(record);
+        groups
+            .entry((record.project_id.clone(), record.scenario_id.clone()))
+            .or_default()
+            .push(record);
     }
 
     groups
@@ -109,10 +118,17 @@ pub fn fold_to_current_state(
 /// which only ever creates a group by pushing at least one record)
 /// always has a winner.
 fn winning_record(members: Vec<&Divergence>) -> &Divergence {
-    members.into_iter().max_by_key(|d| (d.run_seq, d.round)).expect("a fold group is never empty")
+    members
+        .into_iter()
+        .max_by_key(|d| (d.run_seq, d.round))
+        .expect("a fold group is never empty")
 }
 
-fn fold_one(winner: &Divergence, live: Option<&BindingSnapshot>, as_of: DateTime<Utc>) -> FoldedState {
+fn fold_one(
+    winner: &Divergence,
+    live: Option<&BindingSnapshot>,
+    as_of: DateTime<Utc>,
+) -> FoldedState {
     match &winner.status {
         DivergenceStatus::Open => FoldedState::Open,
         DivergenceStatus::StillDivergent => FoldedState::StillDivergent,
@@ -123,14 +139,22 @@ fn fold_one(winner: &Divergence, live: Option<&BindingSnapshot>, as_of: DateTime
                 // treated as resolved by expiry alone.
                 FoldedState::StillDivergent
             } else {
-                FoldedState::Deferred { reason: reason.clone(), expiry: *expiry }
+                FoldedState::Deferred {
+                    reason: reason.clone(),
+                    expiry: *expiry,
+                }
             }
         }
-        DivergenceStatus::Accepted { tracking, expiry, .. } => {
+        DivergenceStatus::Accepted {
+            tracking, expiry, ..
+        } => {
             if expiry.is_some_and(|expiry| as_of >= expiry) {
                 FoldedState::StillDivergent
             } else {
-                FoldedState::Accepted { tracking: tracking.clone(), expiry: *expiry }
+                FoldedState::Accepted {
+                    tracking: tracking.clone(),
+                    expiry: *expiry,
+                }
             }
         }
         DivergenceStatus::Resolved => match live {
@@ -149,12 +173,17 @@ fn fold_one(winner: &Divergence, live: Option<&BindingSnapshot>, as_of: DateTime
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::records::DivergenceFields;
     use crate::envelope::{Actor, Envelope, RecordKind};
     use crate::ids::{RoleId, TotalOrder};
+    use crate::records::DivergenceFields;
 
     fn envelope_at(at: DateTime<Utc>) -> Envelope {
-        Envelope::new(1, RecordKind::Divergence, at, Actor::new("reviewer-1", RoleId::parse("reviewer").unwrap()))
+        Envelope::new(
+            1,
+            RecordKind::Divergence,
+            at,
+            Actor::new("reviewer-1", RoleId::parse("reviewer").unwrap()),
+        )
     }
 
     fn project_id() -> ProjectId {
@@ -169,8 +198,23 @@ mod tests {
         Sha::parse(byte.to_string().repeat(40)).unwrap()
     }
 
-    fn divergence(run_seq: u64, round: u32, status: DivergenceStatus, at: DateTime<Utc>) -> Divergence {
-        Divergence::new(DivergenceFields { envelope: envelope_at(at), project_id: project_id(), scenario_id: scenario_id(), sha: sha('a'), status, run_seq: TotalOrder::new(run_seq), round, reviewer: "reviewer-1".into(), detail: "detail".into() })
+    fn divergence(
+        run_seq: u64,
+        round: u32,
+        status: DivergenceStatus,
+        at: DateTime<Utc>,
+    ) -> Divergence {
+        Divergence::new(DivergenceFields {
+            envelope: envelope_at(at),
+            project_id: project_id(),
+            scenario_id: scenario_id(),
+            sha: sha('a'),
+            status,
+            run_seq: TotalOrder::new(run_seq),
+            round,
+            reviewer: "reviewer-1".into(),
+            detail: "detail".into(),
+        })
     }
 
     #[test]
@@ -183,7 +227,10 @@ mod tests {
         let folded = fold_to_current_state(&records, &BTreeMap::new(), now);
         // run_seq 4 wins despite its lower round — `Open` (its status),
         // never `StillDivergent` (run_seq 3's status).
-        assert_eq!(folded.get(&(project_id(), scenario_id())), Some(&FoldedState::Open));
+        assert_eq!(
+            folded.get(&(project_id(), scenario_id())),
+            Some(&FoldedState::Open)
+        );
     }
 
     #[test]
@@ -195,23 +242,48 @@ mod tests {
         ];
         let folded = fold_to_current_state(&records, &BTreeMap::new(), now);
         // Equal run_seq: round 2 breaks the tie over round 1.
-        assert_eq!(folded.get(&(project_id(), scenario_id())), Some(&FoldedState::Open));
+        assert_eq!(
+            folded.get(&(project_id(), scenario_id())),
+            Some(&FoldedState::Open)
+        );
     }
 
     #[test]
     fn as_of_governs_deferred_expiry() {
         let opened = Utc::now();
         let expiry = opened + chrono::Duration::days(7);
-        let records = vec![divergence(1, 1, DivergenceStatus::Deferred { reason: "waiting on design".into(), expiry }, opened)];
+        let records = vec![divergence(
+            1,
+            1,
+            DivergenceStatus::Deferred {
+                reason: "waiting on design".into(),
+                expiry,
+            },
+            opened,
+        )];
 
-        let before = fold_to_current_state(&records, &BTreeMap::new(), expiry - chrono::Duration::hours(1));
+        let before = fold_to_current_state(
+            &records,
+            &BTreeMap::new(),
+            expiry - chrono::Duration::hours(1),
+        );
         assert_eq!(
             before.get(&(project_id(), scenario_id())),
-            Some(&FoldedState::Deferred { reason: "waiting on design".into(), expiry })
+            Some(&FoldedState::Deferred {
+                reason: "waiting on design".into(),
+                expiry
+            })
         );
 
-        let after = fold_to_current_state(&records, &BTreeMap::new(), expiry + chrono::Duration::hours(1));
-        assert_eq!(after.get(&(project_id(), scenario_id())), Some(&FoldedState::StillDivergent));
+        let after = fold_to_current_state(
+            &records,
+            &BTreeMap::new(),
+            expiry + chrono::Duration::hours(1),
+        );
+        assert_eq!(
+            after.get(&(project_id(), scenario_id())),
+            Some(&FoldedState::StillDivergent)
+        );
     }
 
     #[test]
@@ -224,11 +296,17 @@ mod tests {
         let mut live_bindings = BTreeMap::new();
         live_bindings.insert(
             (project_id(), scenario_id()),
-            BindingSnapshot { app_sha: sha('b'), reserved_digest: None },
+            BindingSnapshot {
+                app_sha: sha('b'),
+                reserved_digest: None,
+            },
         );
 
         let folded = fold_to_current_state(&records, &live_bindings, Utc::now());
-        assert_eq!(folded.get(&(project_id(), scenario_id())), Some(&FoldedState::ResolvedInvalid));
+        assert_eq!(
+            folded.get(&(project_id(), scenario_id())),
+            Some(&FoldedState::ResolvedInvalid)
+        );
     }
 
     #[test]
@@ -239,11 +317,17 @@ mod tests {
         let mut live_bindings = BTreeMap::new();
         live_bindings.insert(
             (project_id(), scenario_id()),
-            BindingSnapshot { app_sha: sha('a'), reserved_digest: None },
+            BindingSnapshot {
+                app_sha: sha('a'),
+                reserved_digest: None,
+            },
         );
 
         let folded = fold_to_current_state(&records, &live_bindings, Utc::now());
-        assert_eq!(folded.get(&(project_id(), scenario_id())), Some(&FoldedState::Resolved));
+        assert_eq!(
+            folded.get(&(project_id(), scenario_id())),
+            Some(&FoldedState::Resolved)
+        );
     }
 
     #[test]
@@ -256,10 +340,16 @@ mod tests {
         let mut live_bindings = BTreeMap::new();
         live_bindings.insert(
             (project_id(), scenario_id()),
-            BindingSnapshot { app_sha: sha('a'), reserved_digest: Some("a-different-digest".into()) },
+            BindingSnapshot {
+                app_sha: sha('a'),
+                reserved_digest: Some("a-different-digest".into()),
+            },
         );
         let folded = fold_to_current_state(&records, &live_bindings, Utc::now());
-        assert_eq!(folded.get(&(project_id(), scenario_id())), Some(&FoldedState::Resolved));
+        assert_eq!(
+            folded.get(&(project_id(), scenario_id())),
+            Some(&FoldedState::Resolved)
+        );
     }
 
     #[test]
@@ -271,7 +361,11 @@ mod tests {
         // only exists on `FoldedState`, checked by the match above
         // needing no `ResolvedInvalid` arm).
         match DivergenceStatus::Open {
-            DivergenceStatus::Open | DivergenceStatus::Resolved | DivergenceStatus::StillDivergent | DivergenceStatus::Deferred { .. } | DivergenceStatus::Accepted { .. } => {}
+            DivergenceStatus::Open
+            | DivergenceStatus::Resolved
+            | DivergenceStatus::StillDivergent
+            | DivergenceStatus::Deferred { .. }
+            | DivergenceStatus::Accepted { .. } => {}
         }
     }
 
@@ -286,7 +380,13 @@ mod tests {
         b.project_id = app_b.clone();
 
         let folded = fold_to_current_state(&[a, b], &BTreeMap::new(), now);
-        assert_eq!(folded.get(&(app_a, scenario_id())), Some(&FoldedState::Open));
-        assert_eq!(folded.get(&(app_b, scenario_id())), Some(&FoldedState::StillDivergent));
+        assert_eq!(
+            folded.get(&(app_a, scenario_id())),
+            Some(&FoldedState::Open)
+        );
+        assert_eq!(
+            folded.get(&(app_b, scenario_id())),
+            Some(&FoldedState::StillDivergent)
+        );
     }
 }

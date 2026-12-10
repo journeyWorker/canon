@@ -28,7 +28,7 @@ const OPENHANDS = "https://github.com/OpenHands/OpenHands";
 const OH_DOCS = "https://docs.openhands.dev";
 const SWE = "https://github.com/SWE-agent/SWE-agent";
 const SWE_DOCS = "https://swe-agent.com/latest";
-const CANON = "https://github.com/journeyWorker/canon";
+const CANON = "https://github.com/monotide-haus/canon";
 
 // canon's own cells link its docs; a leading "/" is resolved per locale.
 const matrix: MatrixRow[] = [
@@ -447,7 +447,7 @@ const en = {
     docs: { text: "Docs", href: "/getting-started/" },
     cli: { text: "CLI", href: "/cli/" },
     concepts: { text: "Concepts", href: "/concepts/canon/" },
-    github: { text: "GitHub", href: "https://github.com/journeyWorker/canon" },
+    github: { text: "GitHub", href: "https://github.com/monotide-haus/canon" },
   },
   headline: ["Agents say done.", "canon makes", "them prove it."],
   command: "bunx @journeykit/canon init",
@@ -611,7 +611,7 @@ const ko: Strings = {
     docs: { text: "문서", href: "/ko/getting-started/" },
     cli: { text: "CLI", href: "/ko/cli/" },
     concepts: { text: "개념", href: "/ko/concepts/canon/" },
-    github: { text: "GitHub", href: "https://github.com/journeyWorker/canon" },
+    github: { text: "GitHub", href: "https://github.com/monotide-haus/canon" },
   },
   headline: ["에이전트는", "완료라고 말합니다.", "canon은 그것을", "증명하게 만듭니다."],
   command: "bunx @journeykit/canon init",

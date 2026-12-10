@@ -1286,10 +1286,14 @@ def next_tag_errors(text: str, workflow: str) -> list[str]:
 
 
 def timeout_errors(text: str, workflow: str) -> list[str]:
-    """Every job has `timeout-minutes`, a positive multiple of 5 (three times the longest measured run, rounded up to 5)."""
+    """Every job has `timeout-minutes`, a positive multiple of 5 (three times the longest measured run, rounded up to 5). A job that calls a reusable
+    workflow (`uses:`) takes none (GitHub rejects the key there): the called workflow's own job limits it, and `ci_call_errors` holds the call itself."""
     errors: list[str] = []
     for name in _job_names(text):
-        value = _field(_job_block(text, name), "timeout-minutes")
+        job = _job_block(text, name)
+        if _field(job, "uses") is not None:
+            continue
+        value = _field(job, "timeout-minutes")
         if value is None:
             errors.append(f"{workflow}: job `{name}` has no `timeout-minutes` (the default holds a runner for 6 hours)")
         elif not value.isdigit() or int(value) <= 0 or int(value) % 5 or int(value) > 360:
@@ -1720,6 +1724,41 @@ def cache_save_errors(text: str, workflow: str) -> list[str]:
     return errors
 
 
+# test.yml's calls of the stack standard's reusable workflows (monotide-haus/ci, STD-CI): job name -> workflow file.
+CI_WORKFLOWS = "monotide-haus/ci/.github/workflows/"
+CI_CALLS = {"rust": "rust.yml"}
+
+
+def ci_call_errors(text: str, workflow: str) -> list[str]:
+    """Each job of `CI_CALLS` calls its monotide-haus/ci workflow at a full commit SHA (STD-CI-1), names its runner as a JSON array of labels of
+    `ALLOWED_RUNNERS` (STD-CI-2: the input has no default) and `cache: github` (every allowed runner is GitHub-hosted: `node` is the cache of a self-hosted
+    runner), and grants `contents: read` and `actions: read` and nothing more (the workflow reads the artifacts API; a nested job cannot hold more than its caller)."""
+    errors: list[str] = []
+    for name, file in CI_CALLS.items():
+        job = _job_block(text, name)
+        if not job:
+            errors.append(f"{workflow}: no `{name}` job (the call of {CI_WORKFLOWS}{file})")
+            continue
+        uses = (_field(job, "uses") or "").split(" #")[0].strip()
+        if not re.fullmatch(rf"{re.escape(CI_WORKFLOWS + file)}@[0-9a-fA-F]{{40}}", uses):
+            errors.append(f"{workflow}: job `{name}` must call `{CI_WORKFLOWS}{file}@<full commit SHA>`, found {uses!r}")
+        try:
+            labels = json.loads(_with_value(job, "runs-on") or "")
+        except json.JSONDecodeError:
+            labels = None
+        if not isinstance(labels, list) or not labels or not all(isinstance(label, str) for label in labels):
+            errors.append(f"{workflow}: job `{name}` must pass `runs-on` as a JSON array of runner labels")
+        else:
+            for label in labels:
+                if label not in ALLOWED_RUNNERS:
+                    errors.append(f"{workflow}: job `{name}` runs on `{label}`; the allowed runner labels are {', '.join(ALLOWED_RUNNERS)}")
+        if _with_value(job, "cache") != "github":
+            errors.append(f"{workflow}: job `{name}` must pass `cache: github` (the allowed runners are GitHub-hosted)")
+        if _permissions(job) != {"actions": "read", "contents": "read"}:
+            errors.append(f"{workflow}: job `{name}` must grant `actions: read` and `contents: read` and nothing else, found {_permissions(job)}")
+    return errors
+
+
 TESTED_JOB = "tested"
 RECORD_JOB = "record"
 SEEDED_JOBS = ("offline", "clippy", "atip", "bench-shape")
@@ -1739,7 +1778,7 @@ SEED_SCENARIOS = (
 def tested_errors(text: str, workflow: str) -> list[str]:
     """test.yml: `tested` reads the artifacts API (`actions: read`) and nothing else; every other job waits for it, and runs when it failed or said nothing;
     a run is a seeding run (the four cache jobs build no more than the cache holds; `launcher` and `platformer` do not run) only for a push to main of a tree
-    `tested` says `true` of; `record` waits for the six jobs, runs for a pull request and is the one job that uploads `tested-<tree>`."""
+    `tested` says `true` of; `record` waits for every other job (the six above and the calls of `CI_CALLS`), runs for a pull request and is the one job that uploads `tested-<tree>`."""
     errors: list[str] = []
     tested = _job_block(text, TESTED_JOB)
     if not tested:
@@ -1784,7 +1823,7 @@ def tested_errors(text: str, workflow: str) -> list[str]:
     if not record:
         errors.append(f"{workflow}: no `{RECORD_JOB}` job")
     else:
-        missing = set(SEEDED_JOBS + SKIPPED_WHEN_SEEDING) - _needs(record)
+        missing = set(SEEDED_JOBS + SKIPPED_WHEN_SEEDING + tuple(CI_CALLS)) - _needs(record)
         if missing:
             errors.append(f"{workflow}: the `{RECORD_JOB}` job must wait for {sorted(missing)}")
         condition = _field(record, "if")
@@ -2299,6 +2338,7 @@ def main(argv: list[str] | None = None) -> int:
     ERRORS.extend(matrix_mode_errors(build_text, "build-native.yml", build_scope_module.exclude_for))
     ERRORS.extend(cache_save_errors(build_text, "build-native.yml"))
     ERRORS.extend(tested_errors(other_texts["test.yml"], "test.yml"))
+    ERRORS.extend(ci_call_errors(other_texts["test.yml"], "test.yml"))
     ERRORS.extend(retention_errors(build_text, "build-native.yml", BUILD_RETENTION))
     ERRORS.extend(retention_errors(publish_text, "publish.yml", PUBLISH_RETENTION))
 
@@ -2315,6 +2355,8 @@ def main(argv: list[str] | None = None) -> int:
         # Repository agent instructions (root entry point).
         "AGENTS.md",
         ".gitignore",
+        # Commits `git blame` skips (mechanical reformats); GitHub reads it from the root.
+        ".git-blame-ignore-revs",
         # Agent pack configuration and the pack-docs and pack-writing baselines.
         ".agent-packs.yaml",
         ".docs-baseline.json",
@@ -2329,6 +2371,8 @@ def main(argv: list[str] | None = None) -> int:
         "deny.toml",
         # The one Rust toolchain pin; rustup and cargo read it from the root.
         "rust-toolchain.toml",
+        # The tools the test suite needs besides Rust (the DuckDB CLI); the shared rust.yml installs them with `mise: true`.
+        "mise.toml",
         "README.md",
         # The release notes (README.md only introduces the project); read by the docs tests and the README's Changelog link.
         "CHANGELOG.md",

@@ -1,5 +1,7 @@
 # Canon adoption brief for the vendor-audit patterns (2026-10-21)
 
+> Research record, values not updated
+
 Phase 7 (map) of the vendor-audit research. Inputs: `docs/research/vendor-audits/00-cross-vendor-patterns.md` (15 merged patterns X1-X15 with phase-6 revalidation notes) and the three per-vendor `00-synthesis.md` files. Every "Canon current-state" line below was re-read against the working tree at commit `900db9fb` (Canon 0.24.1); where the phase-6 note was incomplete or wrong it says so. Items marked `[INFERENCE]` were not exercised and need a behavior test before they are relied on.
 
 Backlog at the time of writing (`gh issue list --state open`, `gh pr list`): open issues #14, #15, #16, #17, #18, #19, #20, #39, #54, #74, #75, #76 (all labelled `watch`, some also `recipe`) and #96 (unlabelled bug: adopting a draft change blocks evidence). **There are no open pull requests.** Closed issues that overlap this work and constrain it: #45/#47 (brief check, refinement passes), #48 (`tasks.md` becomes an agent work note), #49 (chore kind), #51 (trace-checked protocol evals), #72/#87 (re-verification after a fixed blocker), #73 (reviewer checks the checks), #85 (one name per concept).

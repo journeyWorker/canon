@@ -1,5 +1,7 @@
 # Who depends on canon's CLI names and JSON shapes (canon 0.25.0, e347991f)
 
+> Research record, values not updated
+
 Method: read every consumer; ran every one of the 70 leaf commands with `--json` in a scratch repo (installed `canon` 0.25.0, `json_contract.rs` argument logic); regex-counted option/command mentions per consumer. Counts are regex counts, so treat them as approximate sizes. The full tables are in `local://cli-audit-callers-options.tsv` and `local://cli-audit-callers-commands.tsv` (rows: option or command; columns: consumer). Scratch dir deleted; repo untouched (`git status` clean; I never ran `status`/`gate`/`query` inside it).
 
 ## 0. The headline facts

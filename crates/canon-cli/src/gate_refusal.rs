@@ -21,10 +21,17 @@ use crate::cli_error::CliError;
 /// The code of a refusal of a status transition (`subjects move`) for a gate violation of `class`.
 pub fn subject_code(class: FailureClass) -> &'static str {
     match class {
-        FailureClass::UnreviewedPromotion | FailureClass::UncoveredCell | FailureClass::UnevidencedFlip => "SUBJECT_APPROVAL_REQUIRED",
+        FailureClass::UnreviewedPromotion
+        | FailureClass::UncoveredCell
+        | FailureClass::UnevidencedFlip => "SUBJECT_APPROVAL_REQUIRED",
         FailureClass::StaleEvidence => "EVIDENCE_STALE",
         FailureClass::OldLayout => "LAYOUT_MIGRATION_REQUIRED",
-        FailureClass::TrustBelowRequired | FailureClass::MalformedEvidence | FailureClass::Flagged | FailureClass::FabricatedEvidence | FailureClass::OpenBlocker | FailureClass::FalseSuccess => "SUBJECT_INVALID",
+        FailureClass::TrustBelowRequired
+        | FailureClass::MalformedEvidence
+        | FailureClass::Flagged
+        | FailureClass::FabricatedEvidence
+        | FailureClass::OpenBlocker
+        | FailureClass::FalseSuccess => "SUBJECT_INVALID",
     }
 }
 
@@ -35,8 +42,14 @@ pub fn subject_reason(class: FailureClass) -> Option<&'static str> {
         FailureClass::FalseSuccess => Some("FALSE_SUCCESS"),
         FailureClass::MalformedEvidence => Some("MALFORMED_EVIDENCE"),
         FailureClass::OpenBlocker => Some("OPEN_BLOCKER"),
-        FailureClass::TrustBelowRequired | FailureClass::Flagged | FailureClass::FabricatedEvidence => None,
-        FailureClass::UnreviewedPromotion | FailureClass::UncoveredCell | FailureClass::UnevidencedFlip | FailureClass::StaleEvidence | FailureClass::OldLayout => None,
+        FailureClass::TrustBelowRequired
+        | FailureClass::Flagged
+        | FailureClass::FabricatedEvidence => None,
+        FailureClass::UnreviewedPromotion
+        | FailureClass::UncoveredCell
+        | FailureClass::UnevidencedFlip
+        | FailureClass::StaleEvidence
+        | FailureClass::OldLayout => None,
     }
 }
 
@@ -54,12 +67,20 @@ pub(crate) struct Cause {
 impl Cause {
     /// A cause whose code has one situation and so no reason.
     pub(crate) fn new(code: &'static str, message: String) -> Self {
-        Self { code, reason: None, message }
+        Self {
+            code,
+            reason: None,
+            message,
+        }
     }
 
     /// The cause of a gate violation of `class` that blocks a status transition: [`subject_code`] and [`subject_reason`].
     pub(crate) fn of_class(class: FailureClass, message: String) -> Self {
-        Self { code: subject_code(class), reason: subject_reason(class), message }
+        Self {
+            code: subject_code(class),
+            reason: subject_reason(class),
+            message,
+        }
     }
 }
 
@@ -71,7 +92,8 @@ pub(crate) fn refusal(causes: Vec<Cause>, hint: &str) -> CliError {
     let mut errors: Vec<CliError> = causes
         .into_iter()
         .map(|cause| {
-            let error = crate::cli_error::refused(cause.code, cause.message).hint(atip::Hint::text(hint));
+            let error =
+                crate::cli_error::refused(cause.code, cause.message).hint(atip::Hint::text(hint));
             match cause.reason {
                 Some(reason) => error.reason(reason),
                 None => error,

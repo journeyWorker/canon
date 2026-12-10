@@ -53,23 +53,37 @@ fn parse_args() -> Args {
     let learn_root = learn_root.unwrap_or_else(|| repo_root.join(canon_model::paths::LEARN_DIR));
     let out = out.unwrap_or_else(|| repo_root.join(canon_report::render::DEFAULT_REPORT_PATH));
 
-    Args { check, out, repo_root, git_root, learn_root }
+    Args {
+        check,
+        out,
+        repo_root,
+        git_root,
+        learn_root,
+    }
 }
 
 fn main() -> ExitCode {
     let args = parse_args();
     if let Err(found) = canon_store::storage::require_current_progress_db(&args.repo_root) {
-        eprintln!("canon-report: {}", canon_store::tier::progress_renamed_text(&found));
+        eprintln!(
+            "canon-report: {}",
+            canon_store::tier::progress_renamed_text(&found)
+        );
         return ExitCode::from(2);
     }
     let progress_db = args.repo_root.join(canon_store::storage::PROGRESS_DB);
-    let inputs = ReportInputs::new(args.repo_root, Roots::new(args.git_root, args.learn_root).with_progress_db(Some(progress_db)));
+    let inputs = ReportInputs::new(
+        args.repo_root,
+        Roots::new(args.git_root, args.learn_root).with_progress_db(Some(progress_db)),
+    );
 
     if args.check {
         match check_report(&inputs, &args.out) {
             Ok(outcome) => {
                 eprintln!("{}", outcome.message(&args.out));
-                ExitCode::from(u8::try_from(outcome.exit_code()).expect("check exit code is 0 or 1"))
+                ExitCode::from(
+                    u8::try_from(outcome.exit_code()).expect("check exit code is 0 or 1"),
+                )
             }
             Err(e) => {
                 eprintln!("canon-report --check: {e}");

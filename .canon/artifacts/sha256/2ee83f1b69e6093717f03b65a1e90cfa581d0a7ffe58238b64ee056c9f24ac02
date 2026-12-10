@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="4" skipped="0" failures="1" errors="0" uuid="b8ee72b3-44d1-44df-965b-e736debaccfe" timestamp="2026-12-08T19:59:18.840+00:00" time="318.065">
+    <testsuite name="canon-cli::ledger_migrate" tests="2" skipped="0" errors="0" failures="0">
+        <testcase name="ledger_migrate_02_evidence_add_is_refused_and_writes_nothing" classname="canon-cli::ledger_migrate" timestamp="2026-12-08T19:59:18.866+00:00" time="6.430"/>
+        <testcase name="ledger_migrate_01_read_commands_warn_and_point_at_migrate" classname="canon-cli::ledger_migrate" timestamp="2026-12-08T19:59:18.866+00:00" time="28.961"/>
+    </testsuite>
+    <testsuite name="canon-cli::input" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="every_spec_example_document_writes_what_its_flags_write" classname="canon-cli::input" timestamp="2026-12-08T19:59:18.866+00:00" time="174.292"/>
+    </testsuite>
+    <testsuite name="canon-cli::conformance" tests="1" skipped="0" errors="0" failures="1">
+        <testcase name="conformance_corpus_replays" classname="canon-cli::conformance" timestamp="2026-12-08T19:59:18.866+00:00" time="318.029">
+            <failure message="thread &apos;conformance_corpus_replays&apos; (1046623) panicked at crates/canon-cli/tests/conformance.rs:657:5" type="test failure with exit code 101">thread &apos;conformance_corpus_replays&apos; (1046623) panicked at crates/canon-cli/tests/conformance.rs:657:5:
+conformance: 2 failure(s) across 117 case(s)
+
+── case `migrate-pointer-brief-and-config`: 0.17 D6: `canon migrate` on a repo whose corpus already sits in .canon/specs: an external openspec change whose proposal.md holds the Approved: line 0.16 recorded gets a canon pointer brief (Source: + that line) and the proposal is not edited; the openspec source stays because a change is left under it; skills.providers comes from the install lock; the missing canon .gitignore lines are added; the index is rebuilt. `canon status` then reads the approval from the canon brief, and a second run writes nothing
+step 7 (`canon migrate`): stdout differs from expected/7.out (sentences left out)
+--- expected
++++ actual
+@@ -1,2 +1,2 @@
+ canon migrate: plan:
+-left: 1 `canon changes create` c-checkout planDigest sha256:936a9aaf2c959a6d49e3dad8e2cf971709f9e565acacd235bc58e232fc6ca94b --commit --plan-digest=sha256:936a9aaf2c959a6d49e3dad8e2cf971709f9e565acacd235bc58e232fc6ca94b
++left: 1 `canon changes create` c-checkout planDigest sha256:cb5bd6fe2e51815d026660be724cfc381bf07564daa947dca28468266c6f70d1 --commit --plan-digest=sha256:cb5bd6fe2e51815d026660be724cfc381bf07564daa947dca28468266c6f70d1
+
+
+── case `policy-approve-and-advisory`: `canon init`&apos;s starter policy is unapproved: `canon gate check` and `canon status` print a `policy not approved` advisory naming `canon policy approve` (exit 1: a fresh init has no scenario, subject or evidence for the gate to examine, so it is `unverifiable`, never clean); `canon policy approve --by &lt;who&gt; --note &lt;text&gt;` writes .canon/policy.approval.json directly (exit 0), after which the advisory is gone (the gate is still `unverifiable`)
+step 4 (`canon policy approve --approver alice --note reviewed the starter policy`): stdout differs from expected/4.out (sentences left out)
+--- expected
++++ actual
+@@ -1,2 +1,2 @@
+-canon policy approve: .canon/policy.yaml (sha256:076af60280df4e80953b952ebf6dd911c2f3ff72f69e2c4972554f0673c990f1) approved by `alice`
++canon policy approve: .canon/policy.yaml (sha256:45e30c0f957dbad21b061a833ddddd00b20c81dcc3ea29f0256cb0eab2238c85) approved by `alice`
+ next: canon subjects create --id &lt;id&gt; --domain &lt;domain&gt; --title &quot;&lt;title&gt;&quot; --actor &lt;unit&gt; --session &lt;session&gt;
+
+
+
+If the new output is an intended contract change, re-bless with `conformance/regenerate.sh` and name the change in the release notes.
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</failure>
+            <system-out>
+running 1 test
+test conformance_corpus_replays has been running for over 60 seconds
+test conformance_corpus_replays ... FAILED
+
+failures:
+
+failures:
+    conformance_corpus_replays
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 317.84s
+
+</system-out>
+            <system-err>
+thread &apos;conformance_corpus_replays&apos; (1046623) panicked at crates/canon-cli/tests/conformance.rs:657:5:
+conformance: 2 failure(s) across 117 case(s)
+
+── case `migrate-pointer-brief-and-config`: 0.17 D6: `canon migrate` on a repo whose corpus already sits in .canon/specs: an external openspec change whose proposal.md holds the Approved: line 0.16 recorded gets a canon pointer brief (Source: + that line) and the proposal is not edited; the openspec source stays because a change is left under it; skills.providers comes from the install lock; the missing canon .gitignore lines are added; the index is rebuilt. `canon status` then reads the approval from the canon brief, and a second run writes nothing
+step 7 (`canon migrate`): stdout differs from expected/7.out (sentences left out)
+--- expected
++++ actual
+@@ -1,2 +1,2 @@
+ canon migrate: plan:
+-left: 1 `canon changes create` c-checkout planDigest sha256:936a9aaf2c959a6d49e3dad8e2cf971709f9e565acacd235bc58e232fc6ca94b --commit --plan-digest=sha256:936a9aaf2c959a6d49e3dad8e2cf971709f9e565acacd235bc58e232fc6ca94b
++left: 1 `canon changes create` c-checkout planDigest sha256:cb5bd6fe2e51815d026660be724cfc381bf07564daa947dca28468266c6f70d1 --commit --plan-digest=sha256:cb5bd6fe2e51815d026660be724cfc381bf07564daa947dca28468266c6f70d1
+
+
+── case `policy-approve-and-advisory`: `canon init`&apos;s starter policy is unapproved: `canon gate check` and `canon status` print a `policy not approved` advisory naming `canon policy approve` (exit 1: a fresh init has no scenario, subject or evidence for the gate to examine, so it is `unverifiable`, never clean); `canon policy approve --by &lt;who&gt; --note &lt;text&gt;` writes .canon/policy.approval.json directly (exit 0), after which the advisory is gone (the gate is still `unverifiable`)
+step 4 (`canon policy approve --approver alice --note reviewed the starter policy`): stdout differs from expected/4.out (sentences left out)
+--- expected
++++ actual
+@@ -1,2 +1,2 @@
+-canon policy approve: .canon/policy.yaml (sha256:076af60280df4e80953b952ebf6dd911c2f3ff72f69e2c4972554f0673c990f1) approved by `alice`
++canon policy approve: .canon/policy.yaml (sha256:45e30c0f957dbad21b061a833ddddd00b20c81dcc3ea29f0256cb0eab2238c85) approved by `alice`
+ next: canon subjects create --id &lt;id&gt; --domain &lt;domain&gt; --title &quot;&lt;title&gt;&quot; --actor &lt;unit&gt; --session &lt;session&gt;
+
+
+
+If the new output is an intended contract change, re-bless with `conformance/regenerate.sh` and name the change in the release notes.
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+        </testcase>
+    </testsuite>
+</testsuites>

@@ -1,5 +1,7 @@
 # Surface — m-meta
 
+> Research record, values not updated
+
 **Vendor paths**: `vendors/mattpocock-skills/docs/`, `vendors/mattpocock-skills/GLOSSARY.md`, `vendors/mattpocock-skills/SCOPE.md`, `vendors/mattpocock-skills/.out-of-scope/`, `vendors/mattpocock-skills/.changeset/`, `vendors/mattpocock-skills/scripts/`, `vendors/mattpocock-skills/_vendor_agents/`, `vendors/mattpocock-skills/_vendor_claude-plugin/`, `vendors/mattpocock-skills/_vendor_CLAUDE.md`, `vendors/mattpocock-skills/package.json`, `vendors/mattpocock-skills/CHANGELOG.md`
 
 **Scale**: ~60 files in the audited surface, including 9 out-of-scope records, 16 changeset entries, distribution metadata, scripts, documentation, and release history.

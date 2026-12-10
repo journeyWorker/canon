@@ -23,20 +23,39 @@ use super::{samples_authoring, samples_evidence, samples_reads};
 
 /// The options of a document, then its operands.
 pub fn arguments(doc: &Value) -> Vec<&Value> {
-    doc["options"].as_array().into_iter().flatten().chain(doc["operands"].as_array().into_iter().flatten()).collect()
+    doc["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain(doc["operands"].as_array().into_iter().flatten())
+        .collect()
 }
 
 pub fn argument<'a>(doc: &'a Value, name: &str) -> Option<&'a Value> {
-    arguments(doc).into_iter().find(|argument| argument["name"] == name)
+    arguments(doc)
+        .into_iter()
+        .find(|argument| argument["name"] == name)
 }
 
 pub fn constraints(doc: &Value) -> Vec<Constraint> {
-    doc["constraints"].as_array().into_iter().flatten().map(constraint_of).collect()
+    doc["constraints"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(constraint_of)
+        .collect()
 }
 
 /// A `constraints` member read back as the typed rule.
 pub fn constraint_of(value: &Value) -> Constraint {
-    let strings = |member: &Value| member.as_array().map_or_default(|items| items.iter().filter_map(|item| item.as_str().map(str::to_string)).collect::<Vec<_>>());
+    let strings = |member: &Value| {
+        member.as_array().map_or_default(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_string))
+                .collect::<Vec<_>>()
+        })
+    };
     let rule = match value["rule"].as_str().unwrap_or_default() {
         "atLeastOne" => RuleKind::AtLeastOne,
         "exactlyOne" => RuleKind::ExactlyOne,
@@ -48,7 +67,14 @@ pub fn constraint_of(value: &Value) -> Constraint {
     Constraint {
         rule,
         names: strings(&value["names"]),
-        when: value.get("if").map(|when| When { name: when["name"].as_str().unwrap_or_default().to_string(), values: when.get("in").and_then(Value::as_array).cloned().unwrap_or_default() }),
+        when: value.get("if").map(|when| When {
+            name: when["name"].as_str().unwrap_or_default().to_string(),
+            values: when
+                .get("in")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default(),
+        }),
         targets: strings(&value["then"]),
         code: value["code"].as_str().map(str::to_string),
         help: value["help"].as_str().map(str::to_string),
@@ -58,12 +84,16 @@ pub fn constraint_of(value: &Value) -> Constraint {
 
 /// The code a violation of `rule` produces.
 pub fn code_of(rule: &Constraint) -> String {
-    rule.code.clone().unwrap_or_else(|| "INPUT_INVALID".to_string())
+    rule.code
+        .clone()
+        .unwrap_or_else(|| "INPUT_INVALID".to_string())
 }
 
 /// The example of a command a search starts from: the invocation that passes (without `canon` and `--json`).
 pub fn doc_example(doc: &Value) -> Vec<String> {
-    let line = doc["examples"][0].as_str().unwrap_or_else(|| panic!("`{}` has an example", doc["command"]));
+    let line = doc["examples"][0]
+        .as_str()
+        .unwrap_or_else(|| panic!("`{}` has an example", doc["command"]));
     let mut words = harness::words(line);
     assert_eq!(words.remove(0), "canon", "{line}");
     words.retain(|word| word != "--json");
@@ -83,7 +113,9 @@ pub struct Parsed {
 
 pub fn normal(argument: &Value, text: &str) -> Value {
     match argument["valueType"].as_str() {
-        Some("integer") => text.parse::<i64>().map_or_else(|_| json!(text), |number| json!(number)),
+        Some("integer") => text
+            .parse::<i64>()
+            .map_or_else(|_| json!(text), |number| json!(number)),
         _ => json!(text),
     }
 }
@@ -105,41 +137,77 @@ pub fn parse_call(doc: &Value, words: &[String]) -> Result<Parsed, String> {
             continue;
         }
         if !only_operands && word.starts_with('-') && word.len() > 1 {
-            let (name, inline) = match word.strip_prefix("--") {
-                Some(rest) => match rest.split_once('=') {
+            let (name, inline) = if let Some(rest) = word.strip_prefix("--") {
+                match rest.split_once('=') {
                     Some((name, value)) => (name.to_string(), Some(value.to_string())),
                     None => (rest.to_string(), None),
-                },
-                None => {
-                    let short = &word[1..];
-                    let found = doc["options"].as_array().into_iter().flatten().find(|option| option["short"] == short).ok_or_else(|| format!("the option `{word}` is not an option of `{}`", doc["command"]))?;
-                    (found["name"].as_str().unwrap_or_default().to_string(), None)
                 }
+            } else {
+                let short = &word[1..];
+                let found = doc["options"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|option| option["short"] == short)
+                    .ok_or_else(|| {
+                        format!(
+                            "the option `{word}` is not an option of `{}`",
+                            doc["command"]
+                        )
+                    })?;
+                (found["name"].as_str().unwrap_or_default().to_string(), None)
             };
-            let option = doc["options"].as_array().into_iter().flatten().find(|option| option["name"] == name.as_str()).ok_or_else(|| format!("`--{name}` is not an option of `{}`", doc["command"]))?;
+            let option = doc["options"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|option| option["name"] == name.as_str())
+                .ok_or_else(|| format!("`--{name}` is not an option of `{}`", doc["command"]))?;
             let valueless = matches!(option["valueType"].as_str(), Some("switch" | "count"));
             if valueless {
-                parsed.given.entry(name.clone()).or_default().push(json!(true));
-                parsed.text.entry(name).or_default().push("true".to_string());
+                parsed
+                    .given
+                    .entry(name.clone())
+                    .or_default()
+                    .push(json!(true));
+                parsed
+                    .text
+                    .entry(name)
+                    .or_default()
+                    .push("true".to_string());
             } else {
-                let value = match inline {
-                    Some(value) => value,
-                    None => {
-                        let value = words.get(at).ok_or_else(|| format!("`--{name}` has no value"))?.clone();
-                        at += 1;
-                        value
-                    }
+                let value = if let Some(value) = inline {
+                    value
+                } else {
+                    let value = words
+                        .get(at)
+                        .ok_or_else(|| format!("`--{name}` has no value"))?
+                        .clone();
+                    at += 1;
+                    value
                 };
-                parsed.given.entry(name.clone()).or_default().push(normal(option, &value));
+                parsed
+                    .given
+                    .entry(name.clone())
+                    .or_default()
+                    .push(normal(option, &value));
                 parsed.text.entry(name).or_default().push(value);
             }
         } else {
-            let operand = operands.get(operand_at.min(operands.len().saturating_sub(1))).ok_or_else(|| format!("`{word}` is an operand and `{}` takes none", doc["command"]))?;
+            let operand = operands
+                .get(operand_at.min(operands.len().saturating_sub(1)))
+                .ok_or_else(|| {
+                    format!("`{word}` is an operand and `{}` takes none", doc["command"])
+                })?;
             let name = operand["name"].as_str().unwrap_or_default().to_string();
             if operand["variadic"] != true {
                 operand_at += 1;
             }
-            parsed.given.entry(name.clone()).or_default().push(normal(operand, word));
+            parsed
+                .given
+                .entry(name.clone())
+                .or_default()
+                .push(normal(operand, word));
             parsed.text.entry(name).or_default().push(word.clone());
         }
     }
@@ -153,7 +221,14 @@ pub fn parse_call(doc: &Value, words: &[String]) -> Result<Parsed, String> {
 pub fn sample(doc: &Value, example: &[String], argument: &Value) -> String {
     let name = argument["name"].as_str().unwrap_or_default();
     let path = doc["command"].as_str().unwrap_or_default();
-    if let Some(value) = SAMPLES.iter().chain(samples_evidence::SAMPLES).chain(samples_authoring::SAMPLES).chain(samples_reads::SAMPLES).find(|(command, argument, _)| *command == path && *argument == name).map(|(_, _, value)| (*value).to_string()) {
+    if let Some(value) = SAMPLES
+        .iter()
+        .chain(samples_evidence::SAMPLES)
+        .chain(samples_authoring::SAMPLES)
+        .chain(samples_reads::SAMPLES)
+        .find(|(command, argument, _)| *command == path && *argument == name)
+        .map(|(_, _, value)| (*value).to_string())
+    {
         return value;
     }
     if let Ok(parsed) = parse_call(doc, example) {
@@ -183,7 +258,9 @@ pub fn sample(doc: &Value, example: &[String], argument: &Value) -> String {
         "NAME@VERSION" => "reviewer@v1",
         "PATH_OR_EFFECT" => "effect:cache",
         "DIR" | "FILE" | "PATH" => "sample.txt",
-        "DIGEST" | "PLAN_DIGEST" => "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "DIGEST" | "PLAN_DIGEST" => {
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
         _ => "",
     };
     if !by_name.is_empty() {
@@ -205,20 +282,35 @@ const SAMPLES: &[(&str, &str, &str)] = &[
     ("reviews change", "upstream-ref", "HEAD"),
     ("reviews change", "original-spec-ref", "HEAD"),
     ("schema", "error", "INPUT_INVALID"),
-    ("briefs approve", "digest", "add-login=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+    (
+        "briefs approve",
+        "digest",
+        "add-login=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    ),
     ("schema", "warning", "OLD_LAYOUT_FOUND"),
 ];
 
 /// A value of `argument` that is not in `excluded` (an enum's other member, a string that is none of them).
-pub fn other_value(doc: &Value, example: &[String], argument: &Value, excluded: &BTreeSet<String>) -> Option<String> {
+pub fn other_value(
+    doc: &Value,
+    example: &[String],
+    argument: &Value,
+    excluded: &BTreeSet<String>,
+) -> Option<String> {
     if let Some(members) = argument["possibleValues"].as_array() {
-        return members.iter().filter_map(Value::as_str).find(|member| !excluded.contains(*member)).map(str::to_string);
+        return members
+            .iter()
+            .filter_map(Value::as_str)
+            .find(|member| !excluded.contains(*member))
+            .map(str::to_string);
     }
     let first = sample(doc, example, argument);
     if !excluded.contains(&first) {
         return Some(first);
     }
-    (0..).map(|n| format!("{first}{n}")).find(|candidate| !excluded.contains(candidate))
+    (0..u64::MAX)
+        .map(|n| format!("{first}{n}"))
+        .find(|candidate| !excluded.contains(candidate))
 }
 
 // ---------------------------------------------------------------------------------------------- the solver
@@ -252,16 +344,36 @@ pub struct Found {
 }
 
 pub fn names_of(rules: &[Constraint]) -> BTreeSet<String> {
-    rules.iter().flat_map(|rule| rule.members().into_iter().map(str::to_string)).collect()
+    rules
+        .iter()
+        .flat_map(|rule| rule.members().into_iter().map(str::to_string))
+        .collect()
 }
 
 /// The values a name may take in a search: each value an `in` list names, and one value no list names.
-pub fn candidates(doc: &Value, example: &[String], rules: &[Constraint], name: &str) -> Vec<String> {
-    let Some(argument) = argument(doc, name) else { return vec![] };
+pub fn candidates(
+    doc: &Value,
+    example: &[String],
+    rules: &[Constraint],
+    name: &str,
+) -> Vec<String> {
+    let Some(argument) = argument(doc, name) else {
+        return vec![];
+    };
     if matches!(argument["valueType"].as_str(), Some("switch")) {
         return vec!["true".to_string()];
     }
-    let listed: BTreeSet<String> = rules.iter().filter_map(|rule| rule.when.as_ref()).filter(|when| when.name == name).flat_map(|when| when.values.iter()).map(|value| value.as_str().map_or_else(|| value.to_string(), str::to_string)).collect();
+    let listed: BTreeSet<String> = rules
+        .iter()
+        .filter_map(|rule| rule.when.as_ref())
+        .filter(|when| when.name == name)
+        .flat_map(|when| when.values.iter())
+        .map(|value| {
+            value
+                .as_str()
+                .map_or_else(|| value.to_string(), str::to_string)
+        })
+        .collect();
     if listed.is_empty() {
         return vec![sample(doc, example, argument)];
     }
@@ -278,7 +390,16 @@ fn given_of(doc: &Value, chosen: &BTreeMap<String, State>) -> Given {
         .filter_map(|(name, state)| match state {
             State::Absent => None,
             State::Given(text) => {
-                let value = argument(doc, name).map_or_else(|| json!(text), |argument| if argument["valueType"] == "switch" { json!(true) } else { normal(argument, text) });
+                let value = argument(doc, name).map_or_else(
+                    || json!(text),
+                    |argument| {
+                        if argument["valueType"] == "switch" {
+                            json!(true)
+                        } else {
+                            normal(argument, text)
+                        }
+                    },
+                );
                 Some((name.clone(), vec![value]))
             }
         })
@@ -287,7 +408,11 @@ fn given_of(doc: &Value, chosen: &BTreeMap<String, State>) -> Given {
 
 /// Whether `given` exercises the rule: it holds its `if`, or names enough of its `names`.
 pub fn exercised(rule: &Constraint, given: &Given) -> bool {
-    let named = rule.names.iter().filter(|name| given.contains_key(*name)).count();
+    let named = rule
+        .names
+        .iter()
+        .filter(|name| given.contains_key(*name))
+        .count();
     match rule.rule {
         RuleKind::AtLeastOne | RuleKind::ExactlyOne | RuleKind::AtMostOne => named >= 1,
         RuleKind::Requires | RuleKind::Forbids => {
@@ -295,7 +420,15 @@ pub fn exercised(rule: &Constraint, given: &Given) -> bool {
             match (given.get(&when.name), &when.values) {
                 (None, _) => false,
                 (Some(_), wanted) if wanted.is_empty() => true,
-                (Some(values), wanted) => values.iter().any(|value| wanted.iter().any(|candidate| candidate == value || candidate.as_str().zip(value.as_str()).is_some_and(|(a, b)| a == b))),
+                (Some(values), wanted) => values.iter().any(|value| {
+                    wanted.iter().any(|candidate| {
+                        candidate == value
+                            || candidate
+                                .as_str()
+                                .zip(value.as_str())
+                                .is_some_and(|(a, b)| a == b)
+                    })
+                }),
             }
         }
     }
@@ -305,12 +438,20 @@ pub fn exercised(rule: &Constraint, given: &Given) -> bool {
 /// together with the arguments the command cannot do without (`required`). The smallest wins.
 pub fn solve(doc: &Value, example: &[String], rules: &[Constraint], goal: Goal) -> Option<Found> {
     let names: Vec<String> = names_of(rules).into_iter().collect();
-    let forced: Vec<String> = arguments(doc).into_iter().filter(|argument| argument["required"] == true).filter_map(|argument| argument["name"].as_str().map(str::to_string)).collect();
+    let forced: Vec<String> = arguments(doc)
+        .into_iter()
+        .filter(|argument| argument["required"] == true)
+        .filter_map(|argument| argument["name"].as_str().map(str::to_string))
+        .collect();
     let options: Vec<Vec<State>> = names
         .iter()
         .map(|name| {
             let mut states = vec![State::Absent];
-            states.extend(candidates(doc, example, rules, name).into_iter().map(State::Given));
+            states.extend(
+                candidates(doc, example, rules, name)
+                    .into_iter()
+                    .map(State::Given),
+            );
             if forced.contains(name) {
                 states.remove(0);
             }
@@ -335,8 +476,14 @@ pub fn solve(doc: &Value, example: &[String], rules: &[Constraint], goal: Goal) 
         };
         if fits {
             let others: Vec<usize> = match goal {
-                Goal::Violate(target) => broken.iter().copied().filter(|at| *at != target).collect(),
-                Goal::Both(a, b) => broken.iter().copied().filter(|at| *at != a && *at != b).collect(),
+                Goal::Violate(target) => {
+                    broken.iter().copied().filter(|at| *at != target).collect()
+                }
+                Goal::Both(a, b) => broken
+                    .iter()
+                    .copied()
+                    .filter(|at| *at != a && *at != b)
+                    .collect(),
                 Goal::Satisfy(_) => Vec::new(),
             };
             let rank = others.len() * 1000 + size;
@@ -348,7 +495,13 @@ pub fn solve(doc: &Value, example: &[String], rules: &[Constraint], goal: Goal) 
                         State::Given(text) => Some((name.clone(), vec![text.clone()])),
                     })
                     .collect();
-                best = Some((rank, Found { assignment, also_breaks: others }));
+                best = Some((
+                    rank,
+                    Found {
+                        assignment,
+                        also_breaks: others,
+                    },
+                ));
             }
         }
         // The next set.
@@ -375,7 +528,10 @@ pub const MOST_PAIRS: usize = 8;
 /// The pairs of rules the sweep of `atip.checkorder.07` visits in one command, in the document's order: each rule against the later ones of
 /// another code, until [`MOST_PAIRS`] of them have a call. `ask` answers the call of a pair (`None`: no call breaks both); the result lists
 /// every pair visited with its answer.
-pub fn walk_pairs<T>(rules: &[Constraint], mut ask: impl FnMut(usize, usize) -> Option<T>) -> Vec<((usize, usize), Option<T>)> {
+pub fn walk_pairs<T>(
+    rules: &[Constraint],
+    mut ask: impl FnMut(usize, usize) -> Option<T>,
+) -> Vec<((usize, usize), Option<T>)> {
     let mut visited = Vec::new();
     let mut chosen = 0;
     for first in 0..rules.len() {
@@ -397,9 +553,15 @@ pub fn walk_pairs<T>(rules: &[Constraint], mut ask: impl FnMut(usize, usize) -> 
 /// The call of a search with every required argument the search did not name, as the passing `example` gives it: the rules say which
 /// arguments break them, and a call must still be whole for the stateless stage to reach them.
 pub fn complete(doc: &Value, example: &[String], mut found: Found) -> Found {
-    let passing = parse_call(doc, example).unwrap_or_else(|problem| panic!("`{}`: {problem}", doc["command"])).text;
+    let passing = parse_call(doc, example)
+        .unwrap_or_else(|problem| panic!("`{}`: {problem}", doc["command"]))
+        .text;
     for (name, values) in passing {
-        if arguments(doc).into_iter().any(|argument| argument["required"] == true && argument["name"] != "json" && argument["name"] == name.as_str()) {
+        if arguments(doc).into_iter().any(|argument| {
+            argument["required"] == true
+                && argument["name"] != "json"
+                && argument["name"] == name.as_str()
+        }) {
             found.assignment.entry(name).or_insert(values);
         }
     }

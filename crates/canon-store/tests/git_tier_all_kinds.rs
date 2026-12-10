@@ -24,22 +24,46 @@ fn every_well_formed_fixture_round_trips_through_git_tier() {
     let mut wrote = 0;
     for kind in RecordKind::ALL {
         let path = fixtures_dir().join(format!("{}.json", kind.as_str()));
-        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("reading fixture {}: {e}", path.display()));
+        let bytes = std::fs::read(&path)
+            .unwrap_or_else(|e| panic!("reading fixture {}: {e}", path.display()));
         let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         let raw = RawRecord(json.clone());
 
-        let receipt = tier.write(&RawWrite(raw)).unwrap_or_else(|e| panic!("writing {} fixture: {e}", kind.as_str()));
+        let receipt = tier
+            .write(&RawWrite(raw))
+            .unwrap_or_else(|e| panic!("writing {} fixture: {e}", kind.as_str()));
         assert_eq!(receipt.kind, kind);
         assert!(!receipt.deduped);
         wrote += 1;
 
-        let result = tier.read(&TierQuery::kind(kind)).unwrap_or_else(|e| panic!("reading {} back: {e}", kind.as_str()));
-        assert!(result.violations.is_empty(), "{}: unexpected violations {:?}", kind.as_str(), result.violations);
-        assert_eq!(result.records.len(), 1, "{}: expected exactly one record back", kind.as_str());
-        assert_eq!(result.records[0].0, json, "{}: round-tripped content must equal what was written", kind.as_str());
+        let result = tier
+            .read(&TierQuery::kind(kind))
+            .unwrap_or_else(|e| panic!("reading {} back: {e}", kind.as_str()));
+        assert!(
+            result.violations.is_empty(),
+            "{}: unexpected violations {:?}",
+            kind.as_str(),
+            result.violations
+        );
+        assert_eq!(
+            result.records.len(),
+            1,
+            "{}: expected exactly one record back",
+            kind.as_str()
+        );
+        assert_eq!(
+            result.records[0].0,
+            json,
+            "{}: round-tripped content must equal what was written",
+            kind.as_str()
+        );
     }
 
-    assert_eq!(wrote, RecordKind::ALL.len(), "every RecordKind::ALL kind must have been exercised");
+    assert_eq!(
+        wrote,
+        RecordKind::ALL.len(),
+        "every RecordKind::ALL kind must have been exercised"
+    );
 }
 
 #[test]
@@ -49,11 +73,25 @@ fn every_kind_lands_one_directory_level_below_the_root_with_no_area() {
 
     for kind in RecordKind::ALL {
         let path = fixtures_dir().join(format!("{}.json", kind.as_str()));
-        let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         let receipt = tier.write(&RawWrite(RawRecord(json))).unwrap();
-        assert!(!receipt.location.contains("area="), "{}: location {:?} must have no area level (R1)", kind.as_str(), receipt.location);
-        assert_eq!(std::path::Path::new(&receipt.location).components().count(), 2, "{}: `kind=<kind>/<name>.json`, {:?}", kind.as_str(), receipt.location);
-        assert!(receipt.location.starts_with(&format!("kind={}/", kind.as_str())));
+        assert!(
+            !receipt.location.contains("area="),
+            "{}: location {:?} must have no area level (R1)",
+            kind.as_str(),
+            receipt.location
+        );
+        assert_eq!(
+            std::path::Path::new(&receipt.location).components().count(),
+            2,
+            "{}: `kind=<kind>/<name>.json`, {:?}",
+            kind.as_str(),
+            receipt.location
+        );
+        assert!(receipt
+            .location
+            .starts_with(&format!("kind={}/", kind.as_str())));
     }
 }
 
@@ -82,19 +120,33 @@ fn a_finding_whose_round_reviewed_a_worktree_round_trips_through_git_tier() {
         "summary": "round 8 reviewed a working tree that was never committed"
     });
 
-    let receipt = tier.write(&RawWrite(RawRecord(json.clone()))).expect("a finding with no reviewed_sha must be storable");
+    let receipt = tier
+        .write(&RawWrite(RawRecord(json.clone())))
+        .expect("a finding with no reviewed_sha must be storable");
     assert_eq!(receipt.kind, RecordKind::Finding);
     assert!(
         receipt.location.contains("s42-close-the-open-loops_8_10_"),
         "the natural key is change-keyed, never sha-keyed: {}",
         receipt.location
     );
-    assert!(!receipt.location.contains("/area="), "a finding is never area-scoped");
+    assert!(
+        !receipt.location.contains("/area="),
+        "a finding is never area-scoped"
+    );
 
-    let result = tier.read(&TierQuery::kind(RecordKind::Finding)).expect("reading the finding back");
-    assert!(result.violations.is_empty(), "unexpected violations {:?}", result.violations);
+    let result = tier
+        .read(&TierQuery::kind(RecordKind::Finding))
+        .expect("reading the finding back");
+    assert!(
+        result.violations.is_empty(),
+        "unexpected violations {:?}",
+        result.violations
+    );
     assert_eq!(result.records.len(), 1);
-    assert_eq!(result.records[0].0, json, "round-tripped content must equal what was written");
+    assert_eq!(
+        result.records[0].0, json,
+        "round-tripped content must equal what was written"
+    );
 }
 
 /// review.add.04: the pin is part of a review's identity. Two reviews of
@@ -122,21 +174,60 @@ fn reviews_of_one_scenario_at_two_pins_are_two_stored_records() {
     let second = review_at("0d1e2f3a4b5c");
 
     let first_key = canon_store::partition::resolve_partition(RecordKind::Review, &first).unwrap();
-    let second_key = canon_store::partition::resolve_partition(RecordKind::Review, &second).unwrap();
-    assert_eq!(first_key.natural_key, "root_scenario_world.place-lock.01", "project, tag and scenario joined; the pin is not part of the name (R2)");
-    assert_eq!(first_key.natural_key, second_key.natural_key, "the pin left the name: two pins are two records under ONE key prefix");
+    let second_key =
+        canon_store::partition::resolve_partition(RecordKind::Review, &second).unwrap();
+    assert_eq!(
+        first_key.natural_key, "root_scenario_world.place-lock.01",
+        "project, tag and scenario joined; the pin is not part of the name (R2)"
+    );
+    assert_eq!(
+        first_key.natural_key, second_key.natural_key,
+        "the pin left the name: two pins are two records under ONE key prefix"
+    );
 
     let first_receipt = tier.write(&RawWrite(RawRecord(first.clone()))).unwrap();
     let second_receipt = tier.write(&RawWrite(RawRecord(second.clone()))).unwrap();
-    assert!(first_receipt.location.contains(&format!("{}_", first_key.natural_key)), "{}", first_receipt.location);
-    assert!(second_receipt.location.contains(&format!("{}_", second_key.natural_key)), "{}", second_receipt.location);
-    assert_ne!(first_receipt.digest, second_receipt.digest, "the body digest is what tells the two pins apart");
-    assert_ne!(first_receipt.location, second_receipt.location, "two attestations are two files");
-    assert!(dir.path().join(&first_receipt.location).is_file() && dir.path().join(&second_receipt.location).is_file());
+    assert!(
+        first_receipt
+            .location
+            .contains(&format!("{}_", first_key.natural_key)),
+        "{}",
+        first_receipt.location
+    );
+    assert!(
+        second_receipt
+            .location
+            .contains(&format!("{}_", second_key.natural_key)),
+        "{}",
+        second_receipt.location
+    );
+    assert_ne!(
+        first_receipt.digest, second_receipt.digest,
+        "the body digest is what tells the two pins apart"
+    );
+    assert_ne!(
+        first_receipt.location, second_receipt.location,
+        "two attestations are two files"
+    );
+    assert!(
+        dir.path().join(&first_receipt.location).is_file()
+            && dir.path().join(&second_receipt.location).is_file()
+    );
 
-    let result = tier.read(&TierQuery::kind(RecordKind::Review)).expect("reading the reviews back");
-    assert!(result.violations.is_empty(), "unexpected violations {:?}", result.violations);
-    let mut read: Vec<serde_json::Value> = result.records.into_iter().map(|record| record.0).collect();
+    let result = tier
+        .read(&TierQuery::kind(RecordKind::Review))
+        .expect("reading the reviews back");
+    assert!(
+        result.violations.is_empty(),
+        "unexpected violations {:?}",
+        result.violations
+    );
+    let mut read: Vec<serde_json::Value> =
+        result.records.into_iter().map(|record| record.0).collect();
     read.sort_by(|a, b| a["pin"].as_str().cmp(&b["pin"].as_str()));
-    assert_eq!(read, vec![second, first], "both committed records read back unchanged");
+    assert_eq!(
+        read,
+        vec![second, first],
+        "both committed records read back unchanged"
+    );
 }

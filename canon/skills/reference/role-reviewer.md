@@ -389,6 +389,12 @@ brief as an independent reviewer, in a session of your own, never the planner's 
 canon reviews brief add-login --actor reviewer-1 --session reviewer-session --round 1 --verdict revise --digest add-login=sha256:0123456789abcdef
 ```
 
+Check the brief's frontmatter `touches` (0.53) against what the brief says: it lists `deletion` for anything it deletes or retires
+that users used, `contact` for any message, mail or public post to a person, `hands` for a step only the owner can do, and `money`
+for a paid service or payment. A value the brief needs and `touches` lacks, or a `touches: []` on a brief that has one, is a
+`blocker`: canon cannot verify the declaration, so a wrong `touches` lets a brief past the delegation's `untouched` scope. A
+`delegation:` entry with `untouched` refuses a brief with no `touches` at all.
+
 Record every defect with `canon findings create --change add-login --review <review id> --round 1 --seq <k> --severity <s>`
 (`--introduced-unknown` for a new blocker or should-fix). The `review id` is in the output. Severity follows your priority:
 

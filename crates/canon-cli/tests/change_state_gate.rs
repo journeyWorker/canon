@@ -11,8 +11,9 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use canon_model::{
-    Actor, Change, ChangeDecision, ChangeId, ChangeState, ChangeStatus, Envelope, EvidenceRecord, EvidenceVerdict, Finding, FindingSeverity, ProjectId, RecordKind, RoleId, ScenarioId, Sha, Subject, SubjectId,
-    SubjectStatus,
+    Actor, Change, ChangeDecision, ChangeId, ChangeState, ChangeStatus, Envelope, EvidenceRecord,
+    EvidenceVerdict, Finding, FindingSeverity, ProjectId, RecordKind, RoleId, ScenarioId, Sha,
+    Subject, SubjectId, SubjectStatus,
 };
 use canon_store::git_tier::GitTier;
 use canon_store::tier::Tier;
@@ -38,18 +39,38 @@ fn at(text: &str) -> DateTime<Utc> {
 
 fn git(repo: &Path, args: &[&str], date: Option<&str>) -> String {
     let mut command = Command::new("git");
-    command.args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]).args(args).current_dir(repo);
+    command
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(repo);
     if let Some(date) = date {
-        command.env("GIT_AUTHOR_DATE", date).env("GIT_COMMITTER_DATE", date);
+        command
+            .env("GIT_AUTHOR_DATE", date)
+            .env("GIT_COMMITTER_DATE", date);
     }
     let out = command.output().expect("git must be on PATH");
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
 fn commit(repo: &Path, message: &str, date: &str) {
     git(repo, &["add", "-A"], None);
-    git(repo, &["commit", "-q", "--allow-empty", "-m", message], Some(date));
+    git(
+        repo,
+        &["commit", "-q", "--allow-empty", "-m", message],
+        Some(date),
+    );
 }
 
 fn repo() -> TempDir {
@@ -62,7 +83,13 @@ fn repo() -> TempDir {
 }
 
 fn run(repo: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).current_dir(repo).env_remove("CANON_ROLE").env_remove("CANON_ACTOR").output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .current_dir(repo)
+        .env_remove("CANON_ROLE")
+        .env_remove("CANON_ACTOR")
+        .output()
+        .expect("spawn canon binary")
 }
 
 fn stdout(o: &Output) -> String {
@@ -82,13 +109,44 @@ fn actor(id: &str, role: &str) -> Actor {
 }
 
 fn seed_subject(repo: &Path, status: SubjectStatus, changes: &[&str]) {
-    let envelope = Envelope::new(1, RecordKind::Subject, at("2026-01-01T00:00:00Z"), actor("canon", "implementer"));
-    let subject = Subject::new(envelope, SubjectId::parse("demo-subject").unwrap(), "Seeded", "s", "dev", status, RoleId::parse("implementer").unwrap())
-        .with_change_ids(changes.iter().map(|c| ChangeId::parse(*c).unwrap()).collect());
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Subject,
+        at("2026-01-01T00:00:00Z"),
+        actor("canon", "implementer"),
+    );
+    let subject = Subject::new(
+        envelope,
+        SubjectId::parse("demo-subject").unwrap(),
+        "Seeded",
+        "s",
+        "dev",
+        status,
+        RoleId::parse("implementer").unwrap(),
+    )
+    .with_change_ids(
+        changes
+            .iter()
+            .map(|c| ChangeId::parse(*c).unwrap())
+            .collect(),
+    );
     ledger(repo).write(&subject).unwrap();
     for change in changes {
-        let envelope = Envelope::new(1, RecordKind::Change, at("2026-01-01T00:00:00Z"), actor("importer", "planner"));
-        ledger(repo).write(&Change::new(envelope, ChangeId::parse(*change).unwrap(), "Seeded", "why", ChangeStatus::InProgress)).unwrap();
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Change,
+            at("2026-01-01T00:00:00Z"),
+            actor("importer", "planner"),
+        );
+        ledger(repo)
+            .write(&Change::new(
+                envelope,
+                ChangeId::parse(*change).unwrap(),
+                "Seeded",
+                "why",
+                ChangeStatus::InProgress,
+            ))
+            .unwrap();
     }
 }
 
@@ -99,7 +157,11 @@ fn write_brief(repo: &Path, change: &str, text: &str) {
 }
 
 fn feature_brief(repo: &Path, change: &str) {
-    write_brief(repo, change, "## Why\n\nSeeded.\n\nApproved: Journey 2026-01-20T00:00:00Z — \"go\"\n");
+    write_brief(
+        repo,
+        change,
+        "## Why\n\nSeeded.\n\nApproved: Journey 2026-01-20T00:00:00Z — \"go\"\n",
+    );
 }
 
 fn chore_brief(approved: &str) -> String {
@@ -109,7 +171,9 @@ fn chore_brief(approved: &str) -> String {
 /// One scenario `id` (`<area>.<surface>.<nn>`) in project `demo`, owned by `demo-subject`, tagged with `flows`
 /// (`<change>.F1` values) and created at `created`.
 fn scenario(repo: &Path, id: &str, flows: &[&str], created: &str) {
-    let provenance = format!("# canon: {{\"schema\":1,\"at\":\"{created}\",\"actor\":{{\"agent_id\":\"canon\"}}}}");
+    let provenance = format!(
+        "# canon: {{\"schema\":1,\"at\":\"{created}\",\"actor\":{{\"agent_id\":\"canon\"}}}}"
+    );
     write_scenario(repo, id, flows, &provenance);
 }
 
@@ -130,8 +194,20 @@ fn write_scenario(repo: &Path, id: &str, flows: &[&str], provenance: &str) {
 }
 
 fn evidence(repo: &Path, scenario: &str, verdict: EvidenceVerdict, sha: Option<&str>) {
-    let envelope = Envelope::new(1, RecordKind::Evidence, at("2026-02-03T00:00:00Z"), actor("impl-agent", "implementer"));
-    let mut record = EvidenceRecord::new(envelope, None, Some(ScenarioId::parse(scenario).unwrap()), None, verdict).with_project_id(ProjectId::parse("demo").unwrap());
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Evidence,
+        at("2026-02-03T00:00:00Z"),
+        actor("impl-agent", "implementer"),
+    );
+    let mut record = EvidenceRecord::new(
+        envelope,
+        None,
+        Some(ScenarioId::parse(scenario).unwrap()),
+        None,
+        verdict,
+    )
+    .with_project_id(ProjectId::parse("demo").unwrap());
     if let Some(sha) = sha {
         record = record.with_evidence_sha(Sha::parse(sha).unwrap());
     }
@@ -139,45 +215,119 @@ fn evidence(repo: &Path, scenario: &str, verdict: EvidenceVerdict, sha: Option<&
 }
 
 fn review(repo: &Path, scenario: &str) {
-    let out = run(repo, &["reviews", "scenario", scenario, "--project", "demo", "--original-spec-ref", "specs/demo.feature", "--actor", "reviewer-2", "--role", "reviewer"]);
+    let out = run(
+        repo,
+        &[
+            "reviews",
+            "scenario",
+            scenario,
+            "--project",
+            "demo",
+            "--original-spec-ref",
+            "specs/demo.feature",
+            "--actor",
+            "reviewer-2",
+            "--role",
+            "reviewer",
+        ],
+    );
     assert!(out.status.success(), "review add: {}", stderr(&out));
 }
 
 fn blocker(repo: &Path, change: &str) {
-    let envelope = Envelope::new(1, RecordKind::Finding, at("2026-02-04T00:00:00Z"), actor("reviewer-2", "reviewer"));
-    ledger(repo).write(&Finding::new(envelope, ChangeId::parse(change).unwrap(), 1, 1, FindingSeverity::Blocker, "reviewer-2", "unbounded subprocess wait")).unwrap();
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Finding,
+        at("2026-02-04T00:00:00Z"),
+        actor("reviewer-2", "reviewer"),
+    );
+    ledger(repo)
+        .write(&Finding::new(
+            envelope,
+            ChangeId::parse(change).unwrap(),
+            1,
+            1,
+            FindingSeverity::Blocker,
+            "reviewer-2",
+            "unbounded subprocess wait",
+        ))
+        .unwrap();
 }
 
 /// A `change_state` record as `canon change defer|drop|reopen` writes it, at an explicit time.
 fn seed_state(repo: &Path, change: &str, state: ChangeDecision, when: &str) {
-    let envelope = Envelope::current(RecordKind::ChangeState, at(when), actor("someone", "planner"));
-    ledger(repo).write(&ChangeState::new(envelope, ChangeId::parse(change).unwrap(), state, "measured: the job is slower", vec!["https://example.com/pr/147".to_string()], "journey")).unwrap();
+    let envelope = Envelope::current(
+        RecordKind::ChangeState,
+        at(when),
+        actor("someone", "planner"),
+    );
+    ledger(repo)
+        .write(&ChangeState::new(
+            envelope,
+            ChangeId::parse(change).unwrap(),
+            state,
+            "measured: the job is slower",
+            vec!["https://example.com/pr/147".to_string()],
+            "journey",
+        ))
+        .unwrap();
 }
 
 fn json_of(o: &Output) -> Value {
-    serde_json::from_str(&stdout(o)).unwrap_or_else(|e| panic!("not JSON ({e}): {}{}", stdout(o), stderr(o)))
+    serde_json::from_str(&stdout(o))
+        .unwrap_or_else(|e| panic!("not JSON ({e}): {}{}", stdout(o), stderr(o)))
 }
 
 /// `(exit, violations as "class subject", advisories)` of `canon gate check --json`.
 fn gate(repo: &Path) -> (Option<i32>, Vec<String>, Vec<Value>) {
     let out = run(repo, &["gate", "check", "--json"]);
     let body = json_of(&out);
-    let violations = body["data"]["violations"].as_array().into_iter().flatten().map(|v| format!("{} {}", v["class"].as_str().unwrap_or_default(), v["subject"].as_str().unwrap_or_default())).collect();
-    let advisories = body["data"]["advisories"].as_array().cloned().unwrap_or_default();
+    let violations = body["data"]["violations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|v| {
+            format!(
+                "{} {}",
+                v["class"].as_str().unwrap_or_default(),
+                v["subject"].as_str().unwrap_or_default()
+            )
+        })
+        .collect();
+    let advisories = body["data"]["advisories"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     (out.status.code(), violations, advisories)
 }
 
 fn closed_lines(advisories: &[Value]) -> Vec<String> {
-    advisories.iter().filter(|a| a["kind"] == "closed_change").flat_map(|a| a["items"].as_array().cloned().unwrap_or_default()).map(|v| v.as_str().unwrap().to_string()).collect()
+    advisories
+        .iter()
+        .filter(|a| a["kind"] == "closed_change")
+        .flat_map(|a| a["items"].as_array().cloned().unwrap_or_default())
+        .map(|v| v.as_str().unwrap().to_string())
+        .collect()
 }
 
 fn status_subject(repo: &Path) -> Value {
     let body = json_of(&run(repo, &["status", "--json"]));
-    body["data"]["subjects"].as_array().unwrap().iter().find(|s| s["id"] == "demo-subject").unwrap_or_else(|| panic!("no demo-subject: {body}")).clone()
+    body["data"]["subjects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "demo-subject")
+        .unwrap_or_else(|| panic!("no demo-subject: {body}"))
+        .clone()
 }
 
 fn set_aside_ids(subject: &Value) -> Vec<String> {
-    subject["setAsideScenarios"].as_array().into_iter().flatten().map(|s| s["scenario"].as_str().unwrap().to_string()).collect()
+    subject["setAsideScenarios"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| s["scenario"].as_str().unwrap().to_string())
+        .collect()
 }
 
 /// A verifying subject that adopted `c-live` (one evidenced, reviewed scenario) and `c-gone`, whose brief was committed at [`BRIEF_AT`].
@@ -209,27 +359,58 @@ fn change_drop_09_a_closed_change_stops_turning_gate_check_red_and_stops_being_a
     review(r, "world.live.01");
 
     let (code, violations, _) = gate(r);
-    assert_eq!(code, Some(1), "the approved chore asks for evidence again and a change review: {violations:?}");
+    assert_eq!(
+        code,
+        Some(1),
+        "the approved chore asks for evidence again and a change review: {violations:?}"
+    );
 
     seed_state(r, "bump-client", ChangeDecision::Deferred, CLOSED_AT);
     let (code, violations, advisories) = gate(r);
-    assert_eq!(code, Some(0), "a deferred chore asks for nothing: {violations:?}");
-    assert!(closed_lines(&advisories).iter().any(|l| l.contains("`bump-client`")), "{advisories:?}");
+    assert_eq!(
+        code,
+        Some(0),
+        "a deferred chore asks for nothing: {violations:?}"
+    );
+    assert!(
+        closed_lines(&advisories)
+            .iter()
+            .any(|l| l.contains("`bump-client`")),
+        "{advisories:?}"
+    );
     let subject = status_subject(r);
-    assert_eq!(subject["setAsideChanges"][0]["change"], "bump-client", "{subject}");
+    assert_eq!(
+        subject["setAsideChanges"][0]["change"], "bump-client",
+        "{subject}"
+    );
     assert_eq!(subject["setAsideChanges"][0]["state"], "deferred");
-    assert!(subject["red"].as_array().is_none_or(Vec::is_empty), "the shipped subject is not red: {subject}");
+    assert!(
+        subject["red"].as_array().is_none_or(Vec::is_empty),
+        "the shipped subject is not red: {subject}"
+    );
     let text = stdout(&run(r, &["status"]));
     assert!(text.contains("canon changes reopen bump-client"), "{text}");
-    assert!(!text.contains("canon reviews change bump-client"), "no step asks for the deferred chore: {text}");
+    assert!(
+        !text.contains("canon reviews change bump-client"),
+        "no step asks for the deferred chore: {text}"
+    );
 
-    seed_state(r, "bump-client", ChangeDecision::Reopened, "2026-02-12T00:00:00Z");
+    seed_state(
+        r,
+        "bump-client",
+        ChangeDecision::Reopened,
+        "2026-02-12T00:00:00Z",
+    );
     let (_, _, advisories) = gate(r);
     assert!(closed_lines(&advisories).is_empty(), "{advisories:?}");
     // The earlier approval predates the reopen, so it is not an approval: the human approves again, then the chore is asked for.
     write_brief(r, "bump-client", &chore_brief("2026-02-13T00:00:00Z"));
     let (code, violations, _) = gate(r);
-    assert_eq!(code, Some(1), "a reopened and approved-again change is asked for again: {violations:?}");
+    assert_eq!(
+        code,
+        Some(1),
+        "a reopened and approved-again change is asked for again: {violations:?}"
+    );
 
     // The ship guard asked for the chore while it was approved and unreviewed; the deferral takes it out, and the shipped subject reopens.
     let dir = repo();
@@ -242,18 +423,42 @@ fn change_drop_09_a_closed_change_stops_turning_gate_check_red_and_stops_being_a
     evidence(r, "world.live.01", EvidenceVerdict::Faithful, None);
     review(r, "world.live.01");
     let refused = run(r, &["subjects", "move", "demo-subject", "--to", "shipped"]);
-    assert!(!refused.status.success() && stderr(&refused).contains("bump-client"), "the ship guard asks for the chore: {}", stderr(&refused));
+    assert!(
+        !refused.status.success() && stderr(&refused).contains("bump-client"),
+        "the ship guard asks for the chore: {}",
+        stderr(&refused)
+    );
     seed_state(r, "bump-client", ChangeDecision::Deferred, CLOSED_AT);
     let shipped = run(r, &["subjects", "move", "demo-subject", "--to", "shipped"]);
-    assert!(shipped.status.success() && !stderr(&shipped).contains("bump-client"), "the ship guard no longer asks: {}", stderr(&shipped));
-    let reopened = run(r, &["subjects", "move", "demo-subject", "--to", "verifying", "--reason", "follow-up"]);
-    assert!(reopened.status.success() && !stderr(&reopened).contains("bump-client"), "the reopen guard does not ask for it: {}", stderr(&reopened));
+    assert!(
+        shipped.status.success() && !stderr(&shipped).contains("bump-client"),
+        "the ship guard no longer asks: {}",
+        stderr(&shipped)
+    );
+    let reopened = run(
+        r,
+        &[
+            "subjects",
+            "move",
+            "demo-subject",
+            "--to",
+            "verifying",
+            "--reason",
+            "follow-up",
+        ],
+    );
+    assert!(
+        reopened.status.success() && !stderr(&reopened).contains("bump-client"),
+        "the reopen guard does not ask for it: {}",
+        stderr(&reopened)
+    );
 }
 
 /// change.drop.10: the scenarios only a closed change made are set aside, `status` and `gate check` say so, and the
 /// closed change's open blocker finding stays on record but no longer blocks.
 #[test]
-fn change_drop_10_the_scenarios_only_a_closed_change_made_are_set_aside_and_its_blocker_does_not_block() {
+fn change_drop_10_the_scenarios_only_a_closed_change_made_are_set_aside_and_its_blocker_does_not_block(
+) {
     let dir = two_changes();
     let r = dir.path();
     scenario(r, "world.gone.01", &["c-gone.F1"], IN_WINDOW);
@@ -261,32 +466,63 @@ fn change_drop_10_the_scenarios_only_a_closed_change_made_are_set_aside_and_its_
 
     let (code, violations, _) = gate(r);
     assert_eq!(code, Some(1));
-    assert!(violations.iter().any(|v| v.starts_with("uncovered-cell") && v.contains("world.gone.01")), "{violations:?}");
-    assert!(violations.iter().any(|v| v.starts_with("open-blocker")), "{violations:?}");
+    assert!(
+        violations
+            .iter()
+            .any(|v| v.starts_with("uncovered-cell") && v.contains("world.gone.01")),
+        "{violations:?}"
+    );
+    assert!(
+        violations.iter().any(|v| v.starts_with("open-blocker")),
+        "{violations:?}"
+    );
 
     seed_state(r, "c-gone", ChangeDecision::Dropped, CLOSED_AT);
     let (code, violations, advisories) = gate(r);
     assert_eq!(code, Some(0), "{violations:?}");
     let lines = closed_lines(&advisories);
-    assert!(lines.iter().any(|l| l.contains("`world.gone.01`")), "{lines:?}");
+    assert!(
+        lines.iter().any(|l| l.contains("`world.gone.01`")),
+        "{lines:?}"
+    );
     let subject = status_subject(r);
     assert_eq!(set_aside_ids(&subject), ["world.gone.01"], "{subject}");
     assert_eq!(subject["setAsideChanges"][0]["change"], "c-gone");
     assert_eq!(subject["setAsideChanges"][0]["state"], "dropped");
     assert_eq!(subject["setAsideChanges"][0]["approver"], "journey");
-    assert_eq!(subject["setAsideChanges"][0]["refs"][0], "https://example.com/pr/147");
-    assert_eq!(subject["scenarios"], 1, "only the live scenario is counted: {subject}");
+    assert_eq!(
+        subject["setAsideChanges"][0]["refs"][0],
+        "https://example.com/pr/147"
+    );
+    assert_eq!(
+        subject["scenarios"], 1,
+        "only the live scenario is counted: {subject}"
+    );
     assert_eq!(subject["openBlockers"], 0, "{subject}");
-    let findings = json_of(&run(r, &["findings", "list", "--change", "c-gone", "--json"]));
-    assert_eq!(findings["data"]["items"].as_array().map(Vec::len), Some(1), "the finding stays on record: {findings}");
+    let findings = json_of(&run(
+        r,
+        &["findings", "list", "--change", "c-gone", "--json"],
+    ));
+    assert_eq!(
+        findings["data"]["items"].as_array().map(Vec::len),
+        Some(1),
+        "the finding stays on record: {findings}"
+    );
 
     let body = json_of(&run(r, &["status", "--json"]));
-    assert_eq!(body["data"]["statusVersion"].as_u64().or(body["data"]["status_version"].as_u64()), Some(4), "statusVersion stays 4");
+    assert_eq!(
+        body["data"]["statusVersion"]
+            .as_u64()
+            .or(body["data"]["status_version"].as_u64()),
+        Some(4),
+        "statusVersion stays 4"
+    );
 }
 
 /// change.drop.11: a set-aside scenario's divergent verdict and its stale evidence no longer turn `gate check` red.
 #[test]
-fn change_drop_11_a_set_aside_scenarios_stale_evidence_and_divergent_verdict_do_not_turn_gate_check_red() {
+fn change_drop_11_a_set_aside_scenarios_stale_evidence_and_divergent_verdict_do_not_turn_gate_check_red(
+) {
     let dir = two_changes();
     let r = dir.path();
     // Two surfaces (`diverged`, `gone`): a scenario file holds one surface, so the two scenarios do not share a file.
@@ -302,20 +538,36 @@ fn change_drop_11_a_set_aside_scenarios_stale_evidence_and_divergent_verdict_do_
         commit(r, &format!("code {n}"), "2026-02-03T12:00:00Z");
     }
     let (_, violations, _) = gate(r);
-    assert!(violations.iter().any(|v| v.starts_with("uncovered-cell") && v.contains("world.diverged.01")), "the divergent verdict turns it red while the change is open: {violations:?}");
-    assert!(violations.iter().any(|v| v.starts_with("stale-evidence") && v.contains("world.gone.01")), "the stale evidence turns it red: {violations:?}");
+    assert!(
+        violations
+            .iter()
+            .any(|v| v.starts_with("uncovered-cell") && v.contains("world.diverged.01")),
+        "the divergent verdict turns it red while the change is open: {violations:?}"
+    );
+    assert!(
+        violations
+            .iter()
+            .any(|v| v.starts_with("stale-evidence") && v.contains("world.gone.01")),
+        "the stale evidence turns it red: {violations:?}"
+    );
 
     seed_state(r, "c-gone", ChangeDecision::Deferred, CLOSED_AT);
     let (code, violations, _) = gate(r);
     assert_eq!(code, Some(0), "{violations:?}");
-    assert!(violations.iter().all(|v| !v.contains("world.gone") && !v.contains("world.diverged")), "{violations:?}");
+    assert!(
+        violations
+            .iter()
+            .all(|v| !v.contains("world.gone") && !v.contains("world.diverged")),
+        "{violations:?}"
+    );
 }
 
 /// change.drop.12 (failure path): what another change requires stays required, a scenario tagged for a closed and
 /// an open change stays required, so does an untagged one, and `status`, `gate check` and `subject move` set aside
 /// the same scenarios. A subject whose every scenario is set aside is refused at ship like one with none.
 #[test]
-fn change_drop_12_what_another_change_requires_stays_required_and_the_readers_set_aside_the_same_scenarios() {
+fn change_drop_12_what_another_change_requires_stays_required_and_the_readers_set_aside_the_same_scenarios(
+) {
     let dir = two_changes();
     let r = dir.path();
     scenario(r, "world.gone.01", &["c-gone.F1"], IN_WINDOW);
@@ -327,18 +579,35 @@ fn change_drop_12_what_another_change_requires_stays_required_and_the_readers_se
     let (code, violations, advisories) = gate(r);
     assert_eq!(code, Some(1));
     for required in ["world.mixed.01", "world.untagged.01", "world.other.01"] {
-        assert!(violations.iter().any(|v| v.contains(required)), "{required} stays required: {violations:?}");
+        assert!(
+            violations.iter().any(|v| v.contains(required)),
+            "{required} stays required: {violations:?}"
+        );
     }
-    assert!(violations.iter().all(|v| !v.contains("world.gone.01")), "{violations:?}");
+    assert!(
+        violations.iter().all(|v| !v.contains("world.gone.01")),
+        "{violations:?}"
+    );
 
     let subject = status_subject(r);
     assert_eq!(set_aside_ids(&subject), ["world.gone.01"], "{subject}");
-    let from_gate: Vec<String> = closed_lines(&advisories).into_iter().filter(|l| l.starts_with("scenario ")).collect();
-    assert!(from_gate.len() == 1 && from_gate[0].contains("world.gone.01"), "{from_gate:?}");
+    let from_gate: Vec<String> = closed_lines(&advisories)
+        .into_iter()
+        .filter(|l| l.starts_with("scenario "))
+        .collect();
+    assert!(
+        from_gate.len() == 1 && from_gate[0].contains("world.gone.01"),
+        "{from_gate:?}"
+    );
     let moved = run(r, &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert_eq!(moved.status.code(), Some(2), "{}", stderr(&moved));
     let err = stderr(&moved);
-    assert!(err.contains("world.untagged.01") && err.contains("world.mixed.01") && !err.contains("world.gone.01"), "the ship guard reads the same set: {err}");
+    assert!(
+        err.contains("world.untagged.01")
+            && err.contains("world.mixed.01")
+            && !err.contains("world.gone.01"),
+        "the ship guard reads the same set: {err}"
+    );
 
     // Every scenario the subject owns was made by the closed change: ship is refused like an empty subject.
     let all = repo();
@@ -350,7 +619,12 @@ fn change_drop_12_what_another_change_requires_stays_required_and_the_readers_se
     seed_state(a, "c-gone", ChangeDecision::Dropped, CLOSED_AT);
     let moved = run(a, &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert_eq!(moved.status.code(), Some(2), "{}", stderr(&moved));
-    assert!(stderr(&moved).contains("SUBJECT_APPROVAL_REQUIRED") && stderr(&moved).contains("`@subject:demo-subject`"), "{}", stderr(&moved));
+    assert!(
+        stderr(&moved).contains("SUBJECT_APPROVAL_REQUIRED")
+            && stderr(&moved).contains("`@subject:demo-subject`"),
+        "{}",
+        stderr(&moved)
+    );
 }
 
 /// change.drop.13 (failure path): a closed change's tag on a scenario older than the change, or made after it was
@@ -366,12 +640,26 @@ fn change_drop_13_a_tag_on_a_scenario_outside_the_window_is_ignored_and_reported
 
     let (code, violations, advisories) = gate(r);
     assert_eq!(code, Some(1));
-    assert!(violations.iter().any(|v| v.contains("world.old.01")) && violations.iter().any(|v| v.contains("world.late.01")), "both stay required: {violations:?}");
+    assert!(
+        violations.iter().any(|v| v.contains("world.old.01"))
+            && violations.iter().any(|v| v.contains("world.late.01")),
+        "both stay required: {violations:?}"
+    );
     let lines = closed_lines(&advisories);
     for id in ["world.old.01", "world.late.01"] {
-        assert!(lines.iter().any(|l| l.contains(id) && l.contains("outside_window") && l.contains("c-gone")), "{id} is listed: {lines:?}");
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains(id) && l.contains("outside_window") && l.contains("c-gone")),
+            "{id} is listed: {lines:?}"
+        );
     }
-    assert!(lines.iter().all(|l| !(l.contains("world.gone.01") && l.contains("ignored"))), "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .all(|l| !(l.contains("world.gone.01") && l.contains("ignored"))),
+        "{lines:?}"
+    );
     assert_eq!(set_aside_ids(&status_subject(r)), ["world.gone.01"]);
 
     // A scenario with no creation time cannot be shown to be the closed change's: it stays required and its tag is reported. (Its file has no
@@ -383,8 +671,16 @@ fn change_drop_13_a_tag_on_a_scenario_outside_the_window_is_ignored_and_reported
     let (code, violations, advisories) = gate(r);
     assert_eq!(code, Some(1), "{violations:?}");
     let lines = closed_lines(&advisories);
-    assert!(lines.iter().any(|l| l.contains("world.nodate.01") && l.contains("no_creation_time") && l.contains("c-gone")), "{lines:?}");
-    assert!(set_aside_ids(&status_subject(r)).is_empty(), "nothing is set aside for it");
+    assert!(
+        lines.iter().any(|l| l.contains("world.nodate.01")
+            && l.contains("no_creation_time")
+            && l.contains("c-gone")),
+        "{lines:?}"
+    );
+    assert!(
+        set_aside_ids(&status_subject(r)).is_empty(),
+        "nothing is set aside for it"
+    );
 }
 
 /// change.drop.14: a fresh full clone reads the same set aside, runs `inventory sync` and has a green `gate check`.
@@ -399,12 +695,26 @@ fn change_drop_14_a_fresh_full_clone_sets_aside_the_same_scenarios() {
     assert_eq!(original, ["world.gone.01"]);
 
     let clone = TempDir::new().unwrap();
-    git(clone.path(), &["clone", "-q", &format!("file://{}", r.display()), "."], None);
+    git(
+        clone.path(),
+        &["clone", "-q", &format!("file://{}", r.display()), "."],
+        None,
+    );
     let out = run(clone.path(), &["inventory", "sync", "--json"]);
-    assert_eq!(out.status.code(), Some(0), "{}{}", stdout(&out), stderr(&out));
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}{}",
+        stdout(&out),
+        stderr(&out)
+    );
     let (code, violations, _) = gate(clone.path());
     assert_eq!(code, Some(0), "{violations:?}");
-    assert_eq!(set_aside_ids(&status_subject(clone.path())), original, "the same set as the original work tree");
+    assert_eq!(
+        set_aside_ids(&status_subject(clone.path())),
+        original,
+        "the same set as the original work tree"
+    );
 }
 
 /// change.drop.15 (failure path): a shallow clone cannot read when the brief was added, so it sets nothing aside,
@@ -420,19 +730,51 @@ fn change_drop_15_a_shallow_clone_sets_nothing_aside_and_says_the_history_is_una
     commit(r, "one more", "2026-02-12T00:00:00Z");
 
     let clone = TempDir::new().unwrap();
-    git(clone.path(), &["clone", "-q", "--depth", "1", &format!("file://{}", r.display()), "."], None);
+    git(
+        clone.path(),
+        &[
+            "clone",
+            "-q",
+            "--depth",
+            "1",
+            &format!("file://{}", r.display()),
+            ".",
+        ],
+        None,
+    );
     let out = run(clone.path(), &["inventory", "sync", "--json"]);
-    assert_eq!(out.status.code(), Some(0), "{}{}", stdout(&out), stderr(&out));
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}{}",
+        stdout(&out),
+        stderr(&out)
+    );
     let (code, violations, advisories) = gate(clone.path());
     assert_eq!(code, Some(1), "the scenario stays required: {violations:?}");
-    assert!(violations.iter().any(|v| v.contains("world.gone.01")), "{violations:?}");
-    assert!(closed_lines(&advisories).iter().any(|l| l.contains("world.gone.01") && l.contains("history_unavailable")), "{advisories:?}");
+    assert!(
+        violations.iter().any(|v| v.contains("world.gone.01")),
+        "{violations:?}"
+    );
+    assert!(
+        closed_lines(&advisories)
+            .iter()
+            .any(|l| l.contains("world.gone.01") && l.contains("history_unavailable")),
+        "{advisories:?}"
+    );
     let body = json_of(&run(clone.path(), &["status", "--json"]));
-    let warned = body["meta"]["warnings"].as_array().into_iter().flatten().any(|w| w["code"] == "CHANGE_HISTORY_MISSING");
+    let warned = body["meta"]["warnings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|w| w["code"] == "CHANGE_HISTORY_MISSING");
     assert!(warned, "status says the history is unavailable: {body}");
     let subject = status_subject(clone.path());
     assert!(set_aside_ids(&subject).is_empty(), "{subject}");
-    assert_eq!(subject["setAsideChanges"][0]["change"], "c-gone", "the change-level fact needs no history: {subject}");
+    assert_eq!(
+        subject["setAsideChanges"][0]["change"], "c-gone",
+        "the change-level fact needs no history: {subject}"
+    );
 }
 
 /// change.drop.22: the first use's shape in a temporary repository, through the real commands: the shipped subject's
@@ -451,24 +793,91 @@ fn change_drop_22_a_deferred_chore_is_green_in_a_new_clone_and_red_again_after_a
     review(r, "world.live.01");
     assert_eq!(gate(r).0, Some(1), "the approved chore is asked for");
 
-    let out = run(r, &["changes", "defer", "bump-client", "--reason", "the offline job is too slow", "--ref", "https://example.com/pr/147", "--approver", "journey", "--json"]);
-    assert_eq!(out.status.code(), Some(0), "{}{}", stdout(&out), stderr(&out));
+    let out = run(
+        r,
+        &[
+            "changes",
+            "defer",
+            "bump-client",
+            "--reason",
+            "the offline job is too slow",
+            "--ref",
+            "https://example.com/pr/147",
+            "--approver",
+            "journey",
+            "--json",
+        ],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}{}",
+        stdout(&out),
+        stderr(&out)
+    );
     assert_eq!(json_of(&out)["data"]["state"], "deferred");
     let (code, violations, _) = gate(r);
     assert_eq!(code, Some(0), "{violations:?}");
 
     commit(r, "everything", "2026-02-11T00:00:00Z");
     let clone = TempDir::new().unwrap();
-    git(clone.path(), &["clone", "-q", &format!("file://{}", r.display()), "."], None);
-    assert_eq!(run(clone.path(), &["inventory", "sync", "--json"]).status.code(), Some(0));
-    assert_eq!(gate(clone.path()).0, Some(0), "a new clone reads the deferral");
-    let history = json_of(&run(clone.path(), &["query", "--kind", "change_state", "--history", "--json"]));
-    assert!(history.to_string().contains("the offline job is too slow"), "{history}");
+    git(
+        clone.path(),
+        &["clone", "-q", &format!("file://{}", r.display()), "."],
+        None,
+    );
+    assert_eq!(
+        run(clone.path(), &["inventory", "sync", "--json"])
+            .status
+            .code(),
+        Some(0)
+    );
+    assert_eq!(
+        gate(clone.path()).0,
+        Some(0),
+        "a new clone reads the deferral"
+    );
+    let history = json_of(&run(
+        clone.path(),
+        &["query", "--kind", "change_state", "--history", "--json"],
+    ));
+    assert!(
+        history.to_string().contains("the offline job is too slow"),
+        "{history}"
+    );
 
-    let out = run(r, &["changes", "reopen", "bump-client", "--reason", "owner picked the scope option", "--approver", "journey", "--json"]);
-    assert_eq!(out.status.code(), Some(0), "{}{}", stdout(&out), stderr(&out));
-    write_brief(r, "bump-client", &chore_brief(&(Utc::now() + Duration::hours(1)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true)));
-    assert_eq!(gate(r).0, Some(1), "reopened and approved again: the chore is asked for again");
+    let out = run(
+        r,
+        &[
+            "changes",
+            "reopen",
+            "bump-client",
+            "--reason",
+            "owner picked the scope option",
+            "--approver",
+            "journey",
+            "--json",
+        ],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}{}",
+        stdout(&out),
+        stderr(&out)
+    );
+    write_brief(
+        r,
+        "bump-client",
+        &chore_brief(
+            &(Utc::now() + Duration::hours(1)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        ),
+    );
+    assert_eq!(
+        gate(r).0,
+        Some(1),
+        "reopened and approved again: the chore is asked for again"
+    );
 }
 
 /// change.drop.23 (failure path): a tree without the change refuses `CHANGE_NOT_FOUND` and writes nothing; an agent
@@ -479,15 +888,49 @@ fn change_drop_23_a_tree_without_the_change_and_an_agent_without_the_humans_answ
     let r = dir.path();
     seed_subject(r, SubjectStatus::Shipped, &["bump-client"]);
     write_brief(r, "bump-client", &chore_brief("2026-02-05T00:00:00Z"));
-    let args = ["changes", "defer", "canon-0-41-ci-nextest", "--reason", "slow", "--ref", "x", "--approver", "journey", "--json"];
+    let args = [
+        "changes",
+        "defer",
+        "canon-0-41-ci-nextest",
+        "--reason",
+        "slow",
+        "--ref",
+        "x",
+        "--approver",
+        "journey",
+        "--json",
+    ];
     let out = run(r, &args);
     assert_eq!(out.status.code(), Some(2), "{}", stdout(&out));
     assert_eq!(json_of(&out)["error"]["code"], "CHANGE_NOT_FOUND");
-    assert!(!r.join(".canon/ledger/kind=change_state").exists(), "nothing was written");
+    assert!(
+        !r.join(".canon/ledger/kind=change_state").exists(),
+        "nothing was written"
+    );
 
-    let out = hermetic::canon().args(["changes", "defer", "bump-client", "--reason", "slow", "--ref", "x", "--approver", "journey", "--json"]).current_dir(r).env("CANON_ROLE", "implementer").env("CANON_ACTOR", "impl-1").output().unwrap();
+    let out = hermetic::canon()
+        .args([
+            "changes",
+            "defer",
+            "bump-client",
+            "--reason",
+            "slow",
+            "--ref",
+            "x",
+            "--approver",
+            "journey",
+            "--json",
+        ])
+        .current_dir(r)
+        .env("CANON_ROLE", "implementer")
+        .env("CANON_ACTOR", "impl-1")
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(2), "{}", stdout(&out));
     assert_eq!(json_of(&out)["error"]["code"], "ACTOR_DENIED");
-    assert!(!r.join(".canon/ledger/kind=change_state").exists(), "nothing was written");
+    assert!(
+        !r.join(".canon/ledger/kind=change_state").exists(),
+        "nothing was written"
+    );
     let _ = Duration::seconds(0);
 }

@@ -1,5 +1,7 @@
 # Surface — p-principles
 
+> Research record, values not updated
+
 **Vendor paths**: `vendors/cursor-plugins/pstack/skills/principle-*/SKILL.md`, `vendors/cursor-plugins/pstack/docs/guide/08-principles.md`, `vendors/cursor-plugins/pstack/_vendor_cursor-plugin/plugin.json`  
 **Scale**: 24 files / approximately 350 lines of Markdown and YAML frontmatter (24 principle packages were observed; the task description says 25, but the vendor index also states 24)  
 **Primary language(s)**: Markdown with YAML frontmatter  

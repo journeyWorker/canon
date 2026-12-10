@@ -104,12 +104,36 @@ pub fn registry() -> &'static [ArtifactAdapterEntry] {
     static OPENSPEC_TASK: OpenspecTaskAdapter = OpenspecTaskAdapter;
     static REVIEW: ReviewFlywheelAdapter = ReviewFlywheelAdapter;
     const REGISTRY: &[ArtifactAdapterEntry] = &[
-        ArtifactAdapterEntry { adapter: &DIVERGENCE, source_kind: ArtifactSourceKind::Path, native_verdict: false },
-        ArtifactAdapterEntry { adapter: &HANDOFF, source_kind: ArtifactSourceKind::Records, native_verdict: false },
-        ArtifactAdapterEntry { adapter: &LEDGER, source_kind: ArtifactSourceKind::Path, native_verdict: false },
-        ArtifactAdapterEntry { adapter: &OPENSPEC_TASK, source_kind: ArtifactSourceKind::Path, native_verdict: false },
-        ArtifactAdapterEntry { adapter: &REVIEW, source_kind: ArtifactSourceKind::Records, native_verdict: true },
-        ArtifactAdapterEntry { adapter: &DIVERGENCE_NATIVE, source_kind: ArtifactSourceKind::Records, native_verdict: true },
+        ArtifactAdapterEntry {
+            adapter: &DIVERGENCE,
+            source_kind: ArtifactSourceKind::Path,
+            native_verdict: false,
+        },
+        ArtifactAdapterEntry {
+            adapter: &HANDOFF,
+            source_kind: ArtifactSourceKind::Records,
+            native_verdict: false,
+        },
+        ArtifactAdapterEntry {
+            adapter: &LEDGER,
+            source_kind: ArtifactSourceKind::Path,
+            native_verdict: false,
+        },
+        ArtifactAdapterEntry {
+            adapter: &OPENSPEC_TASK,
+            source_kind: ArtifactSourceKind::Path,
+            native_verdict: false,
+        },
+        ArtifactAdapterEntry {
+            adapter: &REVIEW,
+            source_kind: ArtifactSourceKind::Records,
+            native_verdict: true,
+        },
+        ArtifactAdapterEntry {
+            adapter: &DIVERGENCE_NATIVE,
+            source_kind: ArtifactSourceKind::Records,
+            native_verdict: true,
+        },
     ];
     REGISTRY
 }
@@ -119,7 +143,9 @@ pub fn registry() -> &'static [ArtifactAdapterEntry] {
 /// (S4's own CLI subcommand is explicitly deferred past this
 /// foundation wave).
 pub fn find(adapter_id: &str) -> Option<&'static ArtifactAdapterEntry> {
-    registry().iter().find(|entry| entry.adapter_id() == adapter_id)
+    registry()
+        .iter()
+        .find(|entry| entry.adapter_id() == adapter_id)
 }
 
 /// One [`resolve_and_parse`] dispatch's result — either a completed
@@ -133,7 +159,10 @@ pub fn find(adapter_id: &str) -> Option<&'static ArtifactAdapterEntry> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ArtifactDispatchOutcome {
     Parsed(ArtifactParseOutcome),
-    UnsupportedSource { adapter_id: &'static str, reason: &'static str },
+    UnsupportedSource {
+        adapter_id: &'static str,
+        reason: &'static str,
+    },
 }
 
 /// One adapter's full resolve+parse pass over the artifact-adapter
@@ -152,7 +181,10 @@ pub enum ArtifactDispatchOutcome {
 /// directly, entirely outside this registry-scan seam), so it returns
 /// an explicit [`ArtifactDispatchOutcome::UnsupportedSource`] instead
 /// of a silently empty outcome.
-pub fn resolve_and_parse(entry: &ArtifactAdapterEntry, config: &ArtifactSourceConfig) -> ArtifactDispatchOutcome {
+pub fn resolve_and_parse(
+    entry: &ArtifactAdapterEntry,
+    config: &ArtifactSourceConfig,
+) -> ArtifactDispatchOutcome {
     if entry.source_kind == ArtifactSourceKind::Records {
         return ArtifactDispatchOutcome::UnsupportedSource {
             adapter_id: entry.adapter_id(),
@@ -199,7 +231,11 @@ mod tests {
         assert_eq!(handoff.source_kind, ArtifactSourceKind::Records);
         for id in ["divergence", "ledger", "openspec-task"] {
             let entry = find(id).unwrap_or_else(|| panic!("{id} registered"));
-            assert_eq!(entry.source_kind, ArtifactSourceKind::Path, "{id} must be tagged Path-source");
+            assert_eq!(
+                entry.source_kind,
+                ArtifactSourceKind::Path,
+                "{id} must be tagged Path-source"
+            );
         }
     }
 
@@ -207,8 +243,15 @@ mod tests {
     fn review_and_divergence_native_are_registered_records_kind_and_native_verdict() {
         for id in ["review", "divergence-native"] {
             let entry = find(id).unwrap_or_else(|| panic!("{id} registered"));
-            assert_eq!(entry.source_kind, ArtifactSourceKind::Records, "{id} must be tagged Records-source");
-            assert!(entry.native_verdict, "{id} must be tagged native_verdict: true");
+            assert_eq!(
+                entry.source_kind,
+                ArtifactSourceKind::Records,
+                "{id} must be tagged Records-source"
+            );
+            assert!(
+                entry.native_verdict,
+                "{id} must be tagged native_verdict: true"
+            );
         }
     }
 
@@ -216,7 +259,10 @@ mod tests {
     fn every_s4_adapter_is_tagged_native_verdict_false() {
         for id in ["divergence", "ledger", "openspec-task", "handoff"] {
             let entry = find(id).unwrap_or_else(|| panic!("{id} registered"));
-            assert!(!entry.native_verdict, "{id} must be tagged native_verdict: false");
+            assert!(
+                !entry.native_verdict,
+                "{id} must be tagged native_verdict: false"
+            );
         }
     }
 
@@ -263,8 +309,15 @@ mod tests {
     #[test]
     fn resolve_and_parse_is_empty_outcome_when_unconfigured() {
         static STUB: StubAdapter = StubAdapter;
-        let entry = ArtifactAdapterEntry { adapter: &STUB, source_kind: ArtifactSourceKind::Path, native_verdict: false };
+        let entry = ArtifactAdapterEntry {
+            adapter: &STUB,
+            source_kind: ArtifactSourceKind::Path,
+            native_verdict: false,
+        };
         let outcome = resolve_and_parse(&entry, &ArtifactSourceConfig::default());
-        assert_eq!(outcome, ArtifactDispatchOutcome::Parsed(ArtifactParseOutcome::empty()));
+        assert_eq!(
+            outcome,
+            ArtifactDispatchOutcome::Parsed(ArtifactParseOutcome::empty())
+        );
     }
 }

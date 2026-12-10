@@ -1,9 +1,9 @@
 //! `canon divergences` — the clap tree of the group.
 
+use super::PromoteArgs;
 use canon_model::{ProjectId, RoleId, ScenarioId};
 use chrono::{DateTime, Utc};
 use clap::{Args, Subcommand};
-use super::PromoteArgs;
 
 /// The flags of `divergences add`.
 #[derive(Debug, clap::Args)]

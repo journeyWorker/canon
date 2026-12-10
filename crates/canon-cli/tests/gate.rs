@@ -13,15 +13,20 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use canon_model::{
-    approval_payload_bytes, ApprovalPayload, Actor, Envelope, EvidenceApproval, EvidenceRecord, EvidenceVerdict, ProjectId, RawRecord, RecordKind, RoleId, RunId,
-    Sha, TaskId, APPROVAL_NAMESPACE,
+    approval_payload_bytes, Actor, ApprovalPayload, Envelope, EvidenceApproval, EvidenceRecord,
+    EvidenceVerdict, ProjectId, RawRecord, RecordKind, RoleId, RunId, Sha, TaskId,
+    APPROVAL_NAMESPACE,
 };
 use canon_store::git_tier::GitTier;
 use canon_store::tier::{RawWrite, Tier};
 use chrono::{Duration, Utc};
 
 fn run_canon(args: &[&str], cwd: &Path) -> Output {
-    hermetic::canon().args(args).current_dir(cwd).output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .current_dir(cwd)
+        .output()
+        .expect("spawn canon binary")
 }
 
 fn stdout(output: &Output) -> String {
@@ -33,23 +38,53 @@ fn stderr(output: &Output) -> String {
 }
 
 fn write_evidence(ledger_root: &Path, task_id: &str, role: &str, verdict: EvidenceVerdict) {
-    let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("it-agent", RoleId::parse(role).unwrap()));
-    let record = EvidenceRecord::new(envelope, Some(TaskId::parse(task_id).unwrap()), None, None, verdict);
-    GitTier::new(ledger_root).write(&record).expect("write evidence record");
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Evidence,
+        Utc::now(),
+        Actor::new("it-agent", RoleId::parse(role).unwrap()),
+    );
+    let record = EvidenceRecord::new(
+        envelope,
+        Some(TaskId::parse(task_id).unwrap()),
+        None,
+        None,
+        verdict,
+    );
+    GitTier::new(ledger_root)
+        .write(&record)
+        .expect("write evidence record");
 }
 
 /// The smallest `canon.yaml` a repo needs for `canon gate check` to run in it: without one the gate refuses (`CONFIG_REQUIRED`).
 /// Makes `repo` a git work tree with one commit, which every revision-bound
 /// write needs.
 fn git_seed(repo: &Path) {
-    for args in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "t"], &["config", "user.email", "t@example.com"], &["commit", "-q", "--allow-empty", "-m", "x"]] {
-        let out = Command::new("git").args(args).current_dir(repo).output().expect("spawn git");
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@example.com"],
+        &["commit", "-q", "--allow-empty", "-m", "x"],
+    ] {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("spawn git");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }
 
 fn write_canon_yaml(dir: &Path) {
-    std::fs::write(dir.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
+    std::fs::write(
+        dir.join("canon.yaml"),
+        "storage:\n  mode: local\n  attachments: git\n",
+    )
+    .unwrap();
 }
 
 // ── canon gate check ──
@@ -61,8 +96,15 @@ fn gate_check_on_an_empty_repo_is_unverifiable_not_clean() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path());
     let output = run_canon(&["gate", "check", "--repo", ".", "--json"], dir.path());
-    assert_eq!(output.status.code(), Some(1), "stdout: {}\nstderr: {}", stdout(&output), stderr(&output));
-    let body: serde_json::Value = serde_json::from_str(&stdout(&output)).expect("one JSON document");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {}\nstderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let body: serde_json::Value =
+        serde_json::from_str(&stdout(&output)).expect("one JSON document");
     assert_eq!(body["error"]["code"], "UNVERIFIABLE");
     assert_eq!(body["data"]["unverifiable"], true);
     assert_eq!(body["data"]["clean"], false);
@@ -78,14 +120,35 @@ fn gate_check_refuses_an_unparseable_canon_yaml() {
     std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: [local\n").unwrap();
     // Evidence at the default ledger path: the old fallback would read
     // it and gate green.
-    write_evidence(&dir.path().join(".canon/ledger"), "seed-change#1", "implementer", EvidenceVerdict::Faithful);
+    write_evidence(
+        &dir.path().join(".canon/ledger"),
+        "seed-change#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+    );
 
-    for verb in [&["gate", "check", "--repo", "."][..], &["gate", "promote", "--repo", "."][..]] {
+    for verb in [
+        &["gate", "check", "--repo", "."][..],
+        &["gate", "promote", "--repo", "."][..],
+    ] {
         let output = run_canon(verb, dir.path());
-        assert_eq!(output.status.code(), Some(2), "{verb:?}: stdout: {}\nstderr: {}", stdout(&output), stderr(&output));
-        assert!(stdout(&output).is_empty(), "{verb:?} must not report a gate result: {}", stdout(&output));
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{verb:?}: stdout: {}\nstderr: {}",
+            stdout(&output),
+            stderr(&output)
+        );
+        assert!(
+            stdout(&output).is_empty(),
+            "{verb:?} must not report a gate result: {}",
+            stdout(&output)
+        );
         let err = stderr(&output);
-        assert!(err.contains("canon.yaml"), "{verb:?} must name the file: {err}");
+        assert!(
+            err.contains("canon.yaml"),
+            "{verb:?} must name the file: {err}"
+        );
     }
 }
 
@@ -97,18 +160,37 @@ fn gate_check_names_the_file_of_a_schema_invalid_evidence_record() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path());
     let ledger_root = dir.path().join(".canon/ledger");
-    let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("it-agent", RoleId::parse("implementer").unwrap()));
-    let record = EvidenceRecord::new(envelope, Some(TaskId::parse("seed-change#1").unwrap()), None, None, EvidenceVerdict::Faithful);
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Evidence,
+        Utc::now(),
+        Actor::new("it-agent", RoleId::parse("implementer").unwrap()),
+    );
+    let record = EvidenceRecord::new(
+        envelope,
+        Some(TaskId::parse("seed-change#1").unwrap()),
+        None,
+        None,
+        EvidenceVerdict::Faithful,
+    );
     let mut body = serde_json::to_value(&record).unwrap();
     body["verdict"] = serde_json::json!("maybe");
-    let relative = canon_store::partition::expected_relative_path(RecordKind::Evidence, &body).unwrap();
+    let relative =
+        canon_store::partition::expected_relative_path(RecordKind::Evidence, &body).unwrap();
     std::fs::create_dir_all(ledger_root.join(&relative).parent().unwrap()).unwrap();
-    std::fs::write(ledger_root.join(&relative), serde_json::to_vec_pretty(&body).unwrap()).unwrap();
+    std::fs::write(
+        ledger_root.join(&relative),
+        serde_json::to_vec_pretty(&body).unwrap(),
+    )
+    .unwrap();
 
     let output = run_canon(&["gate", "check", "--repo", "."], dir.path());
     assert_eq!(output.status.code(), Some(1), "stderr: {}", stderr(&output));
     let text = stdout(&output);
-    assert!(text.contains(&format!("malformed-evidence {}", relative.display())), "{text}");
+    assert!(
+        text.contains(&format!("malformed-evidence {}", relative.display())),
+        "{text}"
+    );
     assert!(!text.contains("<candidate>"), "{text}");
 }
 
@@ -117,11 +199,25 @@ fn gate_check_exits_gate_red_on_a_seeded_uncovered_cell_violation() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path());
     std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
-    std::fs::write(dir.path().join(".canon/policy.yaml"), "risk_routing:\n  reviewer: true\n").unwrap();
-    write_evidence(&dir.path().join(".canon/ledger"), "seed-change#1", "implementer", EvidenceVerdict::Faithful);
+    std::fs::write(
+        dir.path().join(".canon/policy.yaml"),
+        "risk_routing:\n  reviewer: true\n",
+    )
+    .unwrap();
+    write_evidence(
+        &dir.path().join(".canon/ledger"),
+        "seed-change#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+    );
 
     let output = run_canon(&["gate", "check", "--repo", "."], dir.path());
-    assert_eq!(output.status.code(), Some(1), "an uncovered-cell violation must gate-red (exit 1); stdout: {}", stdout(&output));
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "an uncovered-cell violation must gate-red (exit 1); stdout: {}",
+        stdout(&output)
+    );
     let text = stdout(&output);
     assert!(text.contains("uncovered-cell"), "{text}");
     assert!(text.contains("seed-change#1"), "{text}");
@@ -135,16 +231,34 @@ fn gate_check_fails_on_an_unknown_top_level_policy_key() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path());
     std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
-    std::fs::write(dir.path().join(".canon/policy.yaml"), "trust_required:\n  test-run: agent\nspec_coverag:\n  require_evidence: true\n").unwrap();
+    std::fs::write(
+        dir.path().join(".canon/policy.yaml"),
+        "trust_required:\n  test-run: agent\nspec_coverag:\n  require_evidence: true\n",
+    )
+    .unwrap();
 
     let output = run_canon(&["gate", "check", "--repo", "."], dir.path());
-    assert_eq!(output.status.code(), Some(1), "stdout: {}\nstderr: {}", stdout(&output), stderr(&output));
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {}\nstderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
     let text = stdout(&output);
     assert!(text.contains("uncovered-cell spec_coverag"), "{text}");
 
-    std::fs::write(dir.path().join(".canon/policy.yaml"), "trust_required:\n  test-run: agent\nquery:\n  allow_sensitive: false\n").unwrap();
+    std::fs::write(
+        dir.path().join(".canon/policy.yaml"),
+        "trust_required:\n  test-run: agent\nquery:\n  allow_sensitive: false\n",
+    )
+    .unwrap();
     let output = run_canon(&["gate", "check", "--repo", "."], dir.path());
-    assert!(!stdout(&output).contains("uncovered-cell"), "known keys raise no violation; stdout: {}", stdout(&output));
+    assert!(
+        !stdout(&output).contains("uncovered-cell"),
+        "known keys raise no violation; stdout: {}",
+        stdout(&output)
+    );
 }
 
 #[test]
@@ -152,7 +266,11 @@ fn gate_check_release_flag_engages_release_trust_check_but_ordinary_run_stays_si
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path());
     std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
-    std::fs::write(dir.path().join(".canon/policy.yaml"), "trust_required:\n  p1: human\n").unwrap();
+    std::fs::write(
+        dir.path().join(".canon/policy.yaml"),
+        "trust_required:\n  p1: human\n",
+    )
+    .unwrap();
 
     // A `reviewed` record tagged class `p1` with no matching review
     // record: `TrustLadderCheck` reports `unreviewed-promotion` either
@@ -161,21 +279,48 @@ fn gate_check_release_flag_engages_release_trust_check_but_ordinary_run_stays_si
     // P3b); `class` stays a raw companion key (never migrated).
     let ledger_root = dir.path().join(".canon/ledger");
     std::fs::create_dir_all(&ledger_root).unwrap();
-    let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("it-agent", RoleId::parse("implementer").unwrap()));
-    let record = EvidenceRecord::new(envelope, Some(TaskId::parse("seed-change#1").unwrap()), None, None, EvidenceVerdict::Faithful).with_lifecycle(canon_model::TrustLifecycle::Reviewed);
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Evidence,
+        Utc::now(),
+        Actor::new("it-agent", RoleId::parse("implementer").unwrap()),
+    );
+    let record = EvidenceRecord::new(
+        envelope,
+        Some(TaskId::parse("seed-change#1").unwrap()),
+        None,
+        None,
+        EvidenceVerdict::Faithful,
+    )
+    .with_lifecycle(canon_model::TrustLifecycle::Reviewed);
     let mut body = serde_json::to_value(&record).unwrap();
-    body.as_object_mut().unwrap().insert("class".to_string(), serde_json::json!("p1"));
-    GitTier::new(&ledger_root).write(&canon_store::tier::RawWrite(canon_model::RawRecord(body))).unwrap();
+    body.as_object_mut()
+        .unwrap()
+        .insert("class".to_string(), serde_json::json!("p1"));
+    GitTier::new(&ledger_root)
+        .write(&canon_store::tier::RawWrite(canon_model::RawRecord(body)))
+        .unwrap();
 
     let ordinary = run_canon(&["gate", "check", "--repo", "."], dir.path());
-    assert_eq!(ordinary.status.code(), Some(1), "unreviewed-promotion alone still gate-reds an ordinary run");
+    assert_eq!(
+        ordinary.status.code(),
+        Some(1),
+        "unreviewed-promotion alone still gate-reds an ordinary run"
+    );
     assert!(stdout(&ordinary).contains("unreviewed-promotion"));
-    assert!(!stdout(&ordinary).contains("trust-below-required"), "ordinary (non-release) evaluation must never surface trust-below-required:\n{}", stdout(&ordinary));
+    assert!(
+        !stdout(&ordinary).contains("trust-below-required"),
+        "ordinary (non-release) evaluation must never surface trust-below-required:\n{}",
+        stdout(&ordinary)
+    );
 
     let release = run_canon(&["gate", "check", "--repo", ".", "--release"], dir.path());
     assert_eq!(release.status.code(), Some(1));
     let release_text = stdout(&release);
-    assert!(release_text.contains("unreviewed-promotion"), "TrustLadderCheck must still be present under --release:\n{release_text}");
+    assert!(
+        release_text.contains("unreviewed-promotion"),
+        "TrustLadderCheck must still be present under --release:\n{release_text}"
+    );
     assert!(
         release_text.lines().any(|line| line.trim_start().starts_with("trust-below-required seed-change#1")),
         "the release run must report trust-below-required for the seeded p1 record:\n{release_text}"
@@ -192,10 +337,23 @@ fn gate_check_release_flag_engages_release_trust_check_but_ordinary_run_stays_si
 #[test]
 fn gate_check_from_a_subdirectory_resolves_the_ancestor_repo_root() {
     let repo = tempfile::tempdir().unwrap();
-    std::fs::write(repo.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
+    std::fs::write(
+        repo.path().join("canon.yaml"),
+        "storage:\n  mode: local\n  attachments: git\n",
+    )
+    .unwrap();
     std::fs::create_dir_all(repo.path().join(".canon")).unwrap();
-    std::fs::write(repo.path().join(".canon/policy.yaml"), "risk_routing:\n  reviewer: true\n").unwrap();
-    write_evidence(&repo.path().join(".canon/ledger"), "seed-change#1", "implementer", EvidenceVerdict::Faithful);
+    std::fs::write(
+        repo.path().join(".canon/policy.yaml"),
+        "risk_routing:\n  reviewer: true\n",
+    )
+    .unwrap();
+    write_evidence(
+        &repo.path().join(".canon/ledger"),
+        "seed-change#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+    );
 
     let subdir = repo.path().join("nested").join("deep");
     std::fs::create_dir_all(&subdir).unwrap();
@@ -207,7 +365,11 @@ fn gate_check_from_a_subdirectory_resolves_the_ancestor_repo_root() {
         "canon gate check run from a subdirectory must still surface the repo ROOT's uncovered-cell violation; stdout: {}",
         stdout(&output)
     );
-    assert!(stdout(&output).contains("uncovered-cell"), "{}", stdout(&output));
+    assert!(
+        stdout(&output).contains("uncovered-cell"),
+        "{}",
+        stdout(&output)
+    );
 }
 // ── risk approval integration ──
 
@@ -242,11 +404,18 @@ impl RiskRepo {
                 .arg(key)
                 .output()
                 .expect("spawn ssh-keygen");
-            assert!(output.status.success(), "ssh-keygen failed: {}", String::from_utf8_lossy(&output.stderr));
+            assert!(
+                output.status.success(),
+                "ssh-keygen failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
         }
 
         git(root.path(), &["init", "-q"]);
-        git(root.path(), &["config", "user.email", "risk-integration@example.test"]);
+        git(
+            root.path(),
+            &["config", "user.email", "risk-integration@example.test"],
+        );
         git(root.path(), &["config", "user.name", "Risk Integration"]);
 
         write_canon_yaml(root.path());
@@ -266,23 +435,50 @@ impl RiskRepo {
         )
         .unwrap();
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(root.path().join(".canon/allowed_signers"), std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::fs::set_permissions(
+            root.path().join(".canon/allowed_signers"),
+            std::fs::Permissions::from_mode(0o600),
+        )
+        .unwrap();
         assert_eq!(
-            std::fs::metadata(root.path().join(".canon/allowed_signers")).unwrap().permissions().mode() & 0o777,
+            std::fs::metadata(root.path().join(".canon/allowed_signers"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
             0o600,
             "the verifier file must be owner-protected",
         );
 
         std::fs::write(root.path().join("docs/README.md"), "initial docs\n").unwrap();
-        std::fs::write(root.path().join("src/auth/login.rs"), "pub fn login() { /* initial */ }\n").unwrap();
-        std::fs::write(root.path().join("src/auth/password.rs"), "pub fn password() { /* initial */ }\n").unwrap();
+        std::fs::write(
+            root.path().join("src/auth/login.rs"),
+            "pub fn login() { /* initial */ }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.path().join("src/auth/password.rs"),
+            "pub fn password() { /* initial */ }\n",
+        )
+        .unwrap();
         git(root.path(), &["add", "."]);
         git(root.path(), &["commit", "-q", "-m", "initial"]);
         let initial_sha = git_text(root.path(), &["rev-parse", "HEAD"]);
 
-        std::fs::write(root.path().join("src/auth/login.rs"), "pub fn login() { /* hardened */ }\n").unwrap();
-        std::fs::write(root.path().join("src/auth/password.rs"), "pub fn password() { /* hardened */ }\n").unwrap();
-        git(root.path(), &["add", "src/auth/login.rs", "src/auth/password.rs"]);
+        std::fs::write(
+            root.path().join("src/auth/login.rs"),
+            "pub fn login() { /* hardened */ }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.path().join("src/auth/password.rs"),
+            "pub fn password() { /* hardened */ }\n",
+        )
+        .unwrap();
+        git(
+            root.path(),
+            &["add", "src/auth/login.rs", "src/auth/password.rs"],
+        );
         git(root.path(), &["commit", "-q", "-m", "auth change"]);
         let auth_sha = git_text(root.path(), &["rev-parse", "HEAD"]);
 
@@ -291,7 +487,15 @@ impl RiskRepo {
         git(root.path(), &["commit", "-q", "-m", "docs update"]);
         let docs_sha = git_text(root.path(), &["rev-parse", "HEAD"]);
 
-        Self { root, _key_dir: key_dir, alice, bob, initial_sha, auth_sha, docs_sha }
+        Self {
+            root,
+            _key_dir: key_dir,
+            alice,
+            bob,
+            initial_sha,
+            auth_sha,
+            docs_sha,
+        }
     }
 
     fn ledger(&self) -> PathBuf {
@@ -306,12 +510,32 @@ impl RiskRepo {
         run_canon(&["gate", "check", "--repo", "."], self.root.path())
     }
 
-    fn write_record(&self, stamp: Stamp<'_>, verdict: EvidenceVerdict, surface: Vec<String>, approvals: Vec<EvidenceApproval>) {
-        let Stamp { task, artifact, run_id, at } = stamp;
-        let approvals = if approvals.is_empty() { vec![None] } else { approvals.into_iter().map(Some).collect() };
+    fn write_record(
+        &self,
+        stamp: Stamp<'_>,
+        verdict: EvidenceVerdict,
+        surface: Vec<String>,
+        approvals: Vec<EvidenceApproval>,
+    ) {
+        let Stamp {
+            task,
+            artifact,
+            run_id,
+            at,
+        } = stamp;
+        let approvals = if approvals.is_empty() {
+            vec![None]
+        } else {
+            approvals.into_iter().map(Some).collect()
+        };
         for approval in approvals {
             let mut record = EvidenceRecord::new(
-                Envelope::new(1, RecordKind::Evidence, at, Actor::new("risk-test", RoleId::parse("implementer").unwrap())),
+                Envelope::new(
+                    1,
+                    RecordKind::Evidence,
+                    at,
+                    Actor::new("risk-test", RoleId::parse("implementer").unwrap()),
+                ),
                 Some(TaskId::parse(task).unwrap()),
                 None,
                 Some(run_id),
@@ -323,12 +547,25 @@ impl RiskRepo {
             if let Some(approval) = approval {
                 record = record.with_approval(approval);
             }
-            GitTier::new(self.ledger()).write(&record).expect("write risk evidence record");
+            GitTier::new(self.ledger())
+                .write(&record)
+                .expect("write risk evidence record");
         }
     }
 
-    fn approval(&self, signer: &str, key: &Path, stamp: Stamp<'_>, surface: &[String]) -> EvidenceApproval {
-        let Stamp { task: subject, artifact, run_id, at } = stamp;
+    fn approval(
+        &self,
+        signer: &str,
+        key: &Path,
+        stamp: Stamp<'_>,
+        surface: &[String],
+    ) -> EvidenceApproval {
+        let Stamp {
+            task: subject,
+            artifact,
+            run_id,
+            at,
+        } = stamp;
         let project = "risk-project";
         let effects: Vec<String> = Vec::new();
         let payload = approval_payload_bytes(&ApprovalPayload {
@@ -351,8 +588,13 @@ impl RiskRepo {
             .arg(payload_file.path())
             .output()
             .expect("spawn ssh-keygen signing");
-        assert!(output.status.success(), "ssh-keygen signing failed: {}", String::from_utf8_lossy(&output.stderr));
-        let signature = std::fs::read_to_string(format!("{}.sig", payload_file.path().display())).unwrap();
+        assert!(
+            output.status.success(),
+            "ssh-keygen signing failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let signature =
+            std::fs::read_to_string(format!("{}.sig", payload_file.path().display())).unwrap();
         EvidenceApproval {
             approver: signer.to_string(),
             role: RoleId::parse("human").unwrap(),
@@ -370,13 +612,33 @@ impl RiskRepo {
 }
 
 fn git(repo: &Path, args: &[&str]) {
-    let output = Command::new("git").args(["-C"]).arg(repo).args(args).output().expect("spawn git");
-    assert!(output.status.success(), "git {:?} failed: {}", args, String::from_utf8_lossy(&output.stderr));
+    let output = Command::new("git")
+        .args(["-C"])
+        .arg(repo)
+        .args(args)
+        .output()
+        .expect("spawn git");
+    assert!(
+        output.status.success(),
+        "git {:?} failed: {}",
+        args,
+        String::from_utf8_lossy(&output.stderr)
+    );
 }
 
 fn git_text(repo: &Path, args: &[&str]) -> String {
-    let output = Command::new("git").args(["-C"]).arg(repo).args(args).output().expect("spawn git");
-    assert!(output.status.success(), "git {:?} failed: {}", args, String::from_utf8_lossy(&output.stderr));
+    let output = Command::new("git")
+        .args(["-C"])
+        .arg(repo)
+        .args(args)
+        .output()
+        .expect("spawn git");
+    assert!(
+        output.status.success(),
+        "git {:?} failed: {}",
+        args,
+        String::from_utf8_lossy(&output.stderr)
+    );
     String::from_utf8(output.stdout).unwrap().trim().to_string()
 }
 
@@ -390,11 +652,28 @@ fn changed_paths(repo: &Path, sha: &str) -> Vec<String> {
     let output = Command::new("git")
         .args(["-C"])
         .arg(repo)
-        .args(["diff-tree", "--root", "--no-commit-id", "-r", "-m", "--no-renames", "--name-only", sha])
+        .args([
+            "diff-tree",
+            "--root",
+            "--no-commit-id",
+            "-r",
+            "-m",
+            "--no-renames",
+            "--name-only",
+            sha,
+        ])
         .output()
         .expect("spawn git");
-    assert!(output.status.success(), "git diff-tree failed: {}", String::from_utf8_lossy(&output.stderr));
-    let mut paths: Vec<String> = String::from_utf8(output.stdout).unwrap().lines().map(str::to_string).collect();
+    assert!(
+        output.status.success(),
+        "git diff-tree failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut paths: Vec<String> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect();
     paths.sort();
     paths.dedup();
     paths
@@ -418,48 +697,194 @@ fn risk_gate_rejects_zero_and_one_signer_then_accepts_two_distinct_ssh_signers()
     let signed_paths = normalized_for_signature(&paths);
 
     repo.reset_ledger();
-    repo.write_record(Stamp { task, artifact: &repo.auth_sha, run_id: run, at: Utc::now() }, EvidenceVerdict::Faithful, paths.clone(), Vec::new());
+    repo.write_record(
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: Utc::now(),
+        },
+        EvidenceVerdict::Faithful,
+        paths.clone(),
+        Vec::new(),
+    );
     let zero = repo.gate();
-    assert_eq!(zero.status.code(), Some(1), "zero approvals must gate-red: {}", stdout(&zero));
-    assert!(stdout(&zero).contains("uncovered-cell"), "{}", stdout(&zero));
+    assert_eq!(
+        zero.status.code(),
+        Some(1),
+        "zero approvals must gate-red: {}",
+        stdout(&zero)
+    );
+    assert!(
+        stdout(&zero).contains("uncovered-cell"),
+        "{}",
+        stdout(&zero)
+    );
 
     repo.reset_ledger();
     let one_at = Utc::now();
-    let alice = repo.approval("alice", &repo.alice, Stamp { task, artifact: &repo.auth_sha, run_id: run, at: one_at }, &signed_paths);
-    repo.write_record(Stamp { task, artifact: &repo.auth_sha, run_id: run, at: one_at }, EvidenceVerdict::Faithful, paths.clone(), vec![alice]);
+    let alice = repo.approval(
+        "alice",
+        &repo.alice,
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: one_at,
+        },
+        &signed_paths,
+    );
+    repo.write_record(
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: one_at,
+        },
+        EvidenceVerdict::Faithful,
+        paths.clone(),
+        vec![alice],
+    );
     let one = repo.gate();
-    assert_eq!(one.status.code(), Some(1), "one approval must gate-red: {}", stdout(&one));
+    assert_eq!(
+        one.status.code(),
+        Some(1),
+        "one approval must gate-red: {}",
+        stdout(&one)
+    );
     assert!(stdout(&one).contains("uncovered-cell"), "{}", stdout(&one));
 
     repo.reset_ledger();
     let agent_at = Utc::now();
-    let mut agent = repo.approval("alice", &repo.alice, Stamp { task, artifact: &repo.auth_sha, run_id: run, at: agent_at }, &signed_paths);
+    let mut agent = repo.approval(
+        "alice",
+        &repo.alice,
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: agent_at,
+        },
+        &signed_paths,
+    );
     agent.role = RoleId::parse("agent").unwrap();
-    repo.write_record(Stamp { task, artifact: &repo.auth_sha, run_id: run, at: agent_at }, EvidenceVerdict::Faithful, paths.clone(), vec![agent]);
+    repo.write_record(
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: agent_at,
+        },
+        EvidenceVerdict::Faithful,
+        paths.clone(),
+        vec![agent],
+    );
     let agent_only = repo.gate();
-    assert_eq!(agent_only.status.code(), Some(1), "agent approval must not satisfy the human tier: {}", stdout(&agent_only));
-    assert!(stdout(&agent_only).contains("uncovered-cell"), "{}", stdout(&agent_only));
+    assert_eq!(
+        agent_only.status.code(),
+        Some(1),
+        "agent approval must not satisfy the human tier: {}",
+        stdout(&agent_only)
+    );
+    assert!(
+        stdout(&agent_only).contains("uncovered-cell"),
+        "{}",
+        stdout(&agent_only)
+    );
 
     // Two distinct records from one signer: Ed25519 signatures are
     // deterministic, so the second approval is signed a second later —
     // otherwise both records are byte-identical and collapse into one.
     repo.reset_ledger();
     let duplicate_at = Utc::now();
-    let alice_one = repo.approval("alice", &repo.alice, Stamp { task, artifact: &repo.auth_sha, run_id: run, at: duplicate_at }, &signed_paths);
-    let alice_two =
-        repo.approval("alice", &repo.alice, Stamp { task, artifact: &repo.auth_sha, run_id: run, at: duplicate_at + chrono::Duration::seconds(1) }, &signed_paths);
-    repo.write_record(Stamp { task, artifact: &repo.auth_sha, run_id: run, at: duplicate_at }, EvidenceVerdict::Faithful, paths.clone(), vec![alice_one, alice_two]);
+    let alice_one = repo.approval(
+        "alice",
+        &repo.alice,
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: duplicate_at,
+        },
+        &signed_paths,
+    );
+    let alice_two = repo.approval(
+        "alice",
+        &repo.alice,
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: duplicate_at + chrono::Duration::seconds(1),
+        },
+        &signed_paths,
+    );
+    repo.write_record(
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: duplicate_at,
+        },
+        EvidenceVerdict::Faithful,
+        paths.clone(),
+        vec![alice_one, alice_two],
+    );
     let duplicate = repo.gate();
-    assert_eq!(duplicate.status.code(), Some(1), "the same signer twice must not satisfy distinct approvals: {}", stdout(&duplicate));
-    assert!(stdout(&duplicate).contains("uncovered-cell"), "{}", stdout(&duplicate));
+    assert_eq!(
+        duplicate.status.code(),
+        Some(1),
+        "the same signer twice must not satisfy distinct approvals: {}",
+        stdout(&duplicate)
+    );
+    assert!(
+        stdout(&duplicate).contains("uncovered-cell"),
+        "{}",
+        stdout(&duplicate)
+    );
 
     repo.reset_ledger();
     let two_at = Utc::now();
-    let alice = repo.approval("alice", &repo.alice, Stamp { task, artifact: &repo.auth_sha, run_id: run, at: two_at }, &signed_paths);
-    let bob = repo.approval("bob", &repo.bob, Stamp { task, artifact: &repo.auth_sha, run_id: run, at: two_at }, &signed_paths);
-    repo.write_record(Stamp { task, artifact: &repo.auth_sha, run_id: run, at: two_at }, EvidenceVerdict::Faithful, paths, vec![alice, bob]);
+    let alice = repo.approval(
+        "alice",
+        &repo.alice,
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: two_at,
+        },
+        &signed_paths,
+    );
+    let bob = repo.approval(
+        "bob",
+        &repo.bob,
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: two_at,
+        },
+        &signed_paths,
+    );
+    repo.write_record(
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: two_at,
+        },
+        EvidenceVerdict::Faithful,
+        paths,
+        vec![alice, bob],
+    );
     let two = repo.gate();
-    assert!(two.status.success(), "two distinct authenticated signers must pass: stdout={} stderr={}", stdout(&two), stderr(&two));
+    assert!(
+        two.status.success(),
+        "two distinct authenticated signers must pass: stdout={} stderr={}",
+        stdout(&two),
+        stderr(&two)
+    );
     assert!(stdout(&two).contains("clean"), "{}", stdout(&two));
 }
 
@@ -472,27 +897,105 @@ fn risk_gate_rejects_tampered_signature_old_artifact_and_divergent_generation() 
     let paths = changed_paths(repo.root.path(), &repo.auth_sha);
     let signed_paths = normalized_for_signature(&paths);
     let at = Utc::now();
-    let mut alice = repo.approval("alice", &repo.alice, Stamp { task, artifact: &repo.auth_sha, run_id: run, at }, &signed_paths);
+    let mut alice = repo.approval(
+        "alice",
+        &repo.alice,
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at,
+        },
+        &signed_paths,
+    );
     let signature = alice.signature.as_mut().unwrap();
     let body_start = signature.find('\n').unwrap() + 1;
-    let replacement = if signature.as_bytes()[body_start] == b'A' { "B" } else { "A" };
-    signature.replace_range(body_start..body_start + 1, replacement);
-    let bob = repo.approval("bob", &repo.bob, Stamp { task, artifact: &repo.auth_sha, run_id: run, at }, &signed_paths);
-    repo.write_record(Stamp { task, artifact: &repo.auth_sha, run_id: run, at }, EvidenceVerdict::Faithful, paths, vec![alice, bob]);
+    let replacement = if signature.as_bytes()[body_start] == b'A' {
+        "B"
+    } else {
+        "A"
+    };
+    signature.replace_range(body_start..=body_start, replacement);
+    let bob = repo.approval(
+        "bob",
+        &repo.bob,
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at,
+        },
+        &signed_paths,
+    );
+    repo.write_record(
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at,
+        },
+        EvidenceVerdict::Faithful,
+        paths,
+        vec![alice, bob],
+    );
     let tampered = repo.gate();
-    assert_eq!(tampered.status.code(), Some(1), "tampered signature must gate-red: {}", stdout(&tampered));
-    assert!(stdout(&tampered).contains("uncovered-cell"), "{}", stdout(&tampered));
+    assert_eq!(
+        tampered.status.code(),
+        Some(1),
+        "tampered signature must gate-red: {}",
+        stdout(&tampered)
+    );
+    assert!(
+        stdout(&tampered).contains("uncovered-cell"),
+        "{}",
+        stdout(&tampered)
+    );
 
     repo.reset_ledger();
     let task = "risk-old#1";
     let old_paths = changed_paths(repo.root.path(), &repo.initial_sha);
     let old_signed_paths = normalized_for_signature(&old_paths);
     let old_at = Utc::now();
-    let alice = repo.approval("alice", &repo.alice, Stamp { task, artifact: &repo.initial_sha, run_id: run, at: old_at }, &old_signed_paths);
-    let bob = repo.approval("bob", &repo.bob, Stamp { task, artifact: &repo.initial_sha, run_id: run, at: old_at }, &old_signed_paths);
-    repo.write_record(Stamp { task, artifact: &repo.initial_sha, run_id: run, at: old_at }, EvidenceVerdict::Faithful, old_paths, vec![alice, bob]);
+    let alice = repo.approval(
+        "alice",
+        &repo.alice,
+        Stamp {
+            task,
+            artifact: &repo.initial_sha,
+            run_id: run,
+            at: old_at,
+        },
+        &old_signed_paths,
+    );
+    let bob = repo.approval(
+        "bob",
+        &repo.bob,
+        Stamp {
+            task,
+            artifact: &repo.initial_sha,
+            run_id: run,
+            at: old_at,
+        },
+        &old_signed_paths,
+    );
+    repo.write_record(
+        Stamp {
+            task,
+            artifact: &repo.initial_sha,
+            run_id: run,
+            at: old_at,
+        },
+        EvidenceVerdict::Faithful,
+        old_paths,
+        vec![alice, bob],
+    );
     let old = repo.gate();
-    assert_eq!(old.status.code(), Some(1), "old artifact must gate-red: {}", stdout(&old));
+    assert_eq!(
+        old.status.code(),
+        Some(1),
+        "old artifact must gate-red: {}",
+        stdout(&old)
+    );
     assert!(stdout(&old).contains("stale-evidence"), "{}", stdout(&old));
 
     repo.reset_ledger();
@@ -501,13 +1004,62 @@ fn risk_gate_rejects_tampered_signature_old_artifact_and_divergent_generation() 
     let signed_paths = normalized_for_signature(&paths);
     let divergent_at = Utc::now();
     let faithful_at = divergent_at - Duration::seconds(1);
-    let alice = repo.approval("alice", &repo.alice, Stamp { task, artifact: &repo.auth_sha, run_id: run, at: faithful_at }, &signed_paths);
-    let bob = repo.approval("bob", &repo.bob, Stamp { task, artifact: &repo.auth_sha, run_id: run, at: faithful_at }, &signed_paths);
-    repo.write_record(Stamp { task, artifact: &repo.auth_sha, run_id: run, at: faithful_at }, EvidenceVerdict::Faithful, paths.clone(), vec![alice, bob]);
-    repo.write_record(Stamp { task, artifact: &repo.auth_sha, run_id: run, at: divergent_at }, EvidenceVerdict::Divergent, paths, Vec::new());
+    let alice = repo.approval(
+        "alice",
+        &repo.alice,
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: faithful_at,
+        },
+        &signed_paths,
+    );
+    let bob = repo.approval(
+        "bob",
+        &repo.bob,
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: faithful_at,
+        },
+        &signed_paths,
+    );
+    repo.write_record(
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: faithful_at,
+        },
+        EvidenceVerdict::Faithful,
+        paths.clone(),
+        vec![alice, bob],
+    );
+    repo.write_record(
+        Stamp {
+            task,
+            artifact: &repo.auth_sha,
+            run_id: run,
+            at: divergent_at,
+        },
+        EvidenceVerdict::Divergent,
+        paths,
+        Vec::new(),
+    );
     let divergent = repo.gate();
-    assert_eq!(divergent.status.code(), Some(1), "divergent generation must gate-red: {}", stdout(&divergent));
-    assert!(stdout(&divergent).contains("uncovered-cell"), "{}", stdout(&divergent));
+    assert_eq!(
+        divergent.status.code(),
+        Some(1),
+        "divergent generation must gate-red: {}",
+        stdout(&divergent)
+    );
+    assert!(
+        stdout(&divergent).contains("uncovered-cell"),
+        "{}",
+        stdout(&divergent)
+    );
 }
 
 #[test]
@@ -516,12 +1068,26 @@ fn risk_gate_accepts_a_known_unaffected_docs_artifact_without_approvals() {
     let task = "risk-docs#1";
     let run = RunId::parse("01ARZ3NDEKTSV4RRFFQ69G5FAX").unwrap();
     let paths = changed_paths(repo.root.path(), &repo.docs_sha);
-    repo.write_record(Stamp { task, artifact: &repo.docs_sha, run_id: run, at: Utc::now() }, EvidenceVerdict::Faithful, paths, Vec::new());
+    repo.write_record(
+        Stamp {
+            task,
+            artifact: &repo.docs_sha,
+            run_id: run,
+            at: Utc::now(),
+        },
+        EvidenceVerdict::Faithful,
+        paths,
+        Vec::new(),
+    );
     let output = repo.gate();
-    assert!(output.status.success(), "known unaffected docs must be accepted without risk approvals: stdout={} stderr={}", stdout(&output), stderr(&output));
+    assert!(
+        output.status.success(),
+        "known unaffected docs must be accepted without risk approvals: stdout={} stderr={}",
+        stdout(&output),
+        stderr(&output)
+    );
     assert!(stdout(&output).contains("clean"), "{}", stdout(&output));
 }
-
 
 // ── canon gate task ──
 
@@ -544,40 +1110,128 @@ fn gate_task_flip_is_blocked_with_no_evidence_record() {
     let dir = tempfile::tempdir().unwrap();
     let tasks_path = write_tasks_md(dir.path(), "it-task-flip", "- [ ] 1 Do the thing\n");
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-task-flip", "--repo", "."], dir.path());
-    assert_eq!(output.status.code(), Some(2), "no evidence must block the flip; stdout: {}", stdout(&output));
-    assert!(stderr(&output).contains("unevidenced-flip"), "{}", stderr(&output));
-    assert_eq!(std::fs::read_to_string(&tasks_path).unwrap(), "- [ ] 1 Do the thing\n", "the row must stay byte-unchanged when the flip is blocked");
+    let output = run_canon(
+        &[
+            "tasks",
+            "done",
+            "1",
+            "--parent",
+            "it-task-flip",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "no evidence must block the flip; stdout: {}",
+        stdout(&output)
+    );
+    assert!(
+        stderr(&output).contains("unevidenced-flip"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&tasks_path).unwrap(),
+        "- [ ] 1 Do the thing\n",
+        "the row must stay byte-unchanged when the flip is blocked"
+    );
 }
 
 #[test]
 fn gate_task_flip_succeeds_with_clean_evidence() {
     let dir = tempfile::tempdir().unwrap();
     let tasks_path = write_tasks_md(dir.path(), "it-task-flip-ok", "- [ ] 1 Do the thing\n");
-    write_evidence(&dir.path().join(".canon/ledger"), "it-task-flip-ok#1", "implementer", EvidenceVerdict::Faithful);
+    write_evidence(
+        &dir.path().join(".canon/ledger"),
+        "it-task-flip-ok#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+    );
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-task-flip-ok", "--repo", "."], dir.path());
-    assert!(output.status.success(), "clean evidence must flip the row; stderr: {}", stderr(&output));
+    let output = run_canon(
+        &[
+            "tasks",
+            "done",
+            "1",
+            "--parent",
+            "it-task-flip-ok",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
+    assert!(
+        output.status.success(),
+        "clean evidence must flip the row; stderr: {}",
+        stderr(&output)
+    );
     let flipped = std::fs::read_to_string(&tasks_path).unwrap();
     assert!(flipped.starts_with("- [x] 1 Do the thing"), "{flipped}");
 
     // Idempotent on a second run.
-    let second = run_canon(&["tasks", "done", "1", "--parent", "it-task-flip-ok", "--repo", ".", "--json"], dir.path());
+    let second = run_canon(
+        &[
+            "tasks",
+            "done",
+            "1",
+            "--parent",
+            "it-task-flip-ok",
+            "--repo",
+            ".",
+            "--json",
+        ],
+        dir.path(),
+    );
     assert!(second.status.success());
     let shown: serde_json::Value = serde_json::from_slice(&second.stdout).unwrap();
     assert_eq!(shown["data"]["unchanged"], true, "{shown}");
-    assert_eq!(std::fs::read_to_string(&tasks_path).unwrap(), flipped, "a second gate_task call on an already-flipped row must be a byte-identical no-op");
+    assert_eq!(
+        std::fs::read_to_string(&tasks_path).unwrap(),
+        flipped,
+        "a second gate_task call on an already-flipped row must be a byte-identical no-op"
+    );
 }
 
 #[test]
 fn gate_task_flip_is_blocked_on_a_divergent_verdict() {
     let dir = tempfile::tempdir().unwrap();
-    let tasks_path = write_tasks_md(dir.path(), "it-task-flip-divergent", "- [ ] 1 Do the thing\n");
-    write_evidence(&dir.path().join(".canon/ledger"), "it-task-flip-divergent#1", "implementer", EvidenceVerdict::Divergent);
+    let tasks_path = write_tasks_md(
+        dir.path(),
+        "it-task-flip-divergent",
+        "- [ ] 1 Do the thing\n",
+    );
+    write_evidence(
+        &dir.path().join(".canon/ledger"),
+        "it-task-flip-divergent#1",
+        "implementer",
+        EvidenceVerdict::Divergent,
+    );
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-task-flip-divergent", "--repo", "."], dir.path());
-    assert_eq!(output.status.code(), Some(2), "a Divergent verdict is no evidence; stdout: {}", stdout(&output));
-    assert_eq!(std::fs::read_to_string(&tasks_path).unwrap(), "- [ ] 1 Do the thing\n");
+    let output = run_canon(
+        &[
+            "tasks",
+            "done",
+            "1",
+            "--parent",
+            "it-task-flip-divergent",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "a Divergent verdict is no evidence; stdout: {}",
+        stdout(&output)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&tasks_path).unwrap(),
+        "- [ ] 1 Do the thing\n"
+    );
 }
 
 #[test]
@@ -585,9 +1239,24 @@ fn gate_task_reports_an_unknown_task_id_as_a_usage_failure() {
     let dir = tempfile::tempdir().unwrap();
     write_tasks_md(dir.path(), "it-task-unknown", "- [ ] 1 Do the thing\n");
 
-    let output = run_canon(&["tasks", "done", "99", "--parent", "it-task-unknown", "--repo", "."], dir.path());
+    let output = run_canon(
+        &[
+            "tasks",
+            "done",
+            "99",
+            "--parent",
+            "it-task-unknown",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
     assert_eq!(output.status.code(), Some(2));
-    assert!(stderr(&output).contains("PLAN_DOCUMENT_INVALID"), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("PLAN_DOCUMENT_INVALID"),
+        "{}",
+        stderr(&output)
+    );
 }
 
 // ── canon gate task: s35 dialect-seam plan-source resolution ──
@@ -606,16 +1275,43 @@ fn write_tasks_under(root: &Path, change_id: &str, body: &str) -> PathBuf {
 #[test]
 fn plans_release052_11_tasks_done_reads_no_openspec_source_without_a_plans_key() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
+    std::fs::write(
+        dir.path().join("canon.yaml"),
+        "storage:\n  mode: local\n  attachments: git\n",
+    )
+    .unwrap();
     let tasks_path = write_tasks_md(dir.path(), "it-no-plans-key", "- [ ] 1 Do the thing\n");
-    write_evidence(&dir.path().join(".canon/ledger"), "it-no-plans-key#1", "implementer", EvidenceVerdict::Faithful);
+    write_evidence(
+        &dir.path().join(".canon/ledger"),
+        "it-no-plans-key#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+    );
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-no-plans-key", "--repo", "."], dir.path());
+    let output = run_canon(
+        &[
+            "tasks",
+            "done",
+            "1",
+            "--parent",
+            "it-no-plans-key",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
     assert_eq!(output.status.code(), Some(2), "stdout: {}", stdout(&output));
     let err = stderr(&output);
     assert!(err.contains("TASK_NOT_FOUND"), "{err}");
-    assert!(!err.contains("openspec"), "no openspec source is consulted: {err}");
-    assert_eq!(std::fs::read_to_string(&tasks_path).unwrap(), "- [ ] 1 Do the thing\n", "the row must stay byte-unchanged");
+    assert!(
+        !err.contains("openspec"),
+        "no openspec source is consulted: {err}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&tasks_path).unwrap(),
+        "- [ ] 1 Do the thing\n",
+        "the row must stay byte-unchanged"
+    );
 }
 
 /// s35 multi-source resolution: sources are consulted in config order,
@@ -629,12 +1325,33 @@ fn gate_task_resolves_the_task_in_a_later_configured_source() {
         "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: plansA\n    - dialect: openspec\n      root: plansB\n",
     )
     .unwrap();
-    let tasks_b = write_tasks_under(&dir.path().join("plansB"), "it-multi", "- [ ] 1 Do the thing\n");
-    write_evidence(&dir.path().join(".canon/ledger"), "it-multi#1", "implementer", EvidenceVerdict::Faithful);
+    let tasks_b = write_tasks_under(
+        &dir.path().join("plansB"),
+        "it-multi",
+        "- [ ] 1 Do the thing\n",
+    );
+    write_evidence(
+        &dir.path().join(".canon/ledger"),
+        "it-multi#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+    );
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-multi", "--repo", "."], dir.path());
-    assert!(output.status.success(), "the second source must be consulted; stderr: {}", stderr(&output));
-    assert!(std::fs::read_to_string(&tasks_b).unwrap().starts_with("- [x] 1 Do the thing"), "the plansB copy must flip");
+    let output = run_canon(
+        &["tasks", "done", "1", "--parent", "it-multi", "--repo", "."],
+        dir.path(),
+    );
+    assert!(
+        output.status.success(),
+        "the second source must be consulted; stderr: {}",
+        stderr(&output)
+    );
+    assert!(
+        std::fs::read_to_string(&tasks_b)
+            .unwrap()
+            .starts_with("- [x] 1 Do the thing"),
+        "the plansB copy must flip"
+    );
 }
 
 /// s35 first-source-wins: when the change lives in BOTH configured
@@ -647,14 +1364,39 @@ fn gate_task_first_configured_source_wins_when_both_locate_the_task() {
         "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: plansA\n    - dialect: openspec\n      root: plansB\n",
     )
     .unwrap();
-    let tasks_a = write_tasks_under(&dir.path().join("plansA"), "it-both", "- [ ] 1 Do the thing\n");
-    let tasks_b = write_tasks_under(&dir.path().join("plansB"), "it-both", "- [ ] 1 Do the thing\n");
-    write_evidence(&dir.path().join(".canon/ledger"), "it-both#1", "implementer", EvidenceVerdict::Faithful);
+    let tasks_a = write_tasks_under(
+        &dir.path().join("plansA"),
+        "it-both",
+        "- [ ] 1 Do the thing\n",
+    );
+    let tasks_b = write_tasks_under(
+        &dir.path().join("plansB"),
+        "it-both",
+        "- [ ] 1 Do the thing\n",
+    );
+    write_evidence(
+        &dir.path().join(".canon/ledger"),
+        "it-both#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+    );
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-both", "--repo", "."], dir.path());
+    let output = run_canon(
+        &["tasks", "done", "1", "--parent", "it-both", "--repo", "."],
+        dir.path(),
+    );
     assert!(output.status.success(), "stderr: {}", stderr(&output));
-    assert!(std::fs::read_to_string(&tasks_a).unwrap().starts_with("- [x] 1 Do the thing"), "the first source must flip");
-    assert_eq!(std::fs::read_to_string(&tasks_b).unwrap(), "- [ ] 1 Do the thing\n", "the later source must stay untouched");
+    assert!(
+        std::fs::read_to_string(&tasks_a)
+            .unwrap()
+            .starts_with("- [x] 1 Do the thing"),
+        "the first source must flip"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&tasks_b).unwrap(),
+        "- [ ] 1 Do the thing\n",
+        "the later source must stay untouched"
+    );
 }
 
 /// s35: no configured source locates the task -> loud usage failure
@@ -669,9 +1411,21 @@ fn gate_task_reports_when_no_plan_source_locates_the_task() {
     )
     .unwrap();
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-ghost", "--repo", "."], dir.path());
-    assert_eq!(output.status.code(), Some(2), "no source located it — a usage failure; stdout: {}", stdout(&output));
-    assert!(stderr(&output).contains("TASK_NOT_FOUND"), "{}", stderr(&output));
+    let output = run_canon(
+        &["tasks", "done", "1", "--parent", "it-ghost", "--repo", "."],
+        dir.path(),
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "no source located it — a usage failure; stdout: {}",
+        stdout(&output)
+    );
+    assert!(
+        stderr(&output).contains("TASK_NOT_FOUND"),
+        "{}",
+        stderr(&output)
+    );
 }
 
 /// A repo that declares `plans.sources: []` — exactly what `canon init`
@@ -682,17 +1436,52 @@ fn gate_task_reports_when_no_plan_source_locates_the_task() {
 #[test]
 fn gate_task_refuses_without_naming_openspec_when_plan_sources_is_explicitly_empty() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\nplans:\n  sources: []\n").unwrap();
+    std::fs::write(
+        dir.path().join("canon.yaml"),
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources: []\n",
+    )
+    .unwrap();
     // A tasks.md sitting where an openspec source at the repo root would read it.
     let tasks_path = write_tasks_md(dir.path(), "it-empty-sources", "- [ ] 1 Do the thing\n");
-    write_evidence(&dir.path().join(".canon/ledger"), "it-empty-sources#1", "implementer", EvidenceVerdict::Faithful);
+    write_evidence(
+        &dir.path().join(".canon/ledger"),
+        "it-empty-sources#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+    );
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-empty-sources", "--repo", "."], dir.path());
-    assert_eq!(output.status.code(), Some(2), "an explicitly empty plan corpus is a usage failure; stdout: {}", stdout(&output));
+    let output = run_canon(
+        &[
+            "tasks",
+            "done",
+            "1",
+            "--parent",
+            "it-empty-sources",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "an explicitly empty plan corpus is a usage failure; stdout: {}",
+        stdout(&output)
+    );
     let err = stderr(&output);
-    assert!(err.contains("TASK_NOT_FOUND"), "must name the real cause: {err}");
-    assert!(!err.contains("openspec"), "must not blame an unconfigured dialect: {err}");
-    assert_eq!(std::fs::read_to_string(&tasks_path).unwrap(), "- [ ] 1 Do the thing\n", "the row must stay byte-unchanged");
+    assert!(
+        err.contains("TASK_NOT_FOUND"),
+        "must name the real cause: {err}"
+    );
+    assert!(
+        !err.contains("openspec"),
+        "must not blame an unconfigured dialect: {err}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&tasks_path).unwrap(),
+        "- [ ] 1 Do the thing\n",
+        "the row must stay byte-unchanged"
+    );
 }
 
 // ── canon gate task: typed evidence path (S10 part2, design.md D4) ──
@@ -718,7 +1507,11 @@ fn seed_vocab_core(repo: &Path) {
         "directives:\n  - name: task\n    attrs:\n      - name: desc\n        type: string\n        required: true\n      - name: status\n        type: { domain: task-status }\n        required: true\n      - name: evidence\n        type: evidence\n        required: true\n",
     )
     .unwrap();
-    std::fs::write(core.join("enums.yaml"), "enums:\n  task-status:\n    - open\n    - done\n").unwrap();
+    std::fs::write(
+        core.join("enums.yaml"),
+        "enums:\n  task-status:\n    - open\n    - done\n",
+    )
+    .unwrap();
 }
 
 /// An `EvidenceRecord` carrying the D4 typed-evidence companion — an extra
@@ -726,26 +1519,76 @@ fn seed_vocab_core(repo: &Path) {
 /// the atom's own `evidence` attr shape (`crate::gate::raw_evidence_kind_ref`'s
 /// own doc: silently dropped by `EvidenceRecord`'s strict `Deserialize`,
 /// same established companion pattern as `trust_ladder`/`evidence_sha`).
-fn write_typed_evidence(ledger_root: &Path, task_id: &str, role: &str, verdict: EvidenceVerdict, kind: &str, evidence_ref: &str) {
-    let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("it-agent", RoleId::parse(role).unwrap()));
-    let record = EvidenceRecord::new(envelope, Some(TaskId::parse(task_id).unwrap()), None, None, verdict);
+fn write_typed_evidence(
+    ledger_root: &Path,
+    task_id: &str,
+    role: &str,
+    verdict: EvidenceVerdict,
+    kind: &str,
+    evidence_ref: &str,
+) {
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Evidence,
+        Utc::now(),
+        Actor::new("it-agent", RoleId::parse(role).unwrap()),
+    );
+    let record = EvidenceRecord::new(
+        envelope,
+        Some(TaskId::parse(task_id).unwrap()),
+        None,
+        None,
+        verdict,
+    );
     let mut body = serde_json::to_value(&record).unwrap();
-    body.as_object_mut().unwrap().insert("evidence".to_string(), serde_json::json!({"kind": kind, "ref": evidence_ref}));
-    GitTier::new(ledger_root).write(&RawWrite(RawRecord(body))).unwrap();
+    body.as_object_mut().unwrap().insert(
+        "evidence".to_string(),
+        serde_json::json!({"kind": kind, "ref": evidence_ref}),
+    );
+    GitTier::new(ledger_root)
+        .write(&RawWrite(RawRecord(body)))
+        .unwrap();
 }
 
 /// [`write_typed_evidence`] plus an `evidence_note` companion (`summary`,
 /// no `command_result`) — the SEPARATE raw-JSON key
 /// `canon_gate::evidence_note_of` reads, independent of the `evidence:
 /// {kind, ref}` typed-path companion `write_typed_evidence` itself adds.
-fn write_typed_evidence_with_note(ledger_root: &Path, task_id: &str, role: &str, verdict: EvidenceVerdict, kind: &str, evidence_ref: &str, note_summary: &str) {
-    let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("it-agent", RoleId::parse(role).unwrap()));
-    let record = EvidenceRecord::new(envelope, Some(TaskId::parse(task_id).unwrap()), None, None, verdict);
+fn write_typed_evidence_with_note(
+    ledger_root: &Path,
+    task_id: &str,
+    role: &str,
+    verdict: EvidenceVerdict,
+    kind: &str,
+    evidence_ref: &str,
+    note_summary: &str,
+) {
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Evidence,
+        Utc::now(),
+        Actor::new("it-agent", RoleId::parse(role).unwrap()),
+    );
+    let record = EvidenceRecord::new(
+        envelope,
+        Some(TaskId::parse(task_id).unwrap()),
+        None,
+        None,
+        verdict,
+    );
     let mut body = serde_json::to_value(&record).unwrap();
     let obj = body.as_object_mut().unwrap();
-    obj.insert("evidence".to_string(), serde_json::json!({"kind": kind, "ref": evidence_ref}));
-    obj.insert("evidence_note".to_string(), serde_json::json!({"summary": note_summary}));
-    GitTier::new(ledger_root).write(&RawWrite(RawRecord(body))).unwrap();
+    obj.insert(
+        "evidence".to_string(),
+        serde_json::json!({"kind": kind, "ref": evidence_ref}),
+    );
+    obj.insert(
+        "evidence_note".to_string(),
+        serde_json::json!({"summary": note_summary}),
+    );
+    GitTier::new(ledger_root)
+        .write(&RawWrite(RawRecord(body)))
+        .unwrap();
 }
 
 fn task_atom_yaml(id: &str, kind: &str, evidence_ref: &str) -> String {
@@ -756,16 +1599,48 @@ fn task_atom_yaml(id: &str, kind: &str, evidence_ref: &str) -> String {
 fn gate_task_typed_path_passes_with_a_matching_typed_evidence_record() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
-    std::fs::write(dir.path().join(".canon/policy.yaml"), "trust_required:\n  test-run: agent\n").unwrap();
+    std::fs::write(
+        dir.path().join(".canon/policy.yaml"),
+        "trust_required:\n  test-run: agent\n",
+    )
+    .unwrap();
     seed_vocab_core(dir.path());
 
     let tasks_path = write_tasks_md(dir.path(), "it-typed-gate", "- [ ] 1 Do the typed thing\n");
-    write_tasks_vocab(dir.path(), "it-typed-gate", &task_atom_yaml("it-typed-gate#1", "test-run", "cargo test -p it"));
-    write_typed_evidence(&dir.path().join(".canon/ledger"), "it-typed-gate#1", "implementer", EvidenceVerdict::Faithful, "test-run", "cargo test -p it");
+    write_tasks_vocab(
+        dir.path(),
+        "it-typed-gate",
+        &task_atom_yaml("it-typed-gate#1", "test-run", "cargo test -p it"),
+    );
+    write_typed_evidence(
+        &dir.path().join(".canon/ledger"),
+        "it-typed-gate#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+        "test-run",
+        "cargo test -p it",
+    );
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-typed-gate", "--repo", "."], dir.path());
-    assert!(output.status.success(), "a matching typed evidence.kind/ref must flip the row; stderr: {}", stderr(&output));
-    assert!(std::fs::read_to_string(&tasks_path).unwrap().starts_with("- [x] 1 Do the typed thing"));
+    let output = run_canon(
+        &[
+            "tasks",
+            "done",
+            "1",
+            "--parent",
+            "it-typed-gate",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
+    assert!(
+        output.status.success(),
+        "a matching typed evidence.kind/ref must flip the row; stderr: {}",
+        stderr(&output)
+    );
+    assert!(std::fs::read_to_string(&tasks_path)
+        .unwrap()
+        .starts_with("- [x] 1 Do the typed thing"));
 }
 
 /// Proves the typed path genuinely NARROWS by kind — not merely "some
@@ -778,18 +1653,61 @@ fn gate_task_typed_path_passes_with_a_matching_typed_evidence_record() {
 fn gate_task_typed_path_blocks_on_a_wrong_kind_evidence_record() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
-    std::fs::write(dir.path().join(".canon/policy.yaml"), "trust_required:\n  test-run: agent\n  manual-review: human\n").unwrap();
+    std::fs::write(
+        dir.path().join(".canon/policy.yaml"),
+        "trust_required:\n  test-run: agent\n  manual-review: human\n",
+    )
+    .unwrap();
     seed_vocab_core(dir.path());
 
-    let tasks_path = write_tasks_md(dir.path(), "it-typed-gate-wrong-kind", "- [ ] 1 Do the typed thing\n");
-    write_tasks_vocab(dir.path(), "it-typed-gate-wrong-kind", &task_atom_yaml("it-typed-gate-wrong-kind#1", "test-run", "cargo test -p it"));
+    let tasks_path = write_tasks_md(
+        dir.path(),
+        "it-typed-gate-wrong-kind",
+        "- [ ] 1 Do the typed thing\n",
+    );
+    write_tasks_vocab(
+        dir.path(),
+        "it-typed-gate-wrong-kind",
+        &task_atom_yaml("it-typed-gate-wrong-kind#1", "test-run", "cargo test -p it"),
+    );
     // Wrong kind: the atom declared `test-run`, this record is `manual-review`.
-    write_typed_evidence(&dir.path().join(".canon/ledger"), "it-typed-gate-wrong-kind#1", "implementer", EvidenceVerdict::Faithful, "manual-review", "reviewer sign-off");
+    write_typed_evidence(
+        &dir.path().join(".canon/ledger"),
+        "it-typed-gate-wrong-kind#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+        "manual-review",
+        "reviewer sign-off",
+    );
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-typed-gate-wrong-kind", "--repo", "."], dir.path());
-    assert_eq!(output.status.code(), Some(2), "a wrong-kind evidence record must not satisfy the typed requirement; stdout: {}", stdout(&output));
-    assert!(stderr(&output).contains("unevidenced-flip"), "{}", stderr(&output));
-    assert_eq!(std::fs::read_to_string(&tasks_path).unwrap(), "- [ ] 1 Do the typed thing\n", "the row must stay byte-unchanged when the typed flip is blocked");
+    let output = run_canon(
+        &[
+            "tasks",
+            "done",
+            "1",
+            "--parent",
+            "it-typed-gate-wrong-kind",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "a wrong-kind evidence record must not satisfy the typed requirement; stdout: {}",
+        stdout(&output)
+    );
+    assert!(
+        stderr(&output).contains("unevidenced-flip"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&tasks_path).unwrap(),
+        "- [ ] 1 Do the typed thing\n",
+        "the row must stay byte-unchanged when the typed flip is blocked"
+    );
 }
 
 /// ReviewS10Part2 fix: the typed path's `EvidenceNote` companions must be
@@ -804,11 +1722,27 @@ fn gate_task_typed_path_blocks_on_a_wrong_kind_evidence_record() {
 fn gate_task_typed_path_pairs_notes_with_only_the_matching_typed_record() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
-    std::fs::write(dir.path().join(".canon/policy.yaml"), "trust_required:\n  test-run: agent\n  manual-review: human\n").unwrap();
+    std::fs::write(
+        dir.path().join(".canon/policy.yaml"),
+        "trust_required:\n  test-run: agent\n  manual-review: human\n",
+    )
+    .unwrap();
     seed_vocab_core(dir.path());
 
-    let tasks_path = write_tasks_md(dir.path(), "it-typed-gate-note-pairing", "- [ ] 1 Do the typed thing\n");
-    write_tasks_vocab(dir.path(), "it-typed-gate-note-pairing", &task_atom_yaml("it-typed-gate-note-pairing#1", "test-run", "cargo test -p it"));
+    let tasks_path = write_tasks_md(
+        dir.path(),
+        "it-typed-gate-note-pairing",
+        "- [ ] 1 Do the typed thing\n",
+    );
+    write_tasks_vocab(
+        dir.path(),
+        "it-typed-gate-note-pairing",
+        &task_atom_yaml(
+            "it-typed-gate-note-pairing#1",
+            "test-run",
+            "cargo test -p it",
+        ),
+    );
     // Stale/wrong-kind record for the SAME task_id, carrying its OWN
     // note — must be excluded from both evidence AND notes.
     write_typed_evidence_with_note(
@@ -831,11 +1765,32 @@ fn gate_task_typed_path_pairs_notes_with_only_the_matching_typed_record() {
         "cargo test -p it: 12 passed",
     );
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-typed-gate-note-pairing", "--repo", "."], dir.path());
-    assert!(output.status.success(), "the matching typed record must flip the row; stderr: {}", stderr(&output));
+    let output = run_canon(
+        &[
+            "tasks",
+            "done",
+            "1",
+            "--parent",
+            "it-typed-gate-note-pairing",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
+    assert!(
+        output.status.success(),
+        "the matching typed record must flip the row; stderr: {}",
+        stderr(&output)
+    );
     let flipped = std::fs::read_to_string(&tasks_path).unwrap();
-    assert!(flipped.contains("cargo test -p it: 12 passed"), "the matching record's own note must supply the evidence text: {flipped}");
-    assert!(!flipped.contains("WRONG stale note"), "the wrong-kind record's note must never leak into the flip: {flipped}");
+    assert!(
+        flipped.contains("cargo test -p it: 12 passed"),
+        "the matching record's own note must supply the evidence text: {flipped}"
+    );
+    assert!(
+        !flipped.contains("WRONG stale note"),
+        "the wrong-kind record's note must never leak into the flip: {flipped}"
+    );
 }
 
 /// D4's Risks-section mitigation: gate time re-resolves the vocabulary
@@ -846,17 +1801,59 @@ fn gate_task_typed_path_pairs_notes_with_only_the_matching_typed_record() {
 fn gate_task_typed_path_rejects_an_evidence_kind_outside_the_policy_domain() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
-    std::fs::write(dir.path().join(".canon/policy.yaml"), "trust_required:\n  test-run: agent\n").unwrap();
+    std::fs::write(
+        dir.path().join(".canon/policy.yaml"),
+        "trust_required:\n  test-run: agent\n",
+    )
+    .unwrap();
     seed_vocab_core(dir.path());
 
-    let tasks_path = write_tasks_md(dir.path(), "it-typed-gate-bad-kind", "- [ ] 1 Do the typed thing\n");
-    write_tasks_vocab(dir.path(), "it-typed-gate-bad-kind", &task_atom_yaml("it-typed-gate-bad-kind#1", "not-a-real-kind", "whatever"));
-    write_typed_evidence(&dir.path().join(".canon/ledger"), "it-typed-gate-bad-kind#1", "implementer", EvidenceVerdict::Faithful, "not-a-real-kind", "whatever");
+    let tasks_path = write_tasks_md(
+        dir.path(),
+        "it-typed-gate-bad-kind",
+        "- [ ] 1 Do the typed thing\n",
+    );
+    write_tasks_vocab(
+        dir.path(),
+        "it-typed-gate-bad-kind",
+        &task_atom_yaml("it-typed-gate-bad-kind#1", "not-a-real-kind", "whatever"),
+    );
+    write_typed_evidence(
+        &dir.path().join(".canon/ledger"),
+        "it-typed-gate-bad-kind#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+        "not-a-real-kind",
+        "whatever",
+    );
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-typed-gate-bad-kind", "--repo", "."], dir.path());
-    assert_eq!(output.status.code(), Some(2), "an out-of-domain evidence kind must fail closed; stdout: {}", stdout(&output));
-    assert!(stderr(&output).contains("E-BAD-EVIDENCE-KIND"), "{}", stderr(&output));
-    assert_eq!(std::fs::read_to_string(&tasks_path).unwrap(), "- [ ] 1 Do the typed thing\n");
+    let output = run_canon(
+        &[
+            "tasks",
+            "done",
+            "1",
+            "--parent",
+            "it-typed-gate-bad-kind",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "an out-of-domain evidence kind must fail closed; stdout: {}",
+        stdout(&output)
+    );
+    assert!(
+        stderr(&output).contains("E-BAD-EVIDENCE-KIND"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&tasks_path).unwrap(),
+        "- [ ] 1 Do the typed thing\n"
+    );
 }
 
 /// Additive (design.md Non-Goals): a change with NO `tasks.vocab.yaml` at
@@ -870,13 +1867,43 @@ fn gate_task_falls_back_to_the_free_path_with_no_typed_atom_for_this_task_id() {
     // A tasks.vocab.yaml exists for this change, but declares a DIFFERENT
     // task_id (`#2`) than the one being gated (`#1`) — `#1` must still
     // fall through to the free path untouched.
-    let tasks_path = write_tasks_md(dir.path(), "it-typed-gate-fallback", "- [ ] 1 Do the untyped thing\n");
-    write_tasks_vocab(dir.path(), "it-typed-gate-fallback", &task_atom_yaml("it-typed-gate-fallback#2", "test-run", "n/a"));
-    write_evidence(&dir.path().join(".canon/ledger"), "it-typed-gate-fallback#1", "implementer", EvidenceVerdict::Faithful);
+    let tasks_path = write_tasks_md(
+        dir.path(),
+        "it-typed-gate-fallback",
+        "- [ ] 1 Do the untyped thing\n",
+    );
+    write_tasks_vocab(
+        dir.path(),
+        "it-typed-gate-fallback",
+        &task_atom_yaml("it-typed-gate-fallback#2", "test-run", "n/a"),
+    );
+    write_evidence(
+        &dir.path().join(".canon/ledger"),
+        "it-typed-gate-fallback#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+    );
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-typed-gate-fallback", "--repo", "."], dir.path());
-    assert!(output.status.success(), "an untyped task_id must still flip via the free path; stderr: {}", stderr(&output));
-    assert!(std::fs::read_to_string(&tasks_path).unwrap().starts_with("- [x] 1 Do the untyped thing"));
+    let output = run_canon(
+        &[
+            "tasks",
+            "done",
+            "1",
+            "--parent",
+            "it-typed-gate-fallback",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
+    assert!(
+        output.status.success(),
+        "an untyped task_id must still flip via the free path; stderr: {}",
+        stderr(&output)
+    );
+    assert!(std::fs::read_to_string(&tasks_path)
+        .unwrap()
+        .starts_with("- [x] 1 Do the untyped thing"));
 }
 
 // ── canon gate promote ──
@@ -885,33 +1912,69 @@ fn gate_task_falls_back_to_the_free_path_with_no_typed_atom_for_this_task_id() {
 fn gate_promote_assigns_a_run_seq_and_lands_the_record_in_the_committed_tier() {
     let dir = tempfile::tempdir().unwrap();
     let ledger_root = dir.path().join(".canon/ledger");
-    write_evidence(&ledger_root.join("_staging"), "it-promote#1", "implementer", EvidenceVerdict::Faithful);
+    write_evidence(
+        &ledger_root.join("_staging"),
+        "it-promote#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+    );
 
     let output = run_canon(&["gate", "promote", "--repo", "."], dir.path());
-    assert!(output.status.success(), "a well-formed staging record must promote cleanly; stdout: {}", stdout(&output));
+    assert!(
+        output.status.success(),
+        "a well-formed staging record must promote cleanly; stdout: {}",
+        stdout(&output)
+    );
     let text = stdout(&output);
     assert!(text.contains("run_seq=1"), "{text}");
 
-    let committed = GitTier::new(&ledger_root).read(&canon_store::tier::TierQuery::kind(RecordKind::Evidence)).expect("read committed tier");
-    assert_eq!(committed.records.len(), 1, "the promoted record must land in the committed tier");
+    let committed = GitTier::new(&ledger_root)
+        .read(&canon_store::tier::TierQuery::kind(RecordKind::Evidence))
+        .expect("read committed tier");
+    assert_eq!(
+        committed.records.len(),
+        1,
+        "the promoted record must land in the committed tier"
+    );
 
-    let staged_remaining = GitTier::new(ledger_root.join("_staging")).read(&canon_store::tier::TierQuery::kind(RecordKind::Evidence)).expect("read staging tier");
-    assert!(staged_remaining.records.is_empty(), "a promoted staging file must be deleted");
+    let staged_remaining = GitTier::new(ledger_root.join("_staging"))
+        .read(&canon_store::tier::TierQuery::kind(RecordKind::Evidence))
+        .expect("read staging tier");
+    assert!(
+        staged_remaining.records.is_empty(),
+        "a promoted staging file must be deleted"
+    );
 }
 
 #[test]
 fn gate_promote_dry_run_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let ledger_root = dir.path().join(".canon/ledger");
-    write_evidence(&ledger_root.join("_staging"), "it-promote-dry#1", "implementer", EvidenceVerdict::Faithful);
+    write_evidence(
+        &ledger_root.join("_staging"),
+        "it-promote-dry#1",
+        "implementer",
+        EvidenceVerdict::Faithful,
+    );
 
     let output = run_canon(&["gate", "promote", "--repo", ".", "--dry-run"], dir.path());
     assert!(output.status.success());
 
-    let committed = GitTier::new(&ledger_root).read(&canon_store::tier::TierQuery::kind(RecordKind::Evidence)).expect("read committed tier");
-    assert!(committed.records.is_empty(), "--dry-run must never write to the committed tier");
-    let staged = GitTier::new(ledger_root.join("_staging")).read(&canon_store::tier::TierQuery::kind(RecordKind::Evidence)).expect("read staging tier");
-    assert_eq!(staged.records.len(), 1, "--dry-run must never delete the staging file");
+    let committed = GitTier::new(&ledger_root)
+        .read(&canon_store::tier::TierQuery::kind(RecordKind::Evidence))
+        .expect("read committed tier");
+    assert!(
+        committed.records.is_empty(),
+        "--dry-run must never write to the committed tier"
+    );
+    let staged = GitTier::new(ledger_root.join("_staging"))
+        .read(&canon_store::tier::TierQuery::kind(RecordKind::Evidence))
+        .expect("read staging tier");
+    assert_eq!(
+        staged.records.len(),
+        1,
+        "--dry-run must never delete the staging file"
+    );
 }
 
 // ── canon gate install-hooks ──
@@ -922,18 +1985,32 @@ fn gate_install_hooks_is_idempotent_and_seeds_a_pre_commit_script_for_a_fresh_re
 
     let first = run_canon(&["gate", "install-hooks", "--repo", "."], dir.path());
     assert!(first.status.success(), "stderr: {}", stderr(&first));
-    let settings: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join(".claude/settings.json")).unwrap()).unwrap();
+    let settings: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join(".claude/settings.json")).unwrap(),
+    )
+    .unwrap();
     assert_eq!(settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"], serde_json::json!("canon tasks done"), "the default install-hooks command must be the evidence-gated task-flip entry point, not the read-only check");
     let script_path = dir.path().join(".canon/scripts/canon-gate-pre-commit.sh");
-    assert!(script_path.is_file(), "a fresh repo with no canon-gate hook entries must get the generic pre-commit script");
+    assert!(
+        script_path.is_file(),
+        "a fresh repo with no canon-gate hook entries must get the generic pre-commit script"
+    );
 
     let first_bytes = std::fs::read(&script_path).unwrap();
     let settings_bytes_first = std::fs::read(dir.path().join(".claude/settings.json")).unwrap();
 
     let second = run_canon(&["gate", "install-hooks", "--repo", "."], dir.path());
     assert!(second.status.success());
-    assert_eq!(std::fs::read(&script_path).unwrap(), first_bytes, "a second run must not rewrite the pre-commit script");
-    assert_eq!(std::fs::read(dir.path().join(".claude/settings.json")).unwrap(), settings_bytes_first, "a second run must not rewrite settings.json");
+    assert_eq!(
+        std::fs::read(&script_path).unwrap(),
+        first_bytes,
+        "a second run must not rewrite the pre-commit script"
+    );
+    assert_eq!(
+        std::fs::read(dir.path().join(".claude/settings.json")).unwrap(),
+        settings_bytes_first,
+        "a second run must not rewrite settings.json"
+    );
 }
 
 #[test]
@@ -947,9 +2024,17 @@ fn gate_install_hooks_with_no_command_flag_wires_the_evidence_gated_task_flip() 
     let output = run_canon(&["gate", "install-hooks", "--repo", "."], dir.path());
     assert!(output.status.success(), "stderr: {}", stderr(&output));
 
-    let settings: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join(".claude/settings.json")).unwrap()).unwrap();
-    let command = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"].as_str().unwrap();
-    assert_eq!(command, "canon tasks done", "the documented install path must wire the evidence-gated flip, not check-only");
+    let settings: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join(".claude/settings.json")).unwrap(),
+    )
+    .unwrap();
+    let command = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        command, "canon tasks done",
+        "the documented install path must wire the evidence-gated flip, not check-only"
+    );
 }
 
 // ── canon gate selftest ──
@@ -958,16 +2043,28 @@ fn gate_install_hooks_with_no_command_flag_wires_the_evidence_gated_task_flip() 
 fn gate_selftest_exits_zero_against_the_shipped_fixture_corpus() {
     let dir = tempfile::tempdir().unwrap();
     let output = run_canon(&["selftest", "--json"], dir.path());
-    assert!(output.status.success(), "stdout: {}\nstderr: {}", stdout(&output), stderr(&output));
+    assert!(
+        output.status.success(),
+        "stdout: {}\nstderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
     let doc: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(doc["data"]["clean"], true, "{doc}");
     let suites = doc["data"]["suites"].as_array().unwrap();
     assert!(!suites.is_empty());
     for suite in suites {
-        assert_eq!(suite["clean"], true, "suite {} not clean: {suite}", suite["name"]);
+        assert_eq!(
+            suite["clean"], true,
+            "suite {} not clean: {suite}",
+            suite["name"]
+        );
         assert!(suite["failures"].as_array().unwrap().is_empty(), "{suite}");
     }
-    let one = run_canon(&["selftest", "--suite", "trust-spine-gate", "--json"], dir.path());
+    let one = run_canon(
+        &["selftest", "--suite", "trust-spine-gate", "--json"],
+        dir.path(),
+    );
     assert!(one.status.success(), "{}", stderr(&one));
     let one: serde_json::Value = serde_json::from_slice(&one.stdout).unwrap();
     assert_eq!(one["data"]["suites"].as_array().unwrap().len(), 1, "{one}");
@@ -998,7 +2095,11 @@ fn repo_with_spec_corpus() -> tempfile::TempDir {
     )
     .unwrap();
     let sync = run_canon(&["inventory", "sync", "--repo", "."], dir.path());
-    assert!(sync.status.success(), "fixture sync must succeed: {}", stderr(&sync));
+    assert!(
+        sync.status.success(),
+        "fixture sync must succeed: {}",
+        stderr(&sync)
+    );
     dir
 }
 
@@ -1023,19 +2124,34 @@ fn gate_check_output_is_byte_identical_without_a_spec_coverage_section() {
     for kind in ["scenario", "subject", "divergence"] {
         let d = dir.path().join(format!(".canon/ledger/kind={kind}"));
         std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("broken.json"), "{\"schema\":1,\"kind\":\"scenario\"}").unwrap();
+        std::fs::write(
+            d.join("broken.json"),
+            "{\"schema\":1,\"kind\":\"scenario\"}",
+        )
+        .unwrap();
     }
 
     let before = run_canon(&["gate", "check", "--repo", "."], dir.path());
-    assert!(before.status.success(), "an opted-out repo must stay green: {}", stdout(&before));
+    assert!(
+        before.status.success(),
+        "an opted-out repo must stay green: {}",
+        stdout(&before)
+    );
 
     enable_spec_coverage(dir.path(), "spec_coverage:\n  require_evidence: true\n");
     let enabled = run_canon(&["gate", "check", "--repo", "."], dir.path());
-    assert!(!enabled.status.success(), "the policy diff ALONE must tighten the gate, with zero corpus edits");
+    assert!(
+        !enabled.status.success(),
+        "the policy diff ALONE must tighten the gate, with zero corpus edits"
+    );
 
     std::fs::remove_file(dir.path().join(".canon/policy.yaml")).unwrap();
     let after = run_canon(&["gate", "check", "--repo", "."], dir.path());
-    assert_eq!(stdout(&before), stdout(&after), "removing the section must restore byte-identical output");
+    assert_eq!(
+        stdout(&before),
+        stdout(&after),
+        "removing the section must restore byte-identical output"
+    );
     assert_eq!(before.status.code(), after.status.code());
 }
 
@@ -1047,7 +2163,12 @@ fn spec_coverage_reports_every_unevidenced_scenario_in_the_corpus() {
     enable_spec_coverage(dir.path(), "spec_coverage:\n  require_evidence: true\n");
 
     let out = run_canon(&["gate", "check", "--repo", "."], dir.path());
-    assert_eq!(out.status.code(), Some(1), "gate-red, not a usage failure: {}", stdout(&out));
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "gate-red, not a usage failure: {}",
+        stdout(&out)
+    );
     let text = stdout(&out);
     assert!(text.contains("core.login.01"), "{text}");
     assert!(text.contains("core.login.02"), "{text}");
@@ -1056,8 +2177,15 @@ fn spec_coverage_reports_every_unevidenced_scenario_in_the_corpus() {
 /// Whether `canon gate check --json` in `dir` carries the `spec_coverage_off` advisory.
 fn coverage_off_advised(dir: &Path) -> bool {
     let out = run_canon(&["gate", "check", "--repo", ".", "--json"], dir);
-    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("gate check --json: {e}: {}{}", stdout(&out), stderr(&out)));
-    report["data"]["advisories"].as_array().is_some_and(|advisories| advisories.iter().any(|advisory| advisory["kind"] == "spec_coverage_off"))
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|e| panic!("gate check --json: {e}: {}{}", stdout(&out), stderr(&out)));
+    report["data"]["advisories"]
+        .as_array()
+        .is_some_and(|advisories| {
+            advisories
+                .iter()
+                .any(|advisory| advisory["kind"] == "spec_coverage_off")
+        })
 }
 
 /// 0.14 D3: with scenarios in the corpus and no `spec_coverage` section,
@@ -1066,7 +2194,12 @@ fn coverage_off_advised(dir: &Path) -> bool {
 fn gate_check_advises_when_spec_coverage_is_off_without_changing_the_exit_code() {
     let dir = repo_with_spec_corpus();
     let out = run_canon(&["gate", "check", "--repo", "."], dir.path());
-    assert_eq!(out.status.code(), Some(0), "an advisory never fails the gate: {}", stdout(&out));
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "an advisory never fails the gate: {}",
+        stdout(&out)
+    );
     assert!(stderr(&out).is_empty(), "{}", stderr(&out));
     assert!(coverage_off_advised(dir.path()));
 }
@@ -1093,7 +2226,22 @@ fn a_scenario_keyed_attestation_clears_exactly_that_scenario() {
     enable_spec_coverage(dir.path(), "spec_coverage:\n  require_evidence: true\n");
 
     let add = run_canon(
-        &["evidence", "add", "--scenario", "core.login.01", "--project", "core", "--class", "test-run", "--ref", "cargo test login", "--role", "implementer", "--repo", "."],
+        &[
+            "evidence",
+            "add",
+            "--scenario",
+            "core.login.01",
+            "--project",
+            "core",
+            "--class",
+            "test-run",
+            "--ref",
+            "cargo test login",
+            "--role",
+            "implementer",
+            "--repo",
+            ".",
+        ],
         dir.path(),
     );
     assert!(add.status.success(), "stderr: {}", stderr(&add));
@@ -1102,8 +2250,14 @@ fn a_scenario_keyed_attestation_clears_exactly_that_scenario() {
 
     let out = run_canon(&["gate", "check", "--repo", "."], dir.path());
     let text = stdout(&out);
-    assert!(!text.contains("core.login.01"), "the attested scenario must clear: {text}");
-    assert!(text.contains("core.login.02"), "the unattested one must remain: {text}");
+    assert!(
+        !text.contains("core.login.01"),
+        "the attested scenario must clear: {text}"
+    );
+    assert!(
+        text.contains("core.login.02"),
+        "the unattested one must remain: {text}"
+    );
 }
 
 /// A record with neither key is invisible to every gate, so staging one
@@ -1111,11 +2265,32 @@ fn a_scenario_keyed_attestation_clears_exactly_that_scenario() {
 #[test]
 fn evidence_add_refuses_a_record_with_no_coverage_subject() {
     let dir = repo_with_spec_corpus();
-    let out = run_canon(&["evidence", "add", "--class", "test-run", "--ref", "x", "--role", "implementer", "--repo", "."], dir.path());
+    let out = run_canon(
+        &[
+            "evidence",
+            "add",
+            "--class",
+            "test-run",
+            "--ref",
+            "x",
+            "--role",
+            "implementer",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
     assert_eq!(out.status.code(), Some(2), "stdout: {}", stdout(&out));
     let message = format!("{}{}", stdout(&out), stderr(&out));
-    assert!(message.contains("EVIDENCE_REQUIRED") && message.contains("field: /task"), "the refusal names the keys it will accept: {message}");
-    assert_eq!(evidence_files(&dir.path().join(".canon/ledger")), Vec::<PathBuf>::new(), "nothing is staged");
+    assert!(
+        message.contains("EVIDENCE_REQUIRED") && message.contains("field: /task"),
+        "the refusal names the keys it will accept: {message}"
+    );
+    assert_eq!(
+        evidence_files(&dir.path().join(".canon/ledger")),
+        Vec::<PathBuf>::new(),
+        "nothing is staged"
+    );
 }
 
 /// The composite key is the scenario's identity; with exactly one spec
@@ -1124,7 +2299,23 @@ fn evidence_add_refuses_a_record_with_no_coverage_subject() {
 #[test]
 fn evidence_add_infers_the_project_id_from_the_only_spec_root() {
     let dir = repo_with_spec_corpus();
-    let out = run_canon(&["evidence", "add", "--scenario", "core.login.01", "--class", "test-run", "--ref", "x", "--role", "implementer", "--repo", "."], dir.path());
+    let out = run_canon(
+        &[
+            "evidence",
+            "add",
+            "--scenario",
+            "core.login.01",
+            "--class",
+            "test-run",
+            "--ref",
+            "x",
+            "--role",
+            "implementer",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
     assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
     let record = the_only_staged_record(&dir.path().join(".canon/ledger"));
     assert_eq!(record["project_id"], "core", "{record}");
@@ -1135,7 +2326,9 @@ fn evidence_add_infers_the_project_id_from_the_only_spec_root() {
 /// or committed.
 fn evidence_files(ledger_root: &Path) -> Vec<PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
@@ -1156,15 +2349,38 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 fn scenario_add_args<'a>(extra: &[&'a str]) -> Vec<&'a str> {
-    let mut args = vec!["evidence", "add", "--scenario", "core.login.01", "--project", "core", "--class", "test-run", "--ref", "cargo test login", "--role", "implementer", "--repo", "."];
+    let mut args = vec![
+        "evidence",
+        "add",
+        "--scenario",
+        "core.login.01",
+        "--project",
+        "core",
+        "--class",
+        "test-run",
+        "--ref",
+        "cargo test login",
+        "--role",
+        "implementer",
+        "--repo",
+        ".",
+    ];
     args.extend_from_slice(extra);
     args
 }
 
 fn the_only_staged_record(ledger_root: &Path) -> serde_json::Value {
     let files = evidence_files(ledger_root);
-    assert_eq!(files.len(), 1, "exactly one evidence record must be staged: {files:?}");
-    assert!(files[0].components().any(|c| c.as_os_str() == "_staging"), "the record is staged, not committed: {}", files[0].display());
+    assert_eq!(
+        files.len(),
+        1,
+        "exactly one evidence record must be staged: {files:?}"
+    );
+    assert!(
+        files[0].components().any(|c| c.as_os_str() == "_staging"),
+        "the record is staged, not committed: {}",
+        files[0].display()
+    );
     serde_json::from_slice(&std::fs::read(&files[0]).unwrap()).unwrap()
 }
 
@@ -1179,16 +2395,46 @@ fn evidence_add_with_a_report_refuses_a_failed_case_and_binds_a_passing_one() {
     let failing = r#"<testsuites><testsuite name="login"><testcase classname="login" name="core.login.01 signs in"><failure message="boom"/></testcase></testsuite></testsuites>"#;
     std::fs::write(dir.path().join("junit.xml"), failing).unwrap();
 
-    let refused = run_canon(&scenario_add_args(&["--report", "junit:junit.xml", "--verdict", "faithful", "--json"]), dir.path());
-    assert_eq!(refused.status.code(), Some(2), "stdout: {}\nstderr: {}", stdout(&refused), stderr(&refused));
-    let error: serde_json::Value = serde_json::from_str(stdout(&refused).lines().last().unwrap()).unwrap();
-    assert_eq!(error["error"]["code"], "EVIDENCE_REPORT_CONFLICT", "{error}");
-    assert!(stdout(&refused).contains("core.login.01 signs in"), "the refusal names the failed case: {}", stdout(&refused));
-    assert_eq!(evidence_files(&ledger_root), Vec::<PathBuf>::new(), "a refused add stages nothing");
+    let refused = run_canon(
+        &scenario_add_args(&[
+            "--report",
+            "junit:junit.xml",
+            "--verdict",
+            "faithful",
+            "--json",
+        ]),
+        dir.path(),
+    );
+    assert_eq!(
+        refused.status.code(),
+        Some(2),
+        "stdout: {}\nstderr: {}",
+        stdout(&refused),
+        stderr(&refused)
+    );
+    let error: serde_json::Value =
+        serde_json::from_str(stdout(&refused).lines().last().unwrap()).unwrap();
+    assert_eq!(
+        error["error"]["code"], "EVIDENCE_REPORT_CONFLICT",
+        "{error}"
+    );
+    assert!(
+        stdout(&refused).contains("core.login.01 signs in"),
+        "the refusal names the failed case: {}",
+        stdout(&refused)
+    );
+    assert_eq!(
+        evidence_files(&ledger_root),
+        Vec::<PathBuf>::new(),
+        "a refused add stages nothing"
+    );
 
     let passing = r#"<testsuites><testsuite name="login"><testcase classname="login" name="core.login.01 signs in"/></testsuite></testsuites>"#;
     std::fs::write(dir.path().join("junit.xml"), passing).unwrap();
-    let added = run_canon(&scenario_add_args(&["--report", "junit:junit.xml"]), dir.path());
+    let added = run_canon(
+        &scenario_add_args(&["--report", "junit:junit.xml"]),
+        dir.path(),
+    );
     assert!(added.status.success(), "stderr: {}", stderr(&added));
 
     let record = the_only_staged_record(&ledger_root);
@@ -1217,24 +2463,52 @@ fn evidence_add_with_an_artifact_binds_path_and_digest_and_refuses_an_outside_fi
     let outside = tempfile::tempdir().unwrap();
     std::fs::write(outside.path().join("trace.zip"), b"elsewhere").unwrap();
     let outside_path = outside.path().join("trace.zip");
-    let refused = run_canon(&scenario_add_args(&["--artifact", outside_path.to_str().unwrap()]), dir.path());
-    assert_eq!(refused.status.code(), Some(2), "stdout: {}\nstderr: {}", stdout(&refused), stderr(&refused));
-    assert!(stderr(&refused).contains("trace.zip"), "stderr: {}", stderr(&refused));
-    assert_eq!(evidence_files(&ledger_root), Vec::<PathBuf>::new(), "a refused add stages nothing");
+    let refused = run_canon(
+        &scenario_add_args(&["--artifact", outside_path.to_str().unwrap()]),
+        dir.path(),
+    );
+    assert_eq!(
+        refused.status.code(),
+        Some(2),
+        "stdout: {}\nstderr: {}",
+        stdout(&refused),
+        stderr(&refused)
+    );
+    assert!(
+        stderr(&refused).contains("trace.zip"),
+        "stderr: {}",
+        stderr(&refused)
+    );
+    assert_eq!(
+        evidence_files(&ledger_root),
+        Vec::<PathBuf>::new(),
+        "a refused add stages nothing"
+    );
 
     // #62: the refusal says how to get unstuck, and names the flag.
-    let refused = run_canon(&scenario_add_args(&["--artifact", outside_path.to_str().unwrap(), "--json"]), dir.path());
-    let error: serde_json::Value = serde_json::from_str(stdout(&refused).lines().last().unwrap()).unwrap();
+    let refused = run_canon(
+        &scenario_add_args(&["--artifact", outside_path.to_str().unwrap(), "--json"]),
+        dir.path(),
+    );
+    let error: serde_json::Value =
+        serde_json::from_str(stdout(&refused).lines().last().unwrap()).unwrap();
     assert_eq!(error["error"]["code"], "EVIDENCE_BINDING_DENIED", "{error}");
     assert_eq!(error["error"]["field"], "/artifact", "{error}");
 
     std::fs::create_dir_all(dir.path().join("traces")).unwrap();
     std::fs::write(dir.path().join("traces/run.zip"), b"trace-bytes").unwrap();
-    let added = run_canon(&scenario_add_args(&["--artifact", "traces/run.zip"]), dir.path());
+    let added = run_canon(
+        &scenario_add_args(&["--artifact", "traces/run.zip"]),
+        dir.path(),
+    );
     assert!(added.status.success(), "stderr: {}", stderr(&added));
 
     let record = the_only_staged_record(&ledger_root);
-    assert_eq!(record["attachments"], serde_json::json!([{ "path": "traces/run.zip", "sha256": sha256_hex(b"trace-bytes") }]), "{record}");
+    assert_eq!(
+        record["attachments"],
+        serde_json::json!([{ "path": "traces/run.zip", "sha256": sha256_hex(b"trace-bytes") }]),
+        "{record}"
+    );
 }
 
 /// `--task` stays fully supported and unchanged — this change widens
@@ -1254,11 +2528,28 @@ fn evidence_add_still_accepts_a_task_keyed_record() {
     .unwrap();
     let change = dir.path().join("openspec/changes/it-task-keyed");
     std::fs::create_dir_all(&change).unwrap();
-    std::fs::write(change.join("proposal.md"), "# it-task-keyed\n\n## Why\n\nTo exercise the task path.\n").unwrap();
+    std::fs::write(
+        change.join("proposal.md"),
+        "# it-task-keyed\n\n## Why\n\nTo exercise the task path.\n",
+    )
+    .unwrap();
     std::fs::write(change.join("tasks.md"), "- [ ] 1 Do the thing\n").unwrap();
 
     let out = run_canon(
-        &["evidence", "add", "--task", "it-task-keyed#1", "--class", "test-run", "--ref", "cargo test", "--role", "implementer", "--repo", "."],
+        &[
+            "evidence",
+            "add",
+            "--task",
+            "it-task-keyed#1",
+            "--class",
+            "test-run",
+            "--ref",
+            "cargo test",
+            "--role",
+            "implementer",
+            "--repo",
+            ".",
+        ],
         dir.path(),
     );
     assert!(out.status.success(), "stderr: {}", stderr(&out));
@@ -1290,11 +2581,25 @@ fn evidence_add_still_accepts_a_task_keyed_record() {
 /// here.
 #[test]
 fn canons_own_policy_enables_spec_coverage_against_its_own_corpus() {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
 
-    let resolution = canon_gate::PolicyResolution::resolve(repo, &canon_policy::SchemaRegistry::load());
-    let Some(canon_gate::SpecCoverage::Active { require_evidence, scope, require_review, .. }) = resolution.spec_coverage.clone() else {
-        panic!("canon's own policy must resolve spec_coverage to Active, got {:?}", resolution.spec_coverage);
+    let resolution =
+        canon_gate::PolicyResolution::resolve(repo, &canon_policy::SchemaRegistry::load());
+    let Some(canon_gate::SpecCoverage::Active {
+        require_evidence,
+        scope,
+        require_review,
+        ..
+    }) = resolution.spec_coverage.clone()
+    else {
+        panic!(
+            "canon's own policy must resolve spec_coverage to Active, got {:?}",
+            resolution.spec_coverage
+        );
     };
     assert!(require_evidence, "the section exists to require evidence; a false here would be a section that enforces nothing");
     // 0.12 plan R6 kept review off until a separate, deliberate
@@ -1304,7 +2609,10 @@ fn canons_own_policy_enables_spec_coverage_against_its_own_corpus() {
     assert_eq!(
         require_review,
         Some(canon_gate::RequireReview {
-            scope: vec![canon_model::SubjectStatus::Verifying, canon_model::SubjectStatus::Shipped],
+            scope: vec![
+                canon_model::SubjectStatus::Verifying,
+                canon_model::SubjectStatus::Shipped
+            ],
             distinct_actor: true,
             block_on_findings: true,
         }),
@@ -1316,7 +2624,8 @@ fn canons_own_policy_enables_spec_coverage_against_its_own_corpus() {
         "the scope is part of the contract: widening it makes a demo corpus blocking, and narrowing it makes canon's own underway work invisible"
     );
 
-    let canon_yaml = std::fs::read_to_string(repo.join("canon.yaml")).expect("canon's own canon.yaml");
+    let canon_yaml =
+        std::fs::read_to_string(repo.join("canon.yaml")).expect("canon's own canon.yaml");
     assert!(
         canon_yaml.contains("id: canon"),
         "spec_coverage is only meaningful against a corpus that describes canon; without the `canon` spec root it would measure the platformer demo"

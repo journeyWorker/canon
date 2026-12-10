@@ -120,7 +120,11 @@ const fn digest_side(kind: RecordKind) -> DigestSide {
         // a `Change` — it belongs here and was simply missed.
         // `ChangeState` (0.42) is a human decision about a change, authored and diffable like the `Change` it
         // names; a snapshot that ignored it could not tell a corpus whose change is closed from one whose is not.
-        RecordKind::Change | RecordKind::Task | RecordKind::Scenario | RecordKind::Subject | RecordKind::ChangeState => DigestSide::Corpus,
+        RecordKind::Change
+        | RecordKind::Task
+        | RecordKind::Scenario
+        | RecordKind::Subject
+        | RecordKind::ChangeState => DigestSide::Corpus,
         // Verdict/attestation over that corpus. `Finding` is review
         // evidence committed alongside the code it judges (canon.yaml
         // routes it `local`, beside `review`/`divergence`/
@@ -128,7 +132,10 @@ const fn digest_side(kind: RecordKind) -> DigestSide {
         // narrative's issue counts are derived from — a snapshot whose
         // digest ignored it would claim to describe a corpus it could
         // not distinguish.
-        RecordKind::Evidence | RecordKind::Review | RecordKind::Divergence | RecordKind::Finding => DigestSide::Ledger,
+        RecordKind::Evidence
+        | RecordKind::Review
+        | RecordKind::Divergence
+        | RecordKind::Finding => DigestSide::Ledger,
         // Execution telemetry: a dispatched run, routed off the git
         // tier this module reads. Not something a `git diff` shows a
         // reviewer, which is the module doc's own membership test.
@@ -161,7 +168,10 @@ pub(crate) fn ledger_kinds() -> Vec<RecordKind> {
 }
 
 fn kinds_on(side: DigestSide) -> Vec<RecordKind> {
-    RecordKind::ALL.into_iter().filter(|kind| digest_side(*kind) == side).collect()
+    RecordKind::ALL
+        .into_iter()
+        .filter(|kind| digest_side(*kind) == side)
+        .collect()
 }
 
 /// Every namespaced-overlay `kind=<x>/` directory the git tier holds:
@@ -179,7 +189,9 @@ fn kinds_on(side: DigestSide) -> Vec<RecordKind> {
 /// slip past the way `Subject`/`Finding` slipped past the hand-kept
 /// arrays, because nothing here has to be told the kind exists.
 fn overlay_kind_dirs(git_root: &Path) -> Vec<(String, PathBuf)> {
-    let Ok(entries) = std::fs::read_dir(git_root) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(git_root) else {
+        return Vec::new();
+    };
     let mut dirs: Vec<(String, PathBuf)> = entries
         .flatten()
         .filter_map(|entry| {
@@ -216,18 +228,29 @@ fn overlay_texts(git_root: &Path) -> Vec<String> {
         files.clear();
         collect_json_files(&dir, &mut files);
         for file in &files {
-            let Ok(bytes) = std::fs::read(file) else { continue };
-            let relative = file.strip_prefix(git_root).unwrap_or(file).to_string_lossy().replace('\\', "/");
+            let Ok(bytes) = std::fs::read(file) else {
+                continue;
+            };
+            let relative = file
+                .strip_prefix(git_root)
+                .unwrap_or(file)
+                .to_string_lossy()
+                .replace('\\', "/");
             let mut hasher = Sha256::new();
             hasher.update(&bytes);
-            texts.push(format!("{relative}\n{}", hex_prefix(&hasher.finalize(), 64)));
+            texts.push(format!(
+                "{relative}\n{}",
+                hex_prefix(&hasher.finalize(), 64)
+            ));
         }
     }
     texts
 }
 
 fn collect_json_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -247,7 +270,10 @@ fn collect_json_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// since its members are discovered per repo and cannot be listed
 /// here.
 pub(crate) fn corpus_coverage_label() -> String {
-    format!("{}, plus every namespaced overlay in the git tier", slashed(&corpus_kinds()))
+    format!(
+        "{}, plus every namespaced overlay in the git tier",
+        slashed(&corpus_kinds())
+    )
 }
 
 /// What the rendered header's ledger row covers — same contract as
@@ -258,7 +284,11 @@ pub(crate) fn ledger_coverage_label() -> String {
 }
 
 fn slashed(kinds: &[RecordKind]) -> String {
-    kinds.iter().map(|kind| kind.as_str()).collect::<Vec<_>>().join("/")
+    kinds
+        .iter()
+        .map(|kind| kind.as_str())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// The three input digests every rendered report header embeds — no
@@ -314,7 +344,10 @@ fn hex_prefix(bytes: &[u8], chars: usize) -> String {
 /// `preserve_order` feature anywhere in this workspace, matching
 /// `canon-ingest::normalize`'s own documented assumption).
 fn record_texts(records: &[RawRecord]) -> Vec<String> {
-    records.iter().map(|r| serde_json::to_string(&r.0).unwrap_or_default()).collect()
+    records
+        .iter()
+        .map(|r| serde_json::to_string(&r.0).unwrap_or_default())
+        .collect()
 }
 
 /// One digest over a side's input lines, whatever produced them
@@ -367,7 +400,11 @@ impl DigestHeader {
             Ok(text) => digest12(&text),
             Err(_) => "—".to_string(),
         };
-        Ok(Self { corpus_hash, policy_hash, ledger_hash })
+        Ok(Self {
+            corpus_hash,
+            policy_hash,
+            ledger_hash,
+        })
     }
 
     /// One combined 12-hex digest over all three input digests —
@@ -377,7 +414,10 @@ impl DigestHeader {
     /// reconciliation note): `manifest.json` is not drift-checked, so
     /// it may safely carry this output-inclusive summary fingerprint.
     pub fn combined_digest(&self) -> String {
-        digest12(&format!("{}|{}|{}", self.corpus_hash, self.policy_hash, self.ledger_hash))
+        digest12(&format!(
+            "{}|{}|{}",
+            self.corpus_hash, self.policy_hash, self.ledger_hash
+        ))
     }
 }
 
@@ -417,10 +457,31 @@ mod tests {
         let corpus = corpus_kinds();
         let ledger = ledger_kinds();
         let neither: Vec<RecordKind> = kinds_on(DigestSide::Neither);
-        assert_eq!(corpus.len() + ledger.len() + neither.len(), RecordKind::ALL.len(), "the three sides must partition RecordKind::ALL");
+        assert_eq!(
+            corpus.len() + ledger.len() + neither.len(),
+            RecordKind::ALL.len(),
+            "the three sides must partition RecordKind::ALL"
+        );
 
-        assert_eq!(corpus, vec![RecordKind::Change, RecordKind::Task, RecordKind::Scenario, RecordKind::Subject, RecordKind::ChangeState]);
-        assert_eq!(ledger, vec![RecordKind::Review, RecordKind::Divergence, RecordKind::Evidence, RecordKind::Finding]);
+        assert_eq!(
+            corpus,
+            vec![
+                RecordKind::Change,
+                RecordKind::Task,
+                RecordKind::Scenario,
+                RecordKind::Subject,
+                RecordKind::ChangeState
+            ]
+        );
+        assert_eq!(
+            ledger,
+            vec![
+                RecordKind::Review,
+                RecordKind::Divergence,
+                RecordKind::Evidence,
+                RecordKind::Finding
+            ]
+        );
         assert_eq!(
             neither,
             vec![
@@ -454,7 +515,9 @@ mod tests {
         let actor = || Actor::new("reviewer1", RoleId::parse("reviewer").unwrap());
         let at = chrono::Utc::now();
 
-        let baseline = DigestHeader::compute(dir.path(), &git_root).unwrap().combined_digest();
+        let baseline = DigestHeader::compute(dir.path(), &git_root)
+            .unwrap()
+            .combined_digest();
 
         tier.write(&Finding::new(
             Envelope::new(1, RecordKind::Finding, at, actor()),
@@ -466,8 +529,13 @@ mod tests {
             "the snapshot claimed provenance it no longer had",
         ))
         .unwrap();
-        let with_finding = DigestHeader::compute(dir.path(), &git_root).unwrap().combined_digest();
-        assert_ne!(baseline, with_finding, "a finding-only change must move `source_digest`");
+        let with_finding = DigestHeader::compute(dir.path(), &git_root)
+            .unwrap()
+            .combined_digest();
+        assert_ne!(
+            baseline, with_finding,
+            "a finding-only change must move `source_digest`"
+        );
 
         tier.write(&Subject::new(
             Envelope::new(1, RecordKind::Subject, at, actor()),
@@ -479,15 +547,24 @@ mod tests {
             RoleId::parse("dev").unwrap(),
         ))
         .unwrap();
-        let with_subject = DigestHeader::compute(dir.path(), &git_root).unwrap().combined_digest();
-        assert_ne!(with_finding, with_subject, "a subject-only change must move `source_digest`");
+        let with_subject = DigestHeader::compute(dir.path(), &git_root)
+            .unwrap()
+            .combined_digest();
+        assert_ne!(
+            with_finding, with_subject,
+            "a subject-only change must move `source_digest`"
+        );
     }
 
     #[test]
     fn compute_reads_policy_yaml_when_present() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
-        std::fs::write(dir.path().join(POLICY_YAML_RELATIVE_PATH), "trust_required:\n  p1: human\n").unwrap();
+        std::fs::write(
+            dir.path().join(POLICY_YAML_RELATIVE_PATH),
+            "trust_required:\n  p1: human\n",
+        )
+        .unwrap();
 
         let header = DigestHeader::compute(dir.path(), &dir.path().join("ledger")).unwrap();
         assert_ne!(header.policy_hash, "—");
@@ -507,7 +584,12 @@ mod tests {
     /// hand-built JSON, because an overlay kind has no `canon-model`
     /// type at all (that is the whole reason `digest_side`'s `match`
     /// could not see it).
-    fn overlay_body(namespaced_kind: &str, project_id: &str, scenario_id: &str, covered: bool) -> RawRecord {
+    fn overlay_body(
+        namespaced_kind: &str,
+        project_id: &str,
+        scenario_id: &str,
+        covered: bool,
+    ) -> RawRecord {
         RawRecord(serde_json::json!({
             "schema": 1,
             "kind": namespaced_kind,
@@ -532,20 +614,39 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let git_root = dir.path().join("ledger");
         let tier = GitTier::new(&git_root);
-        let digest = || DigestHeader::compute(dir.path(), &git_root).unwrap().combined_digest();
+        let digest = || {
+            DigestHeader::compute(dir.path(), &git_root)
+                .unwrap()
+                .combined_digest()
+        };
 
         let baseline = digest();
-        tier.write_namespaced("porting.coverage", &["root".to_string(), "s9.fixture.03".to_string()], overlay_body("porting.coverage", "root", "s9.fixture.03", true))
-            .unwrap();
+        tier.write_namespaced(
+            "porting.coverage",
+            &["root".to_string(), "s9.fixture.03".to_string()],
+            overlay_body("porting.coverage", "root", "s9.fixture.03", true),
+        )
+        .unwrap();
         let with_overlay = digest();
-        assert_ne!(baseline, with_overlay, "an overlay-only change must move `source_digest`");
+        assert_ne!(
+            baseline, with_overlay,
+            "an overlay-only change must move `source_digest`"
+        );
 
         // And the row's own CONTENT counts, not merely its existence:
         // flipping `covered` is exactly what moves a
         // `mart_scope_status` cell.
-        tier.write_namespaced("porting.coverage", &["root".to_string(), "s9.fixture.03".to_string()], overlay_body("porting.coverage", "root", "s9.fixture.03", false))
-            .unwrap();
-        assert_ne!(with_overlay, digest(), "flipping an overlay row's `covered` must move `source_digest`");
+        tier.write_namespaced(
+            "porting.coverage",
+            &["root".to_string(), "s9.fixture.03".to_string()],
+            overlay_body("porting.coverage", "root", "s9.fixture.03", false),
+        )
+        .unwrap();
+        assert_ne!(
+            with_overlay,
+            digest(),
+            "flipping an overlay row's `covered` must move `source_digest`"
+        );
     }
 
     /// The mechanism, exercised directly. Nothing in this crate has
@@ -559,11 +660,24 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let git_root = dir.path().join("ledger");
         let tier = GitTier::new(&git_root);
-        let digest = || DigestHeader::compute(dir.path(), &git_root).unwrap().combined_digest();
+        let digest = || {
+            DigestHeader::compute(dir.path(), &git_root)
+                .unwrap()
+                .combined_digest()
+        };
 
         let baseline = digest();
-        tier.write_namespaced("future.widget", &["root".to_string(), "w1".to_string()], overlay_body("future.widget", "root", "w1", true)).unwrap();
-        assert_ne!(baseline, digest(), "an unknown overlay kind must still move `source_digest`");
+        tier.write_namespaced(
+            "future.widget",
+            &["root".to_string(), "w1".to_string()],
+            overlay_body("future.widget", "root", "w1", true),
+        )
+        .unwrap();
+        assert_ne!(
+            baseline,
+            digest(),
+            "an unknown overlay kind must still move `source_digest`"
+        );
     }
 
     /// The other half of the mechanism: a `kind=` directory whose name
@@ -577,7 +691,11 @@ mod tests {
     fn a_foreign_kind_directory_that_is_not_a_legal_overlay_identity_is_still_digested() {
         let dir = tempfile::tempdir().unwrap();
         let git_root = dir.path().join("ledger");
-        let digest = || DigestHeader::compute(dir.path(), &git_root).unwrap().combined_digest();
+        let digest = || {
+            DigestHeader::compute(dir.path(), &git_root)
+                .unwrap()
+                .combined_digest()
+        };
 
         std::fs::create_dir_all(git_root.join("kind=weird")).unwrap();
         let baseline = digest();
@@ -586,12 +704,27 @@ mod tests {
             "this test is only meaningful while `scan_namespaced_kind` refuses the name — if it starts accepting it, `overlay_texts` may be rerouted through it"
         );
 
-        std::fs::write(git_root.join("kind=weird/thing__000000000000.json"), "{\"kind\":\"weird\"}\n").unwrap();
+        std::fs::write(
+            git_root.join("kind=weird/thing__000000000000.json"),
+            "{\"kind\":\"weird\"}\n",
+        )
+        .unwrap();
         let with_file = digest();
-        assert_ne!(baseline, with_file, "a file under an ungrammatical foreign kind dir must move `source_digest`");
+        assert_ne!(
+            baseline, with_file,
+            "a file under an ungrammatical foreign kind dir must move `source_digest`"
+        );
 
-        std::fs::write(git_root.join("kind=weird/thing__000000000000.json"), "{\"kind\":\"weird\",\"x\":1}\n").unwrap();
-        assert_ne!(with_file, digest(), "editing that file's bytes must move `source_digest`");
+        std::fs::write(
+            git_root.join("kind=weird/thing__000000000000.json"),
+            "{\"kind\":\"weird\",\"x\":1}\n",
+        )
+        .unwrap();
+        assert_ne!(
+            with_file,
+            digest(),
+            "editing that file's bytes must move `source_digest`"
+        );
     }
 
     /// [`overlay_kind_dirs`] is exactly "every `kind=` directory that
@@ -610,8 +743,18 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("not-a-kind-dir")).unwrap();
         std::fs::write(dir.path().join("kind=stray-file"), "").unwrap();
 
-        let found: Vec<String> = overlay_kind_dirs(dir.path()).into_iter().map(|(kind, _)| kind).collect();
-        assert_eq!(found, vec!["future.widget".to_string(), "porting.coverage".to_string(), "weird".to_string()]);
+        let found: Vec<String> = overlay_kind_dirs(dir.path())
+            .into_iter()
+            .map(|(kind, _)| kind)
+            .collect();
+        assert_eq!(
+            found,
+            vec![
+                "future.widget".to_string(),
+                "porting.coverage".to_string(),
+                "weird".to_string()
+            ]
+        );
     }
 
     /// The exclusion half of `manifest.rs`'s account, asserted rather
@@ -630,9 +773,16 @@ mod tests {
         let tier = GitTier::new(&git_root);
         let at = chrono::Utc::now();
 
-        let baseline = DigestHeader::compute(dir.path(), &git_root).unwrap().combined_digest();
+        let baseline = DigestHeader::compute(dir.path(), &git_root)
+            .unwrap()
+            .combined_digest();
         tier.write(&Run::new(
-            Envelope::new(1, RecordKind::Run, at, Actor::new("agent1", RoleId::parse("dev").unwrap())),
+            Envelope::new(
+                1,
+                RecordKind::Run,
+                at,
+                Actor::new("agent1", RoleId::parse("dev").unwrap()),
+            ),
             RunId::new(),
             None,
             None,

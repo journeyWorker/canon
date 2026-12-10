@@ -54,7 +54,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use canon_model::{RecordKind, SubjectStatus};
-use canon_policy::{bindings_for, compile, evaluate, BindingSet, CompiledPolicy, EvalBudget, PolicyValue, SchemaRegistry};
+use canon_policy::{
+    bindings_for, compile, evaluate, BindingSet, CompiledPolicy, EvalBudget, PolicyValue,
+    SchemaRegistry,
+};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
@@ -119,17 +122,29 @@ pub trait FromPolicyValue: Sized {
 
 impl FromPolicyValue for bool {
     fn from_policy_value(value: &PolicyValue) -> Result<Self, PolicyResolveError> {
-        value.as_bool().ok_or_else(|| PolicyResolveError::TypeMismatch { expected: "bool", got: format!("{value:?}") })
+        value
+            .as_bool()
+            .ok_or_else(|| PolicyResolveError::TypeMismatch {
+                expected: "bool",
+                got: format!("{value:?}"),
+            })
     }
 }
 
 impl FromPolicyValue for u32 {
     fn from_policy_value(value: &PolicyValue) -> Result<Self, PolicyResolveError> {
-        let out_of_range = |source| PolicyResolveError::OutOfRange { expected: "u32", got: format!("{value:?}"), source };
+        let out_of_range = |source| PolicyResolveError::OutOfRange {
+            expected: "u32",
+            got: format!("{value:?}"),
+            source,
+        };
         match value {
             PolicyValue::UInt(n) => u32::try_from(*n).map_err(out_of_range),
             PolicyValue::Int(n) if *n >= 0 => u32::try_from(*n).map_err(out_of_range),
-            _ => Err(PolicyResolveError::TypeMismatch { expected: "u32", got: format!("{value:?}") }),
+            _ => Err(PolicyResolveError::TypeMismatch {
+                expected: "u32",
+                got: format!("{value:?}"),
+            }),
         }
     }
 }
@@ -140,14 +155,20 @@ impl FromPolicyValue for f64 {
             PolicyValue::Double(d) => Ok(*d),
             PolicyValue::Int(n) => Ok(*n as f64),
             PolicyValue::UInt(n) => Ok(*n as f64),
-            _ => Err(PolicyResolveError::TypeMismatch { expected: "f64", got: format!("{value:?}") }),
+            _ => Err(PolicyResolveError::TypeMismatch {
+                expected: "f64",
+                got: format!("{value:?}"),
+            }),
         }
     }
 }
 
 impl FromPolicyValue for TrustLevel {
     fn from_policy_value(value: &PolicyValue) -> Result<Self, PolicyResolveError> {
-        let mismatch = || PolicyResolveError::TypeMismatch { expected: "\"agent\" | \"human\"", got: format!("{value:?}") };
+        let mismatch = || PolicyResolveError::TypeMismatch {
+            expected: "\"agent\" | \"human\"",
+            got: format!("{value:?}"),
+        };
         match value {
             PolicyValue::String(s) => TrustLevel::from_str_exact(s).ok_or_else(mismatch),
             _ => Err(mismatch()),
@@ -172,7 +193,11 @@ impl<T: FromPolicyValue + Clone> PolicyField<T> {
     /// `age_days(...)` (if the predicate uses it) resolves against
     /// (`canon_policy::evaluate`'s own contract: never read from the
     /// wall clock internally).
-    pub fn resolve(&self, record: &serde_json::Value, now: DateTime<Utc>) -> Result<T, PolicyResolveError> {
+    pub fn resolve(
+        &self,
+        record: &serde_json::Value,
+        now: DateTime<Utc>,
+    ) -> Result<T, PolicyResolveError> {
         match self {
             PolicyField::Flat(value) => Ok(value.clone()),
             PolicyField::Cel(compiled) => {
@@ -227,7 +252,11 @@ pub enum PolicyDiagnostic {
     /// singular field like `staleness.max_commits_behind` falls back
     /// to its documented default), every OTHER field still resolves
     /// normally.
-    InvalidPredicate { field: String, source: String, errors: Vec<String> },
+    InvalidPredicate {
+        field: String,
+        source: String,
+        errors: Vec<String>,
+    },
     /// `registry` (the [`SchemaRegistry`] `resolve()` was called with)
     /// has no schema for [`POLICY_BINDING_KIND`] — e.g. a fixture
     /// registry built with [`SchemaRegistry::single`] and keyed to a
@@ -249,7 +278,10 @@ pub enum PolicyDiagnostic {
     /// degrading a present-but-broken section to "absent" would make a
     /// typo silently equivalent to not opting in. The owning check
     /// turns the poison into a violation at CHECK time instead.
-    InvalidSection { section: &'static str, detail: String },
+    InvalidSection {
+        section: &'static str,
+        detail: String,
+    },
     /// A top-level key no canon reader of `policy.yaml` consumes — most
     /// often a typo (`spec_coverag:`) that would otherwise be silently
     /// ignored, leaving the intended section absent. Every known key
@@ -261,10 +293,22 @@ pub enum PolicyDiagnostic {
 impl std::fmt::Display for PolicyDiagnostic {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            PolicyDiagnostic::Missing { path } => write!(f, "{}: not found (using defaults)", path.display()),
-            PolicyDiagnostic::Malformed { path, detail } => write!(f, "{}: {detail} (using defaults)", path.display()),
-            PolicyDiagnostic::InvalidPredicate { field, source, errors } => {
-                write!(f, "{field}: CEL predicate `{source}` rejected at write-time validation: {}", errors.join("; "))
+            PolicyDiagnostic::Missing { path } => {
+                write!(f, "{}: not found (using defaults)", path.display())
+            }
+            PolicyDiagnostic::Malformed { path, detail } => {
+                write!(f, "{}: {detail} (using defaults)", path.display())
+            }
+            PolicyDiagnostic::InvalidPredicate {
+                field,
+                source,
+                errors,
+            } => {
+                write!(
+                    f,
+                    "{field}: CEL predicate `{source}` rejected at write-time validation: {}",
+                    errors.join("; ")
+                )
             }
             PolicyDiagnostic::SchemaUnavailable { kind } => {
                 write!(f, "SchemaRegistry has no schema for {kind:?} — every {{cel: ...}} predicate falls back to its documented default")
@@ -318,7 +362,10 @@ struct RawPolicy {
     /// wave-2 consumer of a second schema version exists to validate
     /// against).
     #[serde(default)]
-    #[expect(dead_code, reason = "forward-declared schema field; parsed but not yet enforced (see doc above)")]
+    #[expect(
+        dead_code,
+        reason = "forward-declared schema field; parsed but not yet enforced (see doc above)"
+    )]
     schema: Option<u32>,
     #[serde(default)]
     trust_required: BTreeMap<String, RawField<TrustLevel>>,
@@ -371,7 +418,10 @@ struct RawRiskTierRule {
 /// Resolve the declarative `risk_tiers:` section. A malformed section or
 /// entry is diagnosed and omitted from the usable map; the owning risk gate
 /// consumes that diagnostic and fails closed rather than treating it as absent.
-fn resolve_risk_tiers(raw: Option<serde_yaml::Value>, diagnostics: &mut Vec<PolicyDiagnostic>) -> BTreeMap<String, RiskTierRule> {
+fn resolve_risk_tiers(
+    raw: Option<serde_yaml::Value>,
+    diagnostics: &mut Vec<PolicyDiagnostic>,
+) -> BTreeMap<String, RiskTierRule> {
     const SECTION: &str = "risk_tiers";
     let Some(raw) = raw else {
         return BTreeMap::new();
@@ -379,7 +429,9 @@ fn resolve_risk_tiers(raw: Option<serde_yaml::Value>, diagnostics: &mut Vec<Poli
     let serde_yaml::Value::Mapping(entries) = raw else {
         diagnostics.push(PolicyDiagnostic::InvalidSection {
             section: SECTION,
-            detail: "expected a mapping of tier names to {rank, paths, effects, min_human_approvals}".to_string(),
+            detail:
+                "expected a mapping of tier names to {rank, paths, effects, min_human_approvals}"
+                    .to_string(),
         });
         return BTreeMap::new();
     };
@@ -415,12 +467,20 @@ fn resolve_risk_tiers(raw: Option<serde_yaml::Value>, diagnostics: &mut Vec<Poli
             None
         };
         if let Some(detail) = detail {
-            diagnostics.push(PolicyDiagnostic::InvalidSection { section: SECTION, detail: format!("tier `{name}` is invalid: {detail}") });
+            diagnostics.push(PolicyDiagnostic::InvalidSection {
+                section: SECTION,
+                detail: format!("tier `{name}` is invalid: {detail}"),
+            });
             continue;
         }
         resolved.insert(
             name.to_string(),
-            RiskTierRule { rank: parsed.rank, paths: parsed.paths, effects: parsed.effects, min_human_approvals: parsed.min_human_approvals },
+            RiskTierRule {
+                rank: parsed.rank,
+                paths: parsed.paths,
+                effects: parsed.effects,
+                min_human_approvals: parsed.min_human_approvals,
+            },
         );
     }
     resolved
@@ -460,8 +520,14 @@ pub fn allowed_signers_path(repo: &Path) -> Result<Option<PathBuf>, AllowedSigne
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(source) => return Err(AllowedSignersError::Read { path, source }),
     };
-    let value: serde_yaml::Value = serde_yaml::from_str(&content).map_err(|source| AllowedSignersError::Parse { path: path.clone(), source })?;
-    let mapping = value.as_mapping().ok_or_else(|| AllowedSignersError::NotMapping(path.clone()))?;
+    let value: serde_yaml::Value =
+        serde_yaml::from_str(&content).map_err(|source| AllowedSignersError::Parse {
+            path: path.clone(),
+            source,
+        })?;
+    let mapping = value
+        .as_mapping()
+        .ok_or_else(|| AllowedSignersError::NotMapping(path.clone()))?;
     let key = |name: &str| serde_yaml::Value::String(name.to_string());
     let configured = mapping
         .get(key("approval"))
@@ -469,15 +535,22 @@ pub fn allowed_signers_path(repo: &Path) -> Result<Option<PathBuf>, AllowedSigne
         .and_then(serde_yaml::Value::as_mapping)
         .and_then(|map| map.get(key("allowed_signers")))
         .or_else(|| mapping.get(key("allowed_signers")));
-    let Some(configured) = configured else { return Ok(None) };
-    let configured = configured.as_str().ok_or(AllowedSignersError::NotPathString)?;
+    let Some(configured) = configured else {
+        return Ok(None);
+    };
+    let configured = configured
+        .as_str()
+        .ok_or(AllowedSignersError::NotPathString)?;
     if configured.trim().is_empty() {
         return Err(AllowedSignersError::Empty);
     }
     let path = PathBuf::from(configured);
-    Ok(Some(if path.is_absolute() { path } else { repo.join(path) }))
+    Ok(Some(if path.is_absolute() {
+        path
+    } else {
+        repo.join(path)
+    }))
 }
-
 
 /// `policy.yaml`'s optional `spec_coverage:` section (s44
 /// `spec-derived-worklist`), resolved. `None` on
@@ -539,7 +612,8 @@ pub struct RequireReview {
 
 impl RequireReview {
     /// `scope`'s default when the key is omitted.
-    pub const DEFAULT_SCOPE: [SubjectStatus; 2] = [SubjectStatus::Verifying, SubjectStatus::Shipped];
+    pub const DEFAULT_SCOPE: [SubjectStatus; 2] =
+        [SubjectStatus::Verifying, SubjectStatus::Shipped];
 
     /// Whether a subject at `status` is in this requirement's scope.
     pub fn covers(&self, status: SubjectStatus) -> bool {
@@ -582,7 +656,8 @@ impl AuditRate {
 impl RequireAudit {
     /// `scope`'s default when the key is omitted: an audit re-checks a
     /// success claim, and a subject claims success once it is verifying.
-    pub const DEFAULT_SCOPE: [SubjectStatus; 2] = [SubjectStatus::Verifying, SubjectStatus::Shipped];
+    pub const DEFAULT_SCOPE: [SubjectStatus; 2] =
+        [SubjectStatus::Verifying, SubjectStatus::Shipped];
 
     /// Whether a subject at `status` is in this requirement's scope.
     pub fn covers(&self, status: SubjectStatus) -> bool {
@@ -608,7 +683,11 @@ impl RequireAudit {
         let mut head = [0u8; 8];
         head.copy_from_slice(&digest[..8]);
         let value = u128::from(u64::from_be_bytes(head));
-        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "rate is in (0, 1], so the scaled, ceiled value is in (0, 2^64] and fits u128")]
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "rate is in (0, 1], so the scaled, ceiled value is in (0, 2^64] and fits u128"
+        )]
         let threshold = (self.rate.get() * 18_446_744_073_709_551_616.0).ceil() as u128;
         value < threshold
     }
@@ -700,7 +779,9 @@ struct RawSpecCoverage {
 
 /// A key that is present deserializes to `Some`, whatever its value —
 /// including `null`, which a plain `Option` would read as absent.
-fn present_yaml<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<serde_yaml::Value>, D::Error> {
+fn present_yaml<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<serde_yaml::Value>, D::Error> {
     serde_yaml::Value::deserialize(deserializer).map(Some)
 }
 
@@ -713,7 +794,10 @@ fn present_yaml<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Opt
 /// `resolve()` is frozen infallible and cannot refuse here: returning
 /// `None` would make a typo indistinguishable from never opting in,
 /// which is the one outcome an evidence gate must not produce.
-fn resolve_spec_coverage(raw: Option<serde_yaml::Value>, diagnostics: &mut Vec<PolicyDiagnostic>) -> Option<SpecCoverage> {
+fn resolve_spec_coverage(
+    raw: Option<serde_yaml::Value>,
+    diagnostics: &mut Vec<PolicyDiagnostic>,
+) -> Option<SpecCoverage> {
     const SECTION: &str = "spec_coverage";
     let raw = raw?;
 
@@ -721,7 +805,10 @@ fn resolve_spec_coverage(raw: Option<serde_yaml::Value>, diagnostics: &mut Vec<P
         Ok(p) => p,
         Err(e) => {
             let detail = e.to_string();
-            diagnostics.push(PolicyDiagnostic::InvalidSection { section: SECTION, detail: detail.clone() });
+            diagnostics.push(PolicyDiagnostic::InvalidSection {
+                section: SECTION,
+                detail: detail.clone(),
+            });
             return Some(SpecCoverage::Invalid { detail });
         }
     };
@@ -729,25 +816,43 @@ fn resolve_spec_coverage(raw: Option<serde_yaml::Value>, diagnostics: &mut Vec<P
     let scope = match parse_statuses("scope", &parsed.scope) {
         Ok(scope) => scope,
         Err(detail) => {
-            diagnostics.push(PolicyDiagnostic::InvalidSection { section: SECTION, detail: detail.clone() });
+            diagnostics.push(PolicyDiagnostic::InvalidSection {
+                section: SECTION,
+                detail: detail.clone(),
+            });
             return Some(SpecCoverage::Invalid { detail });
         }
     };
 
-    for (field, values) in [("exclude_lanes", &parsed.exclude_lanes), ("require_cases", &parsed.require_cases)] {
+    for (field, values) in [
+        ("exclude_lanes", &parsed.exclude_lanes),
+        ("require_cases", &parsed.require_cases),
+    ] {
         for value in values {
             if !is_kebab_slug(value) {
-                let detail = format!("`{value}` is not a valid value for `{field}` (expected a kebab-case slug)");
-                diagnostics.push(PolicyDiagnostic::InvalidSection { section: SECTION, detail: detail.clone() });
+                let detail = format!(
+                    "`{value}` is not a valid value for `{field}` (expected a kebab-case slug)"
+                );
+                diagnostics.push(PolicyDiagnostic::InvalidSection {
+                    section: SECTION,
+                    detail: detail.clone(),
+                });
                 return Some(SpecCoverage::Invalid { detail });
             }
         }
     }
 
-    let require_review = match parsed.require_review.map(resolve_require_review).transpose() {
+    let require_review = match parsed
+        .require_review
+        .map(resolve_require_review)
+        .transpose()
+    {
         Ok(require_review) => require_review,
         Err(detail) => {
-            diagnostics.push(PolicyDiagnostic::InvalidSection { section: SECTION, detail: detail.clone() });
+            diagnostics.push(PolicyDiagnostic::InvalidSection {
+                section: SECTION,
+                detail: detail.clone(),
+            });
             return Some(SpecCoverage::Invalid { detail });
         }
     };
@@ -755,15 +860,25 @@ fn resolve_spec_coverage(raw: Option<serde_yaml::Value>, diagnostics: &mut Vec<P
     let require_audit = match parsed.require_audit.map(resolve_require_audit).transpose() {
         Ok(require_audit) => require_audit,
         Err(detail) => {
-            diagnostics.push(PolicyDiagnostic::InvalidSection { section: SECTION, detail: detail.clone() });
+            diagnostics.push(PolicyDiagnostic::InvalidSection {
+                section: SECTION,
+                detail: detail.clone(),
+            });
             return Some(SpecCoverage::Invalid { detail });
         }
     };
 
-    let require_ci_run = match parsed.require_ci_run.map(resolve_require_ci_run).transpose() {
+    let require_ci_run = match parsed
+        .require_ci_run
+        .map(resolve_require_ci_run)
+        .transpose()
+    {
         Ok(require_ci_run) => require_ci_run,
         Err(detail) => {
-            diagnostics.push(PolicyDiagnostic::InvalidSection { section: SECTION, detail: detail.clone() });
+            diagnostics.push(PolicyDiagnostic::InvalidSection {
+                section: SECTION,
+                detail: detail.clone(),
+            });
             return Some(SpecCoverage::Invalid { detail });
         }
     };
@@ -785,8 +900,12 @@ fn parse_statuses(field: &str, names: &[String]) -> Result<Vec<SubjectStatus>, S
     names
         .iter()
         .map(|name| {
-            subject_status_from_str(name)
-                .ok_or_else(|| format!("`{name}` is not a valid value for `{field}` (expected one of: {})", SUBJECT_STATUS_NAMES.join(", ")))
+            subject_status_from_str(name).ok_or_else(|| {
+                format!(
+                    "`{name}` is not a valid value for `{field}` (expected one of: {})",
+                    SUBJECT_STATUS_NAMES.join(", ")
+                )
+            })
         })
         .collect()
 }
@@ -796,14 +915,22 @@ fn parse_statuses(field: &str, names: &[String]) -> Result<Vec<SubjectStatus>, S
 /// mapping (`require_review: {}`) means.
 fn resolve_require_review(raw: serde_yaml::Value) -> Result<RequireReview, String> {
     if !raw.is_mapping() {
-        return Err("`require_review` must be a mapping (use `require_review: {}` for every default)".to_string());
+        return Err(
+            "`require_review` must be a mapping (use `require_review: {}` for every default)"
+                .to_string(),
+        );
     }
-    let parsed: RawRequireReview = serde_yaml::from_value(raw).map_err(|e| format!("`require_review`: {e}"))?;
+    let parsed: RawRequireReview =
+        serde_yaml::from_value(raw).map_err(|e| format!("`require_review`: {e}"))?;
     let scope = match &parsed.scope {
         None => RequireReview::DEFAULT_SCOPE.to_vec(),
         Some(names) => parse_statuses("require_review.scope", names)?,
     };
-    Ok(RequireReview { scope, distinct_actor: parsed.distinct_actor, block_on_findings: parsed.block_on_findings })
+    Ok(RequireReview {
+        scope,
+        distinct_actor: parsed.distinct_actor,
+        block_on_findings: parsed.block_on_findings,
+    })
 }
 
 /// Parse `spec_coverage.require_audit`. A present `null` or a
@@ -813,22 +940,36 @@ fn resolve_require_audit(raw: serde_yaml::Value) -> Result<RequireAudit, String>
     if !raw.is_mapping() {
         return Err("`require_audit` must be a mapping with at least `rate: <0..1>`".to_string());
     }
-    let parsed: RawRequireAudit = serde_yaml::from_value(raw).map_err(|e| format!("`require_audit`: {e}"))?;
-    let rate = AuditRate::new(parsed.rate).ok_or_else(|| format!("`require_audit.rate` must be a number from 0 to 1, got {}", parsed.rate))?;
+    let parsed: RawRequireAudit =
+        serde_yaml::from_value(raw).map_err(|e| format!("`require_audit`: {e}"))?;
+    let rate = AuditRate::new(parsed.rate).ok_or_else(|| {
+        format!(
+            "`require_audit.rate` must be a number from 0 to 1, got {}",
+            parsed.rate
+        )
+    })?;
     let scope = match &parsed.scope {
         None => RequireAudit::DEFAULT_SCOPE.to_vec(),
         Some(names) => parse_statuses("require_audit.scope", names)?,
     };
-    Ok(RequireAudit { rate, seed: parsed.seed, scope })
+    Ok(RequireAudit {
+        rate,
+        seed: parsed.seed,
+        scope,
+    })
 }
 
 /// Parse `spec_coverage.require_ci_run`. A present `null` or a non-mapping is malformed;
 /// `require_ci_run: {}` is every default. `min_cases` is an integer of 1 or more.
 fn resolve_require_ci_run(raw: serde_yaml::Value) -> Result<RequireCiRun, String> {
     if !raw.is_mapping() {
-        return Err("`require_ci_run` must be a mapping (use `require_ci_run: {}` for every default)".to_string());
+        return Err(
+            "`require_ci_run` must be a mapping (use `require_ci_run: {}` for every default)"
+                .to_string(),
+        );
     }
-    let parsed: RawRequireCiRun = serde_yaml::from_value(raw).map_err(|e| format!("`require_ci_run`: {e}"))?;
+    let parsed: RawRequireCiRun =
+        serde_yaml::from_value(raw).map_err(|e| format!("`require_ci_run`: {e}"))?;
     let scope = match &parsed.scope {
         None => RequireCiRun::DEFAULT_SCOPE.to_vec(),
         Some(names) => parse_statuses("require_ci_run.scope", names)?,
@@ -837,7 +978,13 @@ fn resolve_require_ci_run(raw: serde_yaml::Value) -> Result<RequireCiRun, String
         None => None,
         Some(value) => match value.as_u64() {
             Some(count) if count >= 1 => Some(count),
-            _ => return Err(format!("`require_ci_run.min_cases` must be an integer of 1 or more, got {}", serde_yaml::to_string(&value).map_or_else(|_| "?".to_string(), |text| text.trim().to_string()))),
+            _ => {
+                return Err(format!(
+                    "`require_ci_run.min_cases` must be an integer of 1 or more, got {}",
+                    serde_yaml::to_string(&value)
+                        .map_or_else(|_| "?".to_string(), |text| text.trim().to_string())
+                ))
+            }
         },
     };
     Ok(RequireCiRun { scope, min_cases })
@@ -927,10 +1074,16 @@ struct RawEvidenceBinding {
 
 /// Parse `experimental.evidence_binding`, poisoning (never dropping) a
 /// present-but-broken section exactly like [`resolve_spec_coverage`].
-fn resolve_evidence_binding(raw: Option<serde_yaml::Value>, diagnostics: &mut Vec<PolicyDiagnostic>) -> Option<EvidenceBinding> {
+fn resolve_evidence_binding(
+    raw: Option<serde_yaml::Value>,
+    diagnostics: &mut Vec<PolicyDiagnostic>,
+) -> Option<EvidenceBinding> {
     const SECTION: &str = "experimental.evidence_binding";
     let invalid = |detail: String, diagnostics: &mut Vec<PolicyDiagnostic>| {
-        diagnostics.push(PolicyDiagnostic::InvalidSection { section: SECTION, detail: detail.clone() });
+        diagnostics.push(PolicyDiagnostic::InvalidSection {
+            section: SECTION,
+            detail: detail.clone(),
+        });
         Some(EvidenceBinding::Invalid { detail })
     };
     let experimental: RawExperimental = match serde_yaml::from_value(raw?) {
@@ -946,26 +1099,59 @@ fn resolve_evidence_binding(raw: Option<serde_yaml::Value>, diagnostics: &mut Ve
         "off" => BindingMode::Off,
         "warn" => BindingMode::Warn,
         "require" => BindingMode::Require,
-        other => return invalid(format!("`{other}` is not a valid value for `mode` (expected one of: off, warn, require)"), diagnostics),
+        other => {
+            return invalid(
+                format!(
+                "`{other}` is not a valid value for `mode` (expected one of: off, warn, require)"
+            ),
+                diagnostics,
+            )
+        }
     };
     let strength = match parsed.strength.as_deref().unwrap_or("artifact") {
         "artifact" => BindingStrength::Artifact,
         "report" => BindingStrength::Report,
-        other => return invalid(format!("`{other}` is not a valid value for `strength` (expected one of: artifact, report)"), diagnostics),
+        other => {
+            return invalid(
+                format!(
+                "`{other}` is not a valid value for `strength` (expected one of: artifact, report)"
+            ),
+                diagnostics,
+            )
+        }
     };
     let mut scope = Vec::with_capacity(parsed.scope.len());
     for name in &parsed.scope {
         match subject_status_from_str(name) {
             Some(status) => scope.push(status),
-            None => return invalid(format!("`{name}` is not a valid value for `scope` (expected one of: {})", SUBJECT_STATUS_NAMES.join(", ")), diagnostics),
+            None => {
+                return invalid(
+                    format!(
+                        "`{name}` is not a valid value for `scope` (expected one of: {})",
+                        SUBJECT_STATUS_NAMES.join(", ")
+                    ),
+                    diagnostics,
+                )
+            }
         }
     }
     for (field, values) in [("case", &parsed.case), ("lane", &parsed.lane)] {
         if let Some(value) = values.iter().find(|v| !is_kebab_slug(v)) {
-            return invalid(format!("`{value}` is not a valid value for `{field}` (expected a kebab-case slug)"), diagnostics);
+            return invalid(
+                format!(
+                    "`{value}` is not a valid value for `{field}` (expected a kebab-case slug)"
+                ),
+                diagnostics,
+            );
         }
     }
-    Some(EvidenceBinding::Active { mode, strength, cases: parsed.case, lanes: parsed.lane, scope })
+    Some(EvidenceBinding::Active {
+        mode,
+        strength,
+        cases: parsed.case,
+        lanes: parsed.lane,
+        scope,
+    })
 }
 
 /// Validate a lane/case slug's shape before policy resolution accepts it.
@@ -974,13 +1160,21 @@ fn is_kebab_slug(s: &str) -> bool {
         && !s.starts_with('-')
         && !s.ends_with('-')
         && !s.contains("--")
-        && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && s.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 /// The closed [`SubjectStatus`] wire vocabulary, in lifecycle order —
 /// named here so a `scope` rejection can print the legal set in the
 /// same "expected one of: …" grammar the typed-atom checker uses.
-const SUBJECT_STATUS_NAMES: [&str; 6] = ["proposed", "specced", "building", "verifying", "shipped", "retired"];
+const SUBJECT_STATUS_NAMES: [&str; 6] = [
+    "proposed",
+    "specced",
+    "building",
+    "verifying",
+    "shipped",
+    "retired",
+];
 
 fn subject_status_from_str(s: &str) -> Option<SubjectStatus> {
     match s {
@@ -997,7 +1191,10 @@ fn subject_status_from_str(s: &str) -> Option<SubjectStatus> {
 /// A [`SubjectStatus`]'s wire spelling, from the same table
 /// [`subject_status_from_str`] parses.
 pub fn subject_status_name(status: SubjectStatus) -> &'static str {
-    SUBJECT_STATUS_NAMES.into_iter().find(|name| subject_status_from_str(name) == Some(status)).expect("SUBJECT_STATUS_NAMES covers every SubjectStatus")
+    SUBJECT_STATUS_NAMES
+        .into_iter()
+        .find(|name| subject_status_from_str(name) == Some(status))
+        .expect("SUBJECT_STATUS_NAMES covers every SubjectStatus")
 }
 
 /// The resolved `policy.yaml`, S12 design D2's single shared object:
@@ -1067,17 +1264,24 @@ impl PolicyResolution {
         // must never reach a caller, so the registry is checked FIRST
         // and `bindings_for` is only ever called once we know it
         // cannot panic.
-        let bindings = match registry.get(POLICY_BINDING_KIND) {
-            Some(_) => Some(bindings_for(POLICY_BINDING_KIND, registry)),
-            None => {
-                diagnostics.push(PolicyDiagnostic::SchemaUnavailable { kind: POLICY_BINDING_KIND });
-                None
-            }
+        let bindings = if registry.get(POLICY_BINDING_KIND).is_some() {
+            Some(bindings_for(POLICY_BINDING_KIND, registry))
+        } else {
+            diagnostics.push(PolicyDiagnostic::SchemaUnavailable {
+                kind: POLICY_BINDING_KIND,
+            });
+            None
         };
         let bindings = bindings.as_ref();
 
-        let trust_required = compile_map(raw.trust_required, "trust_required", bindings, &mut diagnostics);
-        let trust_sample = compile_map(raw.trust_sample, "trust_sample", bindings, &mut diagnostics);
+        let trust_required = compile_map(
+            raw.trust_required,
+            "trust_required",
+            bindings,
+            &mut diagnostics,
+        );
+        let trust_sample =
+            compile_map(raw.trust_sample, "trust_sample", bindings, &mut diagnostics);
         let staleness = StalenessPolicy {
             max_commits_behind: compile_single(
                 raw.staleness.max_commits_behind,
@@ -1086,9 +1290,16 @@ impl PolicyResolution {
                 bindings,
                 &mut diagnostics,
             ),
-            surface_scoped: compile_single(raw.staleness.surface_scoped, "staleness.surface_scoped", DEFAULT_SURFACE_SCOPED, bindings, &mut diagnostics),
+            surface_scoped: compile_single(
+                raw.staleness.surface_scoped,
+                "staleness.surface_scoped",
+                DEFAULT_SURFACE_SCOPED,
+                bindings,
+                &mut diagnostics,
+            ),
         };
-        let risk_routing = compile_map(raw.risk_routing, "risk_routing", bindings, &mut diagnostics);
+        let risk_routing =
+            compile_map(raw.risk_routing, "risk_routing", bindings, &mut diagnostics);
         let risk_tiers = resolve_risk_tiers(raw.risk_tiers, &mut diagnostics);
         // Parsed, never CEL-compiled: `spec_coverage` carries no
         // per-record predicate, so it needs no bindings and is
@@ -1096,35 +1307,76 @@ impl PolicyResolution {
         let spec_coverage = resolve_spec_coverage(raw.spec_coverage, &mut diagnostics);
         let evidence_binding = resolve_evidence_binding(raw.experimental, &mut diagnostics);
 
-        Self { trust_required, trust_sample, staleness, risk_routing, risk_tiers, spec_coverage, evidence_binding, diagnostics }
+        Self {
+            trust_required,
+            trust_sample,
+            staleness,
+            risk_routing,
+            risk_tiers,
+            spec_coverage,
+            evidence_binding,
+            diagnostics,
+        }
     }
 
     /// The required [`TrustLevel`] for `key` (whatever vocabulary this
     /// repo's `policy.yaml` declares — `"p1"`, `"p2"`, …), resolved
     /// against `record`. `None` when `key` has no `trust_required`
     /// entry at all.
-    pub fn trust_required_for(&self, key: &str, record: &serde_json::Value, now: DateTime<Utc>) -> Result<Option<TrustLevel>, PolicyResolveError> {
-        self.trust_required.get(key).map(|field| field.resolve(record, now)).transpose()
+    pub fn trust_required_for(
+        &self,
+        key: &str,
+        record: &serde_json::Value,
+        now: DateTime<Utc>,
+    ) -> Result<Option<TrustLevel>, PolicyResolveError> {
+        self.trust_required
+            .get(key)
+            .map(|field| field.resolve(record, now))
+            .transpose()
     }
 
     /// The spot-check sampling fraction for `key`, resolved against
     /// `record`. `None` when `key` has no `trust_sample` entry.
-    pub fn trust_sample_for(&self, key: &str, record: &serde_json::Value, now: DateTime<Utc>) -> Result<Option<f64>, PolicyResolveError> {
-        self.trust_sample.get(key).map(|field| field.resolve(record, now)).transpose()
+    pub fn trust_sample_for(
+        &self,
+        key: &str,
+        record: &serde_json::Value,
+        now: DateTime<Utc>,
+    ) -> Result<Option<f64>, PolicyResolveError> {
+        self.trust_sample
+            .get(key)
+            .map(|field| field.resolve(record, now))
+            .transpose()
     }
 
-    pub fn max_commits_behind(&self, record: &serde_json::Value, now: DateTime<Utc>) -> Result<u32, PolicyResolveError> {
+    pub fn max_commits_behind(
+        &self,
+        record: &serde_json::Value,
+        now: DateTime<Utc>,
+    ) -> Result<u32, PolicyResolveError> {
         self.staleness.max_commits_behind.resolve(record, now)
     }
 
-    pub fn surface_scoped(&self, record: &serde_json::Value, now: DateTime<Utc>) -> Result<bool, PolicyResolveError> {
+    pub fn surface_scoped(
+        &self,
+        record: &serde_json::Value,
+        now: DateTime<Utc>,
+    ) -> Result<bool, PolicyResolveError> {
         self.staleness.surface_scoped.resolve(record, now)
     }
 
     /// Whether routing rule `key` applies to `record`. `None` when
     /// `key` has no `risk_routing` entry.
-    pub fn risk_routing_for(&self, key: &str, record: &serde_json::Value, now: DateTime<Utc>) -> Result<Option<bool>, PolicyResolveError> {
-        self.risk_routing.get(key).map(|field| field.resolve(record, now)).transpose()
+    pub fn risk_routing_for(
+        &self,
+        key: &str,
+        record: &serde_json::Value,
+        now: DateTime<Utc>,
+    ) -> Result<Option<bool>, PolicyResolveError> {
+        self.risk_routing
+            .get(key)
+            .map(|field| field.resolve(record, now))
+            .transpose()
     }
 
     /// Whether `resolve()` encountered zero problems — a repo whose
@@ -1145,16 +1397,24 @@ fn load_raw_policy(path: &Path, diagnostics: &mut Vec<PolicyDiagnostic>) -> RawP
                 raw
             }
             Err(e) => {
-                diagnostics.push(PolicyDiagnostic::Malformed { path: path.to_path_buf(), detail: e.to_string() });
+                diagnostics.push(PolicyDiagnostic::Malformed {
+                    path: path.to_path_buf(),
+                    detail: e.to_string(),
+                });
                 RawPolicy::default()
             }
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            diagnostics.push(PolicyDiagnostic::Missing { path: path.to_path_buf() });
+            diagnostics.push(PolicyDiagnostic::Missing {
+                path: path.to_path_buf(),
+            });
             RawPolicy::default()
         }
         Err(e) => {
-            diagnostics.push(PolicyDiagnostic::Malformed { path: path.to_path_buf(), detail: e.to_string() });
+            diagnostics.push(PolicyDiagnostic::Malformed {
+                path: path.to_path_buf(),
+                detail: e.to_string(),
+            });
             RawPolicy::default()
         }
     }
@@ -1165,11 +1425,16 @@ fn load_raw_policy(path: &Path, diagnostics: &mut Vec<PolicyDiagnostic>) -> RawP
 /// already parsed as a `RawPolicy`, so a non-mapping document never
 /// reaches here with keys to report.
 fn diagnose_unknown_keys(content: &str, diagnostics: &mut Vec<PolicyDiagnostic>) {
-    let Ok(serde_yaml::Value::Mapping(entries)) = serde_yaml::from_str::<serde_yaml::Value>(content) else { return };
+    let Ok(serde_yaml::Value::Mapping(entries)) =
+        serde_yaml::from_str::<serde_yaml::Value>(content)
+    else {
+        return;
+    };
     for key in entries.keys() {
         let key = match key {
             serde_yaml::Value::String(key) => key.clone(),
-            other => serde_yaml::to_string(other).map_or_default(|rendered| rendered.trim_end().to_string()),
+            other => serde_yaml::to_string(other)
+                .map_or_default(|rendered| rendered.trim_end().to_string()),
         };
         if !KNOWN_TOP_LEVEL_KEYS.contains(&key.as_str()) {
             diagnostics.push(PolicyDiagnostic::UnknownKey { key });
@@ -1189,7 +1454,12 @@ fn diagnose_unknown_keys(content: &str, diagnostics: &mut Vec<PolicyDiagnostic>)
 /// this entry" — the caller decides the fallback (map entries are
 /// simply omitted; [`compile_single`] substitutes a documented
 /// default).
-fn compile_field<T>(raw: RawField<T>, field: String, bindings: Option<&BindingSet>, diagnostics: &mut Vec<PolicyDiagnostic>) -> Option<PolicyField<T>> {
+fn compile_field<T>(
+    raw: RawField<T>,
+    field: String,
+    bindings: Option<&BindingSet>,
+    diagnostics: &mut Vec<PolicyDiagnostic>,
+) -> Option<PolicyField<T>> {
     match raw {
         RawField::Flat(value) => Some(PolicyField::Flat(value)),
         RawField::Cel(spec) => match bindings {
@@ -1216,14 +1486,36 @@ fn compile_field<T>(raw: RawField<T>, field: String, bindings: Option<&BindingSe
     }
 }
 
-fn compile_map<T>(raw: BTreeMap<String, RawField<T>>, field_prefix: &str, bindings: Option<&BindingSet>, diagnostics: &mut Vec<PolicyDiagnostic>) -> BTreeMap<String, PolicyField<T>> {
-    raw.into_iter().filter_map(|(key, raw_field)| compile_field(raw_field, format!("{field_prefix}.{key}"), bindings, diagnostics).map(|field| (key, field))).collect()
+fn compile_map<T>(
+    raw: BTreeMap<String, RawField<T>>,
+    field_prefix: &str,
+    bindings: Option<&BindingSet>,
+    diagnostics: &mut Vec<PolicyDiagnostic>,
+) -> BTreeMap<String, PolicyField<T>> {
+    raw.into_iter()
+        .filter_map(|(key, raw_field)| {
+            compile_field(
+                raw_field,
+                format!("{field_prefix}.{key}"),
+                bindings,
+                diagnostics,
+            )
+            .map(|field| (key, field))
+        })
+        .collect()
 }
 
-fn compile_single<T>(raw: Option<RawField<T>>, field: &str, default: T, bindings: Option<&BindingSet>, diagnostics: &mut Vec<PolicyDiagnostic>) -> PolicyField<T> {
+fn compile_single<T>(
+    raw: Option<RawField<T>>,
+    field: &str,
+    default: T,
+    bindings: Option<&BindingSet>,
+    diagnostics: &mut Vec<PolicyDiagnostic>,
+) -> PolicyField<T> {
     match raw {
         None => PolicyField::Flat(default),
-        Some(raw_field) => compile_field(raw_field, field.to_string(), bindings, diagnostics).unwrap_or(PolicyField::Flat(default)),
+        Some(raw_field) => compile_field(raw_field, field.to_string(), bindings, diagnostics)
+            .unwrap_or(PolicyField::Flat(default)),
     }
 }
 
@@ -1266,11 +1558,17 @@ mod tests {
         let resolution = PolicyResolution::resolve(dir.path(), &registry);
 
         assert!(!resolution.is_clean());
-        assert!(matches!(resolution.diagnostics[0], PolicyDiagnostic::Missing { .. }));
+        assert!(matches!(
+            resolution.diagnostics[0],
+            PolicyDiagnostic::Missing { .. }
+        ));
         assert!(resolution.trust_required.is_empty());
 
         let record = fixture_record("faithful", Utc::now());
-        assert_eq!(resolution.max_commits_behind(&record, Utc::now()).unwrap(), DEFAULT_MAX_COMMITS_BEHIND);
+        assert_eq!(
+            resolution.max_commits_behind(&record, Utc::now()).unwrap(),
+            DEFAULT_MAX_COMMITS_BEHIND
+        );
         assert!(resolution.surface_scoped(&record, Utc::now()).unwrap());
     }
 
@@ -1282,7 +1580,10 @@ mod tests {
         let resolution = PolicyResolution::resolve(dir.path(), &registry);
 
         assert!(!resolution.is_clean());
-        assert!(matches!(resolution.diagnostics[0], PolicyDiagnostic::Malformed { .. }));
+        assert!(matches!(
+            resolution.diagnostics[0],
+            PolicyDiagnostic::Malformed { .. }
+        ));
         assert!(resolution.trust_required.is_empty());
     }
 
@@ -1291,21 +1592,34 @@ mod tests {
         let dir = TempDir::new().unwrap();
         write_policy(
             &dir,
-            r#"
+            r"
 trust_required:
   p1: human
   p2: agent
-"#,
+",
         );
         let registry = SchemaRegistry::load();
         let resolution = PolicyResolution::resolve(dir.path(), &registry);
-        assert!(resolution.is_clean(), "diagnostics: {:?}", resolution.diagnostics);
+        assert!(
+            resolution.is_clean(),
+            "diagnostics: {:?}",
+            resolution.diagnostics
+        );
 
         let now = Utc::now();
         let record = fixture_record("divergent", now);
-        assert_eq!(resolution.trust_required_for("p1", &record, now).unwrap(), Some(TrustLevel::Human));
-        assert_eq!(resolution.trust_required_for("p2", &record, now).unwrap(), Some(TrustLevel::Agent));
-        assert_eq!(resolution.trust_required_for("p3", &record, now).unwrap(), None);
+        assert_eq!(
+            resolution.trust_required_for("p1", &record, now).unwrap(),
+            Some(TrustLevel::Human)
+        );
+        assert_eq!(
+            resolution.trust_required_for("p2", &record, now).unwrap(),
+            Some(TrustLevel::Agent)
+        );
+        assert_eq!(
+            resolution.trust_required_for("p3", &record, now).unwrap(),
+            None
+        );
     }
 
     /// The acceptance criterion: a flat-value `trust_required.p1` and
@@ -1320,10 +1634,10 @@ trust_required:
         let flat_dir = TempDir::new().unwrap();
         write_policy(
             &flat_dir,
-            r#"
+            r"
 trust_required:
   p1: human
-"#,
+",
         );
         let cel_dir = TempDir::new().unwrap();
         write_policy(
@@ -1339,7 +1653,11 @@ trust_required:
         let flat_resolution = PolicyResolution::resolve(flat_dir.path(), &registry);
         let cel_resolution = PolicyResolution::resolve(cel_dir.path(), &registry);
         assert!(flat_resolution.is_clean());
-        assert!(cel_resolution.is_clean(), "diagnostics: {:?}", cel_resolution.diagnostics);
+        assert!(
+            cel_resolution.is_clean(),
+            "diagnostics: {:?}",
+            cel_resolution.diagnostics
+        );
 
         // The flat form is a policy CONSTANT (D7's floor case: no
         // per-artifact judgement at all) — an EQUIVALENT CEL
@@ -1349,11 +1667,26 @@ trust_required:
         let now = Utc::now();
         for verdict in ["faithful", "not_applicable", "divergent"] {
             let record = fixture_record(verdict, now);
-            let from_flat = flat_resolution.trust_required_for("p1", &record, now).unwrap();
-            let from_cel = cel_resolution.trust_required_for("p1", &record, now).unwrap();
-            assert_eq!(from_flat, Some(TrustLevel::Human), "flat form, verdict={verdict}");
-            assert_eq!(from_cel, Some(TrustLevel::Human), "cel form, verdict={verdict}");
-            assert_eq!(from_flat, from_cel, "flat/cel disagreement at verdict={verdict}");
+            let from_flat = flat_resolution
+                .trust_required_for("p1", &record, now)
+                .unwrap();
+            let from_cel = cel_resolution
+                .trust_required_for("p1", &record, now)
+                .unwrap();
+            assert_eq!(
+                from_flat,
+                Some(TrustLevel::Human),
+                "flat form, verdict={verdict}"
+            );
+            assert_eq!(
+                from_cel,
+                Some(TrustLevel::Human),
+                "cel form, verdict={verdict}"
+            );
+            assert_eq!(
+                from_flat, from_cel,
+                "flat/cel disagreement at verdict={verdict}"
+            );
         }
     }
 
@@ -1378,7 +1711,11 @@ trust_required:
         );
         let registry = SchemaRegistry::load();
         let resolution = PolicyResolution::resolve(dir.path(), &registry);
-        assert!(resolution.is_clean(), "diagnostics: {:?}", resolution.diagnostics);
+        assert!(
+            resolution.is_clean(),
+            "diagnostics: {:?}",
+            resolution.diagnostics
+        );
 
         fn static_rule(verdict: &str) -> TrustLevel {
             if verdict == "divergent" {
@@ -1410,12 +1747,25 @@ staleness:
         );
         let registry = SchemaRegistry::load();
         let resolution = PolicyResolution::resolve(dir.path(), &registry);
-        assert!(resolution.is_clean(), "diagnostics: {:?}", resolution.diagnostics);
+        assert!(
+            resolution.is_clean(),
+            "diagnostics: {:?}",
+            resolution.diagnostics
+        );
 
         let now = Utc::now();
-        assert_eq!(resolution.max_commits_behind(&fixture_record("faithful", now), now).unwrap(), 10);
-        assert!(resolution.surface_scoped(&fixture_record("faithful", now), now).unwrap());
-        assert!(!resolution.surface_scoped(&fixture_record("divergent", now), now).unwrap());
+        assert_eq!(
+            resolution
+                .max_commits_behind(&fixture_record("faithful", now), now)
+                .unwrap(),
+            10
+        );
+        assert!(resolution
+            .surface_scoped(&fixture_record("faithful", now), now)
+            .unwrap());
+        assert!(!resolution
+            .surface_scoped(&fixture_record("divergent", now), now)
+            .unwrap());
     }
 
     #[test]
@@ -1434,12 +1784,20 @@ trust_required:
         let resolution = PolicyResolution::resolve(dir.path(), &registry);
 
         assert!(!resolution.is_clean());
-        assert!(matches!(&resolution.diagnostics[0], PolicyDiagnostic::InvalidPredicate { field, .. } if field == "trust_required.p2"));
+        assert!(
+            matches!(&resolution.diagnostics[0], PolicyDiagnostic::InvalidPredicate { field, .. } if field == "trust_required.p2")
+        );
 
         let now = Utc::now();
         let record = fixture_record("faithful", now);
-        assert_eq!(resolution.trust_required_for("p1", &record, now).unwrap(), Some(TrustLevel::Human));
-        assert_eq!(resolution.trust_required_for("p2", &record, now).unwrap(), None);
+        assert_eq!(
+            resolution.trust_required_for("p1", &record, now).unwrap(),
+            Some(TrustLevel::Human)
+        );
+        assert_eq!(
+            resolution.trust_required_for("p2", &record, now).unwrap(),
+            None
+        );
     }
 
     #[test]
@@ -1456,23 +1814,54 @@ risk_routing:
         );
         let registry = SchemaRegistry::load();
         let resolution = PolicyResolution::resolve(dir.path(), &registry);
-        assert!(resolution.is_clean(), "diagnostics: {:?}", resolution.diagnostics);
+        assert!(
+            resolution.is_clean(),
+            "diagnostics: {:?}",
+            resolution.diagnostics
+        );
 
         let now = Utc::now();
         let faithful = fixture_record("faithful", now);
         let divergent = fixture_record("divergent", now);
-        assert_eq!(resolution.risk_routing_for("always_on", &faithful, now).unwrap(), Some(true));
-        assert_eq!(resolution.risk_routing_for("divergent_only", &faithful, now).unwrap(), Some(false));
-        assert_eq!(resolution.risk_routing_for("divergent_only", &divergent, now).unwrap(), Some(true));
-        assert_eq!(resolution.risk_routing_for("unknown_key", &faithful, now).unwrap(), None);
+        assert_eq!(
+            resolution
+                .risk_routing_for("always_on", &faithful, now)
+                .unwrap(),
+            Some(true)
+        );
+        assert_eq!(
+            resolution
+                .risk_routing_for("divergent_only", &faithful, now)
+                .unwrap(),
+            Some(false)
+        );
+        assert_eq!(
+            resolution
+                .risk_routing_for("divergent_only", &divergent, now)
+                .unwrap(),
+            Some(true)
+        );
+        assert_eq!(
+            resolution
+                .risk_routing_for("unknown_key", &faithful, now)
+                .unwrap(),
+            None
+        );
     }
     #[test]
     fn risk_tiers_resolve_rank_paths_effects_and_minimum() {
         let (resolution, _dir) = resolve_with(
             "risk_tiers:\n  high:\n    rank: 3\n    paths: [\"src/auth/**\"]\n    effects: [secret-access]\n    min_human_approvals: 1\n",
         );
-        assert!(resolution.is_clean(), "declarative risk tiers must not compile as CEL: {:?}", resolution.diagnostics);
-        assert!(!resolution.diagnostics.iter().any(|diagnostic| matches!(diagnostic, PolicyDiagnostic::InvalidPredicate { .. })));
+        assert!(
+            resolution.is_clean(),
+            "declarative risk tiers must not compile as CEL: {:?}",
+            resolution.diagnostics
+        );
+        assert!(!resolution
+            .diagnostics
+            .iter()
+            .any(|diagnostic| matches!(diagnostic, PolicyDiagnostic::InvalidPredicate { .. })));
         assert_eq!(
             resolution.risk_tiers.get("high"),
             Some(&RiskTierRule {
@@ -1495,7 +1884,6 @@ risk_routing:
             PolicyDiagnostic::InvalidSection { section: "risk_tiers", detail } if detail.contains("broken")
         )));
     }
-
 
     /// The second Important review finding this fix closes:
     /// `canon_policy::bindings_for` PANICS when the registry has no
@@ -1541,11 +1929,20 @@ trust_required:
         let record = fixture_record("faithful", now);
         // p1 is a FLAT value — never touches the registry, resolves
         // regardless of the missing schema.
-        assert_eq!(resolution.trust_required_for("p1", &record, now).unwrap(), Some(TrustLevel::Human));
+        assert_eq!(
+            resolution.trust_required_for("p1", &record, now).unwrap(),
+            Some(TrustLevel::Human)
+        );
         // p2 never compiled — no entry (`None`), never a crash.
-        assert_eq!(resolution.trust_required_for("p2", &record, now).unwrap(), None);
+        assert_eq!(
+            resolution.trust_required_for("p2", &record, now).unwrap(),
+            None
+        );
         // Every OTHER field still resolves to its documented default.
-        assert_eq!(resolution.max_commits_behind(&record, now).unwrap(), DEFAULT_MAX_COMMITS_BEHIND);
+        assert_eq!(
+            resolution.max_commits_behind(&record, now).unwrap(),
+            DEFAULT_MAX_COMMITS_BEHIND
+        );
         assert!(resolution.surface_scoped(&record, now).unwrap());
     }
 
@@ -1565,7 +1962,10 @@ trust_required:
         let (resolution, _dir) = resolve_with("trust_required:\n  test-run: agent\n");
         assert_eq!(resolution.spec_coverage, None);
         assert!(
-            !resolution.diagnostics.iter().any(|d| matches!(d, PolicyDiagnostic::InvalidSection { .. })),
+            !resolution
+                .diagnostics
+                .iter()
+                .any(|d| matches!(d, PolicyDiagnostic::InvalidSection { .. })),
             "an absent section is not a problem: {:?}",
             resolution.diagnostics
         );
@@ -1573,7 +1973,9 @@ trust_required:
 
     #[test]
     fn a_well_formed_section_resolves_its_scope_to_typed_statuses() {
-        let (resolution, _dir) = resolve_with("spec_coverage:\n  require_evidence: true\n  scope: [building, verifying]\n");
+        let (resolution, _dir) = resolve_with(
+            "spec_coverage:\n  require_evidence: true\n  scope: [building, verifying]\n",
+        );
         assert_eq!(
             resolution.spec_coverage,
             Some(SpecCoverage::Active {
@@ -1612,27 +2014,53 @@ trust_required:
     /// a typo would be silently identical to never opting in.
     #[test]
     fn an_unknown_scope_status_poisons_the_section_and_names_the_legal_set() {
-        let (resolution, _dir) = resolve_with("spec_coverage:\n  require_evidence: true\n  scope: [buidling]\n");
+        let (resolution, _dir) =
+            resolve_with("spec_coverage:\n  require_evidence: true\n  scope: [buidling]\n");
         let Some(SpecCoverage::Invalid { detail }) = &resolution.spec_coverage else {
-            panic!("expected a poisoned section, got {:?}", resolution.spec_coverage);
+            panic!(
+                "expected a poisoned section, got {:?}",
+                resolution.spec_coverage
+            );
         };
-        assert!(detail.contains("buidling"), "must name the offender: {detail}");
-        assert!(resolution.diagnostics.iter().any(|d| matches!(d, PolicyDiagnostic::InvalidSection { section: "spec_coverage", .. })));
+        assert!(
+            detail.contains("buidling"),
+            "must name the offender: {detail}"
+        );
+        assert!(resolution.diagnostics.iter().any(|d| matches!(
+            d,
+            PolicyDiagnostic::InvalidSection {
+                section: "spec_coverage",
+                ..
+            }
+        )));
     }
 
     #[test]
     fn an_invalid_exclude_lane_poisons_the_section() {
-        let (resolution, _dir) = resolve_with("spec_coverage:\n  require_evidence: true\n  exclude_lanes: [Not-a-lane]\n");
+        let (resolution, _dir) = resolve_with(
+            "spec_coverage:\n  require_evidence: true\n  exclude_lanes: [Not-a-lane]\n",
+        );
         let Some(SpecCoverage::Invalid { detail }) = &resolution.spec_coverage else {
-            panic!("expected a poisoned section, got {:?}", resolution.spec_coverage);
+            panic!(
+                "expected a poisoned section, got {:?}",
+                resolution.spec_coverage
+            );
         };
-        assert!(detail.contains("Not-a-lane"), "must name the offender: {detail}");
-        assert!(detail.contains("exclude_lanes"), "must name the field: {detail}");
+        assert!(
+            detail.contains("Not-a-lane"),
+            "must name the offender: {detail}"
+        );
+        assert!(
+            detail.contains("exclude_lanes"),
+            "must name the field: {detail}"
+        );
     }
 
     #[test]
     fn require_cases_resolves_and_a_malformed_case_poisons_the_section() {
-        let (resolution, _dir) = resolve_with("spec_coverage:\n  require_evidence: true\n  require_cases: [failure, edge]\n");
+        let (resolution, _dir) = resolve_with(
+            "spec_coverage:\n  require_evidence: true\n  require_cases: [failure, edge]\n",
+        );
         assert_eq!(
             resolution.spec_coverage,
             Some(SpecCoverage::Active {
@@ -1646,29 +2074,72 @@ trust_required:
             })
         );
 
-        let (resolution, _dir) = resolve_with("spec_coverage:\n  require_evidence: true\n  require_cases: [Failure]\n");
+        let (resolution, _dir) =
+            resolve_with("spec_coverage:\n  require_evidence: true\n  require_cases: [Failure]\n");
         let Some(SpecCoverage::Invalid { detail }) = &resolution.spec_coverage else {
-            panic!("expected a poisoned section, got {:?}", resolution.spec_coverage);
+            panic!(
+                "expected a poisoned section, got {:?}",
+                resolution.spec_coverage
+            );
         };
-        assert!(detail.contains("Failure") && detail.contains("require_cases"), "must name the offender and field: {detail}");
+        assert!(
+            detail.contains("Failure") && detail.contains("require_cases"),
+            "must name the offender and field: {detail}"
+        );
     }
 
     fn require_ci_run_of(contents: &str) -> Option<SpecCoverage> {
-        resolve_with(&format!("spec_coverage:\n  require_evidence: true\n{contents}")).0.spec_coverage
+        resolve_with(&format!(
+            "spec_coverage:\n  require_evidence: true\n{contents}"
+        ))
+        .0
+        .spec_coverage
     }
 
     /// 0.40: an absent `require_ci_run` is `None`; `{}` is every default (`scope: [shipped]`, no minimum).
     #[test]
     fn require_ci_run_defaults_and_resolves() {
-        let Some(SpecCoverage::Active { require_ci_run, .. }) = require_ci_run_of("") else { panic!("expected an active section") };
+        let Some(SpecCoverage::Active { require_ci_run, .. }) = require_ci_run_of("") else {
+            panic!("expected an active section")
+        };
         assert_eq!(require_ci_run, None);
-        let Some(SpecCoverage::Active { require_ci_run, .. }) = require_ci_run_of("  require_ci_run: {}\n") else { panic!("expected an active section") };
-        assert_eq!(require_ci_run, Some(RequireCiRun { scope: vec![SubjectStatus::Shipped], min_cases: None }));
-        let Some(SpecCoverage::Active { require_ci_run, .. }) = require_ci_run_of("  require_ci_run:\n    scope: []\n    min_cases: 120\n") else { panic!("expected an active section") };
-        assert_eq!(require_ci_run, Some(RequireCiRun { scope: Vec::new(), min_cases: Some(120) }));
-        let rule = RequireCiRun { scope: vec![SubjectStatus::Shipped], min_cases: None };
+        let Some(SpecCoverage::Active { require_ci_run, .. }) =
+            require_ci_run_of("  require_ci_run: {}\n")
+        else {
+            panic!("expected an active section")
+        };
+        assert_eq!(
+            require_ci_run,
+            Some(RequireCiRun {
+                scope: vec![SubjectStatus::Shipped],
+                min_cases: None
+            })
+        );
+        let Some(SpecCoverage::Active { require_ci_run, .. }) =
+            require_ci_run_of("  require_ci_run:\n    scope: []\n    min_cases: 120\n")
+        else {
+            panic!("expected an active section")
+        };
+        assert_eq!(
+            require_ci_run,
+            Some(RequireCiRun {
+                scope: Vec::new(),
+                min_cases: Some(120)
+            })
+        );
+        let rule = RequireCiRun {
+            scope: vec![SubjectStatus::Shipped],
+            min_cases: None,
+        };
         assert!(rule.covers(SubjectStatus::Shipped) && !rule.covers(SubjectStatus::Verifying));
-        assert!(RequireCiRun { scope: Vec::new(), min_cases: None }.covers(SubjectStatus::Building), "an empty scope is every status");
+        assert!(
+            RequireCiRun {
+                scope: Vec::new(),
+                min_cases: None
+            }
+            .covers(SubjectStatus::Building),
+            "an empty scope is every status"
+        );
     }
 
     /// 0.40: a malformed `require_ci_run` poisons the whole section, naming the key; it never switches itself off.
@@ -1676,30 +2147,59 @@ trust_required:
     fn a_malformed_require_ci_run_poisons_spec_coverage() {
         for (yaml, detail) in [
             ("  require_ci_run:\n", "`require_ci_run` must be a mapping"),
-            ("  require_ci_run: yes\n", "`require_ci_run` must be a mapping"),
-            ("  require_ci_run:\n    min_cases: 0\n", "`require_ci_run.min_cases` must be an integer of 1 or more, got 0"),
-            ("  require_ci_run:\n    min_cases: -1\n", "`require_ci_run.min_cases` must be an integer of 1 or more, got -1"),
-            ("  require_ci_run:\n    min_cases: 2.5\n", "`require_ci_run.min_cases` must be an integer of 1 or more, got 2.5"),
-            ("  require_ci_run:\n    min_cases: \"10\"\n", "`require_ci_run.min_cases` must be an integer of 1 or more"),
-            ("  require_ci_run:\n    min_cases:\n", "`require_ci_run.min_cases` must be an integer of 1 or more"),
-            ("  require_ci_run:\n    scope: [done]\n", "`done` is not a valid value for `require_ci_run.scope`"),
+            (
+                "  require_ci_run: yes\n",
+                "`require_ci_run` must be a mapping",
+            ),
+            (
+                "  require_ci_run:\n    min_cases: 0\n",
+                "`require_ci_run.min_cases` must be an integer of 1 or more, got 0",
+            ),
+            (
+                "  require_ci_run:\n    min_cases: -1\n",
+                "`require_ci_run.min_cases` must be an integer of 1 or more, got -1",
+            ),
+            (
+                "  require_ci_run:\n    min_cases: 2.5\n",
+                "`require_ci_run.min_cases` must be an integer of 1 or more, got 2.5",
+            ),
+            (
+                "  require_ci_run:\n    min_cases: \"10\"\n",
+                "`require_ci_run.min_cases` must be an integer of 1 or more",
+            ),
+            (
+                "  require_ci_run:\n    min_cases:\n",
+                "`require_ci_run.min_cases` must be an integer of 1 or more",
+            ),
+            (
+                "  require_ci_run:\n    scope: [done]\n",
+                "`done` is not a valid value for `require_ci_run.scope`",
+            ),
             ("  require_ci_run:\n    other: 1\n", "unknown field `other`"),
         ] {
             let resolved = require_ci_run_of(yaml);
-            let Some(SpecCoverage::Invalid { detail: got }) = &resolved else { panic!("{yaml}: expected a poisoned section, got {resolved:?}") };
+            let Some(SpecCoverage::Invalid { detail: got }) = &resolved else {
+                panic!("{yaml}: expected a poisoned section, got {resolved:?}")
+            };
             assert!(got.contains(detail), "{yaml}: {got}");
         }
     }
 
     fn require_review_of(contents: &str) -> Option<SpecCoverage> {
-        resolve_with(&format!("spec_coverage:\n  require_evidence: true\n{contents}")).0.spec_coverage
+        resolve_with(&format!(
+            "spec_coverage:\n  require_evidence: true\n{contents}"
+        ))
+        .0
+        .spec_coverage
     }
 
     /// Issue #2, R1: an absent `require_review` resolves to `None`, so a
     /// repo that never wrote it gets exactly the pre-0.12 section.
     #[test]
     fn an_absent_require_review_resolves_to_none() {
-        let Some(SpecCoverage::Active { require_review, .. }) = require_review_of("") else { panic!("expected an active section") };
+        let Some(SpecCoverage::Active { require_review, .. }) = require_review_of("") else {
+            panic!("expected an active section")
+        };
         assert_eq!(require_review, None);
     }
 
@@ -1707,29 +2207,61 @@ trust_required:
     /// distinct actors, blocking on open blocker findings.
     #[test]
     fn an_empty_require_review_takes_every_default() {
-        let Some(SpecCoverage::Active { require_review, .. }) = require_review_of("  require_review: {}\n") else { panic!("expected an active section") };
+        let Some(SpecCoverage::Active { require_review, .. }) =
+            require_review_of("  require_review: {}\n")
+        else {
+            panic!("expected an active section")
+        };
         assert_eq!(
             require_review,
-            Some(RequireReview { scope: vec![SubjectStatus::Verifying, SubjectStatus::Shipped], distinct_actor: true, block_on_findings: true })
+            Some(RequireReview {
+                scope: vec![SubjectStatus::Verifying, SubjectStatus::Shipped],
+                distinct_actor: true,
+                block_on_findings: true
+            })
         );
     }
 
     #[test]
     fn each_require_review_field_resolves_independently() {
         let cases = [
-            ("  require_review:\n    scope: [shipped]\n", RequireReview { scope: vec![SubjectStatus::Shipped], distinct_actor: true, block_on_findings: true }),
-            ("  require_review:\n    scope: []\n", RequireReview { scope: Vec::new(), distinct_actor: true, block_on_findings: true }),
+            (
+                "  require_review:\n    scope: [shipped]\n",
+                RequireReview {
+                    scope: vec![SubjectStatus::Shipped],
+                    distinct_actor: true,
+                    block_on_findings: true,
+                },
+            ),
+            (
+                "  require_review:\n    scope: []\n",
+                RequireReview {
+                    scope: Vec::new(),
+                    distinct_actor: true,
+                    block_on_findings: true,
+                },
+            ),
             (
                 "  require_review:\n    distinct_actor: false\n",
-                RequireReview { scope: RequireReview::DEFAULT_SCOPE.to_vec(), distinct_actor: false, block_on_findings: true },
+                RequireReview {
+                    scope: RequireReview::DEFAULT_SCOPE.to_vec(),
+                    distinct_actor: false,
+                    block_on_findings: true,
+                },
             ),
             (
                 "  require_review:\n    block_on_findings: false\n",
-                RequireReview { scope: RequireReview::DEFAULT_SCOPE.to_vec(), distinct_actor: true, block_on_findings: false },
+                RequireReview {
+                    scope: RequireReview::DEFAULT_SCOPE.to_vec(),
+                    distinct_actor: true,
+                    block_on_findings: false,
+                },
             ),
         ];
         for (yaml, expected) in cases {
-            let Some(SpecCoverage::Active { require_review, .. }) = require_review_of(yaml) else { panic!("{yaml}: expected an active section") };
+            let Some(SpecCoverage::Active { require_review, .. }) = require_review_of(yaml) else {
+                panic!("{yaml}: expected an active section")
+            };
             assert_eq!(require_review, Some(expected), "{yaml}");
         }
     }
@@ -1740,18 +2272,40 @@ trust_required:
     #[test]
     fn a_malformed_require_review_poisons_the_section() {
         for (yaml, needle) in [
-            ("  require_review:\n    scope: [done]\n", "require_review.scope"),
-            ("  require_review:\n    distinct_actors: true\n", "distinct_actors"),
-            ("  require_review:\n    block_on_findings: maybe\n", "require_review"),
+            (
+                "  require_review:\n    scope: [done]\n",
+                "require_review.scope",
+            ),
+            (
+                "  require_review:\n    distinct_actors: true\n",
+                "distinct_actors",
+            ),
+            (
+                "  require_review:\n    block_on_findings: maybe\n",
+                "require_review",
+            ),
             ("  require_review:\n", "must be a mapping"),
             ("  require_review: true\n", "must be a mapping"),
         ] {
-            let (resolution, _dir) = resolve_with(&format!("spec_coverage:\n  require_evidence: true\n{yaml}"));
+            let (resolution, _dir) =
+                resolve_with(&format!("spec_coverage:\n  require_evidence: true\n{yaml}"));
             let Some(SpecCoverage::Invalid { detail }) = &resolution.spec_coverage else {
-                panic!("{yaml}: expected a poisoned section, got {:?}", resolution.spec_coverage);
+                panic!(
+                    "{yaml}: expected a poisoned section, got {:?}",
+                    resolution.spec_coverage
+                );
             };
-            assert!(detail.contains(needle), "{yaml}: must name the problem ({needle}): {detail}");
-            assert!(resolution.diagnostics.iter().any(|d| matches!(d, PolicyDiagnostic::InvalidSection { section: "spec_coverage", .. })));
+            assert!(
+                detail.contains(needle),
+                "{yaml}: must name the problem ({needle}): {detail}"
+            );
+            assert!(resolution.diagnostics.iter().any(|d| matches!(
+                d,
+                PolicyDiagnostic::InvalidSection {
+                    section: "spec_coverage",
+                    ..
+                }
+            )));
         }
     }
 
@@ -1769,7 +2323,13 @@ trust_required:
         let (resolution, _dir) = resolve_with("experimental:\n  evidence_binding: {}\n");
         assert_eq!(
             resolution.evidence_binding,
-            Some(EvidenceBinding::Active { mode: BindingMode::Off, strength: BindingStrength::Artifact, cases: vec![], lanes: vec![], scope: vec![] })
+            Some(EvidenceBinding::Active {
+                mode: BindingMode::Off,
+                strength: BindingStrength::Artifact,
+                cases: vec![],
+                lanes: vec![],
+                scope: vec![]
+            })
         );
 
         let (resolution, _dir) =
@@ -1791,16 +2351,32 @@ trust_required:
             "experimental:\n  evidence_binding:\n    mod: warn\n",
             "experimental:\n  evidence_bindings:\n    mode: warn\n",
         ] {
-            let (resolution, _dir) = resolve_with(&format!("spec_coverage:\n  require_evidence: true\n{broken}"));
-            assert!(matches!(resolution.evidence_binding, Some(EvidenceBinding::Invalid { .. })), "{broken}: {:?}", resolution.evidence_binding);
-            assert!(matches!(resolution.spec_coverage, Some(SpecCoverage::Active { .. })), "a broken experimental section must not discard spec_coverage");
+            let (resolution, _dir) = resolve_with(&format!(
+                "spec_coverage:\n  require_evidence: true\n{broken}"
+            ));
+            assert!(
+                matches!(
+                    resolution.evidence_binding,
+                    Some(EvidenceBinding::Invalid { .. })
+                ),
+                "{broken}: {:?}",
+                resolution.evidence_binding
+            );
+            assert!(
+                matches!(resolution.spec_coverage, Some(SpecCoverage::Active { .. })),
+                "a broken experimental section must not discard spec_coverage"
+            );
         }
     }
 
     #[test]
     fn a_misspelled_key_poisons_the_section_rather_than_being_ignored() {
         let (resolution, _dir) = resolve_with("spec_coverage:\n  require_evidenc: true\n");
-        assert!(matches!(resolution.spec_coverage, Some(SpecCoverage::Invalid { .. })), "got {:?}", resolution.spec_coverage);
+        assert!(
+            matches!(resolution.spec_coverage, Some(SpecCoverage::Invalid { .. })),
+            "got {:?}",
+            resolution.spec_coverage
+        );
     }
 
     /// The reason `RawPolicy::spec_coverage` is an untyped
@@ -1809,9 +2385,18 @@ trust_required:
     /// `RawPolicy::default()` — silently discarding every OTHER section.
     #[test]
     fn a_broken_spec_coverage_section_does_not_discard_the_rest_of_the_file() {
-        let (resolution, _dir) = resolve_with("trust_required:\n  test-run: agent\nspec_coverage:\n  scope: [nonsense]\n");
-        assert!(matches!(resolution.spec_coverage, Some(SpecCoverage::Invalid { .. })));
-        assert!(resolution.trust_required.contains_key("test-run"), "the sibling section must survive: {:?}", resolution.trust_required.keys());
+        let (resolution, _dir) = resolve_with(
+            "trust_required:\n  test-run: agent\nspec_coverage:\n  scope: [nonsense]\n",
+        );
+        assert!(matches!(
+            resolution.spec_coverage,
+            Some(SpecCoverage::Invalid { .. })
+        ));
+        assert!(
+            resolution.trust_required.contains_key("test-run"),
+            "the sibling section must survive: {:?}",
+            resolution.trust_required.keys()
+        );
     }
 
     fn unknown_keys(resolution: &PolicyResolution) -> Vec<&str> {
@@ -1829,12 +2414,22 @@ trust_required:
     /// known keys; every known key still resolves.
     #[test]
     fn an_unknown_top_level_key_is_diagnosed_and_known_keys_still_resolve() {
-        let (resolution, _dir) = resolve_with("trust_required:\n  test-run: agent\nspec_coverag:\n  require_evidence: true\n42: x\n");
+        let (resolution, _dir) = resolve_with(
+            "trust_required:\n  test-run: agent\nspec_coverag:\n  require_evidence: true\n42: x\n",
+        );
         assert_eq!(unknown_keys(&resolution), vec!["spec_coverag", "42"]);
         assert!(!resolution.is_clean());
         assert!(resolution.trust_required.contains_key("test-run"));
-        assert_eq!(resolution.spec_coverage, None, "the misspelled section is not read as spec_coverage");
-        let rendered = resolution.diagnostics.iter().find(|d| matches!(d, PolicyDiagnostic::UnknownKey { .. })).unwrap().to_string();
+        assert_eq!(
+            resolution.spec_coverage, None,
+            "the misspelled section is not read as spec_coverage"
+        );
+        let rendered = resolution
+            .diagnostics
+            .iter()
+            .find(|d| matches!(d, PolicyDiagnostic::UnknownKey { .. }))
+            .unwrap()
+            .to_string();
         assert_eq!(
             rendered,
             "spec_coverag: unknown top-level key (known keys: adapter_capabilities, allowed_signers, approval, code_scopes, delegation, experimental, query, risk_approvals, \
@@ -1845,9 +2440,17 @@ trust_required:
     #[test]
     fn known_top_level_keys_are_sorted_and_none_is_diagnosed() {
         assert!(KNOWN_TOP_LEVEL_KEYS.windows(2).all(|w| w[0] < w[1]));
-        let contents: String = KNOWN_TOP_LEVEL_KEYS.iter().map(|key| format!("{key}: {}\n", if *key == "schema" { "1" } else { "{}" })).collect();
+        let contents: String = KNOWN_TOP_LEVEL_KEYS
+            .iter()
+            .map(|key| format!("{key}: {}\n", if *key == "schema" { "1" } else { "{}" }))
+            .collect();
         let (resolution, _dir) = resolve_with(&contents);
-        assert_eq!(unknown_keys(&resolution), Vec::<&str>::new(), "{:?}", resolution.diagnostics);
+        assert_eq!(
+            unknown_keys(&resolution),
+            Vec::<&str>::new(),
+            "{:?}",
+            resolution.diagnostics
+        );
     }
 
     /// Canon's own policy and every conformance fixture policy use only
@@ -1860,14 +2463,26 @@ trust_required:
         for case in std::fs::read_dir(root.join("conformance/cases")).unwrap() {
             let case = case.unwrap().path();
             let repo = case.join("repo");
-            if case.file_name().is_some_and(|name| name != "gate-check-unknown-policy-key") && repo.join(POLICY_YAML_RELATIVE_PATH).is_file() {
+            if case
+                .file_name()
+                .is_some_and(|name| name != "gate-check-unknown-policy-key")
+                && repo.join(POLICY_YAML_RELATIVE_PATH).is_file()
+            {
                 repos.push(repo);
             }
         }
-        assert!(repos.len() > 1, "conformance fixtures with a policy.yaml must be found");
+        assert!(
+            repos.len() > 1,
+            "conformance fixtures with a policy.yaml must be found"
+        );
         for repo in repos {
             let resolution = PolicyResolution::resolve(&repo, &SchemaRegistry::load());
-            assert_eq!(unknown_keys(&resolution), Vec::<&str>::new(), "{}", repo.display());
+            assert_eq!(
+                unknown_keys(&resolution),
+                Vec::<&str>::new(),
+                "{}",
+                repo.display()
+            );
         }
     }
 }

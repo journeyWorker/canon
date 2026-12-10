@@ -57,7 +57,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use canon_model::records::{ChangeStatus, TaskStatus};
 
 use crate::plan_adapter::{PlanParseOutcome, PlanSourceConfig};
-use crate::plan_adapters::openspec::{DIAG_DESIGN_DOC, DIAG_PROPOSAL_MISSING_WHY, DIAG_SPEC_DELTA_SCENARIO};
+use crate::plan_adapters::openspec::{
+    DIAG_DESIGN_DOC, DIAG_PROPOSAL_MISSING_WHY, DIAG_SPEC_DELTA_SCENARIO,
+};
 use crate::plan_adapters::superpowers::{DIAG_GOAL_MISSING, DIAG_NOT_A_PLAN_DOC};
 use crate::plan_registry;
 
@@ -67,10 +69,16 @@ struct ScratchDir(PathBuf);
 impl ScratchDir {
     fn new() -> Result<Self, String> {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
         let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("canon-ingest-plan-selftest-{}-{nanos}-{unique}", std::process::id()));
-        std::fs::create_dir_all(&path).map_err(|e| format!("create scratch dir {}: {e}", path.display()))?;
+        let path = std::env::temp_dir().join(format!(
+            "canon-ingest-plan-selftest-{}-{nanos}-{unique}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&path)
+            .map_err(|e| format!("create scratch dir {}: {e}", path.display()))?;
         Ok(Self(path))
     }
 
@@ -88,7 +96,8 @@ impl Drop for ScratchDir {
 fn write_file(root: &Path, rel: &str, contents: &str) -> Result<(), String> {
     let path = root.join(rel);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("create dir {}: {e}", parent.display()))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("create dir {}: {e}", parent.display()))?;
     }
     std::fs::write(&path, contents).map_err(|e| format!("write {}: {e}", path.display()))
 }
@@ -119,7 +128,11 @@ fn build_fixture(root: &Path) -> Result<(), String> {
         &format!("openspec/changes/{LIVE_CHANGE}/tasks.md"),
         "## 1. Widget\n- [x] 1.1 wire the parser — ✅ selftest evidence\n- [ ] 1.2 add docs\n- [ ] 1.a bad task number row\n",
     )?;
-    write_file(root, &format!("openspec/changes/{LIVE_CHANGE}/design.md"), "# Design — widget-import\n\nDesign prose never maps onto a core record.\n")?;
+    write_file(
+        root,
+        &format!("openspec/changes/{LIVE_CHANGE}/design.md"),
+        "# Design — widget-import\n\nDesign prose never maps onto a core record.\n",
+    )?;
     write_file(
         root,
         &format!("openspec/changes/{LIVE_CHANGE}/specs/widget/spec.md"),
@@ -131,7 +144,11 @@ fn build_fixture(root: &Path) -> Result<(), String> {
         &format!("openspec/changes/archive/{ARCHIVED_CHANGE}/proposal.md"),
         "# legacy-import\n\n## Why\nAn archived change pinning the D6 archive-wins-unconditionally rule.\n",
     )?;
-    write_file(root, &format!("openspec/changes/archive/{ARCHIVED_CHANGE}/tasks.md"), "## 1. Legacy\n- [ ] 1.1 keep the old rows\n")?;
+    write_file(
+        root,
+        &format!("openspec/changes/archive/{ARCHIVED_CHANGE}/tasks.md"),
+        "## 1. Legacy\n- [ ] 1.1 keep the old rows\n",
+    )?;
 
     write_file(
         root,
@@ -145,7 +162,11 @@ fn build_fixture(root: &Path) -> Result<(), String> {
         "# missing-why-import\n\n## What Changes\n- nothing yet, no Why heading at all\n",
     )?;
 
-    write_file(root, &format!("openspec/changes/{BAD_BASENAME_DIR}/proposal.md"), "# Bad_Slug!\n\n## Why\nThis basename fails ChangeId::parse on purpose.\n")?;
+    write_file(
+        root,
+        &format!("openspec/changes/{BAD_BASENAME_DIR}/proposal.md"),
+        "# Bad_Slug!\n\n## Why\nThis basename fails ChangeId::parse on purpose.\n",
+    )?;
 
     Ok(())
 }
@@ -159,9 +180,15 @@ fn run_fixture() -> Result<PlanParseOutcome, String> {
     let scratch = ScratchDir::new()?;
     build_fixture(scratch.path())?;
 
-    let entry = plan_registry::find("openspec").ok_or_else(|| "the `openspec` dialect is not registered in plan_registry".to_string())?;
-    let config = PlanSourceConfig { root: Some(scratch.path().to_path_buf()) };
-    let handle = entry.adapter.resolve_source(&config).ok_or_else(|| "resolve_source returned None for a configured (Some) root".to_string())?;
+    let entry = plan_registry::find("openspec")
+        .ok_or_else(|| "the `openspec` dialect is not registered in plan_registry".to_string())?;
+    let config = PlanSourceConfig {
+        root: Some(scratch.path().to_path_buf()),
+    };
+    let handle = entry
+        .adapter
+        .resolve_source(&config)
+        .ok_or_else(|| "resolve_source returned None for a configured (Some) root".to_string())?;
     Ok(entry.adapter.parse(&handle))
 }
 
@@ -233,9 +260,16 @@ fn run_superpowers_fixture() -> Result<PlanParseOutcome, String> {
     let scratch = ScratchDir::new()?;
     build_superpowers_fixture(scratch.path())?;
 
-    let entry = plan_registry::find("superpowers").ok_or_else(|| "the `superpowers` dialect is not registered in plan_registry".to_string())?;
-    let config = PlanSourceConfig { root: Some(scratch.path().to_path_buf()) };
-    let handle = entry.adapter.resolve_source(&config).ok_or_else(|| "resolve_source returned None for a configured (Some) root".to_string())?;
+    let entry = plan_registry::find("superpowers").ok_or_else(|| {
+        "the `superpowers` dialect is not registered in plan_registry".to_string()
+    })?;
+    let config = PlanSourceConfig {
+        root: Some(scratch.path().to_path_buf()),
+    };
+    let handle = entry
+        .adapter
+        .resolve_source(&config)
+        .ok_or_else(|| "resolve_source returned None for a configured (Some) root".to_string())?;
     Ok(entry.adapter.parse(&handle))
 }
 
@@ -266,10 +300,20 @@ fn task_status_tag(status: TaskStatus) -> &'static str {
 fn outcome_facts(outcome: &PlanParseOutcome) -> BTreeSet<(String, String)> {
     let mut facts = BTreeSet::new();
     for change in &outcome.changes {
-        facts.insert(("change".to_string(), format!("{}:{}", change.change_id.as_str(), change_status_tag(change.status))));
+        facts.insert((
+            "change".to_string(),
+            format!(
+                "{}:{}",
+                change.change_id.as_str(),
+                change_status_tag(change.status)
+            ),
+        ));
     }
     for task in &outcome.tasks {
-        facts.insert(("task".to_string(), format!("{}:{}", task.task_id.as_str(), task_status_tag(task.status))));
+        facts.insert((
+            "task".to_string(),
+            format!("{}:{}", task.task_id.as_str(), task_status_tag(task.status)),
+        ));
     }
     for (construct, count) in &outcome.unmapped {
         facts.insert(("drop".to_string(), format!("{construct}:{count}")));
@@ -290,8 +334,14 @@ fn expected_facts() -> BTreeSet<(String, String)> {
     [
         ("change".to_string(), format!("{LIVE_CHANGE}:in_progress")),
         ("change".to_string(), format!("{ARCHIVED_CHANGE}:archived")),
-        ("change".to_string(), format!("{PROPOSAL_ONLY_CHANGE}:proposed")),
-        ("change".to_string(), format!("{MISSING_WHY_CHANGE}:proposed")),
+        (
+            "change".to_string(),
+            format!("{PROPOSAL_ONLY_CHANGE}:proposed"),
+        ),
+        (
+            "change".to_string(),
+            format!("{MISSING_WHY_CHANGE}:proposed"),
+        ),
         ("task".to_string(), format!("{LIVE_CHANGE}#1.1:done")),
         ("task".to_string(), format!("{LIVE_CHANGE}#1.2:open")),
         ("task".to_string(), format!("{ARCHIVED_CHANGE}#1.1:open")),
@@ -314,14 +364,38 @@ fn expected_facts() -> BTreeSet<(String, String)> {
 /// doc's duplicate heading + its invalid-number heading).
 fn expected_superpowers_facts() -> BTreeSet<(String, String)> {
     [
-        ("change".to_string(), format!("{SUPERPOWERS_DONE_CHANGE}:completed")),
-        ("change".to_string(), format!("{SUPERPOWERS_RICH_CHANGE}:in_progress")),
-        ("change".to_string(), format!("{SUPERPOWERS_GOAL_MISSING_CHANGE}:proposed")),
-        ("task".to_string(), format!("{SUPERPOWERS_DONE_CHANGE}#1:done")),
-        ("task".to_string(), format!("{SUPERPOWERS_RICH_CHANGE}#1:done")),
-        ("task".to_string(), format!("{SUPERPOWERS_RICH_CHANGE}#2:open")),
-        ("task".to_string(), format!("{SUPERPOWERS_RICH_CHANGE}#3:open")),
-        ("task".to_string(), format!("{SUPERPOWERS_GOAL_MISSING_CHANGE}#1:open")),
+        (
+            "change".to_string(),
+            format!("{SUPERPOWERS_DONE_CHANGE}:completed"),
+        ),
+        (
+            "change".to_string(),
+            format!("{SUPERPOWERS_RICH_CHANGE}:in_progress"),
+        ),
+        (
+            "change".to_string(),
+            format!("{SUPERPOWERS_GOAL_MISSING_CHANGE}:proposed"),
+        ),
+        (
+            "task".to_string(),
+            format!("{SUPERPOWERS_DONE_CHANGE}#1:done"),
+        ),
+        (
+            "task".to_string(),
+            format!("{SUPERPOWERS_RICH_CHANGE}#1:done"),
+        ),
+        (
+            "task".to_string(),
+            format!("{SUPERPOWERS_RICH_CHANGE}#2:open"),
+        ),
+        (
+            "task".to_string(),
+            format!("{SUPERPOWERS_RICH_CHANGE}#3:open"),
+        ),
+        (
+            "task".to_string(),
+            format!("{SUPERPOWERS_GOAL_MISSING_CHANGE}#1:open"),
+        ),
         ("drop".to_string(), format!("{DIAG_GOAL_MISSING}:1")),
         ("drop".to_string(), format!("{DIAG_NOT_A_PLAN_DOC}:1")),
         ("malformed".to_string(), "3".to_string()),
@@ -350,7 +424,11 @@ fn check_superpowers_dialect_registered(_outcome: &PlanParseOutcome) -> Result<(
 /// would. Dialect-agnostic -- shared by both fixtures.
 fn check_fixture_yields_records(outcome: &PlanParseOutcome) -> Result<(), String> {
     if outcome.changes.is_empty() || outcome.tasks.is_empty() {
-        return Err(format!("expected a non-empty parse over the fixture tree, got {} changes / {} tasks", outcome.changes.len(), outcome.tasks.len()));
+        return Err(format!(
+            "expected a non-empty parse over the fixture tree, got {} changes / {} tasks",
+            outcome.changes.len(),
+            outcome.tasks.len()
+        ));
     }
     Ok(())
 }
@@ -359,7 +437,10 @@ fn check_fixture_yields_records(outcome: &PlanParseOutcome) -> Result<(), String
 /// mutator [`check_oracle`] and [`check_superpowers_oracle`] both call,
 /// so the two dialects' oracles can never silently diverge on what
 /// "matches" means.
-fn diff_fact_sets(actual: &BTreeSet<(String, String)>, expected: &BTreeSet<(String, String)>) -> Result<(), String> {
+fn diff_fact_sets(
+    actual: &BTreeSet<(String, String)>,
+    expected: &BTreeSet<(String, String)>,
+) -> Result<(), String> {
     let missing: Vec<_> = expected.difference(actual).cloned().collect();
     let extra: Vec<_> = actual.difference(expected).cloned().collect();
     if missing.is_empty() && extra.is_empty() {
@@ -423,7 +504,11 @@ pub fn selftest() -> Result<usize, Vec<String>> {
         }
     }
 
-    if failures.is_empty() { Ok(passed) } else { Err(failures) }
+    if failures.is_empty() {
+        Ok(passed)
+    } else {
+        Err(failures)
+    }
 }
 
 #[cfg(test)]
@@ -433,8 +518,14 @@ mod tests {
     #[test]
     fn selftest_is_clean_against_its_own_synthetic_fixtures() {
         let result = selftest();
-        assert!(result.is_ok(), "canon-ingest plan-import selftest failed against its own fixtures: {result:?}");
-        assert_eq!(result.unwrap(), OPENSPEC_CHECKS.len() + SUPERPOWERS_CHECKS.len());
+        assert!(
+            result.is_ok(),
+            "canon-ingest plan-import selftest failed against its own fixtures: {result:?}"
+        );
+        assert_eq!(
+            result.unwrap(),
+            OPENSPEC_CHECKS.len() + SUPERPOWERS_CHECKS.len()
+        );
     }
 
     #[test]
@@ -445,8 +536,15 @@ mod tests {
         // `completed`) must fail loud, on the MISSING side.
         let outcome = run_fixture().expect("fixture setup");
         let actual = outcome_facts(&outcome);
-        let bogus_expected: BTreeSet<(String, String)> = std::iter::once(("change".to_string(), format!("{LIVE_CHANGE}:completed"))).collect();
-        assert!(!bogus_expected.difference(&actual).collect::<Vec<_>>().is_empty(), "a bogus expected fact must show up as missing");
+        let bogus_expected: BTreeSet<(String, String)> =
+            std::iter::once(("change".to_string(), format!("{LIVE_CHANGE}:completed"))).collect();
+        assert!(
+            !bogus_expected
+                .difference(&actual)
+                .collect::<Vec<_>>()
+                .is_empty(),
+            "a bogus expected fact must show up as missing"
+        );
     }
 
     #[test]
@@ -456,7 +554,13 @@ mod tests {
         let outcome = run_fixture().expect("fixture setup");
         let actual = outcome_facts(&outcome);
         let empty_expected: BTreeSet<(String, String)> = BTreeSet::new();
-        assert!(!actual.difference(&empty_expected).collect::<Vec<_>>().is_empty(), "an empty expected set must surface every actual fact as extra");
+        assert!(
+            !actual
+                .difference(&empty_expected)
+                .collect::<Vec<_>>()
+                .is_empty(),
+            "an empty expected set must surface every actual fact as extra"
+        );
     }
 
     #[test]
@@ -466,8 +570,18 @@ mod tests {
         // `completed`.
         let outcome = run_superpowers_fixture().expect("fixture setup");
         let actual = outcome_facts(&outcome);
-        let bogus_expected: BTreeSet<(String, String)> = std::iter::once(("change".to_string(), format!("{SUPERPOWERS_RICH_CHANGE}:completed"))).collect();
-        assert!(!bogus_expected.difference(&actual).collect::<Vec<_>>().is_empty(), "a bogus expected fact must show up as missing");
+        let bogus_expected: BTreeSet<(String, String)> = std::iter::once((
+            "change".to_string(),
+            format!("{SUPERPOWERS_RICH_CHANGE}:completed"),
+        ))
+        .collect();
+        assert!(
+            !bogus_expected
+                .difference(&actual)
+                .collect::<Vec<_>>()
+                .is_empty(),
+            "a bogus expected fact must show up as missing"
+        );
     }
 
     #[test]
@@ -475,7 +589,13 @@ mod tests {
         let outcome = run_superpowers_fixture().expect("fixture setup");
         let actual = outcome_facts(&outcome);
         let empty_expected: BTreeSet<(String, String)> = BTreeSet::new();
-        assert!(!actual.difference(&empty_expected).collect::<Vec<_>>().is_empty(), "an empty expected set must surface every actual fact as extra");
+        assert!(
+            !actual
+                .difference(&empty_expected)
+                .collect::<Vec<_>>()
+                .is_empty(),
+            "an empty expected set must surface every actual fact as extra"
+        );
     }
 
     #[test]
@@ -487,7 +607,10 @@ mod tests {
         build_fixture(&path).expect("build fixture");
         assert!(path.join("openspec/changes").is_dir());
         drop(scratch);
-        assert!(!path.exists(), "ScratchDir must remove its directory on drop");
+        assert!(
+            !path.exists(),
+            "ScratchDir must remove its directory on drop"
+        );
     }
 
     #[test]
@@ -497,6 +620,9 @@ mod tests {
         build_superpowers_fixture(&path).expect("build superpowers fixture");
         assert!(path.join("docs/superpowers/plans").is_dir());
         drop(scratch);
-        assert!(!path.exists(), "ScratchDir must remove its directory on drop");
+        assert!(
+            !path.exists(),
+            "ScratchDir must remove its directory on drop"
+        );
     }
 }

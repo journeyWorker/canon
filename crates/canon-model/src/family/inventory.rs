@@ -114,7 +114,12 @@ mod tests {
     #[test]
     fn inventory_file_flattens_envelope_and_entries_together() {
         let file = InventoryFile {
-            envelope: FamilyEnvelope::new(1, InventoryKind::Inventory, Utc::now(), Actor::new_unattributed("canon-fmt")),
+            envelope: FamilyEnvelope::new(
+                1,
+                InventoryKind::Inventory,
+                Utc::now(),
+                Actor::new_unattributed("canon-fmt"),
+            ),
             entries: BTreeMap::from([(
                 "idolive.hub.hub-header".to_string(),
                 InventoryEntry {
@@ -131,7 +136,10 @@ mod tests {
         };
         let json = serde_json::to_value(&file).unwrap();
         assert_eq!(json.get("kind").and_then(|v| v.as_str()), Some("inventory"));
-        assert!(json.get("idolive.hub.hub-header").is_some(), "entry keys must sit alongside envelope keys");
+        assert!(
+            json.get("idolive.hub.hub-header").is_some(),
+            "entry keys must sit alongside envelope keys"
+        );
         let back: InventoryFile = serde_json::from_value(json).unwrap();
         assert_eq!(back, file);
     }
@@ -139,7 +147,12 @@ mod tests {
     #[test]
     fn inventory_lock_round_trips() {
         let lock = InventoryLock {
-            envelope: FamilyEnvelope::new(1, InventoryLockKind::InventoryLock, Utc::now(), Actor::new_unattributed("gen_assets_lock")),
+            envelope: FamilyEnvelope::new(
+                1,
+                InventoryLockKind::InventoryLock,
+                Utc::now(),
+                Actor::new_unattributed("gen_assets_lock"),
+            ),
             assets: vec![LockAsset {
                 id: "BG.space.1f_beauty_zone".to_string(),
                 source: "lab_assets".to_string(),
@@ -148,7 +161,10 @@ mod tests {
             port_only: vec![],
         };
         let json = serde_json::to_value(&lock).unwrap();
-        assert_eq!(json.get("kind").and_then(|v| v.as_str()), Some("inventory-lock"));
+        assert_eq!(
+            json.get("kind").and_then(|v| v.as_str()),
+            Some("inventory-lock")
+        );
         let back: InventoryLock = serde_json::from_value(json).unwrap();
         assert_eq!(back, lock);
     }

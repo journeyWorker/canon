@@ -1,5 +1,7 @@
 # Cross-vendor pattern list (2026-10-21)
 
+> Research record, values not updated
+
 The three per-vendor syntheses (`addyosmani-agent-skills/00-synthesis.md` = A, `mattpocock-skills/00-synthesis.md` = M, `cursor-pstack/00-synthesis.md` = P) rank 30 patterns; several are the same idea. This list merges them into 15 candidates, the unit that phase 6 (revalidate) and phase 7 (map) work on. `A#2` means synthesis A, top-10 entry 2.
 
 | ID | Pattern | Sources |

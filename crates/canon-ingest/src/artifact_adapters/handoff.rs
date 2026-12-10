@@ -59,7 +59,8 @@ use canon_model::envelope::RecordKind;
 use canon_model::handoff::{Handoff, HandoffState};
 
 use crate::artifact_adapter::{
-    ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey, ArtifactParseOutcome, ArtifactSourceConfig, ArtifactSourceHandle,
+    ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey, ArtifactParseOutcome,
+    ArtifactSourceConfig, ArtifactSourceHandle,
 };
 
 #[derive(Debug)]
@@ -80,11 +81,19 @@ impl HandoffAdapter {
         let join_key = ArtifactJoinKey::Handoff(record.id.clone());
         let mut events = Vec::with_capacity(3);
 
-        events.push(Self::event(join_key.clone(), record.envelope.at, Self::detail(record, "created")));
+        events.push(Self::event(
+            join_key.clone(),
+            record.envelope.at,
+            Self::detail(record, "created"),
+        ));
 
         if record.claimed_by.is_some() {
             let at = record.claimed_at.unwrap_or(record.envelope.at);
-            events.push(Self::event(join_key.clone(), at, Self::detail(record, "claimed")));
+            events.push(Self::event(
+                join_key.clone(),
+                at,
+                Self::detail(record, "claimed"),
+            ));
         }
 
         match record.state {
@@ -102,7 +111,11 @@ impl HandoffAdapter {
         events
     }
 
-    fn event(join_key: ArtifactJoinKey, at: chrono::DateTime<chrono::Utc>, detail: serde_json::Value) -> ArtifactEvent {
+    fn event(
+        join_key: ArtifactJoinKey,
+        at: chrono::DateTime<chrono::Utc>,
+        detail: serde_json::Value,
+    ) -> ArtifactEvent {
         ArtifactEvent {
             adapter_id: "handoff",
             join_key,
@@ -140,21 +153,38 @@ impl HandoffAdapter {
             "chain_id": record.chain_id,
             "seq": record.seq,
         });
-        let obj = detail.as_object_mut().expect("object literal always serializes to a JSON object");
+        let obj = detail
+            .as_object_mut()
+            .expect("object literal always serializes to a JSON object");
         if let Some(parent) = &record.parent_handoff_id {
-            obj.insert("parent_handoff_id".to_string(), serde_json::Value::String(parent.as_str().to_string()));
+            obj.insert(
+                "parent_handoff_id".to_string(),
+                serde_json::Value::String(parent.as_str().to_string()),
+            );
         }
         if let Some(change) = &record.openspec_change_slug {
-            obj.insert("change_id".to_string(), serde_json::Value::String(change.as_str().to_string()));
+            obj.insert(
+                "change_id".to_string(),
+                serde_json::Value::String(change.as_str().to_string()),
+            );
         }
         if let Some(from_role) = &record.from_role {
-            obj.insert("from_role".to_string(), serde_json::Value::String(from_role.as_str().to_string()));
+            obj.insert(
+                "from_role".to_string(),
+                serde_json::Value::String(from_role.as_str().to_string()),
+            );
         }
         if let Some(to_role) = &record.to_role {
-            obj.insert("to_role".to_string(), serde_json::Value::String(to_role.as_str().to_string()));
+            obj.insert(
+                "to_role".to_string(),
+                serde_json::Value::String(to_role.as_str().to_string()),
+            );
         }
         if let Some(claimed_by) = &record.claimed_by {
-            obj.insert("claimed_by".to_string(), serde_json::Value::String(claimed_by.clone()));
+            obj.insert(
+                "claimed_by".to_string(),
+                serde_json::Value::String(claimed_by.clone()),
+            );
         }
         detail
     }
@@ -192,7 +222,9 @@ impl ArtifactAdapter for HandoffAdapter {
         let mut skipped = 0usize;
         for raw in raws {
             match serde_json::from_value::<Handoff>(raw.0.clone()) {
-                Ok(record) if record.envelope.kind == RecordKind::Handoff => events.extend(Self::events_for(&record)),
+                Ok(record) if record.envelope.kind == RecordKind::Handoff => {
+                    events.extend(Self::events_for(&record));
+                }
                 _ => skipped += 1,
             }
         }
@@ -213,7 +245,12 @@ mod tests {
     fn handoff(id: &str, state: HandoffState, claimed_by: Option<&str>) -> Handoff {
         let at = "2026-07-01T09:00:00Z".parse().unwrap();
         Handoff {
-            envelope: Envelope::new(1, RecordKind::Handoff, at, Actor::new_unattributed("s4-fixture")),
+            envelope: Envelope::new(
+                1,
+                RecordKind::Handoff,
+                at,
+                Actor::new_unattributed("s4-fixture"),
+            ),
             id: HandoffId::parse(id).unwrap(),
             state,
             chain_id: "11111111-1111-4111-8111-111111111111".parse().unwrap(),
@@ -221,8 +258,10 @@ mod tests {
             seq: 1,
             claimed_by: claimed_by.map(str::to_string),
             claimed_at: claimed_by.map(|_| "2026-07-01T09:05:00Z".parse().unwrap()),
-            completed_at: matches!(state, HandoffState::Done).then(|| "2026-07-01T09:10:00Z".parse().unwrap()),
-            abandoned_at: matches!(state, HandoffState::Abandoned).then(|| "2026-07-01T09:10:00Z".parse().unwrap()),
+            completed_at: matches!(state, HandoffState::Done)
+                .then(|| "2026-07-01T09:10:00Z".parse().unwrap()),
+            abandoned_at: matches!(state, HandoffState::Abandoned)
+                .then(|| "2026-07-01T09:10:00Z".parse().unwrap()),
             openspec_change_slug: None,
             research_vendor_slug: None,
             tags: Vec::new(),
@@ -234,17 +273,29 @@ mod tests {
             // detail payload unchanged.
             from_role: None,
             to_role: None,
-            body: HandoffBody { domain: DomainId::parse("planning").unwrap(), template_version: 1, fields: serde_json::json!({}) },
+            body: HandoffBody {
+                domain: DomainId::parse("planning").unwrap(),
+                template_version: 1,
+                fields: serde_json::json!({}),
+            },
         }
     }
 
     fn records(handoffs: &[Handoff]) -> ArtifactSourceHandle {
-        ArtifactSourceHandle::Records(handoffs.iter().map(|h| RawRecord(serde_json::to_value(h).unwrap())).collect())
+        ArtifactSourceHandle::Records(
+            handoffs
+                .iter()
+                .map(|h| RawRecord(serde_json::to_value(h).unwrap()))
+                .collect(),
+        )
     }
 
     #[test]
     fn resolve_source_is_always_none() {
-        assert_eq!(HandoffAdapter.resolve_source(&ArtifactSourceConfig::default()), None);
+        assert_eq!(
+            HandoffAdapter.resolve_source(&ArtifactSourceConfig::default()),
+            None
+        );
     }
 
     #[test]
@@ -264,35 +315,66 @@ mod tests {
 
     #[test]
     fn in_progress_claimed_emits_created_then_claimed() {
-        let h = handoff("20260701-0905-s4-claim-c1a2", HandoffState::InProgress, Some("s4handoff-agent"));
+        let h = handoff(
+            "20260701-0905-s4-claim-c1a2",
+            HandoffState::InProgress,
+            Some("s4handoff-agent"),
+        );
         let outcome = HandoffAdapter.parse(&records(&[h]));
         assert_eq!(outcome.skipped, 0);
-        let transitions: Vec<_> = outcome.events.iter().map(|e| e.detail["transition"].as_str().unwrap()).collect();
+        let transitions: Vec<_> = outcome
+            .events
+            .iter()
+            .map(|e| e.detail["transition"].as_str().unwrap())
+            .collect();
         assert_eq!(transitions, vec!["created", "claimed"]);
     }
 
     #[test]
     fn done_emits_created_claimed_done_in_order() {
-        let h = handoff("20260701-0910-s4-done-d1a3", HandoffState::Done, Some("s4handoff-agent"));
+        let h = handoff(
+            "20260701-0910-s4-done-d1a3",
+            HandoffState::Done,
+            Some("s4handoff-agent"),
+        );
         let outcome = HandoffAdapter.parse(&records(&[h]));
-        let transitions: Vec<_> = outcome.events.iter().map(|e| e.detail["transition"].as_str().unwrap()).collect();
+        let transitions: Vec<_> = outcome
+            .events
+            .iter()
+            .map(|e| e.detail["transition"].as_str().unwrap())
+            .collect();
         assert_eq!(transitions, vec!["created", "claimed", "done"]);
     }
 
     #[test]
     fn abandoned_emits_created_claimed_abandoned_in_order() {
-        let h = handoff("20260701-0915-s4-drop-a1a4", HandoffState::Abandoned, Some("s4handoff-agent"));
+        let h = handoff(
+            "20260701-0915-s4-drop-a1a4",
+            HandoffState::Abandoned,
+            Some("s4handoff-agent"),
+        );
         let outcome = HandoffAdapter.parse(&records(&[h]));
-        let transitions: Vec<_> = outcome.events.iter().map(|e| e.detail["transition"].as_str().unwrap()).collect();
+        let transitions: Vec<_> = outcome
+            .events
+            .iter()
+            .map(|e| e.detail["transition"].as_str().unwrap())
+            .collect();
         assert_eq!(transitions, vec!["created", "claimed", "abandoned"]);
     }
 
     #[test]
     fn handoff_id_is_carried_verbatim_on_every_event() {
-        let h = handoff("20260701-0910-s4-done-d1a3", HandoffState::Done, Some("s4handoff-agent"));
+        let h = handoff(
+            "20260701-0910-s4-done-d1a3",
+            HandoffState::Done,
+            Some("s4handoff-agent"),
+        );
         let outcome = HandoffAdapter.parse(&records(&[h]));
         for event in &outcome.events {
-            assert_eq!(event.join_key, ArtifactJoinKey::Handoff(HandoffId::parse("20260701-0910-s4-done-d1a3").unwrap()));
+            assert_eq!(
+                event.join_key,
+                ArtifactJoinKey::Handoff(HandoffId::parse("20260701-0910-s4-done-d1a3").unwrap())
+            );
             assert_eq!(event.detail["handoff_id"], "20260701-0910-s4-done-d1a3");
         }
     }
@@ -300,7 +382,8 @@ mod tests {
     #[test]
     fn openspec_change_slug_is_carried_into_detail_change_id_when_present() {
         let mut h = handoff("20260701-0900-s4-pending-t1a1", HandoffState::Pending, None);
-        h.openspec_change_slug = Some(canon_model::ids::ChangeId::parse("s4-artifact-ingest").unwrap());
+        h.openspec_change_slug =
+            Some(canon_model::ids::ChangeId::parse("s4-artifact-ingest").unwrap());
         let outcome = HandoffAdapter.parse(&records(&[h]));
         assert_eq!(outcome.events[0].detail["change_id"], "s4-artifact-ingest");
     }
@@ -311,7 +394,11 @@ mod tests {
     /// one of them.
     #[test]
     fn role_endpoints_are_carried_into_detail_on_every_event_when_present() {
-        let mut h = handoff("20260701-0910-s4-done-d1a3", HandoffState::Done, Some("s4handoff-agent"));
+        let mut h = handoff(
+            "20260701-0910-s4-done-d1a3",
+            HandoffState::Done,
+            Some("s4handoff-agent"),
+        );
         h.from_role = Some(canon_model::ids::RoleId::parse("implementer").unwrap());
         h.to_role = Some(canon_model::ids::RoleId::parse("reviewer").unwrap());
         let outcome = HandoffAdapter.parse(&records(&[h]));
@@ -337,8 +424,14 @@ mod tests {
         let h = handoff("20260701-0900-s4-pending-t1a1", HandoffState::Pending, None);
         let outcome = HandoffAdapter.parse(&records(&[h]));
         let detail = &outcome.events[0].detail;
-        assert!(detail.get("from_role").is_none(), "an unset endpoint must be absent, never a null: {detail}");
-        assert!(detail.get("to_role").is_none(), "an unset endpoint must be absent, never a null: {detail}");
+        assert!(
+            detail.get("from_role").is_none(),
+            "an unset endpoint must be absent, never a null: {detail}"
+        );
+        assert!(
+            detail.get("to_role").is_none(),
+            "an unset endpoint must be absent, never a null: {detail}"
+        );
     }
 
     /// A half-typed edge is representable and is carried verbatim — the
@@ -347,12 +440,20 @@ mod tests {
     /// the eventual plan-vs-actual graph diff read a fabricated edge.
     #[test]
     fn only_the_set_half_of_a_partial_role_edge_reaches_detail() {
-        let mut h = handoff("20260701-0905-s4-claim-c1a2", HandoffState::InProgress, Some("s4handoff-agent"));
+        let mut h = handoff(
+            "20260701-0905-s4-claim-c1a2",
+            HandoffState::InProgress,
+            Some("s4handoff-agent"),
+        );
         h.to_role = Some(canon_model::ids::RoleId::parse("reviewer").unwrap());
         let outcome = HandoffAdapter.parse(&records(&[h]));
         for event in &outcome.events {
             assert_eq!(event.detail["to_role"], "reviewer");
-            assert!(event.detail.get("from_role").is_none(), "the unset half must stay absent: {}", event.detail);
+            assert!(
+                event.detail.get("from_role").is_none(),
+                "the unset half must stay absent: {}",
+                event.detail
+            );
         }
     }
 
@@ -360,21 +461,41 @@ mod tests {
     fn no_transition_ever_produces_a_verdict() {
         let handoffs = [
             handoff("20260701-0900-s4-pending-t1a1", HandoffState::Pending, None),
-            handoff("20260701-0905-s4-claim-c1a2", HandoffState::InProgress, Some("agent")),
-            handoff("20260701-0910-s4-done-d1a3", HandoffState::Done, Some("agent")),
-            handoff("20260701-0915-s4-drop-a1a4", HandoffState::Abandoned, Some("agent")),
+            handoff(
+                "20260701-0905-s4-claim-c1a2",
+                HandoffState::InProgress,
+                Some("agent"),
+            ),
+            handoff(
+                "20260701-0910-s4-done-d1a3",
+                HandoffState::Done,
+                Some("agent"),
+            ),
+            handoff(
+                "20260701-0915-s4-drop-a1a4",
+                HandoffState::Abandoned,
+                Some("agent"),
+            ),
         ];
         let outcome = HandoffAdapter.parse(&records(&handoffs));
         assert!(!outcome.events.is_empty());
         for event in &outcome.events {
             assert_eq!(event.kind, ArtifactEventKind::NonVerdict);
-            assert_eq!(derive_verdict(event.kind, event.authoring_role.as_ref()), None);
+            assert_eq!(
+                derive_verdict(event.kind, event.authoring_role.as_ref()),
+                None
+            );
         }
     }
 
     #[test]
     fn a_record_whose_envelope_kind_disagrees_is_skipped_not_crashed() {
-        let mut json = serde_json::to_value(handoff("20260701-0900-s4-pending-t1a1", HandoffState::Pending, None)).unwrap();
+        let mut json = serde_json::to_value(handoff(
+            "20260701-0900-s4-pending-t1a1",
+            HandoffState::Pending,
+            None,
+        ))
+        .unwrap();
         json["kind"] = serde_json::Value::String("session".to_string());
         let outcome = HandoffAdapter.parse(&ArtifactSourceHandle::Records(vec![RawRecord(json)]));
         assert_eq!(outcome.skipped, 1);
@@ -383,7 +504,9 @@ mod tests {
 
     #[test]
     fn malformed_json_is_skipped_not_crashed() {
-        let outcome = HandoffAdapter.parse(&ArtifactSourceHandle::Records(vec![RawRecord(serde_json::json!({"not": "a handoff"}))]));
+        let outcome = HandoffAdapter.parse(&ArtifactSourceHandle::Records(vec![RawRecord(
+            serde_json::json!({"not": "a handoff"}),
+        )]));
         assert_eq!(outcome.skipped, 1);
         assert!(outcome.events.is_empty());
     }
@@ -392,7 +515,11 @@ mod tests {
     fn reparsing_an_unchanged_batch_is_idempotent() {
         let handoffs = [
             handoff("20260701-0900-s4-pending-t1a1", HandoffState::Pending, None),
-            handoff("20260701-0910-s4-done-d1a3", HandoffState::Done, Some("agent")),
+            handoff(
+                "20260701-0910-s4-done-d1a3",
+                HandoffState::Done,
+                Some("agent"),
+            ),
         ];
         let source = records(&handoffs);
         let first = HandoffAdapter.parse(&source);

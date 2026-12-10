@@ -64,7 +64,10 @@ fn sql_quote_literal(path: &Path) -> String {
 /// containing an apostrophe never terminates the `TO '<path>'` literal
 /// early.
 pub fn copy_statement(view: &str, dest: &Path) -> String {
-    format!("COPY \"{view}\" TO '{}' (FORMAT parquet);", sql_quote_literal(dest))
+    format!(
+        "COPY \"{view}\" TO '{}' (FORMAT parquet);",
+        sql_quote_literal(dest)
+    )
 }
 
 /// `canon report --snapshot <dir>`'s full run: exports every
@@ -88,7 +91,10 @@ pub fn snapshot(inputs: &ReportInputs, dir: &Path) -> Result<Manifest, ReportErr
         let file = format!("{view}.parquet");
         script.push_str(&copy_statement(view, &dir.join(&file)));
         script.push('\n');
-        tables.push(ManifestTable { table: (*view).to_string(), file });
+        tables.push(ManifestTable {
+            table: (*view).to_string(),
+            file,
+        });
     }
     query::run_pinned_command(&inputs.roots, &script)?;
 
@@ -100,7 +106,8 @@ pub fn snapshot(inputs: &ReportInputs, dir: &Path) -> Result<Manifest, ReportErr
         tables,
     };
 
-    let manifest_json = serde_json::to_string_pretty(&manifest).map_err(|e| ReportError::ManifestJson(e.to_string()))?;
+    let manifest_json = serde_json::to_string_pretty(&manifest)
+        .map_err(|e| ReportError::ManifestJson(e.to_string()))?;
     std::fs::write(dir.join("manifest.json"), manifest_json)?;
 
     Ok(manifest)
@@ -112,12 +119,21 @@ mod tests {
 
     #[test]
     fn sql_quote_literal_doubles_every_single_quote() {
-        assert_eq!(sql_quote_literal(Path::new("/tmp/s9'snap")), "/tmp/s9''snap");
-        assert_eq!(sql_quote_literal(Path::new("/tmp/it's/a'test'")), "/tmp/it''s/a''test''");
+        assert_eq!(
+            sql_quote_literal(Path::new("/tmp/s9'snap")),
+            "/tmp/s9''snap"
+        );
+        assert_eq!(
+            sql_quote_literal(Path::new("/tmp/it's/a'test'")),
+            "/tmp/it''s/a''test''"
+        );
     }
 
     #[test]
     fn sql_quote_literal_is_identity_when_no_quotes_present() {
-        assert_eq!(sql_quote_literal(Path::new("/tmp/plain-dir")), "/tmp/plain-dir");
+        assert_eq!(
+            sql_quote_literal(Path::new("/tmp/plain-dir")),
+            "/tmp/plain-dir"
+        );
     }
 }

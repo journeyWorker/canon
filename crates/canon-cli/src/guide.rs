@@ -28,7 +28,10 @@ pub fn files() -> &'static [(&'static str, &'static str)] {
 
 /// The embedded text of `path` (`SKILL.src.md`, `reference/x.md`, `scripts/x.sh`).
 fn file(path: &str) -> Option<&'static str> {
-    GUIDE_FILES.iter().find(|(name, _)| *name == path).map(|(_, text)| *text)
+    GUIDE_FILES
+        .iter()
+        .find(|(name, _)| *name == path)
+        .map(|(_, text)| *text)
 }
 
 /// The core guide: `SKILL.src.md`, frontmatter included.
@@ -38,17 +41,28 @@ pub fn core() -> &'static str {
 
 /// The references as `(stem, text)`, sorted by stem.
 fn references() -> impl Iterator<Item = (&'static str, &'static str)> {
-    GUIDE_FILES.iter().filter_map(|(path, text)| path.strip_prefix(REFERENCE_DIR)?.strip_suffix(".md").map(|stem| (stem, *text)))
+    GUIDE_FILES.iter().filter_map(|(path, text)| {
+        path.strip_prefix(REFERENCE_DIR)?
+            .strip_suffix(".md")
+            .map(|stem| (stem, *text))
+    })
 }
 
 /// The scripts to project next to the stub, as `(path relative to the skill directory, text)`.
 pub fn scripts() -> impl Iterator<Item = (&'static str, &'static str)> {
-    GUIDE_FILES.iter().filter(|(path, _)| path.starts_with(SCRIPTS_DIR)).map(|(path, text)| (*path, *text))
+    GUIDE_FILES
+        .iter()
+        .filter(|(path, _)| path.starts_with(SCRIPTS_DIR))
+        .map(|(path, text)| (*path, *text))
 }
 
 /// The guide names: `canon`, then each reference stem in sorted order.
 pub fn names() -> &'static [&'static str] {
-    static NAMES: LazyLock<Vec<&'static str>> = LazyLock::new(|| std::iter::once(CORE).chain(references().map(|(stem, _)| stem)).collect());
+    static NAMES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+        std::iter::once(CORE)
+            .chain(references().map(|(stem, _)| stem))
+            .collect()
+    });
     &NAMES
 }
 
@@ -57,7 +71,9 @@ pub fn guide(name: &str) -> Option<&'static str> {
     if name == CORE {
         return Some(core());
     }
-    references().find(|(stem, _)| *stem == name).map(|(_, text)| text)
+    references()
+        .find(|(stem, _)| *stem == name)
+        .map(|(_, text)| text)
 }
 
 /// The core guide followed by every reference, each after a rule and a comment naming its file.
@@ -84,12 +100,25 @@ fn frontmatter(source: &str) -> Option<&str> {
 /// line of prose after its title, with Markdown emphasis and code marks kept as written. `None` for a name that is not embedded.
 pub fn description(name: &str) -> Option<String> {
     let text = guide(name)?;
-    if let Some(line) = frontmatter(text).and_then(|block| block.lines().find_map(|line| line.strip_prefix("description:"))) {
+    if let Some(line) = frontmatter(text).and_then(|block| {
+        block
+            .lines()
+            .find_map(|line| line.strip_prefix("description:"))
+    }) {
         return Some(line.trim().trim_matches('"').to_string());
     }
     let body = frontmatter(text).map_or(text, |block| &text[block.len()..]);
-    let line = body.lines().map(str::trim).find(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with("<!--") && !line.starts_with("```") && !line.starts_with('|'));
-    let title = body.lines().find_map(|line| line.strip_prefix("# ")).map(str::trim);
+    let line = body.lines().map(str::trim).find(|line| {
+        !line.is_empty()
+            && !line.starts_with('#')
+            && !line.starts_with("<!--")
+            && !line.starts_with("```")
+            && !line.starts_with('|')
+    });
+    let title = body
+        .lines()
+        .find_map(|line| line.strip_prefix("# "))
+        .map(str::trim);
     let mut out = line.or(title).unwrap_or(name).to_string();
     if out.chars().count() > 1024 {
         out = out.chars().take(1021).collect::<String>() + "...";

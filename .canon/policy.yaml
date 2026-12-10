@@ -59,3 +59,12 @@ staleness:
 # enables it and passes --include-sensitive.
 query:
   allow_sensitive: false
+
+# The owner delegates brief approval to the orchestrator role (guillotine #554).
+# canon grants `briefs approve --delegated` only after another session's plan
+# review of the brief as it stands ended in `approve` with no open blocker.
+delegation:
+  - approver: journey
+    to: orchestrator
+    acts: [brief-approve]
+    requires: clean-plan-review

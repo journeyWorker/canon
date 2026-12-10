@@ -13,7 +13,8 @@ fn root_canon_yaml() -> String {
 
 #[test]
 fn the_shipped_canon_yaml_reads_as_local_mode_with_git_attachments() {
-    let config = StorageConfig::from_yaml(&root_canon_yaml()).expect("this repo's canon.yaml must be a valid storage setting");
+    let config = StorageConfig::from_yaml(&root_canon_yaml())
+        .expect("this repo's canon.yaml must be a valid storage setting");
     assert_eq!(config.attachments, Attachments::Git);
 }
 
@@ -21,6 +22,7 @@ fn the_shipped_canon_yaml_reads_as_local_mode_with_git_attachments() {
 fn s1_handoff_templates_and_the_storage_key_coexist_in_one_canon_yaml() {
     let yaml = root_canon_yaml();
     StorageConfig::from_yaml(&yaml).expect("the storage parse must succeed against the real file");
-    let registry = TemplateRegistry::from_manifest(&yaml, vec![Box::new(GihoekTemplate)]).expect("S1's HandoffTemplatesManifest parse must succeed against the real file");
+    let registry = TemplateRegistry::from_manifest(&yaml, vec![Box::new(GihoekTemplate)])
+        .expect("S1's HandoffTemplatesManifest parse must succeed against the real file");
     assert!(registry.is_registered(&DomainId::parse("기획").unwrap()));
 }

@@ -148,6 +148,8 @@ found it: `--introduced-rev self` is a usage error (exit 2) that points at
 
 ### Severities
 
+The canonical list of these severity names is `docs/cli/canon.cli.json`.
+
 | Severity | Meaning |
 |---|---|
 | `blocker` | Must be resolved before the work is claimed done. With `require_review`, an open blocker on an adopted change fails the gate (`open-blocker`). |
@@ -161,6 +163,8 @@ radius: what else the change touches that the checks do not exercise. It is
 text in the summary, not a field.
 
 ### Dispositions
+
+The canonical list of these disposition names is `docs/cli/canon.cli.json`.
 
 | Disposition | Meaning |
 |---|---|
@@ -355,7 +359,7 @@ in a repo with no commit).
 Findings of the review are `canon findings create --change <id> --review <review id>`, with `--severity blocker` for P0 and P1, `should-fix`
 for P2 and `note` for P3. `canon briefs approve --delegated` reads the latest plan review of the brief as it is now (by round, then by the
 time it was recorded): it must be an `approve` by another actor than the approving one, and none of its findings may be an open `blocker`
-(`deferred` counts as open; the findings of earlier rounds are not read). A plan review never counts as a chore's sign-off, never
+(`deferred` counts as open; the findings of earlier rounds are not read). Since 0.53 the entry's scope (`kinds`, `untouched`, `when`) is read first: a brief outside it is `SCOPE_KINDS`, `SCOPE_UNDECLARED`, `SCOPE_UNTOUCHED` or `SCOPE_WHEN`, whatever its review says. A plan review never counts as a chore's sign-off, never
 replaces one in the ledger or the archive, and `canon query --kind review --change <id>` lists it with its `plan`.
 
 ## The `require_review` policy (opt-in)

@@ -1,5 +1,7 @@
 # Dogfood eval 14: canon 0.26, Korean briefs with no `language:` (2026-10-22)
 
+> Research record, values not updated
+
 ## Setup
 - Repo: the eval 13 game fixture (`examples/platformer` as a consumer repo: two shipped subjects and four pending English briefs). `language:` was removed from `canon.yaml`.
 - Binaries: the control run used canon 0.25.0 (npm) with the 0.25 skill. The treatment runs used the 0.26 release build with the dashboard embedded, first on PATH, and the 0.26 skill.

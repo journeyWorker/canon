@@ -11,8 +11,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::family::FamilyEnvelope;
 use crate::family::refs::Ref;
+use crate::family::FamilyEnvelope;
 use crate::ids::{ChangeId, ScenarioId, TaskId};
 
 /// The ledger's six on-disk `kind` values (S11 task 1.1). `run`/`drill`
@@ -31,8 +31,14 @@ pub enum LedgerKind {
 }
 
 impl LedgerKind {
-    pub const ALL: [LedgerKind; 6] =
-        [LedgerKind::Run, LedgerKind::Drill, LedgerKind::Review, LedgerKind::Clear, LedgerKind::CodeReview, LedgerKind::DesignReview];
+    pub const ALL: [LedgerKind; 6] = [
+        LedgerKind::Run,
+        LedgerKind::Drill,
+        LedgerKind::Review,
+        LedgerKind::Clear,
+        LedgerKind::CodeReview,
+        LedgerKind::DesignReview,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -150,7 +156,12 @@ mod tests {
     use chrono::Utc;
 
     fn envelope(kind: LedgerKind) -> FamilyEnvelope<LedgerKind> {
-        FamilyEnvelope::new(1, kind, Utc::now(), Actor::new_unattributed("flutter-test-machine"))
+        FamilyEnvelope::new(
+            1,
+            kind,
+            Utc::now(),
+            Actor::new_unattributed("flutter-test-machine"),
+        )
     }
 
     #[test]
@@ -193,7 +204,10 @@ mod tests {
             scenario_id: ScenarioId::parse("idolive.hub.25").unwrap(),
             reviewer: "draft-reconcile-idolive-hub".to_string(),
             pin: "9c93d024b".to_string(),
-            upstream_ref: Some("reconciled vs upstream @9c93d024b (see spec/inventory/idolive-hub.yaml)".to_string()),
+            upstream_ref: Some(
+                "reconciled vs upstream @9c93d024b (see spec/inventory/idolive-hub.yaml)"
+                    .to_string(),
+            ),
             original_spec_ref: None,
             port_ref: None,
             refs: vec![],
@@ -205,7 +219,13 @@ mod tests {
             divergence_refs: vec![],
         };
         let json = serde_json::to_value(&record).unwrap();
-        assert!(json.get("upstream_ref").is_some(), "raw free-text ref must survive migration for provenance");
-        assert_eq!(json.get("refs").and_then(|v| v.as_array()).map(Vec::len), Some(0));
+        assert!(
+            json.get("upstream_ref").is_some(),
+            "raw free-text ref must survive migration for provenance"
+        );
+        assert_eq!(
+            json.get("refs").and_then(|v| v.as_array()).map(Vec::len),
+            Some(0)
+        );
     }
 }

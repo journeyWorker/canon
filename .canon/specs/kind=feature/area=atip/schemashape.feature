@@ -23,17 +23,6 @@ Feature: atip schema shape: id operands name their target, the id options name t
     When canon trace runs with each, with --json
     Then each exits 2 with INPUT_INVALID, reason INVALID_VALUE, error.field /trace and error.received the value as given; a sha, a review id and a finding key that no record says are TRACE_NOT_FOUND with the field /trace and a sha prefix of two commits is TRACE_CONFLICT with it, and nothing is written
 
-  # canon: {"schema":1,"at":"2026-11-06T15:55:21Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
-  @subject:atip-schema
-  @lane:behavior
-  @case:happy
-  @flow:canon-0-38-schema-shape.F2
-  @atip.schemashape.03
-  Scenario: The six commands whose operand was id name it for what it is: subject, pack or trace
-    Given a built canon
-    When canon schema --json and canon schema <command> --json run for subject new, subject show, subject move, context-pack show, context-pack verify and trace
-    Then the operand names are subject, subject, subject, pack, pack and trace, their value names SUBJECT_ID, SUBJECT_ID, SUBJECT_ID, PACK_ID, PACK_ID and TRACE_ID, and no operand of any command document is named id
-
   # canon: {"schema":1,"at":"2026-11-06T15:55:47Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
   @subject:atip-schema
   @lane:behavior

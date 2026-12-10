@@ -1,5 +1,7 @@
 # 레벨 타이머 개선
 
+> 조사 기록, 값 갱신 없음
+
 Source: HUD와 레벨 화면 코드(src/hud), 시뮬레이션, 상수, 기록 저장 코드(src/engine), 화면 스타일(src/App.css).
 
 <!-- canon:section intent role=context -->

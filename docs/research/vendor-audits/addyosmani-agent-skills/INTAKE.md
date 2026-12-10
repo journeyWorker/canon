@@ -1,5 +1,7 @@
 # Intake — addyosmani-agent-skills
 
+> Research record, values not updated
+
 **GO.**
 
 Production-grade engineering skills packaged as a lifecycle (define → plan → build → verify → review → ship), with slash commands, hooks, agents and an eval harness. Health: 109k stars, 81 contributors, ≥100 commits in the last 90 days, pushed 2026-10-13. License: MIT.

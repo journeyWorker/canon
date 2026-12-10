@@ -36,5 +36,9 @@ pub fn require_current(repo: &std::path::Path) -> Result<(), CliError> {
 /// store's refusal (a read error, an index failure, a write failure) is replaced by the one refusal every path gives.
 pub fn outranks(error: &CliError) -> Option<CliError> {
     let found = canon_store::storage::refused_progress_db()?;
-    (!matches!(error.code(), "STORAGE_MIGRATION_REQUIRED" | "STORAGE_FILE_CONFLICT")).then(|| refusal(found))
+    (!matches!(
+        error.code(),
+        "STORAGE_MIGRATION_REQUIRED" | "STORAGE_FILE_CONFLICT"
+    ))
+    .then(|| refusal(found))
 }

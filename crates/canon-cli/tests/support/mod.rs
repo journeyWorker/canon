@@ -10,7 +10,10 @@
 //! a subset of these helpers, so per-binary dead-code warnings are
 //! expected and suppressed here rather than by padding every test file
 //! with calls it doesn't otherwise need.
-#![expect(dead_code, reason = "each test binary that includes this module uses a subset")]
+#![expect(
+    dead_code,
+    reason = "each test binary that includes this module uses a subset"
+)]
 
 use crate::hermetic;
 
@@ -19,15 +22,23 @@ use std::process::Output;
 
 use canon_model::envelope::{Actor, Envelope, RecordKind};
 use canon_model::handoff::{DomainId, Handoff, HandoffBody, HandoffFields};
-use canon_model::ids::{ChangeId, HandoffId, ProjectId, RoleId, RunId, ScenarioId, SpecDigest, TaskId};
-use canon_model::records::{Change, ChangeStatus, ProvenanceRef, Review, Scenario, Task, TaskStatus, Trajectory};
+use canon_model::ids::{
+    ChangeId, HandoffId, ProjectId, RoleId, RunId, ScenarioId, SpecDigest, TaskId,
+};
+use canon_model::records::{
+    Change, ChangeStatus, ProvenanceRef, Review, Scenario, Task, TaskStatus, Trajectory,
+};
 use canon_store::git_tier::GitTier;
 use canon_store::tier::{Tier, WriteReceipt};
 use chrono::{DateTime, Utc};
 
 /// The `planDigest` a destructive leaf's human preview printed (its last line).
 pub fn preview_digest(stdout: &str) -> Option<String> {
-    stdout.lines().find_map(|line| line.strip_prefix("planDigest ")).and_then(|rest| rest.split(';').next()).map(str::to_string)
+    stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("planDigest "))
+        .and_then(|rest| rest.split(';').next())
+        .map(str::to_string)
 }
 
 /// A tempdir-rooted fixture: `<root>/canon.yaml` (the default local
@@ -40,7 +51,11 @@ pub struct Fixture {
 impl Fixture {
     pub fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
-        std::fs::write(root.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
+        std::fs::write(
+            root.path().join("canon.yaml"),
+            "storage:\n  mode: local\n  attachments: git\n",
+        )
+        .unwrap();
         Self { root }
     }
 
@@ -59,7 +74,15 @@ impl Fixture {
     pub fn plant_trajectory_in_git(&self, at: DateTime<Utc>, reward: f64) -> RunId {
         let git = GitTier::new(self.git_root());
         let run_id = RunId::new();
-        let record = Trajectory::new(Envelope::new(1, RecordKind::Trajectory, at, actor()), run_id, None, None, None, None, Some(reward));
+        let record = Trajectory::new(
+            Envelope::new(1, RecordKind::Trajectory, at, actor()),
+            run_id,
+            None,
+            None,
+            None,
+            None,
+            Some(reward),
+        );
         git.write(&record).unwrap();
         run_id
     }
@@ -70,7 +93,13 @@ impl Fixture {
     /// caller can locate the exact on-disk file
     /// (`self.git_root().join(receipt.location)`) for a byte-identical
     /// before/after comparison (s16 P3, tasks.md 3.4).
-    pub fn plant_scenario_in_git(&self, project_id: &str, scenario_id: &str, title: &str, at: DateTime<Utc>) -> WriteReceipt {
+    pub fn plant_scenario_in_git(
+        &self,
+        project_id: &str,
+        scenario_id: &str,
+        title: &str,
+        at: DateTime<Utc>,
+    ) -> WriteReceipt {
         let git = GitTier::new(self.git_root());
         let record = Scenario::new(
             Envelope::new(1, RecordKind::Scenario, at, actor()),
@@ -85,7 +114,13 @@ impl Fixture {
 
     /// Write a `Review` attesting `scenario_id` at commit `pin` straight
     /// into the git tier, independently of the CLI under test.
-    pub fn plant_review_in_git(&self, project_id: &str, scenario_id: &str, pin: &str, at: DateTime<Utc>) -> WriteReceipt {
+    pub fn plant_review_in_git(
+        &self,
+        project_id: &str,
+        scenario_id: &str,
+        pin: &str,
+        at: DateTime<Utc>,
+    ) -> WriteReceipt {
         let git = GitTier::new(self.git_root());
         let record = Review::new(
             Envelope::new(1, RecordKind::Review, at, actor()),
@@ -101,17 +136,43 @@ impl Fixture {
     /// Write a `Change` record straight into the git tier (s19
     /// `query-scope-filters` fixtures) -- mirrors `plant_scenario_in_git`'s
     /// own "planted independently of the CLI under test" discipline.
-    pub fn plant_change_in_git(&self, change_id: &str, title: &str, status: ChangeStatus, at: DateTime<Utc>) -> WriteReceipt {
+    pub fn plant_change_in_git(
+        &self,
+        change_id: &str,
+        title: &str,
+        status: ChangeStatus,
+        at: DateTime<Utc>,
+    ) -> WriteReceipt {
         let git = GitTier::new(self.git_root());
-        let record = Change::new(Envelope::new(1, RecordKind::Change, at, actor()), ChangeId::parse(change_id).unwrap(), title, "", status);
+        let record = Change::new(
+            Envelope::new(1, RecordKind::Change, at, actor()),
+            ChangeId::parse(change_id).unwrap(),
+            title,
+            "",
+            status,
+        );
         git.write(&record).unwrap()
     }
 
     /// Write a `Task` record into `.canon/progress.db` through `canon-store`'s
     /// own `Store` (s19 `query-scope-filters` fixtures).
-    pub fn plant_task(&self, task_id: &str, title: &str, status: TaskStatus, at: DateTime<Utc>) -> WriteReceipt {
-        let record = Task::new(Envelope::current(RecordKind::Task, at, actor()), TaskId::parse(task_id).unwrap(), title, status, None);
-        canon_store::store::Store::new(self.root.path(), false).persist(&record).unwrap()
+    pub fn plant_task(
+        &self,
+        task_id: &str,
+        title: &str,
+        status: TaskStatus,
+        at: DateTime<Utc>,
+    ) -> WriteReceipt {
+        let record = Task::new(
+            Envelope::current(RecordKind::Task, at, actor()),
+            TaskId::parse(task_id).unwrap(),
+            title,
+            status,
+            None,
+        );
+        canon_store::store::Store::new(self.root.path(), false)
+            .persist(&record)
+            .unwrap()
     }
 
     /// Write a `Handoff` record into `.canon/progress.db` through `canon-store`'s `Store` —
@@ -119,10 +180,24 @@ impl Fixture {
     /// produce distinct digests (a genuine second version, never a
     /// dedup no-op).
     pub fn plant_handoff(&self, id: &str, content_tag: &str, at: DateTime<Utc>) -> WriteReceipt {
-        let body = HandoffBody { domain: DomainId::parse("기획").unwrap(), template_version: 1, fields: serde_json::json!({"tag": content_tag}) };
-        let record =
-            Handoff::new(HandoffFields { envelope: Envelope::new(1, RecordKind::Handoff, at, actor()), id: HandoffId::parse(id).unwrap(), chain_id: uuid::Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: content_tag.to_string(), openspec_change_slug: None, body });
-        canon_store::store::Store::new(self.root.path(), false).persist(&record).unwrap()
+        let body = HandoffBody {
+            domain: DomainId::parse("기획").unwrap(),
+            template_version: 1,
+            fields: serde_json::json!({"tag": content_tag}),
+        };
+        let record = Handoff::new(HandoffFields {
+            envelope: Envelope::new(1, RecordKind::Handoff, at, actor()),
+            id: HandoffId::parse(id).unwrap(),
+            chain_id: uuid::Uuid::new_v4(),
+            parent_handoff_id: None,
+            seq: 1,
+            title: content_tag.to_string(),
+            openspec_change_slug: None,
+            body,
+        });
+        canon_store::store::Store::new(self.root.path(), false)
+            .persist(&record)
+            .unwrap()
     }
 
     /// Write `.canon/plugins/<id>/plugin.yaml` under this fixture's
@@ -144,10 +219,16 @@ impl Fixture {
     /// its own flags (e.g. `["query", "--kind", "trajectory"]`); `--repo` is a
     /// per-subcommand option, so it is appended after the subcommand path, never before it.
     pub fn run_canon(&self, subcommand_args: &[&str]) -> Output {
-        let mut args: Vec<String> = subcommand_args.iter().map(std::string::ToString::to_string).collect();
+        let mut args: Vec<String> = subcommand_args
+            .iter()
+            .map(std::string::ToString::to_string)
+            .collect();
         args.push("--repo".to_string());
         args.push(self.root.path().display().to_string());
-        hermetic::canon().args(&args).output().expect("spawning the built `canon` binary")
+        hermetic::canon()
+            .args(&args)
+            .output()
+            .expect("spawning the built `canon` binary")
     }
 }
 
@@ -191,7 +272,10 @@ pub fn stderr(output: &Output) -> String {
 pub fn declare_spec_root(repo: &Path, project: &str) {
     let path = repo.join("canon.yaml");
     let mut text = std::fs::read_to_string(&path).unwrap_or_default();
-    if text.lines().any(|line| line.trim() == format!("- id: {project}")) {
+    if text
+        .lines()
+        .any(|line| line.trim() == format!("- id: {project}"))
+    {
         return;
     }
     if !text.is_empty() && !text.ends_with('\n') {
@@ -200,18 +284,24 @@ pub fn declare_spec_root(repo: &Path, project: &str) {
     if !text.lines().any(|line| line == "specs:") {
         text.push_str("specs:\n  roots:\n");
     }
-    text.push_str(&format!("    - id: {project}\n      root: specs-{project}\n"));
+    text.push_str(&format!(
+        "    - id: {project}\n      root: specs-{project}\n"
+    ));
     std::fs::write(path, text).unwrap();
 }
 
-const PROVENANCE: &str = r#"# canon: {"schema":1,"at":"2026-10-01T00:00:00Z","actor":{"agent_id":"canon"}}"#;
+const PROVENANCE: &str =
+    r#"# canon: {"schema":1,"at":"2026-10-01T00:00:00Z","actor":{"agent_id":"canon"}}"#;
 
 /// Declares `project` ([`declare_spec_root`]) and adds `scenario_id`
 /// (`<area>.<surface>.<nn>`) to its corpus, owned by `subject` when given,
 /// so the stale-index refresh a reader runs indexes it rather than
 /// tombstoning a record seeded straight into the ledger.
 pub fn declare_scenario(repo: &Path, project: &str, scenario_id: &str, subject: Option<&str>) {
-    let tags: Vec<String> = subject.map(|s| format!("@subject:{s}")).into_iter().collect();
+    let tags: Vec<String> = subject
+        .map(|s| format!("@subject:{s}"))
+        .into_iter()
+        .collect();
     declare_scenario_tagged(repo, project, scenario_id, &tags);
 }
 
@@ -223,7 +313,8 @@ pub fn declare_scenario_tagged(repo: &Path, project: &str, scenario_id: &str, ta
     let dir = repo.join(format!("specs-{project}/kind=feature/area={area}"));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join(format!("{surface}.feature"));
-    let mut text = std::fs::read_to_string(&file).unwrap_or_else(|_| format!("Feature: {area} {surface}\n  {PROVENANCE}\n"));
+    let mut text = std::fs::read_to_string(&file)
+        .unwrap_or_else(|_| format!("Feature: {area} {surface}\n  {PROVENANCE}\n"));
     let owner: String = tags.iter().map(|t| format!("  {t}\n")).collect();
     text.push_str(&format!("\n  {PROVENANCE}\n{owner}  @{scenario_id}\n  Scenario: {scenario_id} seeded\n    Given a step\n"));
     std::fs::write(file, text).unwrap();

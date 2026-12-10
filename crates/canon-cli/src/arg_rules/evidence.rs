@@ -3,11 +3,20 @@
 use super::{Rule, Validator};
 use atip::domain::Domain;
 
-use super::{DomainRow, Scope, Tables, ANSWER_RELAYED, CALENDAR, CALENDAR_DATE_TIME, ROLE_DESCRIPTION, NOT_BLANK, ONE_LINE, SESSION_ID, SHA256_HEX, TRIMMED_ONE_LINE, VIA_DESCRIPTION};
+use super::{
+    DomainRow, Scope, Tables, ANSWER_RELAYED, CALENDAR, CALENDAR_DATE_TIME, NOT_BLANK, ONE_LINE,
+    ROLE_DESCRIPTION, SESSION_ID, SHA256_HEX, TRIMMED_ONE_LINE, VIA_DESCRIPTION,
+};
 
 /// A risk surface that is not empty, is trimmed and carries no `\n`, `\r` or NUL (the shape every `--surface-ref` has; the
 /// `effect:` form and the path rules are the validator's).
-const SURFACE_REF: &str = concat!("^", not_white_space!(), "([^\\n\\r\u{0}]*", not_white_space!(), ")?$");
+const SURFACE_REF: &str = concat!(
+    "^",
+    not_white_space!(),
+    "([^\\n\\r\u{0}]*",
+    not_white_space!(),
+    ")?$"
+);
 /// A `--report` is `<junit|cucumber|swift-testing>:<path>` with a path.
 const REPORT: &str = "^(junit|cucumber|swift-testing):[^\u{0}]+$";
 /// A `--prompt-bundle` is `NAME@VERSION`: a name and a version, neither empty, the version without a second `@`.

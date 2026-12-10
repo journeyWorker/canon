@@ -2,6 +2,40 @@
 
 The full release notes before 0.32 are readable with `git show e304d13b:README.md`.
 
+## Unreleased
+
+- The repository moved to `monotide-haus/canon`, and the server image and the Helm chart are now published to `ghcr.io/monotide-haus/canon-server` and `oci://ghcr.io/monotide-haus/charts/canon-remote`; the old `ghcr.io/journeyworker` addresses keep the versions pushed there so far.
+
+## 0.53.0 (2026-12-10)
+
+A delegation entry can be limited to the briefs it is meant for, the `skills:` comment in `canon.yaml` names all three commands, and a JUnit test now catches a double decode (`canon-0-53`). Nothing that worked in 0.52.1 changes.
+
+### Added
+
+- The `delegation:` entries of `.canon/policy.yaml` take three optional keys: `kinds` (`feature`, `chore`), `untouched` (any of `deletion`, `contact`, `hands`, `money`) and `when: {cel: "<expression>"}`, canon-policy's closed CEL dialect over the brief's latest `Change` record (read `record.change_id` and `record.subject_ids` only: the other fields hold the text of the day the change was imported). The keys are AND; a wrong value makes the entry invalid (`DELEGATION_INVALID`, no authority). An entry without them reads, and writes its `Approved:` line, as in 0.52.1.
+- The brief frontmatter key `touches`, a list of `deletion`, `contact`, `hands`, `money`. `touches: []` declares none of the four, no key declares nothing, and a value outside the four is a `brief.frontmatter-invalid` blocker. Under an entry with `untouched`, a brief with no `touches` is outside the scope (`SCOPE_UNDECLARED`), so declaring it changes the brief and needs a new plan review. canon cannot verify the declaration: the independent plan reviewer compares it with the brief (`canon skills get role-planner`, `role-reviewer`).
+- `DELEGATION_REQUIRED` has four new reasons, `SCOPE_KINDS`, `SCOPE_UNDECLARED`, `SCOPE_UNTOUCHED` and `SCOPE_WHEN` (exit 2, `refused: true`, no `error.field`, nothing written). They are read after `NO_GRANT` and before `POLICY_UNAPPROVED`, in that order. `canon briefs get` (`data.delegation[].unmet`) and `canon status` judge each entry on its own scope: a brief outside an entry gets no delegated step from it, and the human's approval stays.
+- The commented `delegation:` example of a new starter policy lists the three keys.
+
+### Changed
+
+- `canon init` writes "`canon skills-install`, `canon skills-check` and `canon skills-doctor`" in the `skills:` comment of `canon.yaml` instead of `canon skills-install|check|doctor` (#195); `canon skills-install --harness` writes the same comment. `canon migrate` brings the 0.17.0 to 0.52.1 spellings of both lines up to date.
+
+### Upgrading
+
+Changing a scope is changing the policy: run `canon policy approve` again (a human), because the policy digest changes; `canon briefs approve` holds a changed `delegation:` back (`policyHeld`). `touches` is read by 0.53 and later only: 0.52.1 and earlier refuse it as an unknown frontmatter key. An approved policy that already holds `kinds`, `untouched` or `when` in an entry was read by 0.52.1 as an invalid entry (`DELEGATION_INVALID`); 0.53 reads the same bytes as a valid, scoped entry, and the policy digest is unchanged, so no new approval is asked for before the scope is on. Check such an entry before you upgrade. In this repository run `canon migrate` after the 0.53 release to bring the `canon.yaml` comment lines up to date.
+
+## 0.52.2 (2026-12-09)
+
+A fix for the canon server's readiness under Forgejo's `REQUIRE_SIGNIN_VIEW`, which canon's chart and compose file set (`canon-0-52-2-server-ready`, INC-1634). No CLI command, report, schema or stored file changes.
+
+### Fixed
+
+- `server.get` (`GET /v1/server`) answers 200 with Forgejo's version when Forgejo requires sign-in to view. 0.52.1 asked Forgejo for its version without a credential, Forgejo answered 403, and the server stayed at 503 `UPSTREAM_UNAVAILABLE`. The server now asks with its admin token, so before `prepare` has written the token `server.get` is 503 `UPSTREAM_UNAVAILABLE` naming the missing token file, and the server's code has no anonymous call to Forgejo.
+- The chart's readiness probe is `GET /v1/openapi.json` instead of `GET /v1/server`. With `server.get` needing the admin token, a probe on it would never pass on a fresh install: `prepare` is a post-install hook, which Helm runs only after `--wait` has seen the pod ready (Flux and Argo CD health gates alike). `/v1/openapi.json` is an open discovery route that serves no records and no Forgejo data and needs no credential. A fresh install now reports the pod ready as soon as the server listens, before `prepare`; `GET /v1/server` is what tells that Forgejo and the admin token work. A deployment that runs `prepare` before the server (an Argo CD Sync hook in an earlier wave) is ready at once, and `server.get` answers 200.
+- Because the probe no longer follows Forgejo or the admin token, an upgrade's new pod becomes ready, and replaces the old one, even when it cannot reach Forgejo or holds a token Forgejo refuses. Check that `GET /v1/server` answers 200 after every install and upgrade (`canon remote check` reads it), and monitor that URL.
+- `server.get` is open, so an anonymous caller now reads `forgejoVersion`, the version of the server's own Forgejo, which Forgejo itself hides from anonymous callers under `REQUIRE_SIGNIN_VIEW`. This is accepted: the field is part of the declared `server.get` output.
+
 ## 0.52.1 (2026-12-08)
 
 A security patch: no command, report, schema or stored file changes (`canon-0-52-1-security`).

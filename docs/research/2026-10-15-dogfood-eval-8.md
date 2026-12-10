@@ -1,5 +1,7 @@
 # Eval 8 결과: canon 0.20 (feat/0.20) on omp (2026-10-15)
 
+> 조사 기록, 값 갱신 없음
+
 `PROTOCOL-8.md` 기준. 레포 `nyan-omp-021`, 로그 `run-l-omp-021-t{1,2}.log`, 바이너리 feat/0.20 22cc85d2.
 
 ## 인수 기준

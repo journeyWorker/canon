@@ -22,7 +22,9 @@
 
 use std::fs;
 
-use canon_ingest::{PlanAdapter, PlanAdapterEntry, PlanParseOutcome, PlanSourceConfig, PlanSourceHandle};
+use canon_ingest::{
+    PlanAdapter, PlanAdapterEntry, PlanParseOutcome, PlanSourceConfig, PlanSourceHandle,
+};
 use canon_model::envelope::{Actor, Envelope, RecordKind};
 use canon_model::ids::ChangeId;
 use canon_model::records::{Change, ChangeStatus};
@@ -69,7 +71,9 @@ impl PlanAdapter for FixtureLineDialectAdapter {
                 continue;
             }
             let mut fields = line.splitn(3, '|');
-            let (Some(id_raw), Some(status_raw), Some(title)) = (fields.next(), fields.next(), fields.next()) else {
+            let (Some(id_raw), Some(status_raw), Some(title)) =
+                (fields.next(), fields.next(), fields.next())
+            else {
                 // Not even three `|`-joined fields -- structurally
                 // broken, never a guessed mapping (design D3).
                 outcome.record_malformed(line, "missing-pipe-fields");
@@ -88,7 +92,9 @@ impl PlanAdapter for FixtureLineDialectAdapter {
                 continue;
             };
             let envelope = Envelope::current(RecordKind::Change, at, actor.clone());
-            outcome.changes.push(Change::new(envelope, change_id, title, "", status));
+            outcome
+                .changes
+                .push(Change::new(envelope, change_id, title, "", status));
         }
         outcome
     }
@@ -96,7 +102,11 @@ impl PlanAdapter for FixtureLineDialectAdapter {
     fn source_files(&self, source: &PlanSourceHandle) -> Vec<std::path::PathBuf> {
         let PlanSourceHandle::Path(root) = source;
         let file = root.join("changes.txt");
-        if file.is_file() { vec![file] } else { Vec::new() }
+        if file.is_file() {
+            vec![file]
+        } else {
+            Vec::new()
+        }
     }
 }
 
@@ -118,8 +128,20 @@ fn parse_status(token: &str) -> Option<ChangeStatus> {
 /// own array literal.
 fn local_registry() -> Vec<PlanAdapterEntry> {
     static FIXTURE: FixtureLineDialectAdapter = FixtureLineDialectAdapter;
-    let openspec_adapter = canon_ingest::plan_adapter_registry().first().expect("production plan_registry ships the openspec entry").adapter;
-    vec![PlanAdapterEntry { adapter: openspec_adapter, write_back: None }, PlanAdapterEntry { adapter: &FIXTURE, write_back: None }]
+    let openspec_adapter = canon_ingest::plan_adapter_registry()
+        .first()
+        .expect("production plan_registry ships the openspec entry")
+        .adapter;
+    vec![
+        PlanAdapterEntry {
+            adapter: openspec_adapter,
+            write_back: None,
+        },
+        PlanAdapterEntry {
+            adapter: &FIXTURE,
+            write_back: None,
+        },
+    ]
 }
 
 /// Mirrors `crate::plan_registry::find`'s exact lookup one-liner
@@ -127,21 +149,36 @@ fn local_registry() -> Vec<PlanAdapterEntry> {
 /// pattern `canon ingest-plans` uses, applied here to a 2-entry
 /// registry instead of production's 1-entry one, with NO new lookup
 /// logic.
-fn local_find<'a>(registry: &'a [PlanAdapterEntry], dialect_id: &str) -> Option<&'a PlanAdapterEntry> {
-    registry.iter().find(|entry| entry.dialect_id() == dialect_id)
+fn local_find<'a>(
+    registry: &'a [PlanAdapterEntry],
+    dialect_id: &str,
+) -> Option<&'a PlanAdapterEntry> {
+    registry
+        .iter()
+        .find(|entry| entry.dialect_id() == dialect_id)
 }
 
 #[test]
 fn the_fixture_dialect_extends_the_seam_by_exactly_one_entry_beside_the_untouched_openspec_one() {
     let local = local_registry();
-    let ids: Vec<&str> = local.iter().map(canon_ingest::PlanAdapterEntry::dialect_id).collect();
-    assert_eq!(ids, vec!["openspec", "fixture-line"], "the fixture dialect is the ONLY addition -- openspec keeps its declared-order position");
+    let ids: Vec<&str> = local
+        .iter()
+        .map(canon_ingest::PlanAdapterEntry::dialect_id)
+        .collect();
+    assert_eq!(
+        ids,
+        vec!["openspec", "fixture-line"],
+        "the fixture dialect is the ONLY addition -- openspec keeps its declared-order position"
+    );
 
     // Production's own registry is untouched by this test file's
     // existence -- the seam extension happened entirely in
     // `local_registry`'s test-local `Vec`, never in
     // `crate::plan_registry::registry`.
-    let production_ids: Vec<&str> = canon_ingest::plan_adapter_registry().iter().map(canon_ingest::PlanAdapterEntry::dialect_id).collect();
+    let production_ids: Vec<&str> = canon_ingest::plan_adapter_registry()
+        .iter()
+        .map(canon_ingest::PlanAdapterEntry::dialect_id)
+        .collect();
     assert_eq!(
         production_ids,
         vec!["openspec", "superpowers"],
@@ -155,20 +192,35 @@ fn the_fixture_dialect_resolves_and_parses_through_the_same_trait_and_outcome_ty
     fs::write(tmp.path().join("changes.txt"), "widget-fixture|in_progress|A fixture-line change\nbad basename!|proposed|skipped, bad ChangeId\nno-pipes-at-all\nanother-fixture|bogus-status|unmapped status token\n").expect("write changes.txt");
 
     let local = local_registry();
-    let entry = local_find(&local, "fixture-line").expect("fixture-line is registered in the local registry");
+    let entry = local_find(&local, "fixture-line")
+        .expect("fixture-line is registered in the local registry");
 
-    let config = PlanSourceConfig { root: Some(tmp.path().to_path_buf()) };
-    let handle = entry.adapter.resolve_source(&config).expect("resolve_source over a configured root");
+    let config = PlanSourceConfig {
+        root: Some(tmp.path().to_path_buf()),
+    };
+    let handle = entry
+        .adapter
+        .resolve_source(&config)
+        .expect("resolve_source over a configured root");
     let outcome: PlanParseOutcome = entry.adapter.parse(&handle);
 
-    assert_eq!(outcome.changes.len(), 1, "only the one well-formed row emits a Change: {:?}", outcome.changes);
+    assert_eq!(
+        outcome.changes.len(),
+        1,
+        "only the one well-formed row emits a Change: {:?}",
+        outcome.changes
+    );
     let change = &outcome.changes[0];
     assert_eq!(change.change_id.as_str(), "widget-fixture");
     assert_eq!(change.title, "A fixture-line change");
     assert_eq!(change.status, ChangeStatus::InProgress);
 
     assert_eq!(outcome.malformed.len(), 2, "`bad basename!` (bad ChangeId) + the pipe-less line are both malformed, never a guessed mapping");
-    assert_eq!(outcome.unmapped.get("fixture-line-unknown-status"), Some(&1), "the bogus-status row is unmappable, named and counted (design D3), never silently dropped");
+    assert_eq!(
+        outcome.unmapped.get("fixture-line-unknown-status"),
+        Some(&1),
+        "the bogus-status row is unmappable, named and counted (design D3), never silently dropped"
+    );
 
     // The SAME registered openspec entry, reached through the SAME
     // local_find/resolve_source/parse seam, still behaves exactly as
@@ -176,7 +228,8 @@ fn the_fixture_dialect_resolves_and_parses_through_the_same_trait_and_outcome_ty
     // None; here we only prove the seam is generic, not openspec's
     // own mapping logic, which `plan_adapters::openspec`'s own test
     // suite already covers exhaustively).
-    let openspec_entry = local_find(&local, "openspec").expect("openspec still resolves through the SAME local_find helper");
+    let openspec_entry = local_find(&local, "openspec")
+        .expect("openspec still resolves through the SAME local_find helper");
     assert!(openspec_entry.adapter.resolve_source(&PlanSourceConfig::default()).is_none(), "openspec's own resolve_source contract (None when unconfigured) is untouched by this file's existence");
 }
 

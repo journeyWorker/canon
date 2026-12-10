@@ -4,7 +4,6 @@
 //! [`Store`](crate::store::Store), never a tier-specific method reached from
 //! outside `canon-store`.
 
-
 use canon_model::envelope::{CanonRecord, RecordKind};
 use canon_model::evidence::{EvidenceViolation, RawRecord};
 use chrono::{DateTime, Utc};
@@ -80,7 +79,11 @@ pub fn raw_record_at(raw: &RawRecord) -> DateTime<Utc> {
 /// `canon_model::validate_envelope_shape` is where a missing `schema`
 /// is reported as `Malformed`.
 pub fn raw_record_schema(raw: &RawRecord) -> u32 {
-    raw.0.get("schema").and_then(serde_json::Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0)
+    raw.0
+        .get("schema")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(0)
 }
 
 /// Untyped, already-serialized content ready for `Tier::write` — the
@@ -250,9 +253,17 @@ pub enum StoreError {
     #[error("purge kind `{kind}` is not allowed; allowed kinds: run, trajectory")]
     PurgeKindUnsupported { kind: String },
     #[error("partial purge: {matched} record(s) matched; at least {deleted} deleted before the {} store failed: {reason}; purge is non-transactional", store.as_str())]
-    PurgePartial { store: crate::storage::Placement, matched: usize, deleted: usize, reason: String },
+    PurgePartial {
+        store: crate::storage::Placement,
+        matched: usize,
+        deleted: usize,
+        reason: String,
+    },
     #[error("the {} store cannot be opened ({reason})", store.as_str())]
-    StoreUnavailable { store: crate::storage::Placement, reason: String },
+    StoreUnavailable {
+        store: crate::storage::Placement,
+        reason: String,
+    },
     #[error("{}", progress_renamed_text(.0))]
     ProgressRenamed(crate::storage::ProgressDbRefusal),
     #[error("io: {0}")]
@@ -304,11 +315,20 @@ pub trait Tier: Send + Sync {
     /// Delete (or count, in a dry run) every record for `kind` whose
     /// envelope `at` is older than `before`. Adapters MUST identify rows
     /// by their complete digest/key identity and MUST NOT follow symlinks.
-    fn purge_before(&self, kind: RecordKind, before: DateTime<Utc>, dry_run: bool) -> Result<PurgeCount, StoreError>;
+    fn purge_before(
+        &self,
+        kind: RecordKind,
+        before: DateTime<Utc>,
+        dry_run: bool,
+    ) -> Result<PurgeCount, StoreError>;
 
     /// The identity of every record `purge_before` would remove, sorted:
     /// a path or `(id, digest)` key, so a plan can tell a changed removal
     /// set from an unchanged one at equal count. Read-only; reads no more
     /// than the dry-run count already does.
-    fn purge_keys(&self, kind: RecordKind, before: DateTime<Utc>) -> Result<Vec<String>, StoreError>;
+    fn purge_keys(
+        &self,
+        kind: RecordKind,
+        before: DateTime<Utc>,
+    ) -> Result<Vec<String>, StoreError>;
 }

@@ -1,5 +1,7 @@
 # Dogfood eval 13: canon 0.25 on a consumer game repo with pending briefs (2026-10-21)
 
+> Research record, values not updated
+
 ## Setup
 - Repo: a copy of `examples/platformer` (Vite + React + Pixi, 16 vitest tests named by scenario id) made a standalone consumer repo: `canon init --policy strict --language en`, one spec root `game`, no `packages/dashboard`.
 - Fixture, built through the real loop with canon 0.24.1: subjects `core-play` and `session-flow` shipped (8 scenarios each, tagged `@flow:<change>.<F-id>`, evidence from the JUnit report, independent review); four pending changes with unapproved briefs: `double-jump`, `pause-menu`, `level-timer` (clean) and `acorn-magnet` (one blocker, an empty Acceptance section).

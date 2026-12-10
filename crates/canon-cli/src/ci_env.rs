@@ -16,7 +16,10 @@ pub const PROVIDER: &str = "github-actions";
 const REQUIRED: [(&str, &str); 6] = [
     ("GITHUB_ACTIONS", "`true` in a GitHub Actions job"),
     ("GITHUB_RUN_ID", "the run number"),
-    ("GITHUB_RUN_ATTEMPT", "the attempt of the run, a whole number"),
+    (
+        "GITHUB_RUN_ATTEMPT",
+        "the attempt of the run, a whole number",
+    ),
     ("GITHUB_SERVER_URL", "the server, `https://github.com`"),
     ("GITHUB_REPOSITORY", "`<owner>/<repository>`"),
     ("GITHUB_SHA", "the commit the run is on"),
@@ -38,7 +41,11 @@ pub struct CiEnv {
 /// `CI_ENV_REQUIRED`, naming every variable that is not there: `GITHUB_ACTIONS` that is not `true`, an empty
 /// variable, an attempt that is not a whole number of 1 or more.
 pub fn read(get: impl Fn(&str) -> Option<String>) -> Result<CiEnv, CliError> {
-    let value = |name: &str| get(name).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let value = |name: &str| {
+        get(name)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
     let mut problems: Vec<String> = Vec::new();
     match value("GITHUB_ACTIONS") {
         Some(v) if v == "true" => {}
@@ -50,19 +57,32 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Result<CiEnv, CliError> {
             problems.push(format!("{name} ({holds}) is empty or not set"));
         }
     }
-    let attempt = value("GITHUB_RUN_ATTEMPT").and_then(|v| v.parse::<u64>().ok().filter(|n| *n >= 1));
+    let attempt =
+        value("GITHUB_RUN_ATTEMPT").and_then(|v| v.parse::<u64>().ok().filter(|n| *n >= 1));
     if attempt.is_none() && value("GITHUB_RUN_ATTEMPT").is_some() {
         problems.push("GITHUB_RUN_ATTEMPT is not a whole number of 1 or more".to_string());
     }
-    let (Some(run), Some(attempt), Some(server), Some(repository), Some(sha)) =
-        (value("GITHUB_RUN_ID"), attempt, value("GITHUB_SERVER_URL"), value("GITHUB_REPOSITORY"), value("GITHUB_SHA"))
-    else {
+    let (Some(run), Some(attempt), Some(server), Some(repository), Some(sha)) = (
+        value("GITHUB_RUN_ID"),
+        attempt,
+        value("GITHUB_SERVER_URL"),
+        value("GITHUB_REPOSITORY"),
+        value("GITHUB_SHA"),
+    ) else {
         return Err(missing(&problems));
     };
     if !problems.is_empty() {
         return Err(missing(&problems));
     }
-    Ok(CiEnv { run, attempt, server, repository, sha, workflow: value("GITHUB_WORKFLOW"), job: value("GITHUB_JOB") })
+    Ok(CiEnv {
+        run,
+        attempt,
+        server,
+        repository,
+        sha,
+        workflow: value("GITHUB_WORKFLOW"),
+        job: value("GITHUB_JOB"),
+    })
 }
 
 fn missing(problems: &[String]) -> CliError {
@@ -74,8 +94,24 @@ impl CiEnv {
     /// The record's `ci` block, with the case counts of `reports`. The URL is the run's address,
     /// `<server>/<repository>/actions/runs/<run>/attempts/<attempt>`.
     pub fn into_run(self, reports: Vec<CiReport>) -> CiRun {
-        let url = format!("{}/{}/actions/runs/{}/attempts/{}", self.server.trim_end_matches('/'), self.repository, self.run, self.attempt);
-        CiRun { provider: PROVIDER.to_string(), run: self.run, attempt: self.attempt, url, repository: self.repository, sha: self.sha, workflow: self.workflow, job: self.job, reports }
+        let url = format!(
+            "{}/{}/actions/runs/{}/attempts/{}",
+            self.server.trim_end_matches('/'),
+            self.repository,
+            self.run,
+            self.attempt
+        );
+        CiRun {
+            provider: PROVIDER.to_string(),
+            run: self.run,
+            attempt: self.attempt,
+            url,
+            repository: self.repository,
+            sha: self.sha,
+            workflow: self.workflow,
+            job: self.job,
+            reports,
+        }
     }
 }
 
@@ -88,7 +124,10 @@ mod tests {
     use super::*;
 
     fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
-        let table: BTreeMap<String, String> = pairs.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect();
+        let table: BTreeMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+            .collect();
         move |name| table.get(name).cloned()
     }
 
@@ -103,42 +142,104 @@ mod tests {
 
     #[test]
     fn the_run_names_the_provider_the_address_and_the_optional_fields_only_when_set() {
-        let report = CiReport { path: "r.xml".into(), sha256: "a".repeat(64), format: ReportFormat::Junit, passed: 3, failed: 1, skipped: 2 };
+        let report = CiReport {
+            path: "r.xml".into(),
+            sha256: "a".repeat(64),
+            format: ReportFormat::Junit,
+            passed: 3,
+            failed: 1,
+            skipped: 2,
+        };
         let run = read(env(&FULL)).unwrap().into_run(vec![report.clone()]);
-        assert_eq!((run.provider.as_str(), run.run.as_str(), run.attempt), ("github-actions", "9001", 2));
-        assert_eq!(run.url, "https://github.com/owner/repo/actions/runs/9001/attempts/2");
+        assert_eq!(
+            (run.provider.as_str(), run.run.as_str(), run.attempt),
+            ("github-actions", "9001", 2)
+        );
+        assert_eq!(
+            run.url,
+            "https://github.com/owner/repo/actions/runs/9001/attempts/2"
+        );
         assert_eq!((run.workflow.as_deref(), run.job.as_deref()), (None, None));
         assert_eq!(run.reports, vec![report]);
-        assert_eq!(run.cases_run(), 4, "passed + failed; a skipped case did not run");
+        assert_eq!(
+            run.cases_run(),
+            4,
+            "passed + failed; a skipped case did not run"
+        );
 
         let mut with = FULL.to_vec();
         with.extend([("GITHUB_WORKFLOW", "test"), ("GITHUB_JOB", "offline")]);
         let run = read(env(&with)).unwrap().into_run(Vec::new());
-        assert_eq!((run.workflow.as_deref(), run.job.as_deref()), (Some("test"), Some("offline")));
+        assert_eq!(
+            (run.workflow.as_deref(), run.job.as_deref()),
+            (Some("test"), Some("offline"))
+        );
     }
 
     #[test]
     fn every_variable_that_is_not_there_is_named() {
         for (name, _) in FULL {
-            let rest: Vec<(&str, &str)> = FULL.iter().filter(|(k, _)| *k != name).copied().collect();
+            let rest: Vec<(&str, &str)> =
+                FULL.iter().filter(|(k, _)| *k != name).copied().collect();
             let error = read(env(&rest)).unwrap_err();
             assert_eq!(error.code(), "CI_ENV_REQUIRED");
             assert_eq!(error.field_pointer(), None);
-            assert!(error.message().contains(name), "{name}: {}", error.message());
+            assert!(
+                error.message().contains(name),
+                "{name}: {}",
+                error.message()
+            );
         }
-        let empty = [("GITHUB_ACTIONS", "true"), ("GITHUB_RUN_ID", ""), ("GITHUB_RUN_ATTEMPT", "1"), ("GITHUB_SERVER_URL", "x"), ("GITHUB_REPOSITORY", " "), ("GITHUB_SHA", "a")];
+        let empty = [
+            ("GITHUB_ACTIONS", "true"),
+            ("GITHUB_RUN_ID", ""),
+            ("GITHUB_RUN_ATTEMPT", "1"),
+            ("GITHUB_SERVER_URL", "x"),
+            ("GITHUB_REPOSITORY", " "),
+            ("GITHUB_SHA", "a"),
+        ];
         let error = read(env(&empty)).unwrap_err();
         let message = error.message();
-        assert!(message.contains("GITHUB_RUN_ID") && message.contains("GITHUB_REPOSITORY"), "{message}");
+        assert!(
+            message.contains("GITHUB_RUN_ID") && message.contains("GITHUB_REPOSITORY"),
+            "{message}"
+        );
     }
 
     #[test]
     fn github_actions_must_be_true_and_the_attempt_a_positive_whole_number() {
-        let false_ci: Vec<(&str, &str)> = FULL.iter().map(|&(k, v)| if k == "GITHUB_ACTIONS" { (k, "false") } else { (k, v) }).collect();
-        assert!(read(env(&false_ci)).unwrap_err().message().contains("GITHUB_ACTIONS"));
+        let false_ci: Vec<(&str, &str)> = FULL
+            .iter()
+            .map(|&(k, v)| {
+                if k == "GITHUB_ACTIONS" {
+                    (k, "false")
+                } else {
+                    (k, v)
+                }
+            })
+            .collect();
+        assert!(read(env(&false_ci))
+            .unwrap_err()
+            .message()
+            .contains("GITHUB_ACTIONS"));
         for bad in ["0", "two", "-1", "1.5"] {
-            let attempt: Vec<(&str, &str)> = FULL.iter().map(|&(k, v)| if k == "GITHUB_RUN_ATTEMPT" { (k, bad) } else { (k, v) }).collect();
-            assert!(read(env(&attempt)).unwrap_err().message().contains("GITHUB_RUN_ATTEMPT"), "{bad}");
+            let attempt: Vec<(&str, &str)> = FULL
+                .iter()
+                .map(|&(k, v)| {
+                    if k == "GITHUB_RUN_ATTEMPT" {
+                        (k, bad)
+                    } else {
+                        (k, v)
+                    }
+                })
+                .collect();
+            assert!(
+                read(env(&attempt))
+                    .unwrap_err()
+                    .message()
+                    .contains("GITHUB_RUN_ATTEMPT"),
+                "{bad}"
+            );
         }
     }
 }

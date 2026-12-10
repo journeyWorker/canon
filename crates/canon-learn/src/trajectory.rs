@@ -172,7 +172,11 @@ mod tests {
     use super::*;
 
     fn verdict(role: &str) -> VerdictRow {
-        VerdictRow { role: RoleId::parse(role).unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate }
+        VerdictRow {
+            role: RoleId::parse(role).unwrap(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        }
     }
 
     fn regime(role: &str) -> RegimeKey {
@@ -181,22 +185,46 @@ mod tests {
 
     #[test]
     fn rejects_empty_verdicts() {
-        let err = Trajectory::new(TrajectoryId::new(), regime("dev"), "t", "c", vec![], Utc::now(), vec![]).unwrap_err();
+        let err = Trajectory::new(
+            TrajectoryId::new(),
+            regime("dev"),
+            "t",
+            "c",
+            vec![],
+            Utc::now(),
+            vec![],
+        )
+        .unwrap_err();
         assert!(matches!(err, LearnError::EmptyVerdicts));
     }
 
     #[test]
     fn rejects_a_verdict_role_disagreeing_with_the_regime_key_role() {
-        let err =
-            Trajectory::new(TrajectoryId::new(), regime("dev"), "t", "c", vec![verdict("content")], Utc::now(), vec![])
-                .unwrap_err();
+        let err = Trajectory::new(
+            TrajectoryId::new(),
+            regime("dev"),
+            "t",
+            "c",
+            vec![verdict("content")],
+            Utc::now(),
+            vec![],
+        )
+        .unwrap_err();
         assert!(matches!(err, LearnError::VerdictRoleMismatch { .. }));
     }
 
     #[test]
     fn accepts_verdicts_agreeing_with_the_regime_key_role() {
-        let trajectory =
-            Trajectory::new(TrajectoryId::new(), regime("dev"), "t", "c", vec![verdict("dev")], Utc::now(), vec![]).unwrap();
+        let trajectory = Trajectory::new(
+            TrajectoryId::new(),
+            regime("dev"),
+            "t",
+            "c",
+            vec![verdict("dev")],
+            Utc::now(),
+            vec![],
+        )
+        .unwrap();
         assert_eq!(trajectory.role().unwrap(), RoleId::parse("dev").unwrap());
     }
 
@@ -205,9 +233,20 @@ mod tests {
     /// point of the field is that an unattributed trajectory says so.
     #[test]
     fn a_freshly_constructed_trajectory_carries_no_run() {
-        let trajectory =
-            Trajectory::new(TrajectoryId::new(), regime("dev"), "t", "c", vec![verdict("dev")], Utc::now(), vec![]).unwrap();
-        assert_eq!(trajectory.run_id, None, "attribution is never minted by the constructor");
+        let trajectory = Trajectory::new(
+            TrajectoryId::new(),
+            regime("dev"),
+            "t",
+            "c",
+            vec![verdict("dev")],
+            Utc::now(),
+            vec![],
+        )
+        .unwrap();
+        assert_eq!(
+            trajectory.run_id, None,
+            "attribution is never minted by the constructor"
+        );
     }
 
     /// The setter records exactly what it was handed, both ways — a
@@ -216,7 +255,18 @@ mod tests {
     #[test]
     fn with_run_id_records_the_callers_option_verbatim() {
         let run_id = RunId::new();
-        let build = || Trajectory::new(TrajectoryId::new(), regime("dev"), "t", "c", vec![verdict("dev")], Utc::now(), vec![]).unwrap();
+        let build = || {
+            Trajectory::new(
+                TrajectoryId::new(),
+                regime("dev"),
+                "t",
+                "c",
+                vec![verdict("dev")],
+                Utc::now(),
+                vec![],
+            )
+            .unwrap()
+        };
 
         assert_eq!(build().with_run_id(Some(run_id)).run_id, Some(run_id));
         assert_eq!(build().with_run_id(None).run_id, None);
