@@ -472,6 +472,45 @@ fn f6_status_names_the_delegated_steps_only_with_an_entry_and_the_denied_hint_na
     assert!(text(&denied).contains("--delegated"));
 }
 
+/// The `ACTOR_DENIED` of a human approval attempted as `orchestrator`, for `changes`.
+fn denied_as_orchestrator(r: &Path, changes: &[&str]) -> Output {
+    let mut args = vec!["briefs", "approve"];
+    args.extend(changes);
+    args.extend(["--as", "orchestrator", "--approver", "Ana", "--note", "x", "--json"]);
+    run(r, &args)
+}
+
+/// The refusal of a human approval as an agent role names the delegated call only for briefs inside the entry's scope (0.53: `denied_call`
+/// reads the scope): one brief outside it, among others, leaves the hint as it was. A brief or a ledger the scope cannot read is the refusal
+/// of the call with its own code, never the old hint.
+#[test]
+fn f6_the_denied_hint_names_the_delegated_call_only_for_briefs_inside_the_scope_and_an_unreadable_brief_refuses() {
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    for (changes, names_call) in [(vec!["b"], true), (vec!["a"], false), (vec!["b", "a"], false), (vec!["b", "c"], false)] {
+        let denied = denied_as_orchestrator(r, &changes);
+        assert_eq!(code(&denied), "ACTOR_DENIED", "{changes:?}: {}", text(&denied));
+        assert_eq!(text(&denied).contains("--delegated"), names_call, "{changes:?}: {}", text(&denied));
+    }
+    // No brief, a directory where the brief belongs, and a brief that is no UTF-8 text: the scope cannot be read, so the call is refused for that.
+    let none = denied_as_orchestrator(r, &["nope"]);
+    assert_eq!((none.status.code(), code(&none)), (Some(2), "BRIEF_NOT_FOUND".to_string()), "{}", text(&none));
+    std::fs::remove_file(brief_path(r, "c")).unwrap();
+    std::fs::create_dir(brief_path(r, "c")).unwrap();
+    let directory = denied_as_orchestrator(r, &["b", "c"]);
+    assert_eq!((code(&directory), reason(&directory)), ("BRIEF_INVALID".to_string(), "UNREADABLE".to_string()), "{}", text(&directory));
+    std::fs::remove_dir(brief_path(r, "c")).unwrap();
+    std::fs::write(brief_path(r, "c"), [0xff, 0xfe, 0x00]).unwrap();
+    let binary = denied_as_orchestrator(r, &["c"]);
+    assert_eq!((code(&binary), reason(&binary)), ("BRIEF_INVALID".to_string(), "UNREADABLE".to_string()), "{}", text(&binary));
+    // An entry with no scope reads no brief: the hint names the call whatever the id is.
+    let plain = repo_with(Some(ENTRY));
+    let denied = denied_as_orchestrator(plain.path(), &["nope"]);
+    assert_eq!(code(&denied), "ACTOR_DENIED", "{}", text(&denied));
+    assert!(text(&denied).contains("--delegated"));
+}
+
 // ── F7: reading it later ──
 
 #[test]

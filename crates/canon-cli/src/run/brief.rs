@@ -45,9 +45,16 @@ pub fn run(cmd: BriefCommand) -> ExitCode {
 /// The refusal `canon briefs approve` makes for an agent role without the relay option (`ACTOR_DENIED`), naming the delegated call first when the
 /// policy delegates the approval to the declared role (0.46): the code, the exit and the field are the refusal's own.
 fn denied_with_delegation(error: crate::cli_error::CliError, root: &std::path::Path, changes: &[canon_model::ChangeId]) -> crate::cli_error::CliError {
-    let call = crate::role::Role::current(None).and_then(|role| crate::delegation::denied_call(root, role, changes));
-    match (error.code() == "ACTOR_DENIED", call, crate::cli_error::hint_text(&error).map(str::to_string)) {
-        (true, Some(call), Some(hint)) => {
+    if error.code() != "ACTOR_DENIED" {
+        return error;
+    }
+    let Some(role) = crate::role::Role::current(None) else { return error };
+    let call = match crate::delegation::denied_call(root, role, changes) {
+        Ok(call) => call,
+        Err(unreadable) => return unreadable,
+    };
+    match (call, crate::cli_error::hint_text(&error).map(str::to_string)) {
+        (Some(call), Some(hint)) => {
             let hint = format!("the owner delegated this approval to your role in .canon/policy.yaml (delegation): run `{call}`, which needs no human's answer once an independent plan review of the brief is clean (`canon briefs get <change>` says where it stands); otherwise, {hint}");
             error.hint(atip::Hint::text(hint))
         }

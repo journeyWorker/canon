@@ -1753,7 +1753,7 @@ fn rel(repo: &Path, path: &Path) -> String {
 }
 
 /// The change to check: `requested`, or the repo's only live change.
-fn resolve_change(repo: &Path, requested: Option<&ChangeId>) -> Result<(ChangeId, PathBuf), CliError> {
+pub(crate) fn resolve_change(repo: &Path, requested: Option<&ChangeId>) -> Result<(ChangeId, PathBuf), CliError> {
     if let Some(change) = requested {
         return crate::brief::canon_brief(repo, change)
             .map(|path| (change.clone(), path))

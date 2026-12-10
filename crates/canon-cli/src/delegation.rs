@@ -616,23 +616,26 @@ pub fn steps(ctx: &GateContext, standing: &Standing, change: &ChangeId, brief: &
 }
 
 /// What `ACTOR_DENIED` of `canon briefs approve` names first when the declared `role` holds an entry under an approved policy:
-/// the delegated call. `None` when it does not, and when the entry's scope (0.53) leaves one of `changes` to a human: the refusal then
-/// reads as before.
-pub fn denied_call(repo: &Path, role: Role, changes: &[ChangeId]) -> Option<String> {
+/// the delegated call. `Ok(None)` when the role holds none, and when the entry's scope (0.53) leaves one of `changes` to a human: the
+/// refusal then reads as before. A ledger or a brief the scope has to read and cannot is the refusal of the call, never a guess.
+pub fn denied_call(repo: &Path, role: Role, changes: &[ChangeId]) -> Result<Option<String>, CliError> {
     let standing = Standing::read(repo);
-    standing.in_force().then_some(())?;
-    let grant = standing.grant_for(role)?;
+    if !standing.in_force() {
+        return Ok(None);
+    }
+    let Some(grant) = standing.grant_for(role) else { return Ok(None) };
     if !grant.scope.is_empty() {
-        let ctx = load_context(repo).ok()?;
+        let ctx = load_context(repo)?;
         for change in changes {
-            let text = std::fs::read_to_string(crate::brief::canon_brief(repo, change)?).ok()?;
+            let (_, path) = crate::brief_check::resolve_change(repo, Some(change))?;
+            let text = canon_store::eio::read_to_string(&path).map_err(|e| crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", path.display())))?;
             if out_of_scope(&ctx, grant, change, &BriefFacts::of(&text)).is_some() {
-                return None;
+                return Ok(None);
             }
         }
     }
     let ids = changes.iter().map(|change| format!(" {change}")).collect::<String>();
-    Some(format!("canon briefs approve{ids} --as {} --actor <your actor id> --delegated", role.as_str()))
+    Ok(Some(format!("canon briefs approve{ids} --as {} --actor <your actor id> --delegated", role.as_str())))
 }
 
 /// The warnings `canon status` and `canon init-check` say about `delegation:` of the policy at `repo`: one `DELEGATION_INVALID` per
