@@ -6,6 +6,4 @@ specs:
     - id: root
       root: specs
 plans:
-  sources:
-    - dialect: openspec
-      root: .
+  sources: []

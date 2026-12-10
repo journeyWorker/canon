@@ -1,3 +1,0 @@
-canon migrate: plan:
-  left: 1 openspec change(s) not written by `canon changes create` stay where they are, read as an external plan: c-checkout
-planDigest sha256:cb5bd6fe2e51815d026660be724cfc381bf07564daa947dca28468266c6f70d1; nothing written. To act: canon migrate --commit --plan-digest=sha256:cb5bd6fe2e51815d026660be724cfc381bf07564daa947dca28468266c6f70d1

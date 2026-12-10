@@ -71,8 +71,6 @@
     "canon/skills/reference/role-planner.md": 1,
     "canon/skills/reference/role-reviewer.md": 1,
     "conformance/README.md": 11,
-    "conformance/cases/migrate-pointer-brief-and-config/repo/openspec/changes/c-checkout/proposal.md": 1,
-    "crates/canon-ingest/tests/fixtures/openspec_task/openspec/changes/frozen-fixture-change/tasks.md": 3,
     "crates/canon-ingest/tests/fixtures/plan_change_dir/add-widget/design.md": 2,
     "crates/canon-ingest/tests/fixtures/plan_change_dir/add-widget/tasks.md": 1,
     "crates/canon-ingest/tests/fixtures/plan_change_dir/all-done-change/tasks.md": 2,

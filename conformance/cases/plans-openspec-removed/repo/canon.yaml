@@ -1,0 +1,7 @@
+storage:
+  mode: local
+  attachments: git
+plans:
+  sources:
+    - dialect: openspec
+      root: plans

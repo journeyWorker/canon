@@ -1,4 +1,2 @@
 plans:
-  sources:
-    - dialect: openspec
-      root: openspec/changes
+  sources: []
