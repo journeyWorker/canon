@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/journeyWorker/canon/docs/design/schemas/render.schema.json",
+  "title": "렌더 명세",
+  "description": "한 종류의 데이터에서 어떤 표, mermaid 그래프, archify candidate를 만들지 적는다. 스키마 옆 `<종류>.render.json`에 두고 스키마와 함께 사본을 둔다. 경로는 RFC 9535 JSONPath이고, 행 경로의 `$`는 그 행이다.",
+  "type": "object",
+  "required": ["$schema", "schemaVersion", "kind"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "kind": { "title": "종류", "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "tables": { "title": "표", "type": "array", "items": { "$ref": "#/$defs/table" } },
+    "graphs": { "title": "그래프", "type": "array", "items": { "$ref": "#/$defs/graph" } },
+    "candidates": { "title": "archify candidate", "type": "array", "items": { "$ref": "#/$defs/candidate" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "path": { "type": "string", "pattern": "^\\$" },
+    "table": {
+      "type": "object",
+      "required": ["id", "title", "rows", "columns"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1, "description": "`.gen.md`의 절 제목" },
+        "rows": { "$ref": "#/$defs/path", "description": "행이 될 객체들" },
+        "anchor": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "앵커 접두사. 행마다 `<접두사>-<id>`가 붙는다. 없으면 행 경로의 마지막 키다" },
+        "sort": { "$ref": "#/$defs/path", "description": "행을 이 값으로 정렬한다(행 경로). 없으면 데이터 순서다" },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["title", "value"],
+            "additionalProperties": false,
+            "properties": {
+              "title": { "type": "string", "minLength": 1 },
+              "value": { "$ref": "#/$defs/path", "description": "행 경로. 여러 값이면 줄바꿈으로 잇는다" },
+              "link": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "값을 이 앵커 접두사의 링크로 낸다(`#<link>-<값>`)" }
+            }
+          }
+        }
+      }
+    },
+    "graph": {
+      "type": "object",
+      "required": ["id", "title", "nodes", "label", "edges", "from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1 },
+        "direction": { "enum": ["TD", "LR"], "description": "mermaid flowchart 방향. 기본값 TD" },
+        "nodes": { "$ref": "#/$defs/path", "description": "노드 객체들. 노드 id는 객체의 `id`" },
+        "label": { "$ref": "#/$defs/path", "description": "노드 이름표(행 경로)" },
+        "group": { "$ref": "#/$defs/path", "description": "노드를 묶을 값(행 경로). 같은 값끼리 subgraph가 된다" },
+        "edges": { "$ref": "#/$defs/path", "description": "간선 객체들" },
+        "from": { "type": "string", "minLength": 1, "description": "간선 객체의 출발 id 필드" },
+        "to": { "type": "string", "minLength": 1, "description": "간선 객체의 도착 id 필드" },
+        "edgeLabel": { "$ref": "#/$defs/path", "description": "간선 이름표(간선 행 경로)" },
+        "dashedWhen": { "$ref": "#/$defs/path", "description": "이 경로가 값을 고르는 간선은 점선으로 그린다(조건부 이동)" }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "required": ["id", "view", "graph"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "파일 이름 `<종류>.gen.<id>.json`" },
+        "view": { "enum": ["tree", "workflow"], "description": "archify 도식 종류" },
+        "graph": { "$ref": "#/$defs/id", "description": "이 명세의 graphs 가운데 하나의 id" },
+        "title": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

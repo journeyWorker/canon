@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="43" skipped="0" failures="0" errors="0" uuid="a3d7afa0-a637-448e-a041-be05a9fca9cd" timestamp="2026-12-09T09:25:42.168+00:00" time="3.946">
+    <testsuite name="canon-gate" tests="40" skipped="0" errors="0" failures="0">
+        <testcase name="spec_coverage::tests::a_new_unreviewed_scenario_after_a_waiver_is_a_violation" classname="canon-gate" timestamp="2026-12-09T09:25:42.170+00:00" time="0.026"/>
+        <testcase name="spec_coverage::tests::a_blocker_on_a_shared_change_gates_every_subject_it_belongs_to" classname="canon-gate" timestamp="2026-12-09T09:25:42.170+00:00" time="0.028"/>
+        <testcase name="spec_coverage::tests::a_dangling_subject_link_is_reported_rather_than_skipped" classname="canon-gate" timestamp="2026-12-09T09:25:42.170+00:00" time="0.028"/>
+        <testcase name="spec_coverage::tests::a_distinct_review_passes_and_an_excluded_lane_needs_none" classname="canon-gate" timestamp="2026-12-09T09:25:42.170+00:00" time="0.027"/>
+        <testcase name="spec_coverage::tests::a_divergent_latest_verdict_is_mismatched_work" classname="canon-gate" timestamp="2026-12-09T09:25:42.170+00:00" time="0.027"/>
+        <testcase name="spec_coverage::tests::a_new_blocker_after_an_unreviewed_only_waiver_is_a_violation" classname="canon-gate" timestamp="2026-12-09T09:25:42.170+00:00" time="0.028"/>
+        <testcase name="spec_coverage::tests::a_poisoned_policy_section_refuses_instead_of_passing" classname="canon-gate" timestamp="2026-12-09T09:25:42.199+00:00" time="0.022"/>
+        <testcase name="spec_coverage::tests::a_resolved_divergence_is_not_mismatched_work" classname="canon-gate" timestamp="2026-12-09T09:25:42.199+00:00" time="0.024"/>
+        <testcase name="spec_coverage::tests::a_resynced_scenario_is_judged_once_on_its_latest_generation" classname="canon-gate" timestamp="2026-12-09T09:25:42.199+00:00" time="0.024"/>
+        <testcase name="spec_coverage::tests::a_review_by_the_evidence_actor_counts_only_without_distinct_actor" classname="canon-gate" timestamp="2026-12-09T09:25:42.199+00:00" time="0.024"/>
+        <testcase name="spec_coverage::tests::a_pinned_review_counts_only_while_its_spec_and_evidence_are_current" classname="canon-gate" timestamp="2026-12-09T09:25:42.199+00:00" time="0.025"/>
+        <testcase name="spec_coverage::tests::a_review_from_an_evidence_session_does_not_count_and_a_missing_session_never_matches" classname="canon-gate" timestamp="2026-12-09T09:25:42.199+00:00" time="0.026"/>
+        <testcase name="spec_coverage::tests::a_review_pinned_before_0_23_does_not_count_until_migrated" classname="canon-gate" timestamp="2026-12-09T09:25:42.223+00:00" time="0.020"/>
+        <testcase name="spec_coverage::tests::a_waived_subjects_recorded_gaps_are_advisories_not_violations" classname="canon-gate" timestamp="2026-12-09T09:25:42.227+00:00" time="0.017"/>
+        <testcase name="spec_coverage::tests::a_review_pinned_before_any_evidence_turns_stale_when_evidence_arrives" classname="canon-gate" timestamp="2026-12-09T09:25:42.223+00:00" time="0.021"/>
+        <testcase name="spec_coverage::tests::a_surface_with_only_happy_scenarios_is_reported_for_the_missing_case" classname="canon-gate" timestamp="2026-12-09T09:25:42.227+00:00" time="0.018"/>
+        <testcase name="spec_coverage::tests::a_spec_pin_is_compared_like_for_like" classname="canon-gate" timestamp="2026-12-09T09:25:42.223+00:00" time="0.021"/>
+        <testcase name="spec_coverage::tests::a_scenario_with_no_evidence_is_reported" classname="canon-gate" timestamp="2026-12-09T09:25:42.223+00:00" time="0.021"/>
+        <testcase name="spec_coverage::tests::absent_require_review_reads_neither_reviews_nor_findings" classname="canon-gate" timestamp="2026-12-09T09:25:42.245+00:00" time="0.020"/>
+        <testcase name="spec_coverage::tests::an_absent_policy_section_derives_nothing_even_with_an_unevidenced_corpus" classname="canon-gate" timestamp="2026-12-09T09:25:42.245+00:00" time="0.020"/>
+        <testcase name="spec_coverage::tests::absent_exclude_lanes_preserves_existing_coverage_behavior" classname="canon-gate" timestamp="2026-12-09T09:25:42.245+00:00" time="0.021"/>
+        <testcase name="spec_coverage::tests::an_excluded_failure_scenario_does_not_satisfy_its_surface" classname="canon-gate" timestamp="2026-12-09T09:25:42.245+00:00" time="0.021"/>
+        <testcase name="spec_coverage::tests::an_excluded_lane_is_out_of_scope_after_subject_scope" classname="canon-gate" timestamp="2026-12-09T09:25:42.245+00:00" time="0.021"/>
+        <testcase name="spec_coverage::tests::an_evidenced_scenario_is_clean" classname="canon-gate" timestamp="2026-12-09T09:25:42.245+00:00" time="0.021"/>
+        <testcase name="spec_coverage::tests::an_unreadable_finding_blocks_as_malformed_evidence_naming_its_file" classname="canon-gate" timestamp="2026-12-09T09:25:42.266+00:00" time="0.023"/>
+        <testcase name="spec_coverage::tests::an_in_scope_scenario_without_a_review_is_unreviewed_promotion" classname="canon-gate" timestamp="2026-12-09T09:25:42.266+00:00" time="0.023"/>
+        <testcase name="spec_coverage::tests::an_unlisted_lane_remains_in_scope" classname="canon-gate" timestamp="2026-12-09T09:25:42.266+00:00" time="0.023"/>
+        <testcase name="spec_coverage::tests::evidence_without_a_project_id_does_not_cover_a_scenario" classname="canon-gate" timestamp="2026-12-09T09:25:42.266+00:00" time="0.023"/>
+        <testcase name="spec_coverage::tests::an_open_divergence_on_an_evidenced_scenario_is_mismatched_work" classname="canon-gate" timestamp="2026-12-09T09:25:42.266+00:00" time="0.023"/>
+        <testcase name="spec_coverage::tests::an_unlinked_scenario_is_out_of_scope_only_when_a_scope_is_configured" classname="canon-gate" timestamp="2026-12-09T09:25:42.266+00:00" time="0.023"/>
+        <testcase name="spec_coverage::tests::require_evidence_false_is_also_silent" classname="canon-gate" timestamp="2026-12-09T09:25:42.290+00:00" time="0.021"/>
+        <testcase name="spec_coverage::tests::one_scenario_is_never_double_counted" classname="canon-gate" timestamp="2026-12-09T09:25:42.290+00:00" time="0.022"/>
+        <testcase name="spec_coverage::tests::scope_narrows_to_subjects_in_the_named_statuses" classname="canon-gate" timestamp="2026-12-09T09:25:42.290+00:00" time="0.022"/>
+        <testcase name="spec_coverage::tests::only_a_latest_open_blocker_on_an_in_scope_subjects_change_is_open_blocker" classname="canon-gate" timestamp="2026-12-09T09:25:42.290+00:00" time="0.022"/>
+        <testcase name="spec_coverage::tests::invalidating_a_context_makes_the_next_read_see_a_changed_corpus" classname="canon-gate" timestamp="2026-12-09T09:25:42.290+00:00" time="0.024"/>
+        <testcase name="spec_coverage::tests::only_a_signed_latest_review_per_reviewer_qualifies" classname="canon-gate" timestamp="2026-12-09T09:25:42.290+00:00" time="0.024"/>
+        <testcase name="spec_coverage::tests::subject_scenarios_follow_the_latest_tag_generation" classname="canon-gate" timestamp="2026-12-09T09:25:42.312+00:00" time="0.028"/>
+        <testcase name="spec_coverage::tests::untagged_scenarios_satisfy_no_required_case" classname="canon-gate" timestamp="2026-12-09T09:25:42.313+00:00" time="0.028"/>
+        <testcase name="spec_coverage::tests::the_latest_scenario_generation_decides_its_case" classname="canon-gate" timestamp="2026-12-09T09:25:42.313+00:00" time="0.028"/>
+        <testcase name="spec_coverage::tests::the_indexed_joins_match_a_scan_of_the_latest_generations" classname="canon-gate" timestamp="2026-12-09T09:25:42.314+00:00" time="0.027"/>
+    </testsuite>
+    <testsuite name="canon-vocab" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="checker::tests::vocab_typed_05_an_enum_value_outside_its_members_is_refused_naming_the_value_the_attribute_the_directive_and_every_member" classname="canon-vocab" timestamp="2026-12-09T09:25:42.317+00:00" time="0.022"/>
+    </testsuite>
+    <testsuite name="canon-cli::schema" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="enum_arguments_list_their_values_and_defaults" classname="canon-cli::schema" timestamp="2026-12-09T09:25:42.170+00:00" time="0.712"/>
+    </testsuite>
+    <testsuite name="canon-cli::skills_install" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="skills_install_66_skills_get_refuses_a_name_that_is_not_a_built_in_guide" classname="canon-cli::skills_install" timestamp="2026-12-09T09:25:42.170+00:00" time="3.935"/>
+    </testsuite>
+</testsuites>

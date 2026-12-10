@@ -246,6 +246,33 @@ mod tests {
         assert!(diags.iter().any(|d| d.code == E_BAD_ENUM), "{diags:?}");
     }
 
+    /// vocab.typed.05: a status outside its declared enum raises one bad-enum diagnostic whose message names the offending value, the attribute and the directive and lists every accepted member in the enum's order, so the refusal alone teaches the whole domain; each declared member raises none.
+    #[test]
+    fn vocab_typed_05_an_enum_value_outside_its_members_is_refused_naming_the_value_the_attribute_the_directive_and_every_member() {
+        let snap = snapshot_with_task_directive();
+        let members = snap.enums["task-status"].clone();
+        let evidence = serde_yaml::to_value(std::collections::BTreeMap::from([("kind", "test-run"), ("ref", "r")])).unwrap();
+
+        let mut refused = attrs(&[("desc", "x"), ("status", "closed")]);
+        refused.insert("evidence".into(), evidence.clone());
+        let diags = check_directive("task", &refused, &snap, "atom-1");
+        assert_eq!(diags.len(), 1, "only the status is wrong: {diags:?}");
+        let refusal = &diags[0];
+        assert_eq!(refusal.code, E_BAD_ENUM);
+        assert_eq!(refusal.subject, "atom-1");
+        for named in ["`closed`", "`status`", "`::task`"] {
+            assert!(refusal.message.contains(named), "the message names {named}: {}", refusal.message);
+        }
+        let listed = refusal.message.split_once("expected one of: ").expect("the message lists the accepted members").1.trim_end_matches(')');
+        assert_eq!(listed, members.join(", "), "every accepted member, in the enum's order: {}", refusal.message);
+
+        for member in &members {
+            let mut accepted = attrs(&[("desc", "x"), ("status", member)]);
+            accepted.insert("evidence".into(), evidence.clone());
+            assert!(check_directive("task", &accepted, &snap, "atom-1").is_empty(), "`{member}` is declared and raises nothing");
+        }
+    }
+
     #[test]
     fn evidence_kind_outside_policy_domain_is_rejected_with_the_invalid_kinds_list() {
         let snap = snapshot_with_task_directive();

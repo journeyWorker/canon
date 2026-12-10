@@ -2,7 +2,18 @@
 
 The full release notes before 0.32 are readable with `git show e304d13b:README.md`.
 
-## 0.52.1 — 2026-12-08
+## 0.52.2 (2026-12-09)
+
+A fix for the canon server's readiness under Forgejo's `REQUIRE_SIGNIN_VIEW`, which canon's chart and compose file set (`canon-0-52-2-server-ready`, INC-1634). No CLI command, report, schema or stored file changes.
+
+### Fixed
+
+- `server.get` (`GET /v1/server`) answers 200 with Forgejo's version when Forgejo requires sign-in to view. 0.52.1 asked Forgejo for its version without a credential, Forgejo answered 403, and the server stayed at 503 `UPSTREAM_UNAVAILABLE`. The server now asks with its admin token, so before `prepare` has written the token `server.get` is 503 `UPSTREAM_UNAVAILABLE` naming the missing token file, and the server's code has no anonymous call to Forgejo.
+- The chart's readiness probe is `GET /v1/openapi.json` instead of `GET /v1/server`. With `server.get` needing the admin token, a probe on it would never pass on a fresh install: `prepare` is a post-install hook, which Helm runs only after `--wait` has seen the pod ready (Flux and Argo CD health gates alike). `/v1/openapi.json` is an open discovery route that serves no records and no Forgejo data and needs no credential. A fresh install now reports the pod ready as soon as the server listens, before `prepare`; `GET /v1/server` is what tells that Forgejo and the admin token work. A deployment that runs `prepare` before the server (an Argo CD Sync hook in an earlier wave) is ready at once, and `server.get` answers 200.
+- Because the probe no longer follows Forgejo or the admin token, an upgrade's new pod becomes ready, and replaces the old one, even when it cannot reach Forgejo or holds a token Forgejo refuses. Check that `GET /v1/server` answers 200 after every install and upgrade (`canon remote check` reads it), and monitor that URL.
+- `server.get` is open, so an anonymous caller now reads `forgejoVersion`, the version of the server's own Forgejo, which Forgejo itself hides from anonymous callers under `REQUIRE_SIGNIN_VIEW`. This is accepted: the field is part of the declared `server.get` output.
+
+## 0.52.1 (2026-12-08)
 
 A security patch: no command, report, schema or stored file changes (`canon-0-52-1-security`).
 

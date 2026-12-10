@@ -1,4 +1,4 @@
-//! A hermetic remote-mode setup for the tests of `canon-server` and of `canon remote`: Forgejo 17 (the `forgejo` binary on
+//! A hermetic remote-mode setup for the tests of `canon-server` and of `canon remote`: Forgejo 17 with `REQUIRE_SIGNIN_VIEW = true` as canon's chart sets it (the `forgejo` binary on
 //! `PATH`, or `CANON_TEST_FORGEJO`) on a free loopback port with SQLite under a temporary directory, the canon server prepared
 //! and serving, and a stand-in for GitHub on another loopback port: the OIDC issuer of Actions identity tokens (a test RSA
 //! key, `fixtures/oidc-test-key.pk8`), the Actions token request endpoint and the pull-request lookup of `remote land`. No
@@ -305,7 +305,7 @@ impl Remote {
             String::from_utf8_lossy(&out.stdout).trim().to_string()
         };
         let ini = format!(
-            "APP_NAME = canon-test\nRUN_MODE = prod\nWORK_PATH = {root}\n[server]\nHTTP_ADDR = 127.0.0.1\nHTTP_PORT = {port}\nDOMAIN = 127.0.0.1\nROOT_URL = http://127.0.0.1:{port}/\nDISABLE_SSH = true\nOFFLINE_MODE = true\nLFS_START_SERVER = false\n[database]\nDB_TYPE = sqlite3\nPATH = {root}/data/forgejo.db\n[repository]\nROOT = {root}/repos\nDEFAULT_BRANCH = main\nDISABLED_REPO_UNITS = repo.issues,repo.ext_issues,repo.pulls,repo.wiki,repo.ext_wiki,repo.projects,repo.packages,repo.actions,repo.releases\nDEFAULT_REPO_UNITS = repo.code\n[security]\nINSTALL_LOCK = true\nSECRET_KEY = {}\nINTERNAL_TOKEN = {}\n[oauth2]\nJWT_SECRET = {}\n[service]\nDISABLE_REGISTRATION = true\n[log]\nMODE = file\nLEVEL = Info\nROOT_PATH = {root}/log\nlogger.access.MODE = file\n[actions]\nENABLED = false\n[mailer]\nENABLED = false\n",
+            "APP_NAME = canon-test\nRUN_MODE = prod\nWORK_PATH = {root}\n[server]\nHTTP_ADDR = 127.0.0.1\nHTTP_PORT = {port}\nDOMAIN = 127.0.0.1\nROOT_URL = http://127.0.0.1:{port}/\nDISABLE_SSH = true\nOFFLINE_MODE = true\nLFS_START_SERVER = false\n[database]\nDB_TYPE = sqlite3\nPATH = {root}/data/forgejo.db\n[repository]\nROOT = {root}/repos\nDEFAULT_BRANCH = main\nDISABLED_REPO_UNITS = repo.issues,repo.ext_issues,repo.pulls,repo.wiki,repo.ext_wiki,repo.projects,repo.packages,repo.actions,repo.releases\nDEFAULT_REPO_UNITS = repo.code\n[security]\nINSTALL_LOCK = true\nSECRET_KEY = {}\nINTERNAL_TOKEN = {}\n[oauth2]\nJWT_SECRET = {}\n[service]\nDISABLE_REGISTRATION = true\nREQUIRE_SIGNIN_VIEW = true\n[log]\nMODE = file\nLEVEL = Info\nROOT_PATH = {root}/log\nlogger.access.MODE = file\n[actions]\nENABLED = false\n[mailer]\nENABLED = false\n",
             secret("SECRET_KEY"),
             secret("INTERNAL_TOKEN"),
             secret("JWT_SECRET"),
@@ -327,7 +327,8 @@ impl Remote {
         let log = std::fs::File::create(self.dir.path().join("forgejo.out")).expect("the Forgejo log");
         let child = self.forgejo_command().args(["web", "--config"]).arg(&config).stdout(log.try_clone().expect("log")).stderr(log).spawn().expect("start forgejo");
         self.forgejo = Some(child);
-        let url = format!("{}/api/v1/version", self.forgejo_url);
+        // the public health check: with `REQUIRE_SIGNIN_VIEW` (the chart's setting) `/api/v1/version` is 403 to an anonymous call
+        let url = format!("{}/api/healthz", self.forgejo_url);
         let log = self.dir.path().join("forgejo.out");
         wait_until("Forgejo", Duration::from_secs(90), &log, || agent().get(&url).call().is_ok_and(|response| response.status().as_u16() == 200));
     }

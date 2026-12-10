@@ -25,23 +25,18 @@ impl ForgejoError {
     }
 }
 
-/// `request` with the `Authorization` header `auth` gives, if any.
-fn authorized<B>(request: ureq::RequestBuilder<B>, auth: Option<&str>) -> ureq::RequestBuilder<B> {
-    match auth {
-        Some(auth) => request.header("Authorization", auth),
-        None => request,
-    }
+/// `request` with the `Authorization` header `auth`.
+fn authorized<B>(request: ureq::RequestBuilder<B>, auth: &str) -> ureq::RequestBuilder<B> {
+    request.header("Authorization", auth)
 }
 
 /// How a call proves who it is.
 #[derive(Debug, Clone)]
 pub enum Auth {
     Token(String),
-    /// The token in this file, read at each call: `serve` answers before `prepare` has written it, and takes up a token
-    /// `prepare` replaces.
+    /// The token in this file, read at each call: the server starts before `prepare` has written it (until then a call is
+    /// `UPSTREAM_UNAVAILABLE`), and takes up a token `prepare` replaces.
     TokenFile(std::path::PathBuf),
-    /// No credential: Forgejo's public calls.
-    None,
     Basic { user: String, password: String },
 }
 
@@ -122,10 +117,9 @@ impl Forgejo {
         &self.base
     }
 
-    fn authorization(&self) -> Result<Option<String>, ForgejoError> {
+    fn authorization(&self) -> Result<String, ForgejoError> {
         use base64::Engine as _;
-        Ok(Some(match &self.auth {
-            Auth::None => return Ok(None),
+        Ok(match &self.auth {
             Auth::Token(token) => format!("token {token}"),
             Auth::TokenFile(path) => {
                 let token = std::fs::read_to_string(path).map_or_else(|_| String::new(), |text| text.trim().to_string());
@@ -135,14 +129,14 @@ impl Forgejo {
                 format!("token {token}")
             }
             Auth::Basic { user, password } => format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}"))),
-        }))
+        })
     }
 
     /// One call: `(status, body as JSON or Null)`. No answer or a 5xx is [`ForgejoError::Unavailable`].
     pub fn call(&self, method: &'static str, path: &str, body: Option<&Value>) -> Result<(u16, Value), ForgejoError> {
         let url = format!("{}/api/v1{path}", self.base);
         let auth = self.authorization()?;
-        let auth = auth.as_deref();
+        let auth = auth.as_str();
         let result = match (method, body) {
             ("GET", _) => authorized(self.agent.get(&url), auth).call(),
             ("DELETE", _) => authorized(self.agent.delete(&url), auth).call(),
@@ -174,8 +168,9 @@ impl Forgejo {
 
     /// Forgejo's version.
     pub fn version(&self) -> Result<String, ForgejoError> {
-        // public: `server.get` answers before `prepare` has written the admin token
-        let (_, value) = self.with_auth(Auth::None).expect("GET", "/version", None, &[200])?;
+        // with the credential the client was made with (the server's admin token file, `Service::new`): the chart's Forgejo sets `REQUIRE_SIGNIN_VIEW`, so an anonymous `/version` is 403;
+        // before `prepare` has written the token the call is `UPSTREAM_UNAVAILABLE`, naming the token file
+        let (_, value) = self.expect("GET", "/version", None, &[200])?;
         Ok(value["version"].as_str().unwrap_or_default().to_string())
     }
 
