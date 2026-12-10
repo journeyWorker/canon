@@ -1,5 +1,5 @@
 //! `canon plugins sync <plugin-id> [--spec-root <dir>] [--repo <dir>]`
-//! (s16 P4, `openspec/changes/s16-plugin-extensibility/`, tasks.md
+//! (s16 P4, the s16-plugin-extensibility change, tasks.md
 //! 4.2-4.3, design.md D5, `porting-plugin` spec): the GENERIC
 //! overlay-sync dispatcher ([`OverlaySource`], [`run_sync`]) plus the
 //! ONE data-producing source this change registers,

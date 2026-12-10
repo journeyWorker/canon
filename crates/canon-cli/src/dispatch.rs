@@ -397,6 +397,10 @@ impl DispatchError {
         if let Self::RoleRegimeMismatch { regime_role, .. } = self {
             error = error.field("--role").expected([regime_role.clone()]);
         }
+        // The refusal of the plan sources the command read keeps what it expected (the plan dialects that remain).
+        if let Self::PlanConfig { error: inner, .. } = self {
+            error = error.expected(inner.expected_values().iter().cloned());
+        }
         if matches!(self, Self::SkillDigestWithoutId) {
             error = error.field("--skill");
         }
@@ -643,8 +647,8 @@ fn sha256_digest(bytes: &[u8]) -> String {
 ///    `Task` RECORD — and only the winner's records are ever written.
 ///
 /// The bar is therefore the IMPORTER's, not the flipper's: a
-/// construct the dialect adapter rejects wholesale (an openspec change
-/// dir with no `proposal.md`, a markdown file the superpowers dialect
+/// construct the dialect adapter rejects wholesale (a change dir with
+/// no `brief.md`, a markdown file the superpowers dialect
 /// reads as a docs README) yields no `Task` candidate, so no id under
 /// it is bindable — which is the right answer, because no `Task`
 /// record for that id exists in the ledger or ever will, and a
@@ -2742,7 +2746,7 @@ mod begin_tests {
     use super::*;
     use tempfile::TempDir;
 
-    /// `pub(crate)`, like [`regime`] and [`write_openspec_change`]
+    /// `pub(crate)`, like [`regime`] and [`write_change`]
     /// below, so s42's `tier_tests` composes the SAME dispatch inputs
     /// this module already uses instead of a second, silently
     /// drifting copy of them.
@@ -2754,34 +2758,37 @@ mod begin_tests {
         RegimeKey::parse("implementer/canon/dispatch/abc123").expect("a literal regime key")
     }
 
-    /// One openspec change dir under `root`: a `proposal.md` (the
-    /// openspec dialect's own admission bar — a change dir without one
-    /// is not a change the importer recognizes at all) plus the given
+    /// canon's own changes directory of `repo`, the plan source every
+    /// plan reader reads first.
+    pub(crate) fn changes_dir(repo: &Path) -> PathBuf {
+        repo.join(canon_model::paths::CHANGES_DIR)
+    }
+
+    /// One change dir under `root`: a `brief.md` (the admission bar of
+    /// canon's own plan source — a change dir without one is not a
+    /// change the importer recognizes at all) plus the given
     /// `tasks.md` rows.
-    pub(crate) fn write_openspec_change(root: &Path, change_id: &str, rows: &str) {
+    pub(crate) fn write_change(root: &Path, change_id: &str, rows: &str) {
         let change_dir = root.join(change_id);
         std::fs::create_dir_all(&change_dir).expect("creating the change dir");
         std::fs::write(
-            change_dir.join("proposal.md"),
+            change_dir.join("brief.md"),
             format!("# {change_id}\n\n## Why\n\nTo exercise --task resolution.\n"),
         )
-        .expect("writing proposal.md");
+        .expect("writing brief.md");
         std::fs::write(change_dir.join("tasks.md"), rows).expect("writing tasks.md");
     }
 
-    /// A repo configuring ONE openspec plan source that carries one
+    /// A repo whose own `.canon/changes` carries one
     /// change with an open row (`1.1`) and an already-done row (`1.2`)
     /// — the smallest tree [`validate_task_binding`] can actually
     /// resolve a task through.
     fn repo_with_plan_corpus() -> TempDir {
         let tmp = tempfile::tempdir().expect("a temp dir");
-        std::fs::write(
-            tmp.path().join("canon.yaml"),
-            "plans:\n  sources:\n    - dialect: openspec\n      root: plans\n",
-        )
-        .expect("writing canon.yaml");
-        write_openspec_change(
-            &tmp.path().join("plans"),
+        std::fs::write(tmp.path().join("canon.yaml"), "project: demo\n")
+            .expect("writing canon.yaml");
+        write_change(
+            &changes_dir(tmp.path()),
             "demo-change",
             "# demo-change — tasks\n\n- [ ] 1.1 Bind a dispatched run to its plan task\n- [x] 1.2 Already flipped\n",
         );
@@ -3201,11 +3208,7 @@ mod begin_tests {
     #[test]
     fn validating_a_task_never_mutates_the_plan_document() {
         let tmp = repo_with_plan_corpus();
-        let tasks_md = tmp
-            .path()
-            .join("plans")
-            .join("demo-change")
-            .join("tasks.md");
+        let tasks_md = changes_dir(tmp.path()).join("demo-change").join("tasks.md");
         let before = std::fs::read_to_string(&tasks_md).expect("the fixture tasks.md");
 
         let binding = DispatchBinding {
@@ -3399,38 +3402,40 @@ mod begin_tests {
         assert_eq!(begun.run.task_id, Some(task_id));
     }
 
-    /// Two configured openspec sources that BOTH carry a
-    /// `shared-change` document, each with a row the other lacks — the
-    /// exact shape design D8's `duplicate_change_id` diagnostic exists
-    /// for, and the shape s41 (`review-hardening`) caught `--task`
-    /// admitting wrongly.
+    /// canon's own `.canon/changes` and a configured `superpowers`
+    /// source that BOTH carry a `shared-change` document, each with a
+    /// row the other lacks — the exact shape design D8's
+    /// `duplicate_change_id` diagnostic exists for, and the shape s41
+    /// (`review-hardening`) caught `--task` admitting wrongly. canon's
+    /// own source is read first, so it owns the id.
     fn repo_with_a_duplicated_change_id() -> TempDir {
         let tmp = tempfile::tempdir().expect("a temp dir");
         std::fs::write(
             tmp.path().join("canon.yaml"),
-            "plans:\n  sources:\n    - dialect: openspec\n      root: first\n    - dialect: openspec\n      root: second\n",
+            "plans:\n  sources:\n    - dialect: superpowers\n      root: second\n",
         )
         .expect("writing canon.yaml");
-        write_openspec_change(
-            &tmp.path().join("first"),
+        write_change(
+            &changes_dir(tmp.path()),
             "shared-change",
             "- [ ] 1.1 Only in the first source\n",
         );
-        write_openspec_change(
-            &tmp.path().join("second"),
-            "shared-change",
-            "- [ ] 2.1 Only in the second source\n",
-        );
+        std::fs::create_dir_all(tmp.path().join("second")).expect("creating the second source");
+        std::fs::write(
+            tmp.path().join("second").join("shared-change.md"),
+            "# Shared Implementation Plan\n\n**Goal:** Only in the second source.\n\n### Task 2: Second\n- [ ] only here\n",
+        )
+        .expect("writing the plan doc");
         tmp
     }
 
-    /// Every `TaskId` the openspec dialect ACTUALLY parses out of one
-    /// source root, with no cross-source admission applied — the raw
+    /// Every `TaskId` the `superpowers` dialect ACTUALLY parses out of
+    /// one source root, with no cross-source admission applied — the raw
     /// `PlanAdapter::parse` set, so a test can tell "the row is not
     /// there" apart from "the row is there and D8 disowns it".
     fn parsed_task_ids(root: &Path) -> Vec<TaskId> {
-        let entry = canon_ingest::find_plan_adapter("openspec")
-            .expect("the openspec dialect is registered");
+        let entry = canon_ingest::find_plan_adapter("superpowers")
+            .expect("the superpowers dialect is registered");
         let handle = entry
             .adapter
             .resolve_source(&PlanSourceConfig {
@@ -3453,7 +3458,7 @@ mod begin_tests {
     /// and the wrong rule for admission: design D8 gives the FIRST
     /// configured occurrence of `shared-change` ownership of the whole
     /// pass, so a real `canon ingest-plans` persists `shared-change#1.1`
-    /// and drops `shared-change#2.1` along with its disowned `Change`.
+    /// and drops `shared-change#2` along with its disowned `Change`.
     /// Binding the dropped row wrote precisely the dangling
     /// `Run.task_id` this validation exists to refuse — a task edge
     /// pointing at a `Task` record that exists nowhere and never will.
@@ -3462,7 +3467,7 @@ mod begin_tests {
         let tmp = repo_with_a_duplicated_change_id();
         // The row is unambiguously THERE in the second source: what
         // follows is an admission refusal, not a parse miss.
-        let refused = TaskId::parse("shared-change#2.1").expect("a literal task id");
+        let refused = TaskId::parse("shared-change#2").expect("a literal task id");
         assert!(
             parsed_task_ids(&tmp.path().join("second")).contains(&refused),
             "the fixture's second source must really carry the row this test expects to be DISOWNED, not missing"
@@ -3488,7 +3493,7 @@ mod begin_tests {
         );
         let message = err.to_string();
         assert!(
-            message.contains("shared-change#2.1"),
+            message.contains("shared-change#2"),
             "the message must name the rejected id: {message}"
         );
         assert!(
@@ -3550,11 +3555,14 @@ mod begin_tests {
         )
         .expect_err("a row no source carries must be rejected");
         let message = err.to_string();
-        for root in ["first", "second"] {
-            let root_path = tmp.path().join(root).display().to_string();
+        for (dialect, root) in [
+            ("canon", changes_dir(tmp.path())),
+            ("superpowers", tmp.path().join("second")),
+        ] {
+            let root_path = root.display().to_string();
             assert!(
-                message.contains("openspec") && message.contains(&root_path),
-                "every source must be named before rejecting; missing `{root_path}` in: {message}"
+                message.contains(dialect) && message.contains(&root_path),
+                "every source must be named before rejecting; missing `{dialect} @ {root_path}` in: {message}"
             );
         }
     }
@@ -4006,21 +4014,18 @@ mod begin_tests {
 /// predate.
 #[cfg(test)]
 mod store_tests {
-    use super::begin_tests::{regime, role, write_openspec_change};
+    use super::begin_tests::{changes_dir, regime, role, write_change};
     use super::*;
     use tempfile::TempDir;
 
-    /// A repo with the openspec plan corpus `--task` binds against;
+    /// A repo with the plan corpus `--task` binds against (canon's own `.canon/changes`);
     /// `canon.yaml` holds no `storage:` key, so `run` records go to `.canon/progress.db`.
     fn repo_with_plans() -> TempDir {
         let tmp = tempfile::tempdir().expect("a temp dir");
-        std::fs::write(
-            tmp.path().join("canon.yaml"),
-            "plans:\n  sources:\n    - dialect: openspec\n      root: plans\n",
-        )
-        .expect("writing canon.yaml");
-        write_openspec_change(
-            &tmp.path().join("plans"),
+        std::fs::write(tmp.path().join("canon.yaml"), "project: demo\n")
+            .expect("writing canon.yaml");
+        write_change(
+            &changes_dir(tmp.path()),
             "demo-change",
             "# demo-change — tasks\n\n- [ ] 1.1 Persist the dispatched run\n- [ ] 1.2 Upsert it on close\n",
         );

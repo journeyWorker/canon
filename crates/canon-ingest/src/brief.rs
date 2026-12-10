@@ -6,7 +6,7 @@
 //! `canon briefs check` and `show`, `canon status`, the dashboard page, the
 //! chore review and re-verify reads, the ship guard, `canon scenarios create
 //! --flow`, language detection, and this crate's plan import (the Intent
-//! summary of [`crate::plan_adapters::openspec`]). A reader of its own would
+//! summary of [`crate::plan_adapters::change_dir`]). A reader of its own would
 //! read a moved chore as a feature without a word.
 //!
 //! # Sections

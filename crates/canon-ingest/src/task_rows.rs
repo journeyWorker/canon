@@ -5,9 +5,9 @@
 //! # One grammar, formerly two
 //! Before s35 this exact row shape had TWO independent implementations:
 //! `canon-gate::checkbox` (the gate crate's own reader/writer, framed
-//! as "the openspec checkbox grammar") and `canon-ingest::openspec_rows`
-//! (a READ-ONLY mirror the S4 verdict adapter + the s17 plan adapters
-//! read). s35 collapses them into THIS one module: canon-gate sheds all
+//! as "the checkbox grammar") and a READ-ONLY mirror in this crate (read by
+//! the S4 verdict adapter + the s17 plan adapters). s35 collapses them
+//! into THIS one module: canon-gate sheds all
 //! markdown/dialect knowledge (it keeps only the pure evidence
 //! decision, `canon_gate::gate_task`), and the WRITER — the stricter,
 //! byte-identical round-tripping [`format_line`]/[`TaskRow::covers_raw`]
@@ -16,13 +16,13 @@
 //! [`format_line`], and one join-key derivation ([`task_id_for`]) for
 //! every reader/writer in the workspace.
 //!
-//! # Dialect-neutral: this is canon's row format, not openspec's
+//! # Dialect-neutral: this is canon's row format
 //! The row shape (`- [ ] `/`- [x] ` + an optional `**DEFERRED to §<to>**`
 //! /`**DROPPED**` annotation immediately after the id token + a checked
 //! row's ` — ✅ <evidence>` suffix + an optional trailing `[covers: …]`
 //! segment, design s20 Decision 2) is canon's OWN authoritative format,
 //! never a best-effort reader of every legacy shape. A dialect
-//! (`crate::plan_adapters::openspec`) owns only WHERE a task's rows live
+//! (`crate::plan_adapters::change_dir`) owns only WHERE a task's rows live
 //! on disk (directory layout, `crate::plan_writeback::PlanWriteBack::
 //! locate_task`); the row grammar itself is shared. A row outside this
 //! canonical shape is simply not recognized ([`parse_line`] returns
@@ -40,9 +40,8 @@
 //! between well-formed ones (s20 Decision 2 review finding).
 //!
 //! # Scope: one grammar, several consumers
-//! The S4 verdict adapter (`artifact_adapters::openspec_task`) emits an
-//! `ArtifactEvent` only for a FLIPPED/annotated row; s17's plan adapters
-//! (`plan_adapters::{openspec,superpowers}`) emit a `Task` candidate for
+//! The plan adapters (`plan_adapters::{change_dir,superpowers}`) emit a
+//! `Task` candidate for
 //! EVERY row regardless of state; the s35 write-back
 //! (`plan_writeback::PlanWriteBack::flip_task`) rewrites exactly one
 //! row. All read/write the SAME [`parse_line`]/[`format_line`]/
@@ -87,7 +86,7 @@ const COVERS_PREFIX: &str = "[covers:";
 /// NEXT LINE, `U+2028` LINE SEPARATOR, `U+2029` PARAGRAPH SEPARATOR.
 ///
 /// Deliberately WIDER than the one separator canon's own writer splits
-/// on. `crate::plan_adapters::openspec`'s `flip_task` splits on `\n`
+/// on. `crate::plan_adapters::change_dir`'s `flip` splits on `\n`
 /// alone, so `\n` is the only character that forges a row for THAT
 /// reader — but a plan document is also read by CommonMark (which ends
 /// a line on `\r` alone and on `\r\n`), by editors, and by whatever
@@ -450,7 +449,7 @@ pub fn task_id_for(change_id: &ChangeId, row_id: &str) -> Option<TaskId> {
 /// per-row diagnostic, exactly as a malformed `[covers: …]` token is
 /// handled ([`TaskRow::malformed_scenario_refs`]). A reference is never
 /// an import failure: every dialect's dependency expression is PROSE
-/// (see `plan_adapters::openspec::dependency_refs` and
+/// (see `plan_adapters::change_dir::dependency_refs` and
 /// `plan_adapters::superpowers::consumes_refs`), so a mis-read
 /// candidate is expected and must fail soft.
 ///
@@ -495,7 +494,7 @@ pub fn resolve_declared_deps(
 //
 // s37 `execution-graph-topology`: BOTH plan dialects express a task
 // dependency in PROSE, and neither expression is the other's
-// (`plan_adapters::openspec` scans a row's `depends on <n>`/`after <n>`
+// (`plan_adapters::change_dir` scans a row's `depends on <n>`/`after <n>`
 // marker prose; `plan_adapters::superpowers` scans an
 // `- Consumes: … from Task <n>` interface line). What they share is the
 // LEXING underneath: word boundaries, whitespace, a `<n>` token, and a

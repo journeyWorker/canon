@@ -1,4 +1,4 @@
-//! `canon-plugin` (s16 P1+P2+P3, `openspec/changes/s16-plugin-extensibility/`):
+//! `canon-plugin` (s16 P1+P2+P3, the s16-plugin-extensibility change):
 //! canon's ledger-overlay plugin manifest -- `plugin.yaml` schema/loader
 //! scanning `.canon/plugins/<id>/plugin.yaml`, ONE `resolve_plugin_snapshot`
 //! capability-snapshot resolution, the overlay field [`Type`] structural-

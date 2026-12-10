@@ -61,7 +61,7 @@
 //! # Canon never writes into an external plan (0.17 D3)
 //! The approval is read only from that canon `brief.md`. A change
 //! `canon changes create` wrote has its brief there already. A change
-//! imported from an external plan (an openspec change) gets its brief as
+//! imported from an external plan (a `superpowers` plan) gets its brief as
 //! a canon file too: a `brief.md` whose `Source: <path>` line points at
 //! the external document and which, once the human answers, holds the
 //! `Approved:` line. Canon never edits the external document; an
@@ -69,15 +69,12 @@
 //!
 //! # Enforced only where a brief exists
 //! The approval is enforced ([`BriefStatus::enforced`]) only when there
-//! is a brief a human can answer for the change: its
-//! canon `brief.md`, or, with no canon `brief.md`, an external openspec
-//! `proposal.md` under the plan sources. Without an `Approved:` line in
-//! the canon `brief.md` (which, in the second case, does not exist yet),
+//! is a brief a human can answer for the change: its canon `brief.md`.
+//! Without an `Approved:` line in it,
 //! status lists the human step as the subject's only step, `canon
 //! evidence add` refuses the subject's scenarios and tasks, and the ship
-//! guard refuses; each names the canon file to write, with its `Source:`
-//! pointer when the plan is external, and the approval to record. With
-//! no adopted change or neither file, there is nothing to answer: status
+//! guard refuses; each names the canon file and the approval to record.
+//! With no adopted change or no `brief.md`, there is nothing to answer: status
 //! still shows the brief as not approved, the ship guard prints it as an
 //! advisory, and nothing blocks.
 //!
@@ -92,7 +89,7 @@
 //! # A `proposed` subject
 //! A `proposed` subject's brief is read too, but only once there is one
 //! to read (dogfood eval 3 H3): its newest adopted change has a canon
-//! `brief.md` or an external `proposal.md`. That is the moment the human
+//! `brief.md`. That is the moment the human
 //! is needed, so status shows the brief line and, when it is not
 //! approved, the human step instead of the steps that start the work. A
 //! `proposed` subject with no adopted change or no brief has no brief
@@ -298,17 +295,13 @@ pub struct BriefStatus {
     pub change: Option<String>,
     /// That change's canon `brief.md`, relative to the repo root: the one
     /// file the approval is read from. Omitted when the change has no
-    /// brief to answer (neither a canon `brief.md` nor an external
-    /// `proposal.md`).
+    /// canon `brief.md` to answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub brief: Option<String>,
-    /// Whether [`Self::brief`] exists. `false` for an external change
-    /// whose canon brief is still to be created, with a `Source:` line
-    /// naming [`Self::source`].
+    /// Whether [`Self::brief`] exists.
     pub brief_exists: bool,
     /// The external plan document the change comes from: the `Source:`
-    /// line of the canon `brief.md`, or, before that file exists, the
-    /// external openspec `proposal.md` found under the plan sources.
+    /// line of the canon `brief.md`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     /// The approval line's text after `Approved:`.
@@ -364,31 +357,22 @@ pub struct BriefStatus {
 }
 
 impl BriefStatus {
-    /// Where the human reads the brief: the canon `brief.md`, or the
-    /// external plan document before the canon file exists.
+    /// Where the human reads the brief: the canon `brief.md`.
     pub fn report_in(&self) -> &str {
-        match (self.brief_exists, &self.source, &self.brief) {
-            (false, Some(source), _) => source,
-            (_, _, Some(brief)) => brief,
-            _ => "",
-        }
+        self.brief.as_deref().unwrap_or_default()
     }
 
     /// Why the brief reads as unanswered, for an enforced brief.
     pub fn unanswered(&self) -> String {
         let brief = self.brief.as_deref().unwrap_or_default();
-        match (self.brief_exists, &self.source) {
-            (false, Some(source)) => format!(
-                "{brief} does not exist yet: change `{}` comes from the external plan {source}, which canon reads and never edits, so its approval lives in that canon file",
-                self.change.as_deref().unwrap_or_default()
-            ),
-            _ if self.reopened.is_some() => format!(
+        match () {
+            () if self.reopened.is_some() => format!(
                 "{brief} carries an `Approved:` line older than the reopening of change `{}` ({}): the approval is stale because the change was reopened",
                 self.change.as_deref().unwrap_or_default(),
                 self.reopened.as_deref().unwrap_or_default()
             ),
-            _ if self.changed => format!("{brief} changed after its approval ({CHANGED_CODE})"),
-            _ => format!("{brief} has no `Approved:` line"),
+            () if self.changed => format!("{brief} changed after its approval ({CHANGED_CODE})"),
+            () => format!("{brief} has no `Approved:` line"),
         }
     }
 
@@ -402,33 +386,12 @@ impl BriefStatus {
 
     /// How the human's answer is recorded, for an enforced brief: the human runs the call.
     pub fn record(&self) -> String {
-        let brief = self.brief.as_deref().unwrap_or_default();
         if self.changed {
             return self.record_digest_hint();
         }
         let call = format!("show the human the brief (`canon briefs get {0} --body`), ask them, and on their explicit approval record it with `canon briefs approve {0} --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest {0}=<the digest shown>` (or the human approves on `canon dashboard`); never unset your role to run it", self.change.as_deref().unwrap_or("<change>"));
-        match (self.brief_exists, &self.source) {
-            (false, Some(source)) => format!(
-                "create {brief} holding a `Source: {source}` line; when they answer, {call}"
-            ),
-            _ => format!("when they answer, {call}"),
-        }
+        format!("when they answer, {call}")
     }
-}
-
-/// The `openspec` plan source roots an external change's `proposal.md`
-/// is found under: the `openspec` entries of `plans.sources`, read the
-/// way every command reads them (an absent `plans:` key names none, #178).
-/// `Err` names why `canon.yaml`'s `plans:` section cannot be read; then
-/// no external proposal is found.
-pub fn plan_roots(repo: &Path) -> Result<Vec<PathBuf>, crate::plans::PlansError> {
-    crate::plans::load_plan_sources_from_config(&repo.join("canon.yaml"), repo).map(|sources| {
-        sources
-            .iter()
-            .filter(|source| source.dialect() == "openspec")
-            .map(|source| source.root().to_path_buf())
-            .collect()
-    })
 }
 
 /// `change`'s canon `brief.md` under `repo`'s `.canon/changes/`, a live
@@ -458,17 +421,8 @@ fn rel(repo: &Path, path: &Path) -> String {
 /// adopted change (the last of `changes`, the subject's adopted changes
 /// joined from both sides by
 /// [`canon_gate::spec_coverage::subject_change_ids`], adoption order)
-/// carries an `Approved:` line in its canon `brief.md` (module doc). An
-/// external openspec `proposal.md` under `plan_roots` (the first root
-/// holding the change wins, as in `canon ingest-plans`) is a brief to
-/// answer only while no canon `brief.md` exists; its own lines are never
-/// read.
-pub fn brief_of(
-    repo: &Path,
-    plan_roots: &[PathBuf],
-    subject: &Subject,
-    changes: &[ChangeId],
-) -> Option<BriefStatus> {
+/// carries an `Approved:` line in its canon `brief.md` (module doc).
+pub fn brief_of(repo: &Path, subject: &Subject, changes: &[ChangeId]) -> Option<BriefStatus> {
     let proposed = subject.status == SubjectStatus::Proposed;
     if !proposed
         && !matches!(
@@ -503,11 +457,6 @@ pub fn brief_of(
         });
     };
     let brief = canon_brief(repo, change);
-    let external = || {
-        plan_roots
-            .iter()
-            .find_map(|root| canon_ingest::plan_adapters::openspec::proposal_path(root, change))
-    };
     let status = match brief {
         Some(path) => {
             let text = canon_store::eio::read_to_string(&path).unwrap_or_default();
@@ -554,56 +503,28 @@ pub fn brief_of(
                 held_scenarios: None,
             }
         }
-        None => match external() {
-            Some(proposal) => BriefStatus {
-                status: BriefState::Unapproved,
-                reason: None,
-                approved: false,
-                enforced: true,
-                change: Some(change.as_str().to_string()),
-                brief: Some(format!(
-                    "{}/{}/brief.md",
-                    paths::CHANGES_DIR,
-                    change.as_str()
-                )),
-                brief_exists: false,
-                source: Some(rel(repo, &proposal)),
-                approval: None,
-                relay: None,
-                delegation: None,
-                changed: false,
-                reopened: None,
-                legacy_approval: false,
-                tree_unchanged: false,
-                scope_exempt: None,
-                findings: None,
-                advisory_rules: Vec::new(),
-                old_format: None,
-                held_scenarios: None,
-            },
-            None if proposed => return None,
-            None => BriefStatus {
-                status: BriefState::Unapproved,
-                reason: None,
-                approved: false,
-                enforced: false,
-                change: Some(change.as_str().to_string()),
-                brief: None,
-                brief_exists: false,
-                source: None,
-                approval: None,
-                relay: None,
-                delegation: None,
-                changed: false,
-                reopened: None,
-                legacy_approval: false,
-                tree_unchanged: false,
-                scope_exempt: None,
-                findings: None,
-                advisory_rules: Vec::new(),
-                old_format: None,
-                held_scenarios: None,
-            },
+        None if proposed => return None,
+        None => BriefStatus {
+            status: BriefState::Unapproved,
+            reason: None,
+            approved: false,
+            enforced: false,
+            change: Some(change.as_str().to_string()),
+            brief: None,
+            brief_exists: false,
+            source: None,
+            approval: None,
+            relay: None,
+            delegation: None,
+            changed: false,
+            reopened: None,
+            legacy_approval: false,
+            tree_unchanged: false,
+            scope_exempt: None,
+            findings: None,
+            advisory_rules: Vec::new(),
+            old_format: None,
+            held_scenarios: None,
         },
     };
     Some(status)
@@ -931,7 +852,6 @@ fn untagged_scope(
 /// out.
 pub fn attested_briefs<'a>(
     repo: &Path,
-    plan_roots: &[PathBuf],
     ctx: &'a GateContext,
     flow_changes: &crate::brief_check::FlowChangesIndex,
     task: Option<&TaskId>,
@@ -998,8 +918,7 @@ pub fn attested_briefs<'a>(
             if seen.contains(&change) {
                 continue;
             }
-            if let Some(brief) = brief_of(repo, plan_roots, subject, std::slice::from_ref(&change))
-            {
+            if let Some(brief) = brief_of(repo, subject, std::slice::from_ref(&change)) {
                 out.push((subject, brief));
             }
             seen.push(change);
@@ -1029,7 +948,6 @@ pub fn hold_code(brief: &BriefStatus) -> Option<&'static str> {
 /// 0.30 format; otherwise every count is `0` and nothing is read.
 pub fn held_scenarios(
     repo: &Path,
-    plan_roots: &[PathBuf],
     ctx: &GateContext,
     flow_changes: &crate::brief_check::FlowChangesIndex,
     subject: &Subject,
@@ -1042,7 +960,6 @@ pub fn held_scenarios(
     for scenario in canon_gate::spec_coverage::subject_scenarios(ctx, &subject.subject_id) {
         for (owner, brief) in attested_briefs(
             repo,
-            plan_roots,
             ctx,
             flow_changes,
             None,
@@ -1076,9 +993,8 @@ pub fn adoption_warning(
     ) {
         return None;
     }
-    let roots = plan_roots(repo).unwrap_or_default();
-    let brief = brief_of(repo, &roots, subject, std::slice::from_ref(change))
-        .filter(|brief| brief.enforced)?;
+    let brief =
+        brief_of(repo, subject, std::slice::from_ref(change)).filter(|brief| brief.enforced)?;
     let (change, subject_id) = (change.as_str(), subject.subject_id.as_str());
     Some(crate::json_out::Warning::new("BRIEF_ADOPTION_UNAPPROVED", format!(
         "subject `{subject_id}` is {} and change `{change}` is not approved ({}): the subject's existing scenarios keep accepting evidence, and while no scenario is tagged `@flow:{change}.*` it can still be reopened and shipped for its approved scope; once a scenario is tagged `@flow:{change}.*`, those scenarios wait for the approval and `{subject_id}` cannot ship until the brief is approved; to take the adoption back run `canon subjects unadopt {subject_id} --change {change}`",
@@ -1122,13 +1038,6 @@ pub fn override_lines(ctx: &GateContext) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::approved_at;
-
-    #[test]
-    fn an_unreadable_plans_section_is_refused_in_its_old_words() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("canon.yaml"), "plans: 3\n").unwrap();
-        super::plan_roots(dir.path()).unwrap_err();
-    }
 
     #[test]
     fn the_approval_time_reads_as_a_time_or_a_date_and_never_from_the_note() {

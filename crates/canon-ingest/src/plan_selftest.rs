@@ -1,16 +1,15 @@
 //! canon-ingest's plan-import selftest entry point (s17 P4, tasks.md
 //! §4.1; extended s30 `plan-dialect-superpowers` task 1.4): the 11th
 //! `canon selftest` suite (registered as `"plan-import"` in
-//! `canon-cli`'s `crate::selftest::suites`). TWO synthetic fixture
-//! trees -- an openspec change tree (live/archive/malformed/
-//! proposal-only dirs) and a superpowers plan-doc tree
+//! `canon-cli`'s `crate::selftest::suites`). One synthetic fixture
+//! tree -- a superpowers plan-doc tree
 //! (done/mixed-with-malformed/goal-missing/not-a-plan-doc/invalid-slug
-//! docs) -- both built entirely inside a scratch directory at RUN time
+//! docs) -- built entirely inside a scratch directory at RUN time
 //! (no checked-in fixture files; this module never reads or writes
-//! anything under this repo's own `openspec/changes/` or
-//! `docs/superpowers/plans/`, nor the checked-in dev-test corpus at
-//! `crates/canon-ingest/tests/fixtures/plan_openspec` task 2.7 already
-//! owns) -- each drives the REAL P1-P3 plan-import machinery in one
+//! anything under this repo's own `docs/superpowers/plans/`, nor the
+//! checked-in dev-test corpus at
+//! `crates/canon-ingest/tests/fixtures/plan_change_dir`) -- drives the
+//! REAL P1-P3 plan-import machinery in one
 //! pipeline: [`crate::plan_registry::find`] resolves the dialect's
 //! entry (the EXACT seam `canon ingest-plans`'s driver,
 //! `crates/canon-cli/src/plans.rs`, uses), whose
@@ -22,8 +21,7 @@
 //! Mirrors `canon_plugin::selftest`'s and canon-cli's
 //! `crate::inventory_selftest`'s two-sided (missing AND extra both
 //! fail) exact-set discipline, generalized to this crate's own
-//! `(tag, subject)` fact pair: [`expected_facts`] (openspec) and
-//! [`expected_superpowers_facts`] each name exactly every
+//! `(tag, subject)` fact pair: [`expected_superpowers_facts`] names exactly every
 //! `Change`/`Task` their fixture's docs must import
 //! (`change:<change_id>:<status>` / `task:<task_id>:<status>`), every
 //! named design-D3/D6 `unmapped` drop count (`drop:<construct>:<count>`),
@@ -33,9 +31,8 @@
 //! (a Task silently stops importing, a status derivation regresses, a
 //! drop count shrinks) and a fact it produces BEYOND what's expected (a
 //! new, unaccounted-for Change/Task/drop) both fail the suite.
-//! `tests::a_regressed_expected_fact_would_be_reported_as_missing` /
-//! `tests::an_unexpected_extra_fact_would_be_reported` (and their
-//! `_superpowers` siblings) prove the oracle is actually
+//! `tests::a_regressed_expected_superpowers_fact_would_be_reported_as_missing` /
+//! `tests::an_unexpected_extra_superpowers_fact_would_be_reported` prove the oracle is actually
 //! discriminating, not a tautology that always agrees with whatever the
 //! adapter currently emits.
 //!
@@ -57,9 +54,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use canon_model::records::{ChangeStatus, TaskStatus};
 
 use crate::plan_adapter::{PlanParseOutcome, PlanSourceConfig};
-use crate::plan_adapters::change_dir::{
-    DIAG_DESIGN_DOC, DIAG_PROPOSAL_MISSING_WHY, DIAG_SPEC_DELTA_SCENARIO,
-};
 use crate::plan_adapters::superpowers::{DIAG_GOAL_MISSING, DIAG_NOT_A_PLAN_DOC};
 use crate::plan_registry;
 
@@ -100,96 +94,6 @@ fn write_file(root: &Path, rel: &str, contents: &str) -> Result<(), String> {
             .map_err(|e| format!("create dir {}: {e}", parent.display()))?;
     }
     std::fs::write(&path, contents).map_err(|e| format!("write {}: {e}", path.display()))
-}
-
-// ── the openspec fixture tree (module doc) ──
-
-const LIVE_CHANGE: &str = "widget-import";
-const ARCHIVED_CHANGE: &str = "legacy-import";
-const PROPOSAL_ONLY_CHANGE: &str = "proposal-only-import";
-const MISSING_WHY_CHANGE: &str = "missing-why-import";
-/// Fails `ChangeId::parse` on purpose (uppercase + underscore + `!`) --
-/// the whole dir must import as `malformed`, never as a `Change`.
-const BAD_BASENAME_DIR: &str = "Bad_Slug!";
-
-/// Build the synthetic change tree under `root` -- see module doc for
-/// the shape each dir proves. `LIVE_CHANGE` alone carries a
-/// `design.md` and a `specs/**/spec.md` (2 `#### Scenario:` blocks)
-/// plus one bad-`<n>` row, so every design-D3 drop diagnostic and the
-/// `malformed` scalar are both exercised in one pass.
-fn build_fixture(root: &Path) -> Result<(), String> {
-    write_file(
-        root,
-        &format!("openspec/changes/{LIVE_CHANGE}/proposal.md"),
-        "# widget-import\n\n## Why\nImports a widget capability for the plan-import selftest fixture.\n\n## What Changes\n- add a widget\n",
-    )?;
-    write_file(
-        root,
-        &format!("openspec/changes/{LIVE_CHANGE}/tasks.md"),
-        "## 1. Widget\n- [x] 1.1 wire the parser — ✅ selftest evidence\n- [ ] 1.2 add docs\n- [ ] 1.a bad task number row\n",
-    )?;
-    write_file(
-        root,
-        &format!("openspec/changes/{LIVE_CHANGE}/design.md"),
-        "# Design — widget-import\n\nDesign prose never maps onto a core record.\n",
-    )?;
-    write_file(
-        root,
-        &format!("openspec/changes/{LIVE_CHANGE}/specs/widget/spec.md"),
-        "# Spec deltas\n\n#### Scenario: widget renders\n- fixture only\n\n#### Scenario: widget dismisses\n- fixture only\n",
-    )?;
-
-    write_file(
-        root,
-        &format!("openspec/changes/archive/{ARCHIVED_CHANGE}/proposal.md"),
-        "# legacy-import\n\n## Why\nAn archived change pinning the D6 archive-wins-unconditionally rule.\n",
-    )?;
-    write_file(
-        root,
-        &format!("openspec/changes/archive/{ARCHIVED_CHANGE}/tasks.md"),
-        "## 1. Legacy\n- [ ] 1.1 keep the old rows\n",
-    )?;
-
-    write_file(
-        root,
-        &format!("openspec/changes/{PROPOSAL_ONLY_CHANGE}/proposal.md"),
-        "# proposal-only-import\n\n## Why\nA proposal-stage change with no tasks.md yet.\n",
-    )?;
-
-    write_file(
-        root,
-        &format!("openspec/changes/{MISSING_WHY_CHANGE}/proposal.md"),
-        "# missing-why-import\n\n## What Changes\n- nothing yet, no Why heading at all\n",
-    )?;
-
-    write_file(
-        root,
-        &format!("openspec/changes/{BAD_BASENAME_DIR}/proposal.md"),
-        "# Bad_Slug!\n\n## Why\nThis basename fails ChangeId::parse on purpose.\n",
-    )?;
-
-    Ok(())
-}
-
-/// Build the fixture tree, then drive it through the REAL `openspec`
-/// entry in the PRODUCTION [`plan_registry`] -- the exact
-/// `resolve_source` + `parse` seam `canon ingest-plans`'s driver uses
-/// (module doc), never a direct `OpenspecPlanAdapter` construction
-/// that could silently diverge from the registered entry.
-fn run_fixture() -> Result<PlanParseOutcome, String> {
-    let scratch = ScratchDir::new()?;
-    build_fixture(scratch.path())?;
-
-    let entry = plan_registry::find("openspec")
-        .ok_or_else(|| "the `openspec` dialect is not registered in plan_registry".to_string())?;
-    let config = PlanSourceConfig {
-        root: Some(scratch.path().to_path_buf()),
-    };
-    let handle = entry
-        .adapter
-        .resolve_source(&config)
-        .ok_or_else(|| "resolve_source returned None for a configured (Some) root".to_string())?;
-    Ok(entry.adapter.parse(&handle))
 }
 
 // ── the superpowers fixture tree (s30 task 1.4) ──
@@ -253,7 +157,7 @@ fn build_superpowers_fixture(root: &Path) -> Result<(), String> {
 
 /// Build the superpowers fixture tree, then drive it through the REAL
 /// `superpowers` entry in the PRODUCTION [`plan_registry`] -- mirrors
-/// [`run_fixture`]'s discipline exactly, never a direct
+/// the plan-registry discipline exactly, never a direct
 /// `SuperpowersPlanAdapter` construction that could silently diverge
 /// from the registered entry.
 fn run_superpowers_fixture() -> Result<PlanParseOutcome, String> {
@@ -294,8 +198,7 @@ fn task_status_tag(status: TaskStatus) -> &'static str {
 /// Reduce one [`PlanParseOutcome`] to its `(tag, subject)` fact set --
 /// every emitted `Change` id+status, every emitted `Task` id+status,
 /// every named `unmapped` drop count, and the `malformed` list's own
-/// (module doc). Dialect-agnostic -- both [`check_oracle`] and
-/// [`check_superpowers_oracle`] diff its output against their own
+/// (module doc). Dialect-agnostic -- [`check_superpowers_oracle`] diffs its output against its
 /// dialect's expectation.
 fn outcome_facts(outcome: &PlanParseOutcome) -> BTreeSet<(String, String)> {
     let mut facts = BTreeSet::new();
@@ -320,38 +223,6 @@ fn outcome_facts(outcome: &PlanParseOutcome) -> BTreeSet<(String, String)> {
     }
     facts.insert(("malformed".to_string(), outcome.malformed.len().to_string()));
     facts
-}
-
-/// This fixture's checked expectation (module doc): the 4 well-formed
-/// dirs import (`BAD_BASENAME_DIR` never does -- malformed); 3 Tasks
-/// (`LIVE_CHANGE`'s bad-`<n>` row never emits one); the 3 named drops
-/// [`build_fixture`] exercises, referenced through the SAME
-/// `DIAG_*` constants `plan_adapters::openspec` emits them under, so
-/// this expectation can never drift from that module's own diagnostic
-/// names; and exactly 2 malformed constructs (`BAD_BASENAME_DIR`'s bad
-/// basename + `LIVE_CHANGE`'s bad-`<n>` row).
-fn expected_facts() -> BTreeSet<(String, String)> {
-    [
-        ("change".to_string(), format!("{LIVE_CHANGE}:in_progress")),
-        ("change".to_string(), format!("{ARCHIVED_CHANGE}:archived")),
-        (
-            "change".to_string(),
-            format!("{PROPOSAL_ONLY_CHANGE}:proposed"),
-        ),
-        (
-            "change".to_string(),
-            format!("{MISSING_WHY_CHANGE}:proposed"),
-        ),
-        ("task".to_string(), format!("{LIVE_CHANGE}#1.1:done")),
-        ("task".to_string(), format!("{LIVE_CHANGE}#1.2:open")),
-        ("task".to_string(), format!("{ARCHIVED_CHANGE}#1.1:open")),
-        ("drop".to_string(), format!("{DIAG_SPEC_DELTA_SCENARIO}:2")),
-        ("drop".to_string(), format!("{DIAG_DESIGN_DOC}:1")),
-        ("drop".to_string(), format!("{DIAG_PROPOSAL_MISSING_WHY}:1")),
-        ("malformed".to_string(), "2".to_string()),
-    ]
-    .into_iter()
-    .collect()
 }
 
 /// This fixture's checked expectation (s30 task 1.4): 3 well-formed
@@ -404,13 +275,6 @@ fn expected_superpowers_facts() -> BTreeSet<(String, String)> {
     .collect()
 }
 
-fn check_dialect_registered(_outcome: &PlanParseOutcome) -> Result<(), String> {
-    if plan_registry::find("openspec").is_none() {
-        return Err("the `openspec` dialect must stay registered in plan_registry for this suite to mean anything".to_string());
-    }
-    Ok(())
-}
-
 fn check_superpowers_dialect_registered(_outcome: &PlanParseOutcome) -> Result<(), String> {
     if plan_registry::find("superpowers").is_none() {
         return Err("the `superpowers` dialect must stay registered in plan_registry for this suite to mean anything".to_string());
@@ -434,9 +298,8 @@ fn check_fixture_yields_records(outcome: &PlanParseOutcome) -> Result<(), String
 }
 
 /// Diff `actual` against `expected` both ways (module doc) -- the one
-/// mutator [`check_oracle`] and [`check_superpowers_oracle`] both call,
-/// so the two dialects' oracles can never silently diverge on what
-/// "matches" means.
+/// mutator [`check_superpowers_oracle`] calls, so a later dialect's oracle
+/// cannot silently diverge on what "matches" means.
 fn diff_fact_sets(
     actual: &BTreeSet<(String, String)>,
     expected: &BTreeSet<(String, String)>,
@@ -450,10 +313,6 @@ fn diff_fact_sets(
     }
 }
 
-fn check_oracle(outcome: &PlanParseOutcome) -> Result<(), String> {
-    diff_fact_sets(&outcome_facts(outcome), &expected_facts())
-}
-
 fn check_superpowers_oracle(outcome: &PlanParseOutcome) -> Result<(), String> {
     diff_fact_sets(&outcome_facts(outcome), &expected_superpowers_facts())
 }
@@ -462,12 +321,6 @@ fn check_superpowers_oracle(outcome: &PlanParseOutcome) -> Result<(), String> {
 /// `canon_plugin::selftest::Check`).
 type Check = (&'static str, fn(&PlanParseOutcome) -> Result<(), String>);
 
-const OPENSPEC_CHECKS: &[Check] = &[
-    ("dialect-registered", check_dialect_registered),
-    ("fixture-yields-records", check_fixture_yields_records),
-    ("fact-two-sided-exact-set", check_oracle),
-];
-
 const SUPERPOWERS_CHECKS: &[Check] = &[
     ("dialect-registered", check_superpowers_dialect_registered),
     ("fixture-yields-records", check_fixture_yields_records),
@@ -475,15 +328,11 @@ const SUPERPOWERS_CHECKS: &[Check] = &[
 ];
 
 /// Run canon-ingest's plan-import fixture checks (module doc) over
-/// BOTH the openspec and superpowers fixture trees. `Ok(n)` reports how
-/// many independent checks (across both dialects) passed; `Err(_)`
+/// the superpowers fixture tree. `Ok(n)` reports how
+/// many independent checks passed; `Err(_)`
 /// carries one human-readable, dialect-prefixed line per failing check
 /// -- never panics.
 pub fn selftest() -> Result<usize, Vec<String>> {
-    let openspec_outcome = match run_fixture() {
-        Ok(outcome) => outcome,
-        Err(e) => return Err(vec![format!("openspec fixture setup: {e}")]),
-    };
     let superpowers_outcome = match run_superpowers_fixture() {
         Ok(outcome) => outcome,
         Err(e) => return Err(vec![format!("superpowers fixture setup: {e}")]),
@@ -491,12 +340,7 @@ pub fn selftest() -> Result<usize, Vec<String>> {
 
     let mut passed = 0usize;
     let mut failures = Vec::new();
-    for (name, check) in OPENSPEC_CHECKS {
-        match check(&openspec_outcome) {
-            Ok(()) => passed += 1,
-            Err(e) => failures.push(format!("openspec/{name}: {e}")),
-        }
-    }
+
     for (name, check) in SUPERPOWERS_CHECKS {
         match check(&superpowers_outcome) {
             Ok(()) => passed += 1,
@@ -522,45 +366,7 @@ mod tests {
             result.is_ok(),
             "canon-ingest plan-import selftest failed against its own fixtures: {result:?}"
         );
-        assert_eq!(
-            result.unwrap(),
-            OPENSPEC_CHECKS.len() + SUPERPOWERS_CHECKS.len()
-        );
-    }
-
-    #[test]
-    fn a_regressed_expected_fact_would_be_reported_as_missing() {
-        // Proves the two-sided oracle is actually discriminating
-        // (module doc): an EXPECTED fact this fixture's real output
-        // never produces (the real status is `in_progress`, never
-        // `completed`) must fail loud, on the MISSING side.
-        let outcome = run_fixture().expect("fixture setup");
-        let actual = outcome_facts(&outcome);
-        let bogus_expected: BTreeSet<(String, String)> =
-            std::iter::once(("change".to_string(), format!("{LIVE_CHANGE}:completed"))).collect();
-        assert!(
-            !bogus_expected
-                .difference(&actual)
-                .collect::<Vec<_>>()
-                .is_empty(),
-            "a bogus expected fact must show up as missing"
-        );
-    }
-
-    #[test]
-    fn an_unexpected_extra_fact_would_be_reported() {
-        // The EXTRA side: every actual fact beyond an empty expected
-        // set must surface, never silently pass.
-        let outcome = run_fixture().expect("fixture setup");
-        let actual = outcome_facts(&outcome);
-        let empty_expected: BTreeSet<(String, String)> = BTreeSet::new();
-        assert!(
-            !actual
-                .difference(&empty_expected)
-                .collect::<Vec<_>>()
-                .is_empty(),
-            "an empty expected set must surface every actual fact as extra"
-        );
+        assert_eq!(result.unwrap(), SUPERPOWERS_CHECKS.len());
     }
 
     #[test]
@@ -595,21 +401,6 @@ mod tests {
                 .collect::<Vec<_>>()
                 .is_empty(),
             "an empty expected set must surface every actual fact as extra"
-        );
-    }
-
-    #[test]
-    fn the_fixture_tree_is_cleaned_up_after_the_run() {
-        // ScratchDir's Drop-cleanup contract, pinned directly (module
-        // doc: "side-effect-free against this repo's own checkout").
-        let scratch = ScratchDir::new().expect("scratch dir");
-        let path = scratch.path().to_path_buf();
-        build_fixture(&path).expect("build fixture");
-        assert!(path.join("openspec/changes").is_dir());
-        drop(scratch);
-        assert!(
-            !path.exists(),
-            "ScratchDir must remove its directory on drop"
         );
     }
 

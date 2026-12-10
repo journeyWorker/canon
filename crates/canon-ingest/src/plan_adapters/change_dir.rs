@@ -44,19 +44,15 @@ pub(crate) struct ChangeDirLayout {
     /// every record, byte-stable across runs" — never a wall-clock- or
     /// run-derived value).
     pub(crate) actor: &'static str,
-    /// Whether a source root may hold its changes under
-    /// `openspec/changes/`, rather than always being the changes dir
-    /// itself.
-    pub(crate) nested: bool,
+
     /// Whether a brief carrying a `Source:` line is a pointer to an
     /// external plan's change rather than a change of its own (canon,
     /// 0.17 D3): such a directory is not discovered at all.
     pub(crate) pointer_briefs: bool,
 }
 
-
 /// Named diagnostic (design D3-style `unmapped` bookkeeping) for a
-/// change dir whose proposal.md has no `## Why` heading — the summary
+/// change dir whose brief.md has no `## Why` heading — the summary
 /// is empty rather than invented, but the drop is still visible.
 /// `pub(crate)` (not merely private) so `crate::plan_selftest`'s
 /// fixture-corpus oracle (P4 task 4.1) can assert against the SAME
@@ -147,7 +143,7 @@ pub(crate) fn locate(
     root: &Path,
     task_id: &TaskId,
 ) -> Option<PlanTaskLocation> {
-    let dir = change_dir(layout, root, &task_id.change_id());
+    let dir = change_dir(root, &task_id.change_id());
     if layout.pointer_briefs && is_pointer_brief(layout, &dir) {
         return None;
     }
@@ -200,46 +196,13 @@ pub(crate) fn flip(
     })
 }
 
-/// `<root>/openspec/changes/<change_id>` — the openspec dialect's
-/// change-dir layout (s35 D1), the SAME path `canon ingest-plans` reads
-/// and `canon tasks done` hardcoded before s35; `<root>/<change_id>` for
-/// a layout that is never nested (canon's own `.canon/changes`).
-///
-/// Resolves with the SAME preference order [`discover_change_dirs`]
-/// already uses (s37 `execution-graph-topology`): the canonical
-/// `<root>/openspec/changes/` substructure wins whenever it exists,
-/// falling back to `<root>/<change_id>` only when a changes dir was
-/// passed DIRECTLY as `root`. Before this, discovery had that fallback
-/// and this function did not, so ONE `plans.sources[].root` value was
-/// interpreted two incompatible ways by two consumers in this same
-/// module: with canon's own `root: openspec/changes` (the
-/// direct-changes-dir shape `discover_change_dirs` deliberately
-/// tolerates), `canon ingest-plans` imported fine while
-/// [`PlanWriteBack::locate_task`] resolved
-/// `openspec/changes/openspec/changes/<id>` and located NOTHING — which
-/// silently disabled `canon tasks done`, canon's only hard-block control
-/// point, for every repo using that documented shape.
-///
-/// Existence-based, canonical-first, so a fresh/empty `root` still
-/// answers with the canonical layout rather than inventing a sibling
-/// path (what [`PlanWriteBack::typed_atoms_path`]'s own contract needs:
-/// it returns a path for a file that may not exist yet).
-pub(crate) fn change_dir(layout: &ChangeDirLayout, root: &Path, change_id: &ChangeId) -> PathBuf {
-    let direct = root.join(change_id.as_str());
-    if !layout.nested {
-        return direct;
-    }
-    let canonical = root
-        .join("openspec")
-        .join("changes")
-        .join(change_id.as_str());
-    if canonical.is_dir() {
-        return canonical;
-    }
-    if direct.is_dir() {
-        return direct;
-    }
-    canonical
+/// `<root>/<change_id>` — the change dir of canon's own `.canon/changes`
+/// layout, the SAME path `canon ingest-plans` reads and `canon tasks
+/// done` flips in. Returned for a change that does not exist yet too
+/// (what [`PlanWriteBack::typed_atoms_path`]'s own contract needs: it
+/// returns a path for a file that may not exist yet).
+pub(crate) fn change_dir(root: &Path, change_id: &ChangeId) -> PathBuf {
+    root.join(change_id.as_str())
 }
 
 /// The `<n>` half of a `<change_id>#<n>` join-spine [`TaskId`] — the row
@@ -265,32 +228,19 @@ fn is_pointer_brief(layout: &ChangeDirLayout, dir: &Path) -> bool {
 }
 
 /// Find every change directory this adapter should read from `root`:
-/// for a nested layout (openspec), the immediate children of
-/// `<root>/openspec/changes/` when that substructure exists (the
-/// ordinary consumer-repo shape), otherwise the immediate children of
-/// `root` itself (a changes dir passed directly, or a fixture tree that
-/// only holds the changes substructure — mirrors `discover_task_files`'s
-/// identical fallback); for canon's own layout, always the children of
-/// `root`, less every pointer brief's directory
-/// ([`ChangeDirLayout::pointer_briefs`]).
+/// the immediate children of `root`, less every pointer brief's
+/// directory ([`ChangeDirLayout::pointer_briefs`]).
 /// Immediate children of an `archive/` subdirectory are included too
 /// (each one a legitimate archived change dir, task 2.1) — `archive`
 /// itself is never treated as a change dir. Deterministic (byte-lexical
 /// path order, `list_subdirs`'s own sort) so two passes over the same
 /// tree enumerate identically.
-pub(crate) fn discover_change_dirs(layout: &ChangeDirLayout, root: &Path) -> Vec<PathBuf> {
-    let changes_dir = root.join("openspec").join("changes");
-    let scan_root: PathBuf = if layout.nested && changes_dir.is_dir() {
-        changes_dir
-    } else {
-        root.to_path_buf()
-    };
-
-    let mut dirs: Vec<PathBuf> = list_subdirs(&scan_root)
+fn discover_change_dirs(layout: &ChangeDirLayout, root: &Path) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = list_subdirs(root)
         .into_iter()
         .filter(|p| p.file_name() != Some(OsStr::new("archive")))
         .collect();
-    dirs.extend(list_subdirs(&scan_root.join("archive")));
+    dirs.extend(list_subdirs(&root.join("archive")));
     if layout.pointer_briefs {
         dirs.retain(|dir| !is_pointer_brief(layout, dir));
     }
@@ -319,7 +269,7 @@ fn list_subdirs(dir: &Path) -> Vec<PathBuf> {
 /// (design D4: identity is the basename VERBATIM, no date-prefix
 /// stripping — this only asks "which parent held it", never touches
 /// the name itself).
-pub(crate) fn is_archived(dir: &Path) -> bool {
+fn is_archived(dir: &Path) -> bool {
     dir.parent().and_then(|p| p.file_name()) == Some(OsStr::new("archive"))
 }
 
@@ -359,40 +309,22 @@ fn parse_change_dir(
         outcome.record_malformed(relative_to_root(dir, root), "invalid-change-id-grammar");
         return;
     };
-    let proposal_path = dir.join(layout.brief);
-    let Ok(proposal_text) = fs::read_to_string(&proposal_path) else {
+    let brief_path = dir.join(layout.brief);
+    let Ok(brief_text) = fs::read_to_string(&brief_path) else {
         // Missing/unreadable brief: not a valid change.
-        // A `changes`-named directory that fails here is the EXACT
-        // root-one-level-too-high near-miss signature (s18
-        // `loud-plan-import-diagnostics` spec's "A malformed
-        // changes-directory near-miss carries an actionable root
-        // hint") — the configured `root:` most likely names THIS
-        // directory's own parent, rather than (or above)
-        // `openspec/changes` itself.
-        let dir_rel = relative_to_root(dir, root);
-        if layout.nested && basename == "changes" {
-            let parent_rel = dir
-                .parent()
-                .map_or_else(|| dir_rel.clone(), |p| relative_to_root(p, root));
-            let hint = format!(
-                "the configured `root:` may be pointing at `{parent_rel}`, this directory's parent, rather than at (or above) `openspec/changes` itself — point it at `{dir_rel}` (or a directory whose own `openspec/changes` resolves there) instead",
-            );
-            outcome.record_malformed_with_hint(dir_rel, layout.missing_brief, hint);
-        } else {
-            outcome.record_malformed(dir_rel, layout.missing_brief);
-        }
+        outcome.record_malformed(relative_to_root(dir, root), layout.missing_brief);
         return;
     };
-    let proposal_mtime = file_modified_at(&proposal_path);
+    let brief_mtime = file_modified_at(&brief_path);
 
-    let (summary, why_found) = why_summary(&proposal_text);
+    let (summary, why_found) = why_summary(&brief_text);
     if !why_found {
         outcome.record_unmapped(DIAG_PROPOSAL_MISSING_WHY);
     }
 
     let archived = is_archived(dir);
     let (tasks, done_count, open_count, change_at) =
-        parse_tasks_file(layout, dir, root, &change_id, proposal_mtime, outcome);
+        parse_tasks_file(layout, dir, root, &change_id, brief_mtime, outcome);
 
     let status = derive_status(archived, done_count, open_count);
     let envelope = Envelope::current(RecordKind::Change, change_at, actor(layout));
@@ -408,7 +340,7 @@ fn parse_change_dir(
 /// the done/open checkbox tallies D6's status derivation needs.
 /// `tasks.md` absent is a legitimate proposal-stage change (task
 /// 2.2/2.3): zero tasks, zero tallies, `Change.at` stays the
-/// proposal.md mtime alone. A present-but-unreadable `tasks.md` is
+/// brief.md mtime alone. A present-but-unreadable `tasks.md` is
 /// counted malformed (whole file skipped, never a crash) but the
 /// `Change` itself still imports with zero tasks — the directory as a
 /// whole is not thereby invalid, only its task list is unavailable.
@@ -424,19 +356,19 @@ fn parse_tasks_file(
     dir: &Path,
     root: &Path,
     change_id: &ChangeId,
-    proposal_mtime: DateTime<Utc>,
+    brief_mtime: DateTime<Utc>,
     outcome: &mut PlanParseOutcome,
 ) -> (Vec<Task>, usize, usize, DateTime<Utc>) {
     let tasks_path = dir.join("tasks.md");
     if !tasks_path.is_file() {
-        return (Vec::new(), 0, 0, proposal_mtime);
+        return (Vec::new(), 0, 0, brief_mtime);
     }
     let Ok(text) = fs::read_to_string(&tasks_path) else {
         outcome.record_malformed(relative_to_root(&tasks_path, root), "unreadable-tasks-md");
-        return (Vec::new(), 0, 0, proposal_mtime);
+        return (Vec::new(), 0, 0, brief_mtime);
     };
     let tasks_mtime = file_modified_at(&tasks_path);
-    let change_at = proposal_mtime.max(tasks_mtime);
+    let change_at = brief_mtime.max(tasks_mtime);
 
     let pending = collect_rows(&text);
     let done_count = pending.iter().filter(|p| p.row.checked).count();
@@ -521,7 +453,7 @@ fn parse_tasks_file(
 }
 
 /// One recognized `tasks.md` row plus the CONTINUATION-line prose that
-/// belongs to it (s37 `execution-graph-topology`). An openspec row's
+/// belongs to it (s37 `execution-graph-topology`). A row's
 /// dependency marker sits in its wrapped continuation lines about as
 /// often as in the row line itself — `s3-session-ingest#6.3`'s
 /// "depends on 6.2" is three lines below its own checkbox — so
@@ -569,10 +501,10 @@ fn collect_rows(text: &str) -> Vec<RowWithBody> {
     pending
 }
 
-/// The dependency-marker vocabulary the openspec corpus DEMONSTRABLY
-/// uses (s37 `execution-graph-topology`) — nothing invented for
+/// The dependency-marker vocabulary real plan corpora DEMONSTRABLY
+/// use (s37 `execution-graph-topology`) — nothing invented for
 /// canon's convenience. Every marker below is attested in
-/// `openspec/changes/**/tasks.md`; the four real in-row occurrences at
+/// real `tasks.md` files; the four real in-row occurrences at
 /// authoring time are `s3-session-ingest#6.3` ("depends on 6.2"),
 /// `s16-plugin-extensibility#2.1` ("immediately after 2.4's validation
 /// succeeds"), and `s20-plan-corpus-join#4.4`/`#4.5` ("immediately
@@ -626,7 +558,7 @@ const SECTION_SIGIL: &str = "§";
 ///
 /// Dotted NESTING is never a dependency: `6.2` does not implicitly
 /// depend on `6`. Nothing in the corpus says a parent row must land
-/// first (a parent is a grouping, and openspec's own phase preamble is
+/// first (a parent is a grouping, and a plan's own phase preamble is
 /// where real ordering is written), so inferring it would manufacture
 /// edges an author never declared.
 fn dependency_refs(text: &str) -> Vec<String> {
@@ -727,7 +659,7 @@ pub(crate) fn derive_status(archived: bool, done_count: usize, open_count: usize
     }
 }
 
-/// The change's summary: the first paragraph under proposal.md's
+/// The change's summary: the first paragraph under brief.md's
 /// `## Why` heading, or, in a PRD brief (one the shared brief reader finds
 /// sections in, [`crate::brief`]), the first paragraph of its `## Intent`
 /// section. Whitespace-normalized, plus whether the heading was found at all
@@ -735,17 +667,17 @@ pub(crate) fn derive_status(archived: bool, done_count: usize, open_count: usize
 /// never invented prose). The paragraph ends at the first blank line or the
 /// next heading, whichever comes first; leading blank lines between the
 /// heading and its first content line are skipped.
-fn why_summary(proposal_text: &str) -> (String, bool) {
-    let brief = crate::brief::parse(proposal_text);
-    // A proposal with a `## Why` heading is read as one whatever other known headings it has.
-    let has_why = proposal_text.lines().any(|line| line.trim() == "## Why");
+fn why_summary(brief_text: &str) -> (String, bool) {
+    let brief = crate::brief::parse(brief_text);
+    // A brief with a `## Why` heading is read as one whatever other known headings it has.
+    let has_why = brief_text.lines().any(|line| line.trim() == "## Why");
     if !brief.sections.is_empty() && !has_why {
         return match crate::brief::intent_summary(&brief) {
             Some(summary) => (summary, true),
             None => (String::new(), false),
         };
     }
-    let mut lines = proposal_text.lines();
+    let mut lines = brief_text.lines();
     let found = lines.by_ref().any(|line| line.trim() == "## Why");
     if !found {
         return (String::new(), false);
@@ -805,14 +737,12 @@ fn spec_delta_files(dir: &Path) -> Vec<PathBuf> {
     })
 }
 
-/// `tasks.md`/proposal.md carry no per-record timestamp of their own —
+/// `tasks.md`/brief.md carry no per-record timestamp of their own —
 /// the file's own mtime is the best available "when observed" signal
-/// (design D7; mirrors
-/// `artifact_adapters::openspec_task::file_modified_at`'s identical
-/// fallback-to-now convention, this crate's established per-adapter
-/// idiom for a source with no native timestamp field — the fallback
-/// only fires when the mtime itself is unreadable, never as the
-/// ordinary-path source of `at`).
+/// (design D7; the fallback-to-now convention is this crate's
+/// established per-adapter idiom for a source with no native timestamp
+/// field — the fallback only fires when the mtime itself is unreadable,
+/// never as the ordinary-path source of `at`).
 fn file_modified_at(path: &Path) -> DateTime<Utc> {
     let ms = fs::metadata(path)
         .and_then(|meta| meta.modified())
@@ -832,8 +762,6 @@ mod tests {
     use canon_model::ids::ScenarioId;
 
     use super::*;
-    use crate::artifact_adapter::{ArtifactAdapter, ArtifactJoinKey, ArtifactSourceConfig};
-    use crate::artifact_adapters::openspec_task::OpenspecTaskAdapter;
     use crate::plan_adapter::{PlanAdapter, PlanSourceConfig, PlanSourceHandle};
     use crate::plan_adapters::canon::CanonPlanAdapter;
 
@@ -1426,88 +1354,6 @@ mod tests {
         let first = parse_fixture();
         let second = parse_fixture();
         assert_eq!(first, second, "fixed actor + mtime-derived at + deterministic discovery order -> no wall-clock drift between runs");
-    }
-
-    // ── task_id derivation parity against the S4 verdict adapter (task 2.7) ──
-
-    #[test]
-    fn task_id_derivation_is_byte_identical_to_the_verdict_adapter_and_a_proper_subset() {
-        let plan_outcome = parse_fixture();
-
-        let verdict_adapter = OpenspecTaskAdapter;
-        let verdict_config = ArtifactSourceConfig {
-            openspec_root: Some(fixture_root()),
-            ..Default::default()
-        };
-        let verdict_source = verdict_adapter
-            .resolve_source(&verdict_config)
-            .expect("fixture root configured");
-        let verdict_outcome = verdict_adapter.parse(&verdict_source);
-
-        let plan_task_ids: BTreeSet<TaskId> = plan_outcome
-            .tasks
-            .iter()
-            .map(|t| t.task_id.clone())
-            .collect();
-        let plan_change_ids: BTreeSet<ChangeId> = plan_outcome
-            .changes
-            .iter()
-            .map(|c| c.change_id.clone())
-            .collect();
-        let all_verdict_task_ids: BTreeSet<TaskId> = verdict_outcome
-            .events
-            .iter()
-            .filter_map(|event| match &event.join_key {
-                ArtifactJoinKey::Task(task_id) => Some(task_id.clone()),
-                _ => None,
-            })
-            .collect();
-
-        // The parity claim is about rows BOTH adapters read under the
-        // SAME successfully-imported change dir. `missing-brief-change`
-        // is a dir the verdict adapter still reads (it has no
-        // proposal.md requirement at all) but the plan adapter skips
-        // whole (task 2.2) — so it is deliberately excluded here, and
-        // separately asserted below to prove that exclusion is real,
-        // not silently vacuous.
-        let verdict_task_ids: BTreeSet<TaskId> = all_verdict_task_ids
-            .iter()
-            .filter(|task_id| plan_change_ids.contains(&task_id.change_id()))
-            .cloned()
-            .collect();
-
-        assert!(
-            !verdict_task_ids.is_empty(),
-            "the fixture must actually exercise the verdict adapter's event path"
-        );
-        for task_id in &verdict_task_ids {
-            assert!(
-                plan_task_ids.contains(task_id),
-                "task_id {task_id:?} the verdict adapter emitted an event for must be byte-identical to one the plan adapter emits"
-            );
-        }
-        assert!(
-            verdict_task_ids.is_subset(&plan_task_ids) && verdict_task_ids != plan_task_ids,
-            "the verdict adapter's emitted task_id set must be a PROPER subset — the plan side also emits untouched-open rows (e.g. add-widget#1.5) the verdict adapter skips via NotApplicable"
-        );
-        assert!(
-            plan_task_ids.contains(&TaskId::parse("add-widget#1.5").unwrap()),
-            "the untouched-open row is plan-only, proving the subset is proper"
-        );
-        assert!(
-            !verdict_task_ids.contains(&TaskId::parse("add-widget#1.5").unwrap()),
-            "the verdict adapter never emits an event for an untouched-open row"
-        );
-
-        let missing_brief_task_id = TaskId::parse("missing-brief-change#1.1").unwrap();
-        assert!(
-            all_verdict_task_ids.contains(&missing_brief_task_id),
-            "sanity: the verdict adapter has no brief.md requirement, so it DOES read missing-brief-change/tasks.md"
-        );
-        assert!(
-            !plan_task_ids.contains(&missing_brief_task_id),
-            "the plan adapter never emits this task_id — its whole change dir was skipped malformed for lacking brief.md"
-        );
     }
 
     #[test]

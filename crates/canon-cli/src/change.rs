@@ -12,8 +12,7 @@
 //! # Provenance
 //! A change this command writes is canon's by construction: it lives
 //! under `.canon/changes/`, and its `Change`/`Task` records carry the
-//! actor `canon-plan-import-canon`, which no external plan's records do
-//! (an openspec change's carry `canon-plan-import-openspec`).
+//! actor `canon-plan-import-canon`, which no external plan's records do.
 //!
 //! # What a failure leaves behind
 //! The files are staged in a private directory under `.canon/` and

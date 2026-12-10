@@ -44,8 +44,7 @@
 //! is approved, and the `verifying → shipped` guard of `canon subjects
 //! move` and `canon evidence add` refuse on the same call, so status
 //! and the guards cannot disagree. A subject whose newest change has a
-//! brief to answer (its `.canon/changes/<change>/brief.md`, or an
-//! external openspec `proposal.md` while that canon file does not exist)
+//! brief to answer (its `.canon/changes/<change>/brief.md`)
 //! and no `Approved:` line in the canon `brief.md` (the brief is
 //! enforced) gets the one `human` step status ever emits once `canon briefs
 //! check` has no blocker left for it (0.22 D4); while it has some, the
@@ -1001,13 +1000,6 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
     let subjects = latest_subjects(&ctx);
     let spec_roots = load_spec_roots(&repo.join("canon.yaml")).unwrap_or_default();
     let roots: Vec<ProjectId> = spec_roots.iter().map(|r| r.id.clone()).collect();
-    let plan_roots: Vec<PathBuf> = match crate::brief::plan_roots(repo) {
-        Ok(roots) => roots,
-        Err(e) => {
-            warnings.push(Warning::new("CONFIG_UNREADABLE", format!("canon.yaml's `plans:` section cannot be read ({e}), so no brief reads as approved; `canon init-check` names the problem")));
-            Vec::new()
-        }
-    };
     let derived = Derived {
         code_tree: crate::reverify::CodeTreeMemo::lazy(),
         flow_changes: crate::brief_check::FlowChangesIndex::lazy(),
@@ -1033,7 +1025,7 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
     }
     let mut summaries: Vec<(&Subject, SubjectSummary)> = subjects
         .iter()
-        .map(|s| (*s, summarize(&ctx, &joins, repo, &plan_roots, &derived, s)))
+        .map(|s| (*s, summarize(&ctx, &joins, repo, &derived, s)))
         .collect();
     if !derived.unreadable.borrow().is_empty() {
         let names: Vec<String> = derived.unreadable.borrow().iter().cloned().collect();
@@ -1535,7 +1527,6 @@ fn summarize(
     ctx: &GateContext,
     joins: &Joins,
     repo: &Path,
-    plan_roots: &[PathBuf],
     derived: &Derived,
     subject: &Subject,
 ) -> SubjectSummary {
@@ -1583,9 +1574,7 @@ fn summarize(
     // The subject answers for its tagged, approved and chore changes (0.31);
     // a pending draft is shown, never judged.
     let governing = crate::brief::governing(repo, ctx, &derived.flow_changes, subject, &changes);
-    let one = |change: &ChangeId| {
-        brief_with_findings(repo, plan_roots, subject, std::slice::from_ref(change))
-    };
+    let one = |change: &ChangeId| brief_with_findings(repo, subject, std::slice::from_ref(change));
     let mut briefs: Vec<BriefStatus> = governing
         .governed
         .iter()
@@ -1614,18 +1603,11 @@ fn summarize(
     }
     // No governing change: the newest adopted change awaits its first approval.
     briefs.extend(if changes.is_empty() {
-        crate::brief::brief_of(repo, plan_roots, subject, &[])
+        crate::brief::brief_of(repo, subject, &[])
     } else {
         governing.awaiting.as_ref().and_then(one)
     });
-    let held = crate::brief::held_scenarios(
-        repo,
-        plan_roots,
-        ctx,
-        &derived.flow_changes,
-        subject,
-        &briefs,
-    );
+    let held = crate::brief::held_scenarios(repo, ctx, &derived.flow_changes, subject, &briefs);
     for (brief, held) in briefs.iter_mut().zip(held) {
         brief.held_scenarios = (held > 0).then_some(held);
     }
@@ -1785,11 +1767,10 @@ fn flow_steps(
 /// does not exist yet.
 fn brief_with_findings(
     repo: &Path,
-    plan_roots: &[PathBuf],
     subject: &Subject,
     changes: &[ChangeId],
 ) -> Option<BriefStatus> {
-    let mut brief = crate::brief::brief_of(repo, plan_roots, subject, changes)?;
+    let mut brief = crate::brief::brief_of(repo, subject, changes)?;
     if let (true, Some(change)) = (brief.brief_exists, changes.last()) {
         let building = matches!(
             subject.status,

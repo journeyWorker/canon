@@ -1,5 +1,5 @@
-//! Read-time overlay projection (s16 P3, `openspec/changes/
-//! s16-plugin-extensibility/`, tasks.md 3.1-3.2, design.md D3,
+//! Read-time overlay projection (s16 P3, the s16-plugin-extensibility
+//! change, tasks.md 3.1-3.2, design.md D3,
 //! `plugin-overlay-projection` spec): [`project_overlay`] -- the PURE,
 //! in-memory JOIN of a core `Scenario` slice against a scanned overlay
 //! record slice, keyed by `(ProjectId, ScenarioId)`.

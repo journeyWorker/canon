@@ -102,7 +102,7 @@ pub(crate) const STORAGE_BLOCK: &str = "storage:\n  mode: local\n  attachments: 
 /// create` writes canon's own changes under
 /// [`canon_model::paths::CHANGES_DIR`], which every plan reader reads
 /// with no entry, so `plans.sources` lists only external plans canon
-/// reads, shown as commented openspec and superpowers examples.
+/// reads, shown as a commented superpowers example.
 fn skeleton_yaml() -> String {
     let mut out = String::new();
     out.push_str("# canon.yaml -- scaffolded by `canon init` (s19 canon-init-scaffold).\n");
@@ -124,13 +124,8 @@ fn skeleton_yaml() -> String {
     out.push_str("  # canon's own changes live in .canon/changes/<slug>/ (`canon changes\n");
     out.push_str("  # create` writes brief.md there); every reader reads them\n");
     out.push_str("  # with no entry here. `sources` lists external plans you prepare,\n");
-    out.push_str("  # which canon only reads: it never writes into them, except that\n");
-    out.push_str("  # `canon tasks done` flips a task's checkbox in their tasks.md.\n");
+    out.push_str("  # which canon only reads and never writes into.\n");
     out.push_str("  # Their briefs and approvals live in .canon/changes/<change>/brief.md.\n");
-    out.push_str(
-        "  #   - dialect: openspec      # openspec/changes/<change>/proposal.md + tasks.md\n",
-    );
-    out.push_str("  #     root: .\n");
     out.push_str("  #   - dialect: superpowers   # writing-plans documents\n");
     out.push_str("  #     root: docs/superpowers/plans\n");
     out.push_str("  sources: []\n");
@@ -276,7 +271,7 @@ Roles: if you were spawned as one (planner, implementer, reviewer, orchestrator)
 The loop:
 
 1. Brief: for a new subject or a scope change, write the PRD brief in the change's `.canon/changes/<slug>/brief.md` (intent, outcome, user flow `F1`, `F2`, …, step detail, acceptance, questions and assumptions, out of scope), in the `language:` of `canon.yaml` (unset: the request's language, with \"which language?\" in the questions). Run `canon briefs check` until it has no blockers, then show it to the human in that language with `canon briefs get <slug> --body` (their own view, never retyped) and ask with the harness question tool (`ask` in omp, `AskUserQuestion` in Claude Code, otherwise in the chat): build and attest nothing for that scope until the human answers. The approval is never assumed, even when the human said they cannot answer until you show it. Only an explicit approval counts; a question or a condition is a revision request, and no answer records nothing. One human answer approves the brief and the policy; record it in one call: `canon briefs approve <slug> --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest <slug>=<the digest shown>` (or the human runs the call themselves, or approves on `canon dashboard`); never unset your role (`env -u CANON_ROLE`, no `--as`) to run it yourself. Never approve without a human answer. The one exception is a repository whose `.canon/policy.yaml` holds a `delegation:` grant for your role: once another session's independent `canon reviews brief` of the brief as it stands now ended in `approve` and no `blocker` finding is open, approve with `canon briefs approve <slug> --delegated`; a reviewer records its P0 and P1 findings as `blocker`. A brief edited after its approval needs a new answer.
-2. Subject: `canon subjects create`, then `canon changes create` for the change (`--change-kind chore` for a refactor, dependency, build, CI or infra change that alters no behavior: short brief, no scenarios, the suite run again with `canon evidence add-all`, then one change-level review with `canon reviews change <slug>`; behavior-changing work is never a chore); it writes the brief skeleton `.canon/changes/<slug>/brief.md`. A change from an external plan (an openspec `proposal.md`) gets its brief there too: a `brief.md` whose `Source: <path>` line points at the plan; canon never edits the plan.
+2. Subject: `canon subjects create`, then `canon changes create` for the change (`--change-kind chore` for a refactor, dependency, build, CI or infra change that alters no behavior: short brief, no scenarios, the suite run again with `canon evidence add-all`, then one change-level review with `canon reviews change <slug>`; behavior-changing work is never a chore); it writes the brief skeleton `.canon/changes/<slug>/brief.md`. A change from an external plan (a superpowers plan document) gets its brief there too: a `brief.md` whose `Source: <path>` line points at the plan; canon never edits the plan.
 3. Scenarios: `canon scenarios create --flow <F-id>`, one per behavior of a flow step, failure paths included (`--case failure`).
 4. Units: split the work; one actor id and session per unit.
 5. Implement: tests named by scenario id.

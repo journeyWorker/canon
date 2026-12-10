@@ -8,7 +8,7 @@ use std::path::PathBuf;
 pub enum IngestCommand {
     /// Import review/divergence/task/handoff records and derive verdicts
     Records(IngestRecordsArgs),
-    /// Import plans as Change/Task records: canon's own .canon/changes, then the configured external sources (openspec, superpowers)
+    /// Import plans as Change/Task records: canon's own .canon/changes, then the configured external sources (superpowers)
     Plans(IngestPlansArgs),
 }
 

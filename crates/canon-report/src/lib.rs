@@ -1,6 +1,6 @@
 //! `canon-report`: the generated-never-edited markdown status report
 //! over S2's `canon-store` DuckDB view layer (S9 part1, design D1/D2 —
-//! `openspec/changes/s9-unified-surface/design.md`), plus S9 part2's
+//! the s9-unified-surface design), plus S9 part2's
 //! `--snapshot` Parquet export ([`snapshot::snapshot`],
 //! [`manifest::Manifest`], design D3). `packages/dashboard` and the
 //! `canon-cli` `canon report` arm are the REMAINING part2 surfaces —

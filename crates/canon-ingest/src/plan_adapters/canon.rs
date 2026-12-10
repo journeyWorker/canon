@@ -1,12 +1,11 @@
 //! The `PlanAdapter` for canon's own plan source, `.canon/changes/`
 //! (0.17 D2): one `<slug>/` directory per change, holding `brief.md`
-//! (the openspec proposal's sections; the human's `Approved:` line
-//! lives there) and `tasks.md` (the openspec row grammar). `canon changes
-//! create` writes it, and every plan reader reads it with no `plans:`
-//! entry ([`crate::plan_registry::native`]).
+//! (the brief's sections; the human's `Approved:` line lives there) and
+//! `tasks.md` (the task-row grammar). `canon changes create` writes it,
+//! and every plan reader reads it with no `plans:` entry
+//! ([`crate::plan_registry::native`]).
 //!
-//! The change-dir grammar is the openspec dialect's
-//! ([`super::change_dir::ChangeDirLayout`]), with three differences: the
+//! The change-dir grammar is the engine's ([`super::change_dir`]): the
 //! brief is `brief.md`, the source root is always the changes dir
 //! itself, and a `brief.md` carrying a `Source: <path>` line is not a
 //! change. That file is the canon brief of a change imported from an
@@ -35,7 +34,6 @@ const CANON_LAYOUT: ChangeDirLayout = ChangeDirLayout {
     brief: "brief.md",
     missing_brief: "missing-brief-md",
     actor: "canon-plan-import-canon",
-    nested: false,
     pointer_briefs: true,
 };
 
@@ -71,8 +69,7 @@ impl PlanAdapter for CanonPlanAdapter {
     }
 }
 
-/// `canon tasks done` flips a row of `.canon/changes/<change>/tasks.md`
-/// exactly as it flips an openspec `tasks.md` row.
+/// `canon tasks done` flips a row of `.canon/changes/<change>/tasks.md`.
 impl PlanWriteBack for CanonPlanAdapter {
     fn locate_task(&self, root: &Path, task_id: &TaskId) -> Option<PlanTaskLocation> {
         change_dir::locate(&CANON_LAYOUT, root, task_id)
@@ -88,7 +85,7 @@ impl PlanWriteBack for CanonPlanAdapter {
     }
 
     fn typed_atoms_path(&self, root: &Path, change_id: &ChangeId) -> Option<PathBuf> {
-        Some(change_dir::change_dir(&CANON_LAYOUT, root, change_id).join("tasks.vocab.yaml"))
+        Some(change_dir::change_dir(root, change_id).join("tasks.vocab.yaml"))
     }
 }
 
@@ -99,10 +96,6 @@ mod tests {
     use canon_model::records::{ChangeStatus, TaskStatus};
 
     use super::*;
-
-    fn id(s: &str) -> ChangeId {
-        ChangeId::parse(s).expect("valid change id")
-    }
 
     fn write(root: &Path, rel: &str, text: &str) {
         let path = root.join(rel);
@@ -155,7 +148,7 @@ mod tests {
     #[test]
     fn a_pointer_brief_is_not_a_change_and_locates_no_task() {
         let tmp = tempfile::tempdir().unwrap();
-        write(tmp.path(), "ext-change/brief.md", "# Brief\n\nSource: openspec/changes/ext-change/proposal.md\n\nApproved: ana 2026-10-12 — \"go\"\n");
+        write(tmp.path(), "ext-change/brief.md", "# Brief\n\nSource: docs/superpowers/plans/ext-change.md\n\nApproved: ana 2026-10-12 — \"go\"\n");
         write(tmp.path(), "ext-change/tasks.md", "- [ ] 1 Stray row\n");
         write(
             tmp.path(),
@@ -189,26 +182,6 @@ mod tests {
         assert!(outcome.changes.is_empty());
         assert_eq!(outcome.malformed[0].reason, "missing-brief-md");
         assert_eq!(outcome.malformed[0].path, "half");
-    }
-
-    #[test]
-    fn the_root_is_the_changes_dir_even_when_it_holds_openspec_changes() {
-        let tmp = tempfile::tempdir().unwrap();
-        write(
-            tmp.path(),
-            "openspec/changes/x/proposal.md",
-            "## Why\n\nx\n",
-        );
-        write(tmp.path(), "mine/brief.md", "## Why\n\nmine\n");
-        let outcome = CanonPlanAdapter.parse_change(
-            &PlanSourceHandle::Path(tmp.path().to_path_buf()),
-            &id("mine"),
-        );
-        assert_eq!(outcome.changes.len(), 1);
-        assert_eq!(
-            change_dir::change_dir(&CANON_LAYOUT, tmp.path(), &id("x")),
-            tmp.path().join("x")
-        );
     }
 
     #[test]

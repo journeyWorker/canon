@@ -10,7 +10,7 @@
 //! only the parse + the typed, validated result.
 //!
 //! **S7 task 3.2 reconciliation**: the design doc's own text
-//! (`openspec/changes/s7-reward-statistical-promotion/design.md`
+//! (the s7-reward-statistical-promotion design
 //! decision 3) says `promotion.<role>.mode: crn | occurrence` lives in
 //! `policy.yaml` — this module puts it in `canon.yaml`'s `learn:`
 //! section instead ([`LearnConfig::promotion`]). `policy.yaml` is

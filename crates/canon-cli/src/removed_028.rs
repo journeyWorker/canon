@@ -25,6 +25,9 @@ pub enum Kind {
     /// A file of the repository canon reads (0.51): `old` and `new` are paths; `canon migrate` moves it, and every command
     /// that opens it refuses the old path (`STORAGE_MIGRATION_REQUIRED`).
     File,
+    /// A value an option or a `canon.yaml` key took (0.54): `old` is the value, `scope` names where it was a value, and `new` is
+    /// [`NONE`] when nothing replaces it. The refusal is made where the value is read, never by the clap tree.
+    Value,
 }
 
 /// One removed spelling and its replacement.
@@ -58,6 +61,10 @@ pub const V38: &str = "0.38.0";
 pub const V49: &str = "0.49.0";
 /// The release that renamed the progress database (`canon-0-51-remote-mode`, F9).
 pub const V51: &str = "0.51.0";
+/// The release that removed the `openspec` plan dialect (`canon-0-54-openspec-end`).
+pub const V54: &str = "0.54.0";
+/// The plan dialect 0.54 removed: the `old` of its [`Kind::Value`] row, refused in `canon.yaml` and in `canon ingest-plans --dialect`.
+pub const PLAN_DIALECT: &str = "openspec";
 /// The decision of the 0.49 rows.
 const ATIP2: &str = "an operation of atip/2 (canon-0-49-atip-2)";
 
@@ -91,8 +98,10 @@ pub const fn releases(since: &str) -> (&'static str, &'static str) {
         ("0.37", "0.38")
     } else if is(since, V49) {
         ("0.48.1", "0.49.0")
-    } else {
+    } else if is(since, V51) {
         ("0.50.0", "0.51.0")
+    } else {
+        ("0.53.0", "0.54.0")
     }
 }
 
@@ -396,6 +405,17 @@ pub const ROWS: &[Row] = &[
     option49("--timeout", &["gate install-hooks"], "--hook-timeout", ""),
     option49("--round", &["findings close"], "findings close", "the finding is one operand, `<change>_<round>_<seq>`"),
     option49("--seq", &["findings close"], "findings close", "the finding is one operand, `<change>_<round>_<seq>`"),
+    // ── 0.54: a plan dialect ──
+    Row {
+        kind: Kind::Value,
+        old: PLAN_DIALECT,
+        scope: &["ingest-plans --dialect", "canon.yaml plans.sources[].dialect"],
+        new: NONE,
+        note: "keep the directory as history and remove the source",
+        rule: "the end of OpenSpec support (canon-0-54-openspec-end)",
+        since: V54,
+        operand: false,
+    },
     // ── 0.51: the progress database's name ──
     Row {
         kind: Kind::File,
@@ -429,9 +449,9 @@ mod tests {
         for row in ROWS {
             assert!(!row.old.is_empty() && !row.new.is_empty(), "{row:?}");
             assert_eq!(
-                row.kind == Kind::Option,
+                matches!(row.kind, Kind::Option | Kind::Value),
                 !row.scope.is_empty(),
-                "an option row names its commands, a command row none: {row:?}"
+                "an option or value row names where it applied, a command row none: {row:?}"
             );
             assert!(row.old != row.new || row.kind == Kind::Option, "{row:?}");
         }

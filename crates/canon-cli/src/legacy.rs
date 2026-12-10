@@ -223,7 +223,7 @@ fn line_uses_removed(line: &str) -> bool {
                     .any(|scope| line.contains(&format!("canon {scope}")))
                     && words().any(|word| word == row.old)
             }
-            Kind::Bare | Kind::File => false,
+            Kind::Bare | Kind::File | Kind::Value => false,
         })
 }
 
