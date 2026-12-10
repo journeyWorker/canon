@@ -217,7 +217,7 @@ mod tests {
     }
 
     #[test]
-    fn promote_writes_a_role_scoped_git_tier_file_with_active_front_matter() {
+    fn learn_promotion_02_promote_writes_a_role_scoped_git_tier_file_with_active_front_matter() {
         let learn = tempdir().unwrap();
         let git = tempdir().unwrap();
         let store = ParquetStrategyStore::open(learn.path().join("strategies"));

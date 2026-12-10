@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 description = "canon's closed, versioned artifact-family types (S1): envelope, the fourteen record kinds, the join-spine key newtypes, evidence-integrity validation, and generated JSON-schema + join-spine doc output."
 
 [lib]

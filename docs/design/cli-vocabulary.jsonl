@@ -1,0 +1,138 @@
+{"id": "actor", "valueName": "ACTOR_ID", "concept": "the actor a record is attributed to"}
+{"id": "after", "valueName": "TIMESTAMP", "concept": "lower time bound, inclusive"}
+{"id": "all", "concept": "mode: every record from the cursor on, or every item"}
+{"id": "all-scenarios", "concept": "mode: every scenario that has evidence"}
+{"id": "approval", "valueName": "FILE", "concept": "approval document with the detached signature"}
+{"id": "approval-at", "valueName": "TIMESTAMP", "concept": "when the approval was given"}
+{"id": "approval-role", "valueName": "ROLE", "concept": "role the approval was given in"}
+{"id": "approver", "valueName": "NAME", "concept": "the human who approved"}
+{"id": "area", "valueName": "NAME", "concept": "spec area segment"}
+{"id": "artifact", "valueName": "PATH", "concept": "file bound to a record by its sha256"}
+{"id": "as", "valueName": "ROLE", "concept": "the role the invoker acts as"}
+{"id": "as-of", "valueName": "TIMESTAMP", "concept": "point in time a deferral's expiry is judged at"}
+{"id": "audit-result", "valueName": "RESULT", "concept": "outcome of an external audit"}
+{"id": "backup", "valueName": "DIR", "concept": "with migrate-revert: the backup directory to restore"}
+{"id": "before", "valueName": "TIMESTAMP", "concept": "upper time bound, exclusive"}
+{"id": "body", "concept": "mode: print the brief file as it is, then its digest"}
+{"id": "case", "valueName": "NAME", "concept": "case tag of a scenario"}
+{"id": "change", "valueName": "CHANGE_ID", "concept": "change"}
+{"id": "change-kind", "valueName": "CHANGE_KIND", "concept": "kind of a change"}
+{"id": "check", "concept": "mode: verify only and write nothing"}
+{"id": "class", "valueName": "CLASS", "concept": "evidence class"}
+{"id": "command", "valueName": "TEXT", "concept": "command line a hook runs"}
+{"id": "command-result", "valueName": "TEXT", "concept": "captured output backing a summary"}
+{"id": "commit", "concept": "mode: act on the previewed plan"}
+{"id": "contradicting-trajectory", "valueName": "TRAJECTORY_ID", "concept": "trajectory that contradicts a strategy"}
+{"id": "cursor", "valueName": "CURSOR", "concept": "paging position"}
+{"id": "delegated", "concept": "mode: approve under the policy's delegation, not a human's answer"}
+{"id": "detail", "valueName": "TEXT", "concept": "free-text detail of a record"}
+{"id": "dialect", "valueName": "NAME", "concept": "plan dialect"}
+{"id": "digest", "valueName": "DIGEST", "concept": "the digest of a brief the human was shown or a reviewer read, as <change>=<sha256:digest>"}
+{"id": "disposition", "valueName": "DISPOSITION", "concept": "what became of a finding"}
+{"id": "domain", "valueName": "NAME", "concept": "subject domain"}
+{"id": "dry-run", "concept": "mode: validate fully and write nothing"}
+{"id": "error", "valueName": "CODE", "concept": "error code to explain"}
+{"id": "errors", "concept": "mode: list every error code"}
+{"id": "evaluation", "valueName": "FILE", "concept": "evaluation bundle"}
+{"id": "evaluator", "valueName": "EVALUATOR_ID", "concept": "external evaluator"}
+{"id": "evaluator-digest", "valueName": "DIGEST", "concept": "digest of the external evaluator"}
+{"id": "evaluator-version", "valueName": "TEXT", "concept": "version of the external evaluator"}
+{"id": "event", "valueName": "NAME", "concept": "hook event"}
+{"id": "expand", "valueName": "N", "concept": "hops from a hit out to the neighbors listed with it"}
+{"id": "expiry", "valueName": "TIMESTAMP", "concept": "when a deferral or acceptance lapses"}
+{"id": "feature", "valueName": "FILE", "concept": "feature file"}
+{"id": "fields", "valueName": "FIELDS", "concept": "comma list of top-level report fields"}
+{"id": "file-ref", "valueName": "TEXT", "concept": "place in the tree a finding points at"}
+{"id": "flow", "valueName": "FLOW_ID", "concept": "flow of the original spec"}
+{"id": "for-role", "valueName": "ROLE", "concept": "role the retrieved guidance is for"}
+{"id": "from-ci", "concept": "mode: record the batch as a CI run, from the CI environment"}
+{"id": "full", "concept": "mode: re-hash every blob"}
+{"id": "harness", "valueName": "NAME", "concept": "a harness the canon skill is installed for (repeatable, one per name: init and skills)"}
+{"id": "hash", "valueName": "HASH", "concept": "regime hash segment"}
+{"id": "history", "concept": "mode: every version of a record"}
+{"id": "include-sensitive", "concept": "mode: include sensitive records"}
+{"id": "input", "valueName": "JSON|FILE|-", "concept": "the leaf's arguments as one JSON document"}
+{"id": "interval-secs", "valueName": "N", "concept": "seconds between polls"}
+{"id": "introduced-rev", "valueName": "REV", "concept": "commit that introduced a defect"}
+{"id": "introduced-unknown", "concept": "mode: the introducing commit is not known"}
+{"id": "json", "concept": "mode: print the enveloped document"}
+{"id": "keep-days", "valueName": "N", "concept": "keep the blobs the records of the last N days bind"}
+{"id": "kind", "valueName": "KIND", "concept": "record kind"}
+{"id": "lane", "valueName": "NAME", "concept": "lane tag of a scenario"}
+{"id": "language", "valueName": "TAG", "concept": "language of generated prose"}
+{"id": "limit", "valueName": "N", "concept": "page size or result cap"}
+{"id": "manifest", "valueName": "FILE", "concept": "input manifest"}
+{"id": "matcher", "valueName": "TEXT", "concept": "hook matcher"}
+{"id": "max-artifact-mib", "valueName": "N", "concept": "size cap of one bound artifact in MiB"}
+{"id": "model", "valueName": "NAME", "concept": "declared model"}
+{"id": "no-agents-md", "concept": "mode: leave AGENTS.md alone"}
+{"id": "no-harness", "concept": "mode: choose no harness for the canon skill"}
+{"id": "no-policy", "concept": "mode: write no starter policy"}
+{"id": "no-promote", "concept": "mode: keep a staged record staged"}
+{"id": "note", "valueName": "TEXT", "concept": "free-text note on a record"}
+{"id": "open", "concept": "mode: only open findings"}
+{"id": "original-spec-ref", "valueName": "TEXT", "concept": "reference to the original spec"}
+{"id": "output", "valueName": "FILE", "concept": "file to write instead of stdout"}
+{"id": "override-reason", "valueName": "TEXT", "concept": "reason for proceeding although refused"}
+{"id": "owner-role", "valueName": "ROLE", "concept": "role that owns a strategy"}
+{"id": "parent-run", "valueName": "RUN_ID", "concept": "run a run descends from"}
+{"id": "plan-digest", "valueName": "PLAN_DIGEST", "concept": "digest of the previewed plan"}
+{"id": "plan-source", "valueName": "DIR", "concept": "plan source root"}
+{"id": "plugin", "valueName": "PLUGIN_ID", "concept": "plugin"}
+{"id": "policy", "valueName": "LEVEL", "concept": "policy level"}
+{"id": "port", "valueName": "N", "concept": "local port"}
+{"id": "project", "valueName": "PROJECT_ID", "concept": "spec root a record belongs to"}
+{"id": "promote", "concept": "mode: promote the record staged in this run"}
+{"id": "prompt-bundle", "valueName": "NAME@VERSION", "concept": "prompt bundle version"}
+{"id": "provider", "valueName": "NAME", "concept": "declared provider"}
+{"id": "reason", "valueName": "TEXT", "concept": "why a record or refusal waiver exists"}
+{"id": "ref", "valueName": "TEXT", "concept": "what the evidence refers to"}
+{"id": "regime", "valueName": "KEY", "concept": "full regime key"}
+{"id": "relayed-via", "valueName": "NAME", "concept": "the question tool an agent asked the human with, when it records their answer"}
+{"id": "release", "concept": "mode: release-scoped trust check"}
+{"id": "repo", "valueName": "DIR", "concept": "repository to act on"}
+{"id": "repo-name", "valueName": "NAME", "concept": "repository segment of a regime key"}
+{"id": "report", "valueName": "FORMAT:PATH", "concept": "test report in a named format"}
+{"id": "report-case", "valueName": "NAME", "concept": "case of a test report"}
+{"id": "resolution-rev", "valueName": "REV", "concept": "commit that resolved a finding"}
+{"id": "response", "valueName": "FILE", "concept": "adapter response document"}
+{"id": "rev", "valueName": "REV", "concept": "commit a record is about"}
+{"id": "revert", "concept": "mode: undo the last committed migrate (preview, then --commit --plan-digest)"}
+{"id": "review", "valueName": "REVIEW_ID", "concept": "the review a finding came out of"}
+{"id": "review-outcome", "valueName": "REVIEW_OUTCOME", "concept": "outcome of a review"}
+{"id": "reviewer-harness", "valueName": "NAME", "concept": "reviewer's harness"}
+{"id": "reviewer-model", "valueName": "NAME", "concept": "reviewer's model"}
+{"id": "reviewer-provider", "valueName": "NAME", "concept": "reviewer's provider"}
+{"id": "role", "valueName": "ROLE", "concept": "role a record is attributed to (open slug; an unknown role warns with the closest known one)"}
+{"id": "role-segment", "valueName": "NAME", "concept": "role segment of a regime key"}
+{"id": "round", "valueName": "N", "concept": "review round"}
+{"id": "run", "valueName": "RUN_ID", "concept": "dispatch run"}
+{"id": "run-outcome", "valueName": "RUN_OUTCOME", "concept": "how a dispatch run ended"}
+{"id": "scenario", "valueName": "SCENARIO_ID", "concept": "scenario"}
+{"id": "schemas", "concept": "mode: print the JSON Schemas a command's refs reach"}
+{"id": "seq", "valueName": "N", "concept": "sequence number within a round"}
+{"id": "session", "valueName": "SESSION_ID", "concept": "agent session"}
+{"id": "severity", "valueName": "SEVERITY", "concept": "severity of a finding"}
+{"id": "signature-file", "valueName": "FILE", "concept": "detached signature"}
+{"id": "since", "valueName": "TIMESTAMP", "concept": "records at or after a time"}
+{"id": "skill", "valueName": "SKILL_ID", "concept": "skill"}
+{"id": "skill-digest", "valueName": "DIGEST", "concept": "digest of a skill"}
+{"id": "skills-source", "valueName": "DIR", "concept": "directory the skills are read from"}
+{"id": "snapshot", "valueName": "DIR", "concept": "dashboard snapshot directory"}
+{"id": "spec-root", "valueName": "DIR", "concept": "spec root directory"}
+{"id": "state", "valueName": "STATE", "concept": "state of a divergence"}
+{"id": "status", "valueName": "STATUS", "concept": "status field of a record"}
+{"id": "subject", "valueName": "SUBJECT_ID", "concept": "subject"}
+{"id": "suite", "valueName": "NAME", "concept": "selftest suite"}
+{"id": "summary", "valueName": "TEXT", "concept": "one-line summary of a record"}
+{"id": "surface-ref", "valueName": "PATH_OR_EFFECT", "concept": "risk surface a scenario binds"}
+{"id": "task", "valueName": "TASK_ID", "concept": "task"}
+{"id": "timeout", "valueName": "N", "concept": "hook timeout in seconds"}
+{"id": "title", "valueName": "TEXT", "concept": "title of an authored unit"}
+{"id": "to", "valueName": "STATE", "concept": "state a subject moves to"}
+{"id": "tracking", "valueName": "TEXT", "concept": "where an accepted gap is tracked"}
+{"id": "upstream-ref", "valueName": "TEXT", "concept": "upstream provenance reference"}
+{"id": "verdict", "valueName": "VERDICT", "concept": "verdict of a piece of evidence"}
+{"id": "warning", "valueName": "CODE", "concept": "warning code to explain"}
+{"id": "warnings", "concept": "mode: list every warning code"}
+{"id": "watch", "concept": "mode: keep polling"}

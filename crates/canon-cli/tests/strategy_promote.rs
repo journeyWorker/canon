@@ -171,7 +171,7 @@ fn write_approved_bundle(repo: &Path, candidate: &StrategyItem, private_key: &Pa
 /// appears carrying the strategy and both digests, and the warm-tier
 /// lifecycle flips to active.
 #[test]
-fn promote_materializes_a_seeded_strategy_as_a_git_tier_file() {
+fn learn_promotion_01_promote_materializes_a_seeded_strategy_as_a_git_tier_file() {
     let dir = tempfile::tempdir().unwrap();
     let private_key = pin_approval_signer(dir.path());
     let store = ParquetStrategyStore::open(dir.path().join(".canon").join("learn").join("strategies"));
@@ -221,7 +221,7 @@ fn listing(root: &Path) -> Vec<(std::path::PathBuf, u64)> {
 }
 
 #[test]
-fn dry_run_previews_without_writing_the_git_tier_file() {
+fn learn_promotion_03_dry_run_previews_without_writing_the_git_tier_file() {
     let dir = tempfile::tempdir().unwrap();
     let private_key = pin_approval_signer(dir.path());
     let store = ParquetStrategyStore::open(dir.path().join(".canon").join("learn").join("strategies"));
@@ -262,7 +262,7 @@ fn an_unknown_strategy_id_fails_loud() {
 }
 
 #[test]
-fn an_unproven_strategy_is_blocked_by_the_promotion_gate() {
+fn learn_promotion_04_an_unproven_strategy_is_blocked_by_the_promotion_gate() {
     let dir = tempfile::tempdir().unwrap();
     let id = seed_strategy(dir.path(), "unproven insight");
     // No trajectories at all: zero corroborating successes.
@@ -280,7 +280,7 @@ fn an_unproven_strategy_is_blocked_by_the_promotion_gate() {
 /// sample neither corroborates nor contradicts, so a wall of them must
 /// still be a refusal — not an accidental promotion.
 #[test]
-fn pending_trajectories_never_corroborate_a_promotion() {
+fn learn_promotion_05_pending_trajectories_never_corroborate_a_promotion() {
     let dir = tempfile::tempdir().unwrap();
     let id = seed_strategy(dir.path(), "distilled from unresolved trajectories");
     seed_trajectories(dir.path(), 8, VerdictOutcome::Pending);
@@ -295,7 +295,7 @@ fn pending_trajectories_never_corroborate_a_promotion() {
 /// later contradiction resets the corroboration streak, so five
 /// successes followed by one failure is not a promotion.
 #[test]
-fn a_later_contradiction_resets_the_streak_and_blocks() {
+fn learn_promotion_06_a_later_contradiction_resets_the_streak_and_blocks() {
     let dir = tempfile::tempdir().unwrap();
     let id = seed_strategy(dir.path(), "contradicted insight");
     seed_proven_regime(dir.path());

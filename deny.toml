@@ -1,0 +1,51 @@
+# DEP-1: cargo-deny floor, started from the rust-dev-guide reference `deny.toml`. CI runs `cargo deny --locked check` (DEP-2, test.yml job `deny`).
+# The license list, exceptions and allowed git sources are each repo's decision.
+
+[graph]
+all-features = false
+
+[advisories]
+# cargo-deny 0.22 narrowed the default scope of `unmaintained` to `workspace`; keep transitive dependencies checked.
+unmaintained = "all"
+# RustSec advisories fail the check. An ignored one needs its id and a reason:
+#   ignore = [{ id = "RUSTSEC-YYYY-NNNN", reason = "why it does not apply, and until when" }]
+ignore = [
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained and all versions are affected, so no upgrade clears it. It reaches canon through arrow and parquet (canon-learn, canon-report); the advisory is about maintenance, not a known vulnerability. Drop this entry when arrow and parquet move off chrono or chrono is maintained again." },
+  { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml is unmaintained (archived upstream) and reaches canon only through serde_yaml 0.9, which is itself deprecated; the advisory is about maintenance, not a known vulnerability. Drop this entry when canon moves its YAML reading off serde_yaml." },
+]
+
+[licenses]
+confidence-threshold = 0.9
+allow = [
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+]
+# One crate's extra license, never a repo-wide widening.
+exceptions = [
+  { crate = "borrow-or-share", allow = ["MIT-0"] },
+  { crate = "foldhash", allow = ["Zlib"] },
+  { crate = "zlib-rs", allow = ["Zlib"] },
+  { crate = "tiny-keccak", allow = ["CC0-1.0"] },
+  { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
+]
+
+[licenses.private]
+# Unpublished workspace crates (publish = false) are not license-checked.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Workspace crates depend on each other by path.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# allow-git = ["https://github.com/<owner>/<repo>"]
+allow-git = []

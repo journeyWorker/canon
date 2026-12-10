@@ -16,10 +16,11 @@ members = [
 ]
 
 [workspace.package]
-version = "0.52.1"
+version = "0.52.2"
 edition = "2021"
 rust-version = "1.100.0"
 license = "MIT"
+publish = false
 
 [workspace.dependencies]
 # The atip/2 contract crate from crates.io. The checker is its pre-built npm package, pinned in `tools/atip-check/`.
