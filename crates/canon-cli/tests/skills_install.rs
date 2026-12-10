@@ -1344,3 +1344,35 @@ fn skills_install_64_doctor_reports_a_missing_gitignore_line_with_the_fix() {
     let out = String::from_utf8_lossy(&doctor.stdout);
     assert!(out.contains("status: healthy") && !out.contains("gitignore:"), "{out}");
 }
+
+/// skills.install.66: the names `canon skills list` gives are `canon` and each reference, and `canon skills get` of any other name exits 2 with `ok: false` and `SKILL_NOT_FOUND`, naming the guide ids it would have taken; every listed name is served.
+#[test]
+fn skills_install_66_skills_get_refuses_a_name_that_is_not_a_built_in_guide() {
+    let tmp = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| hermetic::canon().args(args).arg("--json").current_dir(tmp.path()).output().unwrap();
+
+    let list = run(&["skills", "list"]);
+    assert_eq!(list.status.code(), Some(0), "{}", String::from_utf8_lossy(&list.stdout));
+    let listed: Vec<String> = stdout_json(&list)["data"]["items"].as_array().unwrap().iter().map(|item| item["id"].as_str().unwrap().to_string()).collect();
+    let guides: Vec<String> = canon_cli::guide::names().iter().map(ToString::to_string).collect();
+    assert_eq!(listed, guides, "the list names `canon`, then each reference");
+    assert_eq!(listed[0], "canon");
+    assert!(listed.len() > 1, "the guide has references: {listed:?}");
+
+    for name in &listed {
+        let served = run(&["skills", "get", name]);
+        assert_eq!(served.status.code(), Some(0), "`{name}` is a guide: {}", String::from_utf8_lossy(&served.stdout));
+        assert_eq!(stdout_json(&served)["ok"], true, "`{name}`");
+    }
+
+    let others: Vec<String> = ["nosuch-xyz", "Canon", "role_implementer"].iter().map(ToString::to_string).chain(listed.iter().map(|name| format!("{name}x"))).collect();
+    for other in &others {
+        let refused = run(&["skills", "get", other]);
+        assert_eq!(refused.status.code(), Some(2), "`{other}`: {}", String::from_utf8_lossy(&refused.stdout));
+        let document = stdout_json(&refused);
+        assert_eq!(document["ok"], false, "`{other}`: {document}");
+        assert_eq!(document["error"]["code"], "SKILL_NOT_FOUND", "`{other}`: {document}");
+        let expected: Vec<String> = document["error"]["expected"].as_array().unwrap().iter().map(|name| name.as_str().unwrap().to_string()).collect();
+        assert_eq!(expected, guides, "`{other}`: the refusal names the guides");
+    }
+}
