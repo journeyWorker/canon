@@ -27,9 +27,9 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::context::resolve_repo_root;
 use crate::json_out::Report;
 use crate::safety::{path_digest, Effect, Mode, Plan, Preview, Reads};
-use crate::context::resolve_repo_root;
 
 /// One compaction pass over `repo`'s ledger: every archived kind's
 /// outcome, in kind order. `Err` is the refusal or failure to report.
@@ -50,7 +50,12 @@ fn compact_ctx(ctx: canon_gate::GateCtx, dry_run: bool) -> Result<Vec<KindCompac
         // The kind is read first (a preview of its own): a failure there came before this kind moved anything.
         let scanned = match tier.compact_kind(kind, true) {
             Ok(report) => report,
-            Err(e) => return Err(compact_stop(crate::read_cause::repo_error(e.to_string()), moved)),
+            Err(e) => {
+                return Err(compact_stop(
+                    crate::read_cause::repo_error(e.to_string()),
+                    moved,
+                ))
+            }
         };
         if dry_run {
             kinds.push(scanned);
@@ -63,15 +68,32 @@ fn compact_ctx(ctx: canon_gate::GateCtx, dry_run: bool) -> Result<Vec<KindCompac
             }
             Err(e) => {
                 // The move failed: versions of this kind already moved when a recount finds fewer left than the scan did.
-                let left = tier.compact_kind(kind, true).map(|report| report.superseded).ok();
-                let partial = if left.is_some_and(|left| left < scanned.superseded) { moved + 1 } else { moved };
-                return Err(compact_stop(crate::cli_error::failed("WRITE_FAILED", e.to_string()).hint(atip::Hint::text(MOVE_HINT)), partial));
+                let left = tier
+                    .compact_kind(kind, true)
+                    .map(|report| report.superseded)
+                    .ok();
+                let partial = if left.is_some_and(|left| left < scanned.superseded) {
+                    moved + 1
+                } else {
+                    moved
+                };
+                return Err(compact_stop(
+                    crate::cli_error::failed("WRITE_FAILED", e.to_string())
+                        .hint(atip::Hint::text(MOVE_HINT)),
+                    partial,
+                ));
             }
         }
     }
     // `ledger-compact-after-move` (a debug build's test seam, `incomplete::injected_stop`): the compaction stops once the versions are moved.
-    match crate::incomplete::injected_stop("ledger-compact-after-move").filter(|_| !dry_run && moved > 0) {
-        Some(stop) => Err(compact_stop(crate::cli_error::failed("WRITE_FAILED", stop.to_string()).hint(atip::Hint::text(MOVE_HINT)), moved)),
+    match crate::incomplete::injected_stop("ledger-compact-after-move")
+        .filter(|_| !dry_run && moved > 0)
+    {
+        Some(stop) => Err(compact_stop(
+            crate::cli_error::failed("WRITE_FAILED", stop.to_string())
+                .hint(atip::Hint::text(MOVE_HINT)),
+            moved,
+        )),
         None => Ok(kinds),
     }
 }
@@ -100,7 +122,12 @@ fn kib(bytes: u64) -> String {
 /// The archive's path relative to `repo`, for messages.
 fn archive_label(repo: &Path) -> String {
     let ctx = GateCtx::from_repo(repo);
-    canon_store::archive::archive_root_of(&ctx.ledger_root).map_or_default(|root| root.strip_prefix(repo).unwrap_or(&root).display().to_string())
+    canon_store::archive::archive_root_of(&ctx.ledger_root).map_or_default(|root| {
+        root.strip_prefix(repo)
+            .unwrap_or(&root)
+            .display()
+            .to_string()
+    })
 }
 
 /// One kind's row in a compaction report.
@@ -143,7 +170,17 @@ impl Report for LedgerCompactReport {
 fn report(repo: &Path, kinds: &[KindCompaction], plan: Preview) -> LedgerCompactReport {
     LedgerCompactReport {
         archive: archive_label(repo),
-        kinds: kinds.iter().map(|k| LedgerKindRow { kind: k.kind.as_str(), files: k.files, live: k.live, superseded: k.superseded, moved: k.moved, bytes: k.bytes }).collect(),
+        kinds: kinds
+            .iter()
+            .map(|k| LedgerKindRow {
+                kind: k.kind.as_str(),
+                files: k.files,
+                live: k.live,
+                superseded: k.superseded,
+                moved: k.moved,
+                bytes: k.bytes,
+            })
+            .collect(),
         files: kinds.iter().map(|k| k.files).sum(),
         live: kinds.iter().map(|k| k.live).sum(),
         superseded: kinds.iter().map(|k| k.superseded).sum(),
@@ -158,8 +195,26 @@ fn effects(repo: &Path, kinds: &[KindCompaction]) -> Vec<Effect> {
     let ctx = GateCtx::from_repo(repo);
     let archive = canon_store::archive::archive_root_of(&ctx.ledger_root);
     let (ledger, archive) = (Some(ctx.ledger_root), archive);
-    let label = |root: &Option<std::path::PathBuf>, path: &Path| root.as_ref().map_or_else(|| path.display().to_string(), |root| root.join(path).strip_prefix(repo).map_or_else(|_| root.join(path), Path::to_path_buf).display().to_string());
-    kinds.iter().flat_map(|k| k.paths.iter()).map(|path| Effect::path("move", label(&ledger, path)).detail(format!("to {}", label(&archive, path)))).collect()
+    let label = |root: &Option<std::path::PathBuf>, path: &Path| {
+        root.as_ref().map_or_else(
+            || path.display().to_string(),
+            |root| {
+                root.join(path)
+                    .strip_prefix(repo)
+                    .map_or_else(|_| root.join(path), Path::to_path_buf)
+                    .display()
+                    .to_string()
+            },
+        )
+    };
+    kinds
+        .iter()
+        .flat_map(|k| k.paths.iter())
+        .map(|path| {
+            Effect::path("move", label(&ledger, path))
+                .detail(format!("to {}", label(&archive, path)))
+        })
+        .collect()
 }
 
 /// What a migration's compaction step would move, as plan effects; none when
@@ -176,10 +231,19 @@ pub fn lines(repo: &Path, dry_run: bool, kinds: &[KindCompaction]) -> Vec<String
     for k in kinds.iter().filter(|k| k.superseded > 0) {
         let verb = if dry_run { "would move" } else { "moved" };
         let n = if dry_run { k.superseded } else { k.moved };
-        out.push(format!("  {:<16} {verb} {n} of {} file(s) ({}); {} stay", k.kind.as_str(), k.files, kib(k.bytes), k.live));
+        out.push(format!(
+            "  {:<16} {verb} {n} of {} file(s) ({}); {} stay",
+            k.kind.as_str(),
+            k.files,
+            kib(k.bytes),
+            k.live
+        ));
     }
     if superseded == 0 {
-        out.push("canon ledger compact: nothing to move; the ledger already holds one file per key".to_string());
+        out.push(
+            "canon ledger compact: nothing to move; the ledger already holds one file per key"
+                .to_string(),
+        );
     } else if dry_run {
         out.push(format!("canon ledger compact: {superseded} superseded version(s) would move to {archive}; nothing written"));
     } else {
@@ -217,7 +281,12 @@ pub fn run_compact(repo: &crate::cli::RepoArgs, mode: &Mode, json: bool) -> u8 {
     };
     if !commit {
         let report = report(&repo_dir, &preview, plan.preview());
-        plan.finish_preview("ledger compact", "the plan only lists what would move; moving takes its planDigest", json, &report);
+        plan.finish_preview(
+            "ledger compact",
+            "the plan only lists what would move; moving takes its planDigest",
+            json,
+            &report,
+        );
         return 0;
     }
     // Superseded versions move out of the ledger's `kind=` directories into the archive's: each must take the change before the first move. A pass with nothing to move writes nothing and is not refused.
@@ -227,7 +296,12 @@ pub fn run_compact(repo: &crate::cli::RepoArgs, mode: &Mode, json: bool) -> u8 {
         let mut targets: Vec<PathBuf> = Vec::new();
         for path in preview.iter().flat_map(|kind| &kind.paths) {
             for root in std::iter::once(&ctx.ledger_root).chain(archive.as_ref()) {
-                if let Some(directory) = root.join(path).parent().map(Path::to_path_buf).filter(|directory| !targets.contains(directory)) {
+                if let Some(directory) = root
+                    .join(path)
+                    .parent()
+                    .map(Path::to_path_buf)
+                    .filter(|directory| !targets.contains(directory))
+                {
                     targets.push(directory);
                 }
             }
@@ -253,7 +327,10 @@ pub fn run_compact(repo: &crate::cli::RepoArgs, mode: &Mode, json: bool) -> u8 {
         crate::say!(json, "{line}");
     }
     if json {
-        crate::json_out::data("ledger compact", &report(&repo_dir, &kinds, plan.committed()));
+        crate::json_out::data(
+            "ledger compact",
+            &report(&repo_dir, &kinds, plan.committed()),
+        );
     }
     0
 }

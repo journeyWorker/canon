@@ -55,10 +55,12 @@ use canon_model::ids::{ChangeId, TaskId};
 use canon_model::records::{Change, Task, TaskStatus};
 use chrono::{DateTime, TimeZone, Utc};
 
-use crate::task_rows;
-use crate::plan_writeback::{FlipDocOutcome, PlanTaskLocation, PlanWriteBack, WriteBackError};
-use crate::plan_adapter::{PlanAdapter, PlanParseOutcome, PlanSourceConfig, PlanSourceHandle, resolve_path_source};
+use crate::plan_adapter::{
+    resolve_path_source, PlanAdapter, PlanParseOutcome, PlanSourceConfig, PlanSourceHandle,
+};
 use crate::plan_adapters::openspec::derive_status;
+use crate::plan_writeback::{FlipDocOutcome, PlanTaskLocation, PlanWriteBack, WriteBackError};
+use crate::task_rows;
 
 /// The fixed, per-dialect unattributed actor every `Change`/`Task`
 /// this adapter emits carries (design D7, s17 D7's identical
@@ -163,14 +165,23 @@ impl PlanWriteBack for SuperpowersPlanAdapter {
                 continue;
             };
             if cid == task_id.change_id() {
-                return Some(PlanTaskLocation { document_path: file });
+                return Some(PlanTaskLocation {
+                    document_path: file,
+                });
             }
         }
         None
     }
 
-    fn flip_task(&self, _document: &str, _task_id: &TaskId, _evidence_note: &str) -> Result<FlipDocOutcome, WriteBackError> {
-        Err(WriteBackError::Unsupported { dialect: "superpowers" })
+    fn flip_task(
+        &self,
+        _document: &str,
+        _task_id: &TaskId,
+        _evidence_note: &str,
+    ) -> Result<FlipDocOutcome, WriteBackError> {
+        Err(WriteBackError::Unsupported {
+            dialect: "superpowers",
+        })
     }
 
     fn typed_atoms_path(&self, _root: &Path, _change_id: &ChangeId) -> Option<PathBuf> {
@@ -194,7 +205,11 @@ fn actor() -> Actor {
 /// passes over the same tree enumerate identically.
 fn discover_plan_files(root: &Path) -> Vec<PathBuf> {
     let plans_dir = root.join("docs").join("superpowers").join("plans");
-    let scan_root: PathBuf = if plans_dir.is_dir() { plans_dir } else { root.to_path_buf() };
+    let scan_root: PathBuf = if plans_dir.is_dir() {
+        plans_dir
+    } else {
+        root.to_path_buf()
+    };
     list_md_files(&scan_root)
 }
 
@@ -223,7 +238,10 @@ fn list_md_files(dir: &Path) -> Vec<PathBuf> {
 /// verbatim on the (should-be-unreachable) failure case is a
 /// defensive never-panic, never the ordinary path.
 fn relative_to_root(path: &Path, root: &Path) -> String {
-    path.strip_prefix(root).unwrap_or(path).display().to_string()
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .display()
+        .to_string()
 }
 
 /// Lowercase `stem`, collapse each `[^a-z0-9]+` run to one `-`, trim
@@ -258,7 +276,10 @@ fn slugify(stem: &str) -> String {
 /// wins; absent entirely, the caller falls back to the (unslugged)
 /// filename stem.
 fn h1_title(text: &str) -> Option<String> {
-    text.lines().map(str::trim).find_map(|line| line.strip_prefix("# ").map(|title| title.trim().to_string()))
+    text.lines().map(str::trim).find_map(|line| {
+        line.strip_prefix("# ")
+            .map(|title| title.trim().to_string())
+    })
 }
 
 /// One `**Goal:**` header line's remainder, whitespace-normalized
@@ -280,7 +301,10 @@ fn task_heading(line: &str) -> Option<(&str, String)> {
     let rest = line.strip_prefix("### Task ")?;
     let colon = rest.find(':')?;
     let n_token = rest[..colon].trim();
-    let name = rest[colon + 1..].split_whitespace().collect::<Vec<_>>().join(" ");
+    let name = rest[colon + 1..]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     Some((n_token, name))
 }
 
@@ -335,7 +359,9 @@ const TASK_KEYWORDS: [&str; 2] = ["task", "tasks"];
 /// `- [`), so the two recognizers can never claim the same line.
 fn consumes_line(line: &str) -> Option<&str> {
     let trimmed = line.trim();
-    let rest = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* "))?;
+    let rest = trimmed
+        .strip_prefix("- ")
+        .or_else(|| trimmed.strip_prefix("* "))?;
     let len = CONSUMES_LABEL.len();
     // `is_char_boundary` is false past the end AND mid-character, so
     // this one guard covers both (the bullet text is arbitrary prose).
@@ -372,7 +398,10 @@ fn consumes_refs(text: &str) -> Vec<String> {
     let mut refs: Vec<String> = Vec::new();
     let mut i = 0usize;
     while i < bytes.len() {
-        let Some(keyword_len) = task_rows::word_start_boundary(bytes, i).then(|| task_rows::word_at(bytes, i, &TASK_KEYWORDS)).flatten() else {
+        let Some(keyword_len) = task_rows::word_start_boundary(bytes, i)
+            .then(|| task_rows::word_at(bytes, i, &TASK_KEYWORDS))
+            .flatten()
+        else {
             i += 1;
             continue;
         };
@@ -397,7 +426,8 @@ const MAX_RANGE_SPAN: u32 = 64;
 fn scan_task_ref_list(bytes: &[u8], start: usize, refs: &mut Vec<String>) -> Option<usize> {
     let mut end = scan_one_task_ref(bytes, task_rows::skip_ws(bytes, start), refs)?;
     while let Some(after_sep) = task_rows::list_separator(bytes, end) {
-        let Some(next) = scan_one_task_ref(bytes, task_rows::skip_ws(bytes, after_sep), refs) else {
+        let Some(next) = scan_one_task_ref(bytes, task_rows::skip_ws(bytes, after_sep), refs)
+        else {
             break;
         };
         end = next;
@@ -444,7 +474,9 @@ fn range_dash(bytes: &[u8], i: usize) -> Option<usize> {
     if bytes.get(i) == Some(&b'-') {
         return Some(i + 1);
     }
-    bytes[i..].starts_with(EN_DASH.as_bytes()).then_some(i + EN_DASH.len())
+    bytes[i..]
+        .starts_with(EN_DASH.as_bytes())
+        .then_some(i + EN_DASH.len())
 }
 
 /// The en dash (`–`, 3 bytes in UTF-8) — a constant rather than a byte
@@ -496,7 +528,13 @@ fn scan_plan_doc(text: &str) -> (Option<String>, bool, Vec<AttemptedSection>) {
             }
             if let Some((n_token, name)) = task_heading(trimmed) {
                 has_task_heading_shape = true;
-                current = Some(AttemptedSection { n_token: n_token.to_string(), name, done: 0, open: 0, consumes: None });
+                current = Some(AttemptedSection {
+                    n_token: n_token.to_string(),
+                    name,
+                    done: 0,
+                    open: 0,
+                    consumes: None,
+                });
             }
             continue;
         }
@@ -580,18 +618,28 @@ fn parse_plan_doc(path: &Path, root: &Path, outcome: &mut PlanParseOutcome) {
             // Invalid `<n>` (design D3): named malformed, and the
             // section's checkboxes belong to NO task -- excluded from
             // both Task emission and the Change-level tally below.
-            outcome.record_malformed(format!("{}#{}", relative_to_root(path, root), section.n_token), "invalid-task-number");
+            outcome.record_malformed(
+                format!("{}#{}", relative_to_root(path, root), section.n_token),
+                "invalid-task-number",
+            );
             continue;
         };
         if !seen_numbers.insert(section.n_token.clone()) {
             // Duplicate `Task N` heading (design D3): first wins, this
             // later one is named malformed and its checkboxes are
             // likewise excluded from the tally.
-            outcome.record_malformed(format!("{}#{}", relative_to_root(path, root), section.n_token), "duplicate-task-number");
+            outcome.record_malformed(
+                format!("{}#{}", relative_to_root(path, root), section.n_token),
+                "duplicate-task-number",
+            );
             continue;
         }
 
-        let status = if section.done > 0 && section.open == 0 { TaskStatus::Done } else { TaskStatus::Open };
+        let status = if section.done > 0 && section.open == 0 {
+            TaskStatus::Done
+        } else {
+            TaskStatus::Open
+        };
         match status {
             TaskStatus::Done => done_count += 1,
             TaskStatus::Open => open_count += 1,
@@ -605,13 +653,21 @@ fn parse_plan_doc(path: &Path, root: &Path, outcome: &mut PlanParseOutcome) {
 
     for (idx, consumes) in pending_deps {
         let task_id = tasks[idx].task_id.clone();
-        let (depends_on, unresolvable) = task_rows::resolve_declared_deps(&change_id, &task_id, &consumes_refs(&consumes), &seen_numbers);
+        let (depends_on, unresolvable) = task_rows::resolve_declared_deps(
+            &change_id,
+            &task_id,
+            &consumes_refs(&consumes),
+            &seen_numbers,
+        );
         for _ in &unresolvable {
             // One Consumes reference naming no section this document has
             // — dropped, counted against THIS section's task_id, never
             // an import failure (s37: the expression is prose, so a
             // mis-read candidate must fail soft and stay visible).
-            outcome.record_unmapped(&format!("{DIAG_UNRESOLVABLE_TASK_DEP}:{}", task_id.as_str()));
+            outcome.record_unmapped(&format!(
+                "{DIAG_UNRESOLVABLE_TASK_DEP}:{}",
+                task_id.as_str()
+            ));
         }
         tasks[idx].depends_on = depends_on;
     }
@@ -620,7 +676,9 @@ fn parse_plan_doc(path: &Path, root: &Path, outcome: &mut PlanParseOutcome) {
     // verbatim with the openspec dialect, `archived: false` always.
     let status = derive_status(false, done_count, open_count);
     let envelope = Envelope::current(RecordKind::Change, at, actor());
-    outcome.changes.push(Change::new(envelope, change_id, title, summary, status));
+    outcome
+        .changes
+        .push(Change::new(envelope, change_id, title, summary, status));
     outcome.tasks.extend(tasks);
 }
 
@@ -634,8 +692,14 @@ fn file_modified_at(path: &Path) -> DateTime<Utc> {
     let ms = fs::metadata(path)
         .and_then(|meta| meta.modified())
         .ok()
-        .and_then(|time| time.duration_since(std::time::SystemTime::UNIX_EPOCH).ok()).map_or_else(|| Utc::now().timestamp_millis(), |duration| i64::try_from(duration.as_millis()).expect("epoch millis fit in i64"));
-    Utc.timestamp_millis_opt(ms).single().unwrap_or_else(Utc::now)
+        .and_then(|time| time.duration_since(std::time::SystemTime::UNIX_EPOCH).ok())
+        .map_or_else(
+            || Utc::now().timestamp_millis(),
+            |duration| i64::try_from(duration.as_millis()).expect("epoch millis fit in i64"),
+        );
+    Utc.timestamp_millis_opt(ms)
+        .single()
+        .unwrap_or_else(Utc::now)
 }
 
 #[cfg(test)]
@@ -652,8 +716,12 @@ mod tests {
 
     fn parse_root(root: &Path) -> PlanParseOutcome {
         let adapter = SuperpowersPlanAdapter;
-        let config = PlanSourceConfig { root: Some(root.to_path_buf()) };
-        let handle = adapter.resolve_source(&config).expect("configured root resolves");
+        let config = PlanSourceConfig {
+            root: Some(root.to_path_buf()),
+        };
+        let handle = adapter
+            .resolve_source(&config)
+            .expect("configured root resolves");
         adapter.parse(&handle)
     }
 
@@ -669,11 +737,19 @@ mod tests {
     }
 
     fn find_change<'a>(outcome: &'a PlanParseOutcome, change_id: &str) -> &'a Change {
-        outcome.changes.iter().find(|c| c.change_id.as_str() == change_id).unwrap_or_else(|| panic!("{change_id} not found"))
+        outcome
+            .changes
+            .iter()
+            .find(|c| c.change_id.as_str() == change_id)
+            .unwrap_or_else(|| panic!("{change_id} not found"))
     }
 
     fn find_task<'a>(outcome: &'a PlanParseOutcome, task_id: &str) -> &'a Task {
-        outcome.tasks.iter().find(|t| t.task_id.as_str() == task_id).unwrap_or_else(|| panic!("{task_id} not found"))
+        outcome
+            .tasks
+            .iter()
+            .find(|t| t.task_id.as_str() == task_id)
+            .unwrap_or_else(|| panic!("{task_id} not found"))
     }
 
     #[test]
@@ -683,7 +759,9 @@ mod tests {
 
     #[test]
     fn resolve_source_is_none_when_unconfigured() {
-        assert!(SuperpowersPlanAdapter.resolve_source(&PlanSourceConfig::default()).is_none());
+        assert!(SuperpowersPlanAdapter
+            .resolve_source(&PlanSourceConfig::default())
+            .is_none());
     }
 
     /// Spec `A writing-plans-shaped doc becomes a Change keyed by its
@@ -703,7 +781,10 @@ mod tests {
         let change = find_change(&outcome, "2026-07-14-website-design");
         assert_eq!(change.summary, "Build the project website.");
         assert_eq!(change.title, "Website Implementation Plan");
-        assert_eq!(change.envelope.actor, Actor::new_unattributed("canon-plan-import-superpowers"));
+        assert_eq!(
+            change.envelope.actor,
+            Actor::new_unattributed("canon-plan-import-superpowers")
+        );
     }
 
     /// Spec `A Goal-less plan imports with an empty summary and a named
@@ -711,11 +792,18 @@ mod tests {
     #[test]
     fn a_goal_less_plan_imports_with_an_empty_summary_and_a_named_diagnostic() {
         let tmp = tempfile::tempdir().unwrap();
-        write_plan(tmp.path(), "2026-07-14-no-goal.md", "# No Goal Plan\n\n### Task 1: Adapter\n- [ ] step one\n");
+        write_plan(
+            tmp.path(),
+            "2026-07-14-no-goal.md",
+            "# No Goal Plan\n\n### Task 1: Adapter\n- [ ] step one\n",
+        );
 
         let outcome = parse_root(tmp.path());
         let change = find_change(&outcome, "2026-07-14-no-goal");
-        assert_eq!(change.summary, "", "never invented prose when the Goal line is absent");
+        assert_eq!(
+            change.summary, "",
+            "never invented prose when the Goal line is absent"
+        );
         assert_eq!(outcome.unmapped.get(DIAG_GOAL_MISSING), Some(&1));
     }
 
@@ -736,9 +824,21 @@ mod tests {
         );
 
         let outcome = parse_root(tmp.path());
-        assert_eq!(find_task(&outcome, "2026-07-14-status-matrix#1").status, TaskStatus::Done, "all-checked -> Done");
-        assert_eq!(find_task(&outcome, "2026-07-14-status-matrix#2").status, TaskStatus::Open, "mixed -> Open");
-        assert_eq!(find_task(&outcome, "2026-07-14-status-matrix#3").status, TaskStatus::Open, "zero checkboxes -> Open, never Done");
+        assert_eq!(
+            find_task(&outcome, "2026-07-14-status-matrix#1").status,
+            TaskStatus::Done,
+            "all-checked -> Done"
+        );
+        assert_eq!(
+            find_task(&outcome, "2026-07-14-status-matrix#2").status,
+            TaskStatus::Open,
+            "mixed -> Open"
+        );
+        assert_eq!(
+            find_task(&outcome, "2026-07-14-status-matrix#3").status,
+            TaskStatus::Open,
+            "zero checkboxes -> Open, never Done"
+        );
         assert_eq!(
             find_change(&outcome, "2026-07-14-status-matrix").status,
             ChangeStatus::InProgress,
@@ -762,9 +862,25 @@ mod tests {
         let outcome = parse_root(tmp.path());
         let task = find_task(&outcome, "2026-07-14-dup-task#1");
         assert_eq!(task.title, "First", "the FIRST section wins, verbatim");
-        assert_eq!(task.status, TaskStatus::Done, "the first section's own tally, untouched by the duplicate");
-        assert_eq!(outcome.tasks.iter().filter(|t| t.task_id.as_str() == "2026-07-14-dup-task#1").count(), 1, "never a second Task for the same task_id");
-        let entry = outcome.malformed.iter().find(|e| e.reason == "duplicate-task-number").expect("the later heading must be named malformed");
+        assert_eq!(
+            task.status,
+            TaskStatus::Done,
+            "the first section's own tally, untouched by the duplicate"
+        );
+        assert_eq!(
+            outcome
+                .tasks
+                .iter()
+                .filter(|t| t.task_id.as_str() == "2026-07-14-dup-task#1")
+                .count(),
+            1,
+            "never a second Task for the same task_id"
+        );
+        let entry = outcome
+            .malformed
+            .iter()
+            .find(|e| e.reason == "duplicate-task-number")
+            .expect("the later heading must be named malformed");
         assert!(entry.path.ends_with("#1"), "path: {}", entry.path);
     }
 
@@ -780,13 +896,24 @@ mod tests {
         );
 
         let outcome = parse_root(tmp.path());
-        assert!(outcome.tasks.is_empty(), "a non-numeric heading never emits a Task");
-        let entry = outcome.malformed.iter().find(|e| e.reason == "invalid-task-number").expect("must be named malformed");
+        assert!(
+            outcome.tasks.is_empty(),
+            "a non-numeric heading never emits a Task"
+        );
+        let entry = outcome
+            .malformed
+            .iter()
+            .find(|e| e.reason == "invalid-task-number")
+            .expect("must be named malformed");
         assert!(entry.path.ends_with("#one"), "path: {}", entry.path);
         // The Change itself still imports -- one malformed heading
         // does not sink the whole document (design D3/D6).
         let change = find_change(&outcome, "2026-07-14-bad-number");
-        assert_eq!(change.status, ChangeStatus::Proposed, "the invalid section contributes to NEITHER the done nor open tally");
+        assert_eq!(
+            change.status,
+            ChangeStatus::Proposed,
+            "the invalid section contributes to NEITHER the done nor open tally"
+        );
     }
 
     /// Spec `A stray README in the plans dir is named, not imported`.
@@ -802,7 +929,10 @@ mod tests {
 
         let outcome = parse_root(tmp.path());
         assert_eq!(outcome.changes.len(), 1, "exactly one Change imports");
-        assert_eq!(find_change(&outcome, "2026-07-14-real-plan").summary, "A real plan doc.");
+        assert_eq!(
+            find_change(&outcome, "2026-07-14-real-plan").summary,
+            "A real plan doc."
+        );
         assert_eq!(outcome.unmapped.get(DIAG_NOT_A_PLAN_DOC), Some(&1));
     }
 
@@ -810,8 +940,13 @@ mod tests {
     /// yield zero records without error".
     #[test]
     fn an_absent_root_yields_zero_records_without_error() {
-        let source = PlanSourceHandle::Path(PathBuf::from("/tmp/definitely-does-not-exist-s30-superpowers"));
-        assert_eq!(SuperpowersPlanAdapter.parse(&source), PlanParseOutcome::empty());
+        let source = PlanSourceHandle::Path(PathBuf::from(
+            "/tmp/definitely-does-not-exist-s30-superpowers",
+        ));
+        assert_eq!(
+            SuperpowersPlanAdapter.parse(&source),
+            PlanParseOutcome::empty()
+        );
     }
 
     /// Spec `The task join key is byte-identical to the S4 verdict
@@ -827,7 +962,10 @@ mod tests {
         let task = find_task(&outcome, "join-key-parity#3");
         let change_id = ChangeId::parse("join-key-parity").unwrap();
         let expected = task_rows::task_id_for(&change_id, "3").expect("3 is a valid task number");
-        assert_eq!(task.task_id, expected, "one derivation, no second grammar (design D3)");
+        assert_eq!(
+            task.task_id, expected,
+            "one derivation, no second grammar (design D3)"
+        );
     }
 
     #[test]
@@ -837,7 +975,11 @@ mod tests {
         // though the path is an ordinary readable file -- exercises
         // the `unreadable-file` malformed path without touching real
         // filesystem permissions.
-        fs::write(tmp.path().join("not-utf8.md"), [0x2d, 0x20, 0xff, 0xfe, 0x00]).unwrap();
+        fs::write(
+            tmp.path().join("not-utf8.md"),
+            [0x2d, 0x20, 0xff, 0xfe, 0x00],
+        )
+        .unwrap();
 
         let outcome = parse_root(tmp.path());
         assert!(outcome.changes.is_empty());
@@ -852,7 +994,11 @@ mod tests {
 
         let outcome = parse_root(tmp.path());
         assert!(outcome.changes.is_empty());
-        let entry = outcome.malformed.iter().find(|e| e.reason == "invalid-change-id-slug").expect("must be named malformed");
+        let entry = outcome
+            .malformed
+            .iter()
+            .find(|e| e.reason == "invalid-change-id-slug")
+            .expect("must be named malformed");
         assert!(entry.path.ends_with("!!!.md"), "path: {}", entry.path);
     }
 
@@ -871,17 +1017,30 @@ mod tests {
         // A decoy at root level must NOT be discovered once the nested
         // substructure exists (mirrors the openspec dialect's own
         // shape-tolerance discipline).
-        write_plan(tmp.path(), "2026-07-14-decoy.md", "# Decoy\n\n**Goal:** Never discovered.\n");
+        write_plan(
+            tmp.path(),
+            "2026-07-14-decoy.md",
+            "# Decoy\n\n**Goal:** Never discovered.\n",
+        );
 
         let outcome = parse_root(tmp.path());
-        assert!(outcome.changes.iter().any(|c| c.change_id.as_str() == "2026-07-14-nested"));
-        assert!(outcome.changes.iter().all(|c| c.change_id.as_str() != "2026-07-14-decoy"));
+        assert!(outcome
+            .changes
+            .iter()
+            .any(|c| c.change_id.as_str() == "2026-07-14-nested"));
+        assert!(outcome
+            .changes
+            .iter()
+            .all(|c| c.change_id.as_str() != "2026-07-14-decoy"));
     }
 
     // ── `- Consumes:` -> Task.depends_on (s37 execution-graph-topology) ──
 
     fn dep_ids(task: &Task) -> Vec<&str> {
-        task.depends_on.iter().map(canon_model::TaskId::as_str).collect()
+        task.depends_on
+            .iter()
+            .map(canon_model::TaskId::as_str)
+            .collect()
     }
 
     /// The corpus's own Consumes shapes, verbatim: `nothing (first
@@ -903,9 +1062,18 @@ mod tests {
         );
 
         let outcome = parse_root(tmp.path());
-        assert!(dep_ids(find_task(&outcome, "2026-07-14-consumes#1")).is_empty(), "`nothing (first task)` declares nothing");
-        assert_eq!(dep_ids(find_task(&outcome, "2026-07-14-consumes#2")), vec!["2026-07-14-consumes#1"]);
-        assert_eq!(dep_ids(find_task(&outcome, "2026-07-14-consumes#3")), vec!["2026-07-14-consumes#2"]);
+        assert!(
+            dep_ids(find_task(&outcome, "2026-07-14-consumes#1")).is_empty(),
+            "`nothing (first task)` declares nothing"
+        );
+        assert_eq!(
+            dep_ids(find_task(&outcome, "2026-07-14-consumes#2")),
+            vec!["2026-07-14-consumes#1"]
+        );
+        assert_eq!(
+            dep_ids(find_task(&outcome, "2026-07-14-consumes#3")),
+            vec!["2026-07-14-consumes#2"]
+        );
         assert_eq!(
             dep_ids(find_task(&outcome, "2026-07-14-consumes#4")),
             vec!["2026-07-14-consumes#2", "2026-07-14-consumes#3"],
@@ -913,10 +1081,22 @@ mod tests {
         );
         assert_eq!(
             dep_ids(find_task(&outcome, "2026-07-14-consumes#5")),
-            vec!["2026-07-14-consumes#1", "2026-07-14-consumes#2", "2026-07-14-consumes#3", "2026-07-14-consumes#4"],
+            vec![
+                "2026-07-14-consumes#1",
+                "2026-07-14-consumes#2",
+                "2026-07-14-consumes#3",
+                "2026-07-14-consumes#4"
+            ],
             "`Tasks 1-4` expands inclusively, in ascending order, deduplicated"
         );
-        assert!(outcome.unmapped.keys().all(|k| !k.starts_with(DIAG_UNRESOLVABLE_TASK_DEP)), "every reference resolved: {:?}", outcome.unmapped);
+        assert!(
+            outcome
+                .unmapped
+                .keys()
+                .all(|k| !k.starts_with(DIAG_UNRESOLVABLE_TASK_DEP)),
+            "every reference resolved: {:?}",
+            outcome.unmapped
+        );
     }
 
     #[test]
@@ -936,7 +1116,14 @@ mod tests {
             dep_ids(find_task(&outcome, "2026-07-14-no-interfaces#2")).is_empty(),
             "`Task 1` in ordinary section prose is narration, not a declaration — extraction is scoped to the Consumes bullet alone"
         );
-        assert!(outcome.unmapped.keys().all(|k| !k.starts_with(DIAG_UNRESOLVABLE_TASK_DEP)), "no reference read means no diagnostic: {:?}", outcome.unmapped);
+        assert!(
+            outcome
+                .unmapped
+                .keys()
+                .all(|k| !k.starts_with(DIAG_UNRESOLVABLE_TASK_DEP)),
+            "no reference read means no diagnostic: {:?}",
+            outcome.unmapped
+        );
     }
 
     #[test]
@@ -952,9 +1139,15 @@ mod tests {
         let outcome = parse_root(tmp.path());
         let task = find_task(&outcome, "2026-07-14-bad-consumes#1");
         assert!(dep_ids(task).is_empty(), "`Task 1` is this section's own number (dropped silently) and `Task 9` names no section");
-        assert_eq!(task.status, TaskStatus::Done, "the section itself still imports — a dropped reference is never an import failure");
         assert_eq!(
-            outcome.unmapped.get(&format!("{DIAG_UNRESOLVABLE_TASK_DEP}:2026-07-14-bad-consumes#1")),
+            task.status,
+            TaskStatus::Done,
+            "the section itself still imports — a dropped reference is never an import failure"
+        );
+        assert_eq!(
+            outcome.unmapped.get(&format!(
+                "{DIAG_UNRESOLVABLE_TASK_DEP}:2026-07-14-bad-consumes#1"
+            )),
             Some(&1),
             "exactly ONE diagnostic: the self-reference is not a mistake, only `Task 9` is"
         );
@@ -965,26 +1158,65 @@ mod tests {
 
     #[test]
     fn consumes_line_recognizes_only_the_consumes_bullet() {
-        assert_eq!(consumes_line("- Consumes: `loadTextures()` (Task 1)."), Some("`loadTextures()` (Task 1)."));
-        assert_eq!(consumes_line("  - consumes: lowercase label"), Some("lowercase label"));
-        assert_eq!(consumes_line("* Consumes: a star bullet"), Some("a star bullet"));
+        assert_eq!(
+            consumes_line("- Consumes: `loadTextures()` (Task 1)."),
+            Some("`loadTextures()` (Task 1).")
+        );
+        assert_eq!(
+            consumes_line("  - consumes: lowercase label"),
+            Some("lowercase label")
+        );
+        assert_eq!(
+            consumes_line("* Consumes: a star bullet"),
+            Some("a star bullet")
+        );
         assert_eq!(consumes_line("- Produces: `TILE`"), None);
-        assert_eq!(consumes_line("- [x] **Step 1:** a checkbox step, never a Consumes bullet"), None);
+        assert_eq!(
+            consumes_line("- [x] **Step 1:** a checkbox step, never a Consumes bullet"),
+            None
+        );
         assert_eq!(consumes_line("Consumes: not a list item at all"), None);
-        assert_eq!(consumes_line("- ✅"), None, "a short multi-byte bullet must not panic on the label-length slice");
+        assert_eq!(
+            consumes_line("- ✅"),
+            None,
+            "a short multi-byte bullet must not panic on the label-length slice"
+        );
     }
 
     #[test]
     fn consumes_refs_reads_the_corpus_shapes_and_declines_the_rest() {
         assert!(consumes_refs("nothing (first task).").is_empty());
-        assert_eq!(consumes_refs("`CANVAS_W`, `keys`, `update(dt)` from Task 1."), vec!["1"]);
-        assert_eq!(consumes_refs("`loadTextures()`, `ASSET_DEFS` (Task 1)."), vec!["1"]);
-        assert_eq!(consumes_refs("everything produced by Tasks 1-3 (`update`, `render`)."), vec!["1", "2", "3"]);
-        assert_eq!(consumes_refs("`HudSnapshot`, `LEVELS` (Tasks 2, 3 and 4)."), vec!["2", "3", "4"]);
-        assert_eq!(consumes_refs("`GameSimulation` (Tasks 2–4)."), vec!["2", "3", "4"], "the en dash the corpus's prose also uses");
-        assert_eq!(consumes_refs("the fully assembled app from Tasks 1-5. Produces nothing new."), vec!["1", "2", "3", "4", "5"]);
+        assert_eq!(
+            consumes_refs("`CANVAS_W`, `keys`, `update(dt)` from Task 1."),
+            vec!["1"]
+        );
+        assert_eq!(
+            consumes_refs("`loadTextures()`, `ASSET_DEFS` (Task 1)."),
+            vec!["1"]
+        );
+        assert_eq!(
+            consumes_refs("everything produced by Tasks 1-3 (`update`, `render`)."),
+            vec!["1", "2", "3"]
+        );
+        assert_eq!(
+            consumes_refs("`HudSnapshot`, `LEVELS` (Tasks 2, 3 and 4)."),
+            vec!["2", "3", "4"]
+        );
+        assert_eq!(
+            consumes_refs("`GameSimulation` (Tasks 2–4)."),
+            vec!["2", "3", "4"],
+            "the en dash the corpus's prose also uses"
+        );
+        assert_eq!(
+            consumes_refs("the fully assembled app from Tasks 1-5. Produces nothing new."),
+            vec!["1", "2", "3", "4", "5"]
+        );
         assert_eq!(consumes_refs("Tasks 1-9999 is a mis-read number"), vec!["1"], "a span wider than MAX_RANGE_SPAN degrades to its left endpoint, never thousands of phantom refs");
-        assert_eq!(consumes_refs("Tasks 4-2 is descending"), vec!["4"], "a descending range degrades to its left endpoint");
+        assert_eq!(
+            consumes_refs("Tasks 4-2 is descending"),
+            vec!["4"],
+            "a descending range degrades to its left endpoint"
+        );
     }
 
     /// s37 review finding, pinned against the corpus document VERBATIM.
@@ -1103,16 +1335,43 @@ mod tests {
             dep_ids(find_task(&outcome, &id(1))).is_empty(),
             "`nothing (first task)` declares nothing — and neither `this task only wires the loader` nor the 8/5/3 counts fabricate a reference"
         );
-        assert_eq!(dep_ids(find_task(&outcome, &id(2))), vec![id(1)], "`(Task 1).` — reported unpopulated by the live-store read");
-        assert_eq!(dep_ids(find_task(&outcome, &id(3))), vec![id(2)], "`(Task 2).` — reported unpopulated by the live-store read");
-        assert_eq!(dep_ids(find_task(&outcome, &id(4))), vec![id(2), id(3)], "`(Tasks 2-3).` — reported unpopulated by the live-store read");
-        assert_eq!(dep_ids(find_task(&outcome, &id(5))), vec![id(2), id(3), id(4)], "`(Tasks 2-4).`");
-        assert_eq!(dep_ids(find_task(&outcome, &id(6))), vec![id(1), id(2), id(3), id(4), id(5)], "`from Tasks 1-5.`");
+        assert_eq!(
+            dep_ids(find_task(&outcome, &id(2))),
+            vec![id(1)],
+            "`(Task 1).` — reported unpopulated by the live-store read"
+        );
+        assert_eq!(
+            dep_ids(find_task(&outcome, &id(3))),
+            vec![id(2)],
+            "`(Task 2).` — reported unpopulated by the live-store read"
+        );
+        assert_eq!(
+            dep_ids(find_task(&outcome, &id(4))),
+            vec![id(2), id(3)],
+            "`(Tasks 2-3).` — reported unpopulated by the live-store read"
+        );
+        assert_eq!(
+            dep_ids(find_task(&outcome, &id(5))),
+            vec![id(2), id(3), id(4)],
+            "`(Tasks 2-4).`"
+        );
+        assert_eq!(
+            dep_ids(find_task(&outcome, &id(6))),
+            vec![id(1), id(2), id(3), id(4), id(5)],
+            "`from Tasks 1-5.`"
+        );
         assert!(
-            outcome.unmapped.keys().all(|k| !k.starts_with(DIAG_UNRESOLVABLE_TASK_DEP)),
+            outcome
+                .unmapped
+                .keys()
+                .all(|k| !k.starts_with(DIAG_UNRESOLVABLE_TASK_DEP)),
             "every reference in the real document resolves: {:?}",
             outcome.unmapped
         );
-        assert!(outcome.malformed.is_empty(), "the real document imports clean: {:?}", outcome.malformed);
+        assert!(
+            outcome.malformed.is_empty(),
+            "the real document imports clean: {:?}",
+            outcome.malformed
+        );
     }
 }

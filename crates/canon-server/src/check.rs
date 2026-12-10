@@ -51,7 +51,9 @@ impl Drop for Scratch {
 fn suffix() -> String {
     use ring::rand::SecureRandom as _;
     let mut bytes = [0_u8; 4];
-    ring::rand::SystemRandom::new().fill(&mut bytes).expect("the system random source is available");
+    ring::rand::SystemRandom::new()
+        .fill(&mut bytes)
+        .expect("the system random source is available");
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -74,7 +76,10 @@ fn amend(dir: &Path) -> Result<(), String> {
 }
 
 fn token_of(issued: &Value) -> (String, String) {
-    (issued["token"].as_str().unwrap_or_default().to_string(), issued["id"].as_str().unwrap_or_default().to_string())
+    (
+        issued["token"].as_str().unwrap_or_default().to_string(),
+        issued["id"].as_str().unwrap_or_default().to_string(),
+    )
 }
 
 /// Run the six checks against the Forgejo of `service`.
@@ -82,12 +87,21 @@ fn token_of(issued: &Value) -> (String, String) {
 /// # Errors
 /// When the scratch organization or its tokens cannot be made at all.
 pub fn check(service: &Service) -> Result<Vec<Outcome>, String> {
-    let admin = service.forgejo.me().map_err(|e| e.to_string())?.ok_or("Forgejo refuses the admin token")?;
+    let admin = service
+        .forgejo
+        .me()
+        .map_err(|e| e.to_string())?
+        .ok_or("Forgejo refuses the admin token")?;
     let login = admin["login"].as_str().unwrap_or_default().to_string();
     let admin_token = service.config.admin_token()?;
     let org = format!("canon-check-{}", suffix());
-    service.forgejo.create_org(&login, &org).map_err(|e| e.to_string())?;
-    let scratch = Scratch { dir: std::env::temp_dir().join(&org) };
+    service
+        .forgejo
+        .create_org(&login, &org)
+        .map_err(|e| e.to_string())?;
+    let scratch = Scratch {
+        dir: std::env::temp_dir().join(&org),
+    };
     let result = run(service, &org, &admin_token, &scratch.dir);
     let cleanup = service.forgejo.delete_org(&org).map_err(|e| e.to_string());
     let outcomes = result?;
@@ -95,30 +109,62 @@ pub fn check(service: &Service) -> Result<Vec<Outcome>, String> {
     Ok(outcomes)
 }
 
-fn run(service: &Service, org: &str, admin_token: &str, dir: &Path) -> Result<Vec<Outcome>, String> {
+fn run(
+    service: &Service,
+    org: &str,
+    admin_token: &str,
+    dir: &Path,
+) -> Result<Vec<Outcome>, String> {
     let config = &service.config;
     let up = |e: atip::Error| e.message().to_string();
-    service.bootstrap(org, "records", BRANCH).map_err(|e| e.to_string())?;
+    service
+        .bootstrap(org, "records", BRANCH)
+        .map_err(|e| e.to_string())?;
     let first = service.describe(org, "records").map_err(up)?;
-    service.bootstrap(org, "records", BRANCH).map_err(|e| e.to_string())?;
+    service
+        .bootstrap(org, "records", BRANCH)
+        .map_err(|e| e.to_string())?;
     let second = service.describe(org, "records").map_err(up)?;
-    service.bootstrap(org, "other", BRANCH).map_err(|e| e.to_string())?;
+    service
+        .bootstrap(org, "other", BRANCH)
+        .map_err(|e| e.to_string())?;
     let now = chrono::Utc::now().timestamp();
     let ttl = Duration::from_secs(600);
-    let (ci, ci_name) = token_of(&service.issue(&config.ci_account, org, "records", ttl, now).map_err(up)?);
-    let (land, land_name) = token_of(&service.issue(&config.land_account, org, "records", ttl, now).map_err(up)?);
-    let (other, other_name) = token_of(&service.issue(&config.ci_account, org, "other", ttl, now).map_err(up)?);
+    let (ci, ci_name) = token_of(
+        &service
+            .issue(&config.ci_account, org, "records", ttl, now)
+            .map_err(up)?,
+    );
+    let (land, land_name) = token_of(
+        &service
+            .issue(&config.land_account, org, "records", ttl, now)
+            .map_err(up)?,
+    );
+    let (other, other_name) = token_of(
+        &service
+            .issue(&config.ci_account, org, "other", ttl, now)
+            .map_err(up)?,
+    );
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let url = |name: &str| format!("{}/{org}/{name}.git", config.forgejo_url);
     let records = dir.join("records");
-    git::ok(dir, Some(&land), &["clone", "-q", &url("records"), "records"])?;
+    git::ok(
+        dir,
+        Some(&land),
+        &["clone", "-q", &url("records"), "records"],
+    )?;
     commit(&records, "a")?;
     let ci_main = pushed(&records, &ci, &[], "HEAD:refs/heads/main");
     let admin_main = pushed(&records, admin_token, &[], "HEAD:refs/heads/main");
     let refuses = Outcome {
         name: NAMES[0],
         ok: !ci_main && !admin_main,
-        detail: format!("push to {BRANCH} by {}: {}; by the site administrator: {}", config.ci_account, verdict(ci_main), verdict(admin_main)),
+        detail: format!(
+            "push to {BRANCH} by {}: {}; by the site administrator: {}",
+            config.ci_account,
+            verdict(ci_main),
+            verdict(admin_main)
+        ),
     };
     let land_appends = pushed(&records, &land, &[], "HEAD:refs/heads/main");
     amend(&records)?;
@@ -126,9 +172,17 @@ fn run(service: &Service, org: &str, admin_token: &str, dir: &Path) -> Result<Ve
     let appends = Outcome {
         name: NAMES[1],
         ok: land_appends && !land_forces,
-        detail: format!("append by {}: {}; force push: {}", config.land_account, verdict(land_appends), verdict(land_forces)),
+        detail: format!(
+            "append by {}: {}; force push: {}",
+            config.land_account,
+            verdict(land_appends),
+            verdict(land_forces)
+        ),
     };
-    let progress = format!("refs/heads/{}/check/deep", canon_model::remote::PROGRESS_NAMESPACE);
+    let progress = format!(
+        "refs/heads/{}/check/deep",
+        canon_model::remote::PROGRESS_NAMESPACE
+    );
     commit(&records, "b")?;
     let progress_appends = pushed(&records, &ci, &[], &format!("HEAD:{progress}"));
     amend(&records)?;
@@ -137,7 +191,12 @@ fn run(service: &Service, org: &str, admin_token: &str, dir: &Path) -> Result<Ve
     let protected = Outcome {
         name: NAMES[2],
         ok: progress_appends && !progress_forces && !progress_deletes,
-        detail: format!("append to {progress}: {}; force push: {}; delete: {}", verdict(progress_appends), verdict(progress_forces), verdict(progress_deletes)),
+        detail: format!(
+            "append to {progress}: {}; force push: {}; delete: {}",
+            verdict(progress_appends),
+            verdict(progress_forces),
+            verdict(progress_deletes)
+        ),
     };
     let other_dir = dir.join("other");
     git::ok(dir, Some(&other), &["clone", "-q", &url("other"), "other"])?;
@@ -147,22 +206,63 @@ fn run(service: &Service, org: &str, admin_token: &str, dir: &Path) -> Result<Ve
     let narrowed = Outcome {
         name: NAMES[3],
         ok: !wrong && right,
-        detail: format!("push to {org}/other with the token of {org}/records: {}; with its own token: {}", verdict(wrong), verdict(right)),
+        detail: format!(
+            "push to {org}/other with the token of {org}/records: {}; with its own token: {}",
+            verdict(wrong),
+            verdict(right)
+        ),
     };
     let after = service.describe(org, "records").map_err(up)?;
     let repeatable = Outcome {
         name: NAMES[4],
-        ok: first == second && second["defaultBranch"] == json!(BRANCH) && after["defaultBranch"] == json!(BRANCH) && second["protections"] == json!({"default": true, "progress": true}),
-        detail: format!("first {first}; second {second}; after pushes the default branch is {}", after["defaultBranch"]),
+        ok: first == second
+            && second["defaultBranch"] == json!(BRANCH)
+            && after["defaultBranch"] == json!(BRANCH)
+            && second["protections"] == json!({"default": true, "progress": true}),
+        detail: format!(
+            "first {first}; second {second}; after pushes the default branch is {}",
+            after["defaultBranch"]
+        ),
     };
-    let repo = service.forgejo.repo(org, "records").map_err(|e| e.to_string())?.unwrap_or_default();
-    let units = ["has_issues", "has_pull_requests", "has_wiki", "has_projects", "has_packages", "has_actions"];
-    let on: Vec<&str> = units.into_iter().filter(|unit| repo[*unit].as_bool() == Some(true)).collect();
-    let disabled = Outcome { name: NAMES[5], ok: on.is_empty(), detail: if on.is_empty() { "every unused unit is off".into() } else { format!("still on: {}", on.join(", ")) } };
-    for (account, name) in [(&config.ci_account, ci_name), (&config.land_account, land_name), (&config.ci_account, other_name)] {
-        service.forgejo.delete_token_of(account, &name).map_err(|e| e.to_string())?;
+    let repo = service
+        .forgejo
+        .repo(org, "records")
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    let units = [
+        "has_issues",
+        "has_pull_requests",
+        "has_wiki",
+        "has_projects",
+        "has_packages",
+        "has_actions",
+    ];
+    let on: Vec<&str> = units
+        .into_iter()
+        .filter(|unit| repo[*unit].as_bool() == Some(true))
+        .collect();
+    let disabled = Outcome {
+        name: NAMES[5],
+        ok: on.is_empty(),
+        detail: if on.is_empty() {
+            "every unused unit is off".into()
+        } else {
+            format!("still on: {}", on.join(", "))
+        },
+    };
+    for (account, name) in [
+        (&config.ci_account, ci_name),
+        (&config.land_account, land_name),
+        (&config.ci_account, other_name),
+    ] {
+        service
+            .forgejo
+            .delete_token_of(account, &name)
+            .map_err(|e| e.to_string())?;
     }
-    Ok(vec![refuses, appends, protected, narrowed, repeatable, disabled])
+    Ok(vec![
+        refuses, appends, protected, narrowed, repeatable, disabled,
+    ])
 }
 
 fn verdict(accepted: bool) -> &'static str {

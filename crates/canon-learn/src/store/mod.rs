@@ -115,7 +115,8 @@ pub trait TrajectoryStore {
     /// — never a silent no-op (contrast the donor's own in-memory
     /// verdict-write, per the donor's documented dev-reward
     /// backfill failure mode).
-    fn mark_verdict(&self, id: &TrajectoryId, verdict: TrajectoryVerdict) -> Result<(), LearnError>;
+    fn mark_verdict(&self, id: &TrajectoryId, verdict: TrajectoryVerdict)
+        -> Result<(), LearnError>;
 
     /// Removes the ONE row stored at `(regime_key, id)` — the raw-tier
     /// deletion primitive s42 (`close-the-open-loops`) added so a caller
@@ -159,11 +160,17 @@ pub trait TrajectoryStore {
     fn delete_by_id(&self, regime_key: &RegimeKey, id: &TrajectoryId) -> Result<(), LearnError>;
     /// Purge trajectories older than `before`, addressed by their
     /// `(regime_key, id)` file key. Dry runs only count matching rows.
-    fn purge_before(&self, before: chrono::DateTime<chrono::Utc>, dry_run: bool) -> Result<usize, LearnError>;
+    fn purge_before(
+        &self,
+        before: chrono::DateTime<chrono::Utc>,
+        dry_run: bool,
+    ) -> Result<usize, LearnError>;
     /// The identities `purge_before` would remove: the store-relative path
     /// of every trajectory file holding a row older than `before`, sorted.
-    fn purge_keys_before(&self, before: chrono::DateTime<chrono::Utc>) -> Result<Vec<String>, LearnError>;
-
+    fn purge_keys_before(
+        &self,
+        before: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Vec<String>, LearnError>;
 }
 
 /// The distilled, warm-tier strategy store: the ONLY store
@@ -207,12 +214,22 @@ pub trait StrategyStore {
     /// precedent). Returns `Err(LearnError::UnknownStrategyId)` when
     /// `id` matches nothing — never a silent no-op (same "fail loud"
     /// discipline `mark_verdict` already established).
-    fn mark_demoted(&self, id: &StrategyId, demotion: crate::strategy::DemotionEvidence) -> Result<(), LearnError>;
+    fn mark_demoted(
+        &self,
+        id: &StrategyId,
+        demotion: crate::strategy::DemotionEvidence,
+    ) -> Result<(), LearnError>;
 
     /// Changes only the lifecycle marker of an existing row. Implementations
     /// that cannot mutate rows fail closed instead of silently activating one.
-    fn set_lifecycle(&self, id: &StrategyId, lifecycle: crate::strategy::StrategyLifecycle) -> Result<(), LearnError> {
+    fn set_lifecycle(
+        &self,
+        id: &StrategyId,
+        lifecycle: crate::strategy::StrategyLifecycle,
+    ) -> Result<(), LearnError> {
         let _ = (id, lifecycle);
-        Err(LearnError::MalformedRow("strategy store does not support lifecycle writes".to_string()))
+        Err(LearnError::MalformedRow(
+            "strategy store does not support lifecycle writes".to_string(),
+        ))
     }
 }

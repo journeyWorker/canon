@@ -27,8 +27,17 @@ fn main() -> ExitCode {
     match std::panic::catch_unwind(run) {
         Ok(code) => code,
         Err(_) => {
-            let message = PANIC.lock().map(|mut slot| slot.take()).ok().flatten().unwrap_or_else(|| "a panic with no message".to_string());
-            let error = canon_cli::cli_error::failed("INTERNAL", format!("canon hit a bug: {message}")).hint(atip::Hint::text(format!("report it at {ISSUES} with the command line you ran and this message")));
+            let message = PANIC
+                .lock()
+                .map(|mut slot| slot.take())
+                .ok()
+                .flatten()
+                .unwrap_or_else(|| "a panic with no message".to_string());
+            let error =
+                canon_cli::cli_error::failed("INTERNAL", format!("canon hit a bug: {message}"))
+                    .hint(atip::Hint::text(format!(
+                        "report it at {ISSUES} with the command line you ran and this message"
+                    )));
             ExitCode::from(error.emit("canon", atip::argv_wants_json()))
         }
     }
@@ -48,8 +57,14 @@ fn install_panic_hook() {
             return;
         }
         let payload = info.payload();
-        let text = payload.downcast_ref::<&str>().map(|s| (*s).to_string()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "a panic with no message".to_string());
-        let at = info.location().map_or_default(|location| format!(" at {}:{}", location.file(), location.line()));
+        let text = payload
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_string())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "a panic with no message".to_string());
+        let at = info
+            .location()
+            .map_or_default(|location| format!(" at {}:{}", location.file(), location.line()));
         if let Ok(mut slot) = PANIC.lock() {
             *slot = Some(format!("{text}{at}"));
         }
@@ -60,14 +75,28 @@ fn install_panic_hook() {
 /// that takes it sees it wherever the caller put it (`canon --json status`, `canon status --json`).
 fn relocate_json(args: Vec<OsString>) -> Vec<OsString> {
     // `canon help <command>` explains a command in text; `--json` there is not a word to explain.
-    if args.iter().skip(1).take_while(|arg| *arg != "--").find(|arg| !arg.to_string_lossy().starts_with('-')).is_some_and(|word| word == "help") {
+    if args
+        .iter()
+        .skip(1)
+        .take_while(|arg| *arg != "--")
+        .find(|arg| !arg.to_string_lossy().starts_with('-'))
+        .is_some_and(|word| word == "help")
+    {
         return args.into_iter().filter(|arg| arg != "--json").collect();
     }
-    let end = args.iter().skip(1).position(|arg| arg == "--").map_or(args.len(), |at| at + 1);
+    let end = args
+        .iter()
+        .skip(1)
+        .position(|arg| arg == "--")
+        .map_or(args.len(), |at| at + 1);
     if !args[1..end].iter().any(|arg| arg == "--json") {
         return args;
     }
-    let mut moved: Vec<OsString> = args[..end].iter().filter(|arg| *arg != "--json").cloned().collect();
+    let mut moved: Vec<OsString> = args[..end]
+        .iter()
+        .filter(|arg| *arg != "--json")
+        .cloned()
+        .collect();
     moved.push(OsString::from("--json"));
     moved.extend(args[end..].iter().cloned());
     moved
@@ -80,7 +109,10 @@ fn run() -> ExitCode {
     }
     let mut command = cli::command();
     command.build();
-    let args = canon_cli::run::entry::hoist_tool_wide_options(&command, relocate_json(std::env::args_os().collect()));
+    let args = canon_cli::run::entry::hoist_tool_wide_options(
+        &command,
+        relocate_json(std::env::args_os().collect()),
+    );
     // ATIP-0034 3.2: the command line parses, then `atip::input::read` merges it with `--input`, fills the environment and the
     // defaults, and validates the document (required, types, domains, constraints).
     let (relaxed, first) = match canon_cli::validators::parse(args.clone()) {
@@ -105,7 +137,9 @@ fn run() -> ExitCode {
     // The crate's commands (`schema`, `skills list`, `skills get`) are no variant of canon's derived tree: they answer from the matches.
     // `canon schema` does not read `CANON_ROLE` at all (ATIP-0035 2): only its `--as` declares a role there. `skills` never fails on
     // the role: a bad `CANON_ROLE` is a warning there.
-    let declared = parsed.get_one::<canon_cli::role::Role>("declared_role").copied();
+    let declared = parsed
+        .get_one::<canon_cli::role::Role>("declared_role")
+        .copied();
     match parsed.subcommand() {
         Some(("schema", sub)) => {
             canon_cli::role::init_flag_only(declared);
@@ -163,7 +197,10 @@ fn run() -> ExitCode {
     let code = canon_cli::remote::write::end_for_call(canon_cli::run::run(cli));
     // The tests' way to keep the lock held past the last effect, to see another writer wait for it and a killed holder release it.
     #[cfg(debug_assertions)]
-    if let Some(millis) = std::env::var("CANON_TEST_HOLD_AFTER_RUN_MS").ok().and_then(|text| text.parse::<u64>().ok()) {
+    if let Some(millis) = std::env::var("CANON_TEST_HOLD_AFTER_RUN_MS")
+        .ok()
+        .and_then(|text| text.parse::<u64>().ok())
+    {
         std::thread::sleep(std::time::Duration::from_millis(millis));
     }
     // A refusal makes no effect (spec 8.2): a call that took the lock by making its file takes the file back when it ended refused.

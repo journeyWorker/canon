@@ -3,7 +3,10 @@
 use super::{Rule, Validator};
 use atip::domain::Domain;
 
-use super::{DomainRow, Scope, Tables, ACTOR_DESCRIPTION, ANSWER_RELAYED, KEBAB, ROLE_DESCRIPTION, VIA_DESCRIPTION};
+use super::{
+    DomainRow, Scope, Tables, ACTOR_DESCRIPTION, ANSWER_RELAYED, KEBAB, ROLE_DESCRIPTION,
+    VIA_DESCRIPTION,
+};
 
 /// The item ids below have the reserved shape of `id` (ATIP-0019 8), which no operation narrows: the form an operation reads
 /// beyond it is a validator over `id`, refused as `INPUT_INVALID` with the reason `INVALID_VALUE` (ATIP-0020 1.2).

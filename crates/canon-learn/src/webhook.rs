@@ -163,11 +163,18 @@ pub struct WorkflowRunInner {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WebhookLogEvent {
     /// A `pull_request.merged` delivery that is NOT itself a revert.
-    Merged { sha: Sha, pr: Option<PrNumber>, at: DateTime<Utc> },
+    Merged {
+        sha: Sha,
+        pr: Option<PrNumber>,
+        at: DateTime<Utc>,
+    },
     /// A `pull_request.merged` delivery whose body matched git's own
     /// `"This reverts commit <sha>."` convention — `reverted_sha` is the
     /// ORIGINAL commit being undone, not this revert commit's own sha.
-    Reverted { reverted_sha: Sha, at: DateTime<Utc> },
+    Reverted {
+        reverted_sha: Sha,
+        at: DateTime<Utc>,
+    },
 }
 
 impl WebhookLogEvent {
@@ -207,7 +214,10 @@ pub struct NormalizedCiEvent {
 fn detect_revert_target(body: Option<&str>) -> Option<Sha> {
     let body = body?;
     let start = body.find(REVERT_MARKER)? + REVERT_MARKER.len();
-    let candidate: String = body[start..].chars().take_while(char::is_ascii_hexdigit).collect();
+    let candidate: String = body[start..]
+        .chars()
+        .take_while(char::is_ascii_hexdigit)
+        .collect();
     Sha::parse(candidate).ok()
 }
 
@@ -223,11 +233,16 @@ fn detect_revert_target(body: Option<&str>) -> Option<Sha> {
 /// normalized to [`WebhookLogEvent::Reverted`], never
 /// [`WebhookLogEvent::Merged`] — the revert PR's OWN merge sha is not
 /// what this event is evidence about; the ORIGINAL sha it undoes is.
-pub fn normalize_pull_request_merged(payload: &PullRequestMergedPayload) -> Result<Option<WebhookLogEvent>, WebhookError> {
+pub fn normalize_pull_request_merged(
+    payload: &PullRequestMergedPayload,
+) -> Result<Option<WebhookLogEvent>, WebhookError> {
     if payload.action != "closed" || !payload.pull_request.merged {
         return Ok(None);
     }
-    let at = payload.pull_request.merged_at.ok_or(WebhookError::MissingMergedAt)?;
+    let at = payload
+        .pull_request
+        .merged_at
+        .ok_or(WebhookError::MissingMergedAt)?;
     if let Some(reverted_sha) = detect_revert_target(payload.pull_request.body.as_deref()) {
         return Ok(Some(WebhookLogEvent::Reverted { reverted_sha, at }));
     }
@@ -247,7 +262,9 @@ pub fn normalize_pull_request_merged(payload: &PullRequestMergedPayload) -> Resu
 /// none of those are a dev-reward signal S4's own table carries a row
 /// for, matching `derive_verdict`'s "unmapped kind returns `None`,
 /// never a guess" discipline.
-pub fn normalize_workflow_run(payload: &WorkflowRunPayload) -> Result<Option<NormalizedCiEvent>, WebhookError> {
+pub fn normalize_workflow_run(
+    payload: &WorkflowRunPayload,
+) -> Result<Option<NormalizedCiEvent>, WebhookError> {
     if payload.action != "completed" {
         return Ok(None);
     }
@@ -256,7 +273,10 @@ pub fn normalize_workflow_run(payload: &WorkflowRunPayload) -> Result<Option<Nor
         Some("failure") => CiOutcome::Failure,
         _ => return Ok(None),
     };
-    let at = payload.workflow_run.updated_at.ok_or(WebhookError::MissingUpdatedAt)?;
+    let at = payload
+        .workflow_run
+        .updated_at
+        .ok_or(WebhookError::MissingUpdatedAt)?;
     let sha = Sha::parse(payload.workflow_run.head_sha.clone())?;
     Ok(Some(NormalizedCiEvent { sha, outcome, at }))
 }
@@ -278,7 +298,10 @@ pub fn sha_tag(sha: &Sha) -> String {
 /// string, so a malformed or truncated tag is silently treated as "no
 /// tag" rather than a false join.
 fn trajectory_sha(trajectory: &Trajectory) -> Option<Sha> {
-    trajectory.tags.iter().find_map(|tag| tag.strip_prefix(SHA_TAG_PREFIX).and_then(|hex| Sha::parse(hex).ok()))
+    trajectory.tags.iter().find_map(|tag| {
+        tag.strip_prefix(SHA_TAG_PREFIX)
+            .and_then(|hex| Sha::parse(hex).ok())
+    })
 }
 
 /// Resolves a commit SHA to the [`TrajectoryId`] that produced it (task
@@ -296,7 +319,10 @@ fn trajectory_sha(trajectory: &Trajectory) -> Option<Sha> {
 /// mis-joins onto an unrelated trajectory or falls back to treating the
 /// SHA as if it were itself a valid [`TrajectoryId`].
 pub fn resolve_trajectory_by_sha(sha: &Sha, candidates: &[Trajectory]) -> Option<TrajectoryId> {
-    candidates.iter().find(|t| trajectory_sha(t).as_ref() == Some(sha)).map(|t| t.id)
+    candidates
+        .iter()
+        .find(|t| trajectory_sha(t).as_ref() == Some(sha))
+        .map(|t| t.id)
 }
 
 // ── No-rollback timer (task 5.5) ────────────────────────────────────────
@@ -365,7 +391,11 @@ pub fn check_no_rollback(
     if reverted_in_window {
         return NoRollbackStatus::Reverted;
     }
-    if as_of >= window_end { NoRollbackStatus::Satisfied } else { NoRollbackStatus::Pending }
+    if as_of >= window_end {
+        NoRollbackStatus::Satisfied
+    } else {
+        NoRollbackStatus::Pending
+    }
 }
 
 // ── Config (task 5.3) ────────────────────────────────────────────────────
@@ -413,7 +443,10 @@ pub struct WebhookConfig {
 
 impl Default for WebhookConfig {
     fn default() -> Self {
-        Self { enabled: false, no_rollback_window: Duration::hours(DEFAULT_NO_ROLLBACK_WINDOW_HOURS) }
+        Self {
+            enabled: false,
+            no_rollback_window: Duration::hours(DEFAULT_NO_ROLLBACK_WINDOW_HOURS),
+        }
     }
 }
 
@@ -425,14 +458,22 @@ impl WebhookConfig {
     /// non-positive `window_hours` fails loud rather than silently
     /// producing a timer that is always-already-elapsed or never-elapsing.
     pub fn from_manifest(canon_yaml: &str) -> Result<Self, WebhookError> {
-        let manifest: WebhookManifest = serde_yaml::from_str(canon_yaml).map_err(|e| WebhookError::Config(e.to_string()))?;
+        let manifest: WebhookManifest =
+            serde_yaml::from_str(canon_yaml).map_err(|e| WebhookError::Config(e.to_string()))?;
         let enabled = manifest.webhook.is_some_and(|section| section.enabled);
-        let window_hours =
-            manifest.no_rollback.and_then(|section| section.window_hours).unwrap_or(DEFAULT_NO_ROLLBACK_WINDOW_HOURS);
+        let window_hours = manifest
+            .no_rollback
+            .and_then(|section| section.window_hours)
+            .unwrap_or(DEFAULT_NO_ROLLBACK_WINDOW_HOURS);
         if window_hours <= 0 {
-            return Err(WebhookError::Config(format!("no_rollback.window_hours must be positive, got {window_hours}")));
+            return Err(WebhookError::Config(format!(
+                "no_rollback.window_hours must be positive, got {window_hours}"
+            )));
         }
-        Ok(Self { enabled, no_rollback_window: Duration::hours(window_hours) })
+        Ok(Self {
+            enabled,
+            no_rollback_window: Duration::hours(window_hours),
+        })
     }
 }
 
@@ -456,14 +497,23 @@ pub enum WebhookOutcome {
     /// successfully, and was appended to the caller's event log — no
     /// verdict marked yet (the no-rollback timer, task 5.5, decides
     /// that later via [`evaluate_no_rollback_timer`]).
-    Recorded { trajectory_id: TrajectoryId, log_event: WebhookLogEvent },
+    Recorded {
+        trajectory_id: TrajectoryId,
+        log_event: WebhookLogEvent,
+    },
     /// [`check_no_rollback`] returned [`NoRollbackStatus::Pending`] — no
     /// verdict marked; the caller should re-invoke
     /// [`evaluate_no_rollback_timer`] later.
-    AwaitingNoRollbackWindow { trajectory_id: TrajectoryId, sha: Sha },
+    AwaitingNoRollbackWindow {
+        trajectory_id: TrajectoryId,
+        sha: Sha,
+    },
     /// A covering verdict was computed via [`RewardRegistry::compute`]
     /// and persisted via [`mark_trajectory_verdict`].
-    Marked { trajectory_id: TrajectoryId, verdict: TrajectoryVerdict },
+    Marked {
+        trajectory_id: TrajectoryId,
+        verdict: TrajectoryVerdict,
+    },
 }
 
 /// GitHub PR-merge/CI-fail evidence is `dev`-role by construction — S4's
@@ -474,7 +524,8 @@ pub enum WebhookOutcome {
 /// could point at a role these two GitHub-native event kinds were never
 /// defined for.
 fn dev_role() -> RoleId {
-    RoleId::parse("dev").unwrap_or_else(|e| panic!("built-in role slug \"dev\" must be a valid RoleId: {e}"))
+    RoleId::parse("dev")
+        .unwrap_or_else(|e| panic!("built-in role slug \"dev\" must be a valid RoleId: {e}"))
 }
 
 fn compute_and_mark(
@@ -484,10 +535,17 @@ fn compute_and_mark(
     polarity: Polarity,
     becomes: Becomes,
 ) -> Result<WebhookOutcome, WebhookError> {
-    let row = VerdictRow { role: dev_role(), polarity, becomes };
+    let row = VerdictRow {
+        role: dev_role(),
+        polarity,
+        becomes,
+    };
     let (outcome, reward) = rewards.compute(&dev_role(), &[row]);
     let verdict = mark_trajectory_verdict(store, &trajectory_id, outcome, reward)?;
-    Ok(WebhookOutcome::Marked { trajectory_id, verdict })
+    Ok(WebhookOutcome::Marked {
+        trajectory_id,
+        verdict,
+    })
 }
 
 /// Receiver entry point for `pull_request` webhook deliveries (tasks
@@ -512,7 +570,10 @@ pub fn handle_pull_request_merged(
     let Some(trajectory_id) = resolve_trajectory_by_sha(sha, candidates) else {
         return Ok(WebhookOutcome::UnjoinedSha(sha.clone()));
     };
-    Ok(WebhookOutcome::Recorded { trajectory_id, log_event })
+    Ok(WebhookOutcome::Recorded {
+        trajectory_id,
+        log_event,
+    })
 }
 
 /// Receiver entry point for `workflow_run` webhook deliveries (tasks
@@ -543,7 +604,13 @@ pub fn handle_workflow_run(
     if ci_event.outcome == CiOutcome::Success {
         return Ok(WebhookOutcome::NonVerdict);
     }
-    compute_and_mark(rewards, store, trajectory_id, Polarity::Failure, Becomes::GuardrailCandidate)
+    compute_and_mark(
+        rewards,
+        store,
+        trajectory_id,
+        Polarity::Failure,
+        Becomes::GuardrailCandidate,
+    )
 }
 
 /// The `(trajectory_id, sha, merged_at)` triple a successful
@@ -580,16 +647,31 @@ pub fn evaluate_no_rollback_timer(
     if !config.enabled {
         return Ok(WebhookOutcome::Disabled);
     }
-    match check_no_rollback(&merge.sha, merge.merged_at, config.no_rollback_window, event_log, as_of) {
-        NoRollbackStatus::Pending => {
-            Ok(WebhookOutcome::AwaitingNoRollbackWindow { trajectory_id: merge.trajectory_id, sha: merge.sha.clone() })
-        }
-        NoRollbackStatus::Reverted => {
-            compute_and_mark(rewards, store, merge.trajectory_id, Polarity::Failure, Becomes::GuardrailCandidate)
-        }
-        NoRollbackStatus::Satisfied => {
-            compute_and_mark(rewards, store, merge.trajectory_id, Polarity::Success, Becomes::StrategyCandidate)
-        }
+    match check_no_rollback(
+        &merge.sha,
+        merge.merged_at,
+        config.no_rollback_window,
+        event_log,
+        as_of,
+    ) {
+        NoRollbackStatus::Pending => Ok(WebhookOutcome::AwaitingNoRollbackWindow {
+            trajectory_id: merge.trajectory_id,
+            sha: merge.sha.clone(),
+        }),
+        NoRollbackStatus::Reverted => compute_and_mark(
+            rewards,
+            store,
+            merge.trajectory_id,
+            Polarity::Failure,
+            Becomes::GuardrailCandidate,
+        ),
+        NoRollbackStatus::Satisfied => compute_and_mark(
+            rewards,
+            store,
+            merge.trajectory_id,
+            Polarity::Success,
+            Becomes::StrategyCandidate,
+        ),
     }
 }
 
@@ -606,17 +688,39 @@ mod tests {
     }
 
     fn regime() -> RegimeKey {
-        RegimeKey::parse(canon_model::ids::regime_key("dev", "repo", "auth", "abc123")).unwrap()
+        RegimeKey::parse(canon_model::ids::regime_key(
+            "dev", "repo", "auth", "abc123",
+        ))
+        .unwrap()
     }
 
     /// A `dev` trajectory tagged join-ably for `sha` (the write-side
     /// convention [`sha_tag`] documents).
     fn trajectory_for(sha: &Sha) -> Trajectory {
-        let verdict = VerdictRow { role: RoleId::parse("dev").unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate };
-        Trajectory::new(TrajectoryId::new(), regime(), "task", "ctx", vec![verdict], Utc::now(), vec![sha_tag(sha)]).unwrap()
+        let verdict = VerdictRow {
+            role: RoleId::parse("dev").unwrap(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        };
+        Trajectory::new(
+            TrajectoryId::new(),
+            regime(),
+            "task",
+            "ctx",
+            vec![verdict],
+            Utc::now(),
+            vec![sha_tag(sha)],
+        )
+        .unwrap()
     }
 
-    fn merged_payload(action: &str, merged: bool, merge_sha: &str, merged_at: Option<DateTime<Utc>>, body: Option<&str>) -> PullRequestMergedPayload {
+    fn merged_payload(
+        action: &str,
+        merged: bool,
+        merge_sha: &str,
+        merged_at: Option<DateTime<Utc>>,
+        body: Option<&str>,
+    ) -> PullRequestMergedPayload {
         PullRequestMergedPayload {
             action: action.to_string(),
             pull_request: PullRequestPayload {
@@ -629,15 +733,27 @@ mod tests {
         }
     }
 
-    fn workflow_payload(action: &str, conclusion: Option<&str>, head_sha: &str, updated_at: Option<DateTime<Utc>>) -> WorkflowRunPayload {
+    fn workflow_payload(
+        action: &str,
+        conclusion: Option<&str>,
+        head_sha: &str,
+        updated_at: Option<DateTime<Utc>>,
+    ) -> WorkflowRunPayload {
         WorkflowRunPayload {
             action: action.to_string(),
-            workflow_run: WorkflowRunInner { head_sha: head_sha.to_string(), conclusion: conclusion.map(str::to_string), updated_at },
+            workflow_run: WorkflowRunInner {
+                head_sha: head_sha.to_string(),
+                conclusion: conclusion.map(str::to_string),
+                updated_at,
+            },
         }
     }
 
     fn enabled_config() -> WebhookConfig {
-        WebhookConfig { enabled: true, no_rollback_window: Duration::hours(24) }
+        WebhookConfig {
+            enabled: true,
+            no_rollback_window: Duration::hours(24),
+        }
     }
 
     // ── normalize ────────────────────────────────────────────────────
@@ -659,19 +775,32 @@ mod tests {
         let at = Utc::now();
         let payload = merged_payload("closed", true, &"a".repeat(40), Some(at), None);
         let event = normalize_pull_request_merged(&payload).unwrap().unwrap();
-        assert_eq!(event, WebhookLogEvent::Merged { sha: sha('a'), pr: Some(PrNumber::parse(42).unwrap()), at });
+        assert_eq!(
+            event,
+            WebhookLogEvent::Merged {
+                sha: sha('a'),
+                pr: Some(PrNumber::parse(42).unwrap()),
+                at
+            }
+        );
     }
 
     #[test]
     fn a_merged_pr_with_no_merged_at_is_a_loud_error() {
         let payload = merged_payload("closed", true, &"a".repeat(40), None, None);
-        assert!(matches!(normalize_pull_request_merged(&payload), Err(WebhookError::MissingMergedAt)));
+        assert!(matches!(
+            normalize_pull_request_merged(&payload),
+            Err(WebhookError::MissingMergedAt)
+        ));
     }
 
     #[test]
     fn a_malformed_merge_commit_sha_is_a_loud_join_key_error() {
         let payload = merged_payload("closed", true, "not-a-sha", Some(Utc::now()), None);
-        assert!(matches!(normalize_pull_request_merged(&payload), Err(WebhookError::JoinKey(_))));
+        assert!(matches!(
+            normalize_pull_request_merged(&payload),
+            Err(WebhookError::JoinKey(_))
+        ));
     }
 
     #[test]
@@ -680,7 +809,13 @@ mod tests {
         let body = format!("This reverts commit {}.", "a".repeat(40));
         let payload = merged_payload("closed", true, &"b".repeat(40), Some(at), Some(&body));
         let event = normalize_pull_request_merged(&payload).unwrap().unwrap();
-        assert_eq!(event, WebhookLogEvent::Reverted { reverted_sha: sha('a'), at });
+        assert_eq!(
+            event,
+            WebhookLogEvent::Reverted {
+                reverted_sha: sha('a'),
+                at
+            }
+        );
     }
 
     #[test]
@@ -694,7 +829,14 @@ mod tests {
         let at = Utc::now();
         let payload = workflow_payload("completed", Some("success"), &"a".repeat(40), Some(at));
         let event = normalize_workflow_run(&payload).unwrap().unwrap();
-        assert_eq!(event, NormalizedCiEvent { sha: sha('a'), outcome: CiOutcome::Success, at });
+        assert_eq!(
+            event,
+            NormalizedCiEvent {
+                sha: sha('a'),
+                outcome: CiOutcome::Success,
+                at
+            }
+        );
     }
 
     #[test]
@@ -707,14 +849,22 @@ mod tests {
 
     #[test]
     fn a_completed_cancelled_conclusion_is_non_verdict() {
-        let payload = workflow_payload("completed", Some("cancelled"), &"a".repeat(40), Some(Utc::now()));
+        let payload = workflow_payload(
+            "completed",
+            Some("cancelled"),
+            &"a".repeat(40),
+            Some(Utc::now()),
+        );
         assert_eq!(normalize_workflow_run(&payload).unwrap(), None);
     }
 
     #[test]
     fn a_completed_run_with_no_updated_at_is_a_loud_error() {
         let payload = workflow_payload("completed", Some("failure"), &"a".repeat(40), None);
-        assert!(matches!(normalize_workflow_run(&payload), Err(WebhookError::MissingUpdatedAt)));
+        assert!(matches!(
+            normalize_workflow_run(&payload),
+            Err(WebhookError::MissingUpdatedAt)
+        ));
     }
 
     #[test]
@@ -746,7 +896,9 @@ mod tests {
             WebhookLogEvent::Merged {
                 sha: sha('a'),
                 pr: Some(PrNumber::parse(42).unwrap()),
-                at: DateTime::parse_from_rfc3339("2026-01-15T10:00:00Z").unwrap().with_timezone(&Utc),
+                at: DateTime::parse_from_rfc3339("2026-01-15T10:00:00Z")
+                    .unwrap()
+                    .with_timezone(&Utc),
             }
         );
     }
@@ -804,60 +956,123 @@ mod tests {
     #[test]
     fn pending_before_the_window_elapses_with_no_revert() {
         let merged_at = Utc::now();
-        let status = check_no_rollback(&sha('a'), merged_at, Duration::hours(24), &[], merged_at + Duration::hours(1));
+        let status = check_no_rollback(
+            &sha('a'),
+            merged_at,
+            Duration::hours(24),
+            &[],
+            merged_at + Duration::hours(1),
+        );
         assert_eq!(status, NoRollbackStatus::Pending);
     }
 
     #[test]
     fn satisfied_once_the_window_fully_elapses_with_no_revert() {
         let merged_at = Utc::now();
-        let status = check_no_rollback(&sha('a'), merged_at, Duration::hours(24), &[], merged_at + Duration::hours(24));
+        let status = check_no_rollback(
+            &sha('a'),
+            merged_at,
+            Duration::hours(24),
+            &[],
+            merged_at + Duration::hours(24),
+        );
         assert_eq!(status, NoRollbackStatus::Satisfied);
     }
 
     #[test]
     fn a_revert_inside_the_window_prevents_satisfaction_even_before_the_window_elapses() {
         let merged_at = Utc::now();
-        let log = vec![WebhookLogEvent::Reverted { reverted_sha: sha('a'), at: merged_at + Duration::hours(2) }];
-        let status = check_no_rollback(&sha('a'), merged_at, Duration::hours(24), &log, merged_at + Duration::hours(3));
+        let log = vec![WebhookLogEvent::Reverted {
+            reverted_sha: sha('a'),
+            at: merged_at + Duration::hours(2),
+        }];
+        let status = check_no_rollback(
+            &sha('a'),
+            merged_at,
+            Duration::hours(24),
+            &log,
+            merged_at + Duration::hours(3),
+        );
         assert_eq!(status, NoRollbackStatus::Reverted);
     }
 
     #[test]
     fn a_revert_inside_the_window_still_reads_reverted_after_the_window_elapses() {
         let merged_at = Utc::now();
-        let log = vec![WebhookLogEvent::Reverted { reverted_sha: sha('a'), at: merged_at + Duration::hours(2) }];
-        let status = check_no_rollback(&sha('a'), merged_at, Duration::hours(24), &log, merged_at + Duration::hours(48));
+        let log = vec![WebhookLogEvent::Reverted {
+            reverted_sha: sha('a'),
+            at: merged_at + Duration::hours(2),
+        }];
+        let status = check_no_rollback(
+            &sha('a'),
+            merged_at,
+            Duration::hours(24),
+            &log,
+            merged_at + Duration::hours(48),
+        );
         assert_eq!(status, NoRollbackStatus::Reverted);
     }
 
     #[test]
     fn a_revert_of_a_different_sha_does_not_affect_this_sha() {
         let merged_at = Utc::now();
-        let log = vec![WebhookLogEvent::Reverted { reverted_sha: sha('c'), at: merged_at + Duration::hours(2) }];
-        let status = check_no_rollback(&sha('a'), merged_at, Duration::hours(24), &log, merged_at + Duration::hours(24));
+        let log = vec![WebhookLogEvent::Reverted {
+            reverted_sha: sha('c'),
+            at: merged_at + Duration::hours(2),
+        }];
+        let status = check_no_rollback(
+            &sha('a'),
+            merged_at,
+            Duration::hours(24),
+            &log,
+            merged_at + Duration::hours(24),
+        );
         assert_eq!(status, NoRollbackStatus::Satisfied);
     }
 
     #[test]
     fn a_revert_landing_after_the_window_does_not_retroactively_flip_satisfied() {
         let merged_at = Utc::now();
-        let log = vec![WebhookLogEvent::Reverted { reverted_sha: sha('a'), at: merged_at + Duration::hours(30) }];
-        let status = check_no_rollback(&sha('a'), merged_at, Duration::hours(24), &log, merged_at + Duration::hours(30));
+        let log = vec![WebhookLogEvent::Reverted {
+            reverted_sha: sha('a'),
+            at: merged_at + Duration::hours(30),
+        }];
+        let status = check_no_rollback(
+            &sha('a'),
+            merged_at,
+            Duration::hours(24),
+            &log,
+            merged_at + Duration::hours(30),
+        );
         assert_eq!(status, NoRollbackStatus::Satisfied);
     }
 
     #[test]
     fn a_revert_recorded_in_the_log_but_after_as_of_is_not_yet_observed() {
         let merged_at = Utc::now();
-        let log = vec![WebhookLogEvent::Reverted { reverted_sha: sha('a'), at: merged_at + Duration::hours(2) }];
+        let log = vec![WebhookLogEvent::Reverted {
+            reverted_sha: sha('a'),
+            at: merged_at + Duration::hours(2),
+        }];
         // A reconciliation/replay caller passes the FULL persisted log
         // (including the future-relative-to-as_of revert) but asks for
         // status at an as_of strictly before the revert's own `at` —
         // the timer must not observe an event from the log's future.
-        let pending = check_no_rollback(&sha('a'), merged_at, Duration::hours(24), &log, merged_at + Duration::hours(1));
+        let pending = check_no_rollback(
+            &sha('a'),
+            merged_at,
+            Duration::hours(24),
+            &log,
+            merged_at + Duration::hours(1),
+        );
         assert_eq!(pending, NoRollbackStatus::Pending);
-        let reverted = check_no_rollback(&sha('a'), merged_at, Duration::hours(24), &log, merged_at + Duration::hours(2));
+        let reverted = check_no_rollback(
+            &sha('a'),
+            merged_at,
+            Duration::hours(24),
+            &log,
+            merged_at + Duration::hours(2),
+        );
         assert_eq!(reverted, NoRollbackStatus::Reverted);
     }
 
@@ -868,7 +1083,10 @@ mod tests {
         let config = WebhookConfig::from_manifest("").unwrap();
         assert_eq!(config, WebhookConfig::default());
         assert!(!config.enabled);
-        assert_eq!(config.no_rollback_window, Duration::hours(DEFAULT_NO_ROLLBACK_WINDOW_HOURS));
+        assert_eq!(
+            config.no_rollback_window,
+            Duration::hours(DEFAULT_NO_ROLLBACK_WINDOW_HOURS)
+        );
     }
 
     #[test]
@@ -889,7 +1107,10 @@ mod tests {
     #[test]
     fn a_non_positive_window_fails_loud() {
         let yaml = "no_rollback:\n  window_hours: 0\n";
-        assert!(matches!(WebhookConfig::from_manifest(yaml), Err(WebhookError::Config(_))));
+        assert!(matches!(
+            WebhookConfig::from_manifest(yaml),
+            Err(WebhookError::Config(_))
+        ));
     }
 
     // ── pipeline ─────────────────────────────────────────────────────
@@ -904,9 +1125,17 @@ mod tests {
         let rewards = RewardRegistry::builtin();
 
         let merged = merged_payload("closed", true, &"a".repeat(40), Some(Utc::now()), None);
-        assert_eq!(handle_pull_request_merged(&config, std::slice::from_ref(&t), &merged).unwrap(), WebhookOutcome::Disabled);
+        assert_eq!(
+            handle_pull_request_merged(&config, std::slice::from_ref(&t), &merged).unwrap(),
+            WebhookOutcome::Disabled
+        );
 
-        let ci = workflow_payload("completed", Some("failure"), &"a".repeat(40), Some(Utc::now()));
+        let ci = workflow_payload(
+            "completed",
+            Some("failure"),
+            &"a".repeat(40),
+            Some(Utc::now()),
+        );
         assert_eq!(
             handle_workflow_run(&config, &rewards, &store, std::slice::from_ref(&t), &ci).unwrap(),
             WebhookOutcome::Disabled
@@ -916,7 +1145,11 @@ mod tests {
             &config,
             &rewards,
             &store,
-            &JoinedMerge { trajectory_id: t.id, sha: sha('a'), merged_at: Utc::now() },
+            &JoinedMerge {
+                trajectory_id: t.id,
+                sha: sha('a'),
+                merged_at: Utc::now(),
+            },
             &[],
             Utc::now() + Duration::hours(48),
         )
@@ -933,7 +1166,8 @@ mod tests {
         let config = enabled_config();
         let t = trajectory_for(&sha('a'));
         let merged = merged_payload("closed", true, &"b".repeat(40), Some(Utc::now()), None);
-        let outcome = handle_pull_request_merged(&config, std::slice::from_ref(&t), &merged).unwrap();
+        let outcome =
+            handle_pull_request_merged(&config, std::slice::from_ref(&t), &merged).unwrap();
         assert_eq!(outcome, WebhookOutcome::UnjoinedSha(sha('b')));
     }
 
@@ -943,18 +1177,24 @@ mod tests {
         let t = trajectory_for(&sha('a'));
         let merged_at = Utc::now();
         let merged = merged_payload("closed", true, &"a".repeat(40), Some(merged_at), None);
-        let outcome = handle_pull_request_merged(&config, std::slice::from_ref(&t), &merged).unwrap();
+        let outcome =
+            handle_pull_request_merged(&config, std::slice::from_ref(&t), &merged).unwrap();
         assert_eq!(
             outcome,
             WebhookOutcome::Recorded {
                 trajectory_id: t.id,
-                log_event: WebhookLogEvent::Merged { sha: sha('a'), pr: Some(PrNumber::parse(42).unwrap()), at: merged_at },
+                log_event: WebhookLogEvent::Merged {
+                    sha: sha('a'),
+                    pr: Some(PrNumber::parse(42).unwrap()),
+                    at: merged_at
+                },
             }
         );
     }
 
     #[test]
-    fn a_merged_pr_payload_end_to_end_marks_the_joined_trajectory_success_once_the_window_elapses() {
+    fn a_merged_pr_payload_end_to_end_marks_the_joined_trajectory_success_once_the_window_elapses()
+    {
         let dir = tempfile::tempdir().unwrap();
         let store = ParquetTrajectoryStore::open(dir.path());
         let t = trajectory_for(&sha('a'));
@@ -964,20 +1204,37 @@ mod tests {
         let merged_at = Utc::now();
         let merged = merged_payload("closed", true, &"a".repeat(40), Some(merged_at), None);
 
-        let recorded = handle_pull_request_merged(&config, std::slice::from_ref(&t), &merged).unwrap();
-        let WebhookOutcome::Recorded { trajectory_id, log_event } = recorded else { panic!("expected Recorded") };
+        let recorded =
+            handle_pull_request_merged(&config, std::slice::from_ref(&t), &merged).unwrap();
+        let WebhookOutcome::Recorded {
+            trajectory_id,
+            log_event,
+        } = recorded
+        else {
+            panic!("expected Recorded")
+        };
 
         let outcome = evaluate_no_rollback_timer(
             &config,
             &rewards,
             &store,
-            &JoinedMerge { trajectory_id, sha: log_event.subject_sha().clone(), merged_at },
+            &JoinedMerge {
+                trajectory_id,
+                sha: log_event.subject_sha().clone(),
+                merged_at,
+            },
             &[],
             merged_at + Duration::hours(24),
         )
         .unwrap();
 
-        assert_eq!(outcome, WebhookOutcome::Marked { trajectory_id, verdict: TrajectoryVerdict::new(VerdictOutcome::Success, 1.0) });
+        assert_eq!(
+            outcome,
+            WebhookOutcome::Marked {
+                trajectory_id,
+                verdict: TrajectoryVerdict::new(VerdictOutcome::Success, 1.0)
+            }
+        );
         let found = store.find_by_id(&t.id).unwrap().unwrap();
         assert_eq!(found.verdict_record.outcome, VerdictOutcome::Success);
         assert_eq!(found.verdict_record.reward, 1.0);
@@ -992,12 +1249,33 @@ mod tests {
         let config = enabled_config();
         let rewards = RewardRegistry::builtin();
         let merged_at = Utc::now();
-        let log = vec![WebhookLogEvent::Reverted { reverted_sha: sha('a'), at: merged_at + Duration::hours(2) }];
+        let log = vec![WebhookLogEvent::Reverted {
+            reverted_sha: sha('a'),
+            at: merged_at + Duration::hours(2),
+        }];
 
-        let merge = JoinedMerge { trajectory_id: t.id, sha: sha('a'), merged_at };
-        let outcome = evaluate_no_rollback_timer(&config, &rewards, &store, &merge, &log, merged_at + Duration::hours(24)).unwrap();
+        let merge = JoinedMerge {
+            trajectory_id: t.id,
+            sha: sha('a'),
+            merged_at,
+        };
+        let outcome = evaluate_no_rollback_timer(
+            &config,
+            &rewards,
+            &store,
+            &merge,
+            &log,
+            merged_at + Duration::hours(24),
+        )
+        .unwrap();
 
-        assert_eq!(outcome, WebhookOutcome::Marked { trajectory_id: t.id, verdict: TrajectoryVerdict::new(VerdictOutcome::Failure, 0.1) });
+        assert_eq!(
+            outcome,
+            WebhookOutcome::Marked {
+                trajectory_id: t.id,
+                verdict: TrajectoryVerdict::new(VerdictOutcome::Failure, 0.1)
+            }
+        );
         let found = store.find_by_id(&t.id).unwrap().unwrap();
         assert_eq!(found.verdict_record.outcome, VerdictOutcome::Failure);
     }
@@ -1012,10 +1290,28 @@ mod tests {
         let rewards = RewardRegistry::builtin();
         let merged_at = Utc::now();
 
-        let merge = JoinedMerge { trajectory_id: t.id, sha: sha('a'), merged_at };
-        let outcome = evaluate_no_rollback_timer(&config, &rewards, &store, &merge, &[], merged_at + Duration::hours(1)).unwrap();
+        let merge = JoinedMerge {
+            trajectory_id: t.id,
+            sha: sha('a'),
+            merged_at,
+        };
+        let outcome = evaluate_no_rollback_timer(
+            &config,
+            &rewards,
+            &store,
+            &merge,
+            &[],
+            merged_at + Duration::hours(1),
+        )
+        .unwrap();
 
-        assert_eq!(outcome, WebhookOutcome::AwaitingNoRollbackWindow { trajectory_id: t.id, sha: sha('a') });
+        assert_eq!(
+            outcome,
+            WebhookOutcome::AwaitingNoRollbackWindow {
+                trajectory_id: t.id,
+                sha: sha('a')
+            }
+        );
         let found = store.find_by_id(&t.id).unwrap().unwrap();
         assert!(found.verdict_record.is_pending());
     }
@@ -1028,11 +1324,23 @@ mod tests {
         store.append(&t).unwrap();
         let config = enabled_config();
         let rewards = RewardRegistry::builtin();
-        let ci = workflow_payload("completed", Some("failure"), &"a".repeat(40), Some(Utc::now()));
+        let ci = workflow_payload(
+            "completed",
+            Some("failure"),
+            &"a".repeat(40),
+            Some(Utc::now()),
+        );
 
-        let outcome = handle_workflow_run(&config, &rewards, &store, std::slice::from_ref(&t), &ci).unwrap();
+        let outcome =
+            handle_workflow_run(&config, &rewards, &store, std::slice::from_ref(&t), &ci).unwrap();
 
-        assert_eq!(outcome, WebhookOutcome::Marked { trajectory_id: t.id, verdict: TrajectoryVerdict::new(VerdictOutcome::Failure, 0.1) });
+        assert_eq!(
+            outcome,
+            WebhookOutcome::Marked {
+                trajectory_id: t.id,
+                verdict: TrajectoryVerdict::new(VerdictOutcome::Failure, 0.1)
+            }
+        );
         let found = store.find_by_id(&t.id).unwrap().unwrap();
         assert_eq!(found.verdict_record.outcome, VerdictOutcome::Failure);
         assert_eq!(found.verdict_record.reward, 0.1);
@@ -1046,9 +1354,15 @@ mod tests {
         let store = ParquetTrajectoryStore::open(dir.path());
         let t = trajectory_for(&sha('a'));
         store.append(&t).unwrap();
-        let ci = workflow_payload("completed", Some("success"), &"a".repeat(40), Some(Utc::now()));
+        let ci = workflow_payload(
+            "completed",
+            Some("success"),
+            &"a".repeat(40),
+            Some(Utc::now()),
+        );
 
-        let outcome = handle_workflow_run(&config, &rewards, &store, std::slice::from_ref(&t), &ci).unwrap();
+        let outcome =
+            handle_workflow_run(&config, &rewards, &store, std::slice::from_ref(&t), &ci).unwrap();
         assert_eq!(outcome, WebhookOutcome::NonVerdict);
         let found = store.find_by_id(&t.id).unwrap().unwrap();
         assert!(found.verdict_record.is_pending());
@@ -1062,9 +1376,15 @@ mod tests {
         store.append(&t).unwrap();
         let config = enabled_config();
         let rewards = RewardRegistry::builtin();
-        let ci = workflow_payload("completed", Some("failure"), &"b".repeat(40), Some(Utc::now()));
+        let ci = workflow_payload(
+            "completed",
+            Some("failure"),
+            &"b".repeat(40),
+            Some(Utc::now()),
+        );
 
-        let outcome = handle_workflow_run(&config, &rewards, &store, std::slice::from_ref(&t), &ci).unwrap();
+        let outcome =
+            handle_workflow_run(&config, &rewards, &store, std::slice::from_ref(&t), &ci).unwrap();
         assert_eq!(outcome, WebhookOutcome::UnjoinedSha(sha('b')));
     }
 }

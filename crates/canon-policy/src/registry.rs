@@ -90,7 +90,10 @@ fn resolve(value: &Json, defs: &Map<String, Json>, depth: u8) -> CelType {
     };
 
     if let Some(reference) = obj.get("$ref").and_then(Json::as_str) {
-        return match reference.strip_prefix("#/$defs/").and_then(|name| defs.get(name)) {
+        return match reference
+            .strip_prefix("#/$defs/")
+            .and_then(|name| defs.get(name))
+        {
             Some(target) => resolve(target, defs, depth + 1),
             None => CelType::Dyn,
         };
@@ -112,7 +115,11 @@ fn resolve(value: &Json, defs: &Map<String, Json>, depth: u8) -> CelType {
     }
 
     if let Some(members) = obj.get("enum").and_then(Json::as_array) {
-        let members = members.iter().filter_map(Json::as_str).map(String::from).collect();
+        let members = members
+            .iter()
+            .filter_map(Json::as_str)
+            .map(String::from)
+            .collect();
         return CelType::Enum(members);
     }
 
@@ -134,7 +141,12 @@ fn resolve(value: &Json, defs: &Map<String, Json>, depth: u8) -> CelType {
     }
 }
 
-fn resolve_typed(kind: &str, obj: &Map<String, Json>, defs: &Map<String, Json>, depth: u8) -> CelType {
+fn resolve_typed(
+    kind: &str,
+    obj: &Map<String, Json>,
+    defs: &Map<String, Json>,
+    depth: u8,
+) -> CelType {
     match kind {
         "string" => {
             if obj.get("format").and_then(Json::as_str) == Some("date-time") {
@@ -144,7 +156,11 @@ fn resolve_typed(kind: &str, obj: &Map<String, Json>, defs: &Map<String, Json>, 
             }
         }
         "integer" => {
-            if obj.get("format").and_then(Json::as_str).is_some_and(|f| f.starts_with("uint")) {
+            if obj
+                .get("format")
+                .and_then(Json::as_str)
+                .is_some_and(|f| f.starts_with("uint"))
+            {
                 CelType::UInt
             } else {
                 CelType::Int
@@ -153,12 +169,17 @@ fn resolve_typed(kind: &str, obj: &Map<String, Json>, defs: &Map<String, Json>, 
         "number" => CelType::Double,
         "boolean" => CelType::Bool,
         "array" => {
-            let inner = obj.get("items").map_or(CelType::Dyn, |items| resolve(items, defs, depth + 1));
+            let inner = obj
+                .get("items")
+                .map_or(CelType::Dyn, |items| resolve(items, defs, depth + 1));
             CelType::List(Box::new(inner))
         }
         "object" => match obj.get("properties").and_then(Json::as_object) {
             Some(props) => {
-                let fields = props.iter().map(|(name, schema)| (name.clone(), resolve(schema, defs, depth + 1))).collect();
+                let fields = props
+                    .iter()
+                    .map(|(name, schema)| (name.clone(), resolve(schema, defs, depth + 1)))
+                    .collect();
                 CelType::Map(fields)
             }
             // An object schema with no closed `properties` set (e.g.
@@ -174,12 +195,23 @@ fn resolve_typed(kind: &str, obj: &Map<String, Json>, defs: &Map<String, Json>, 
 /// same one-hop-per-`$ref` traversal a JSON Schema validator performs,
 /// just producing a CEL type instead of a validation verdict.
 pub(crate) fn record_fields(schema: &schemars::Schema) -> BTreeMap<String, CelType> {
-    let root = schema.as_object().expect("canon-model record schemas are always JSON objects (schema_for! output)");
+    let root = schema
+        .as_object()
+        .expect("canon-model record schemas are always JSON objects (schema_for! output)");
     let empty_defs = Map::new();
-    let defs = root.get("$defs").and_then(Json::as_object).unwrap_or(&empty_defs);
+    let defs = root
+        .get("$defs")
+        .and_then(Json::as_object)
+        .unwrap_or(&empty_defs);
     let empty_props = Map::new();
-    let props = root.get("properties").and_then(Json::as_object).unwrap_or(&empty_props);
-    props.iter().map(|(name, field_schema)| (name.clone(), resolve(field_schema, defs, 0))).collect()
+    let props = root
+        .get("properties")
+        .and_then(Json::as_object)
+        .unwrap_or(&empty_props);
+    props
+        .iter()
+        .map(|(name, field_schema)| (name.clone(), resolve(field_schema, defs, 0)))
+        .collect()
 }
 
 /// Wraps canon-model's schema export (see module doc for why this type
@@ -194,7 +226,11 @@ impl SchemaRegistry {
     /// `canon_model::schema_export::record_schemas()` — canon-model's own
     /// single export function, never a second copy.
     pub fn load() -> Self {
-        Self { schemas: canon_model::schema_export::record_schemas().into_iter().collect() }
+        Self {
+            schemas: canon_model::schema_export::record_schemas()
+                .into_iter()
+                .collect(),
+        }
     }
 
     /// A registry containing exactly one schema, keyed to `kind` —
@@ -203,7 +239,9 @@ impl SchemaRegistry {
     /// synthetic schema through the real `bindings_for` call without
     /// mutating canon-model's committed schemas.
     pub fn single(kind: RecordKind, schema: schemars::Schema) -> Self {
-        Self { schemas: std::collections::HashMap::from([(kind, schema)]) }
+        Self {
+            schemas: std::collections::HashMap::from([(kind, schema)]),
+        }
     }
 
     pub fn get(&self, kind: RecordKind) -> Option<&schemars::Schema> {
@@ -227,7 +265,11 @@ impl SchemaRegistry {
     /// — every case a diagnostic caller can treat identically as "no
     /// closed domain to report".
     pub fn enum_domain(&self, kind: RecordKind, field: &str) -> Vec<String> {
-        match self.get(kind).map(record_fields).and_then(|fields| fields.get(field).cloned()) {
+        match self
+            .get(kind)
+            .map(record_fields)
+            .and_then(|fields| fields.get(field).cloned())
+        {
             Some(CelType::Enum(members)) => members,
             _ => Vec::new(),
         }
@@ -258,11 +300,22 @@ mod tests {
         let schema = registry.get(RecordKind::Change).unwrap();
         let fields = record_fields(schema);
 
-        assert_eq!(fields.get("kind"), Some(&CelType::Enum(RecordKind::ALL.iter().map(|k| k.as_str().to_string()).collect())));
+        assert_eq!(
+            fields.get("kind"),
+            Some(&CelType::Enum(
+                RecordKind::ALL
+                    .iter()
+                    .map(|k| k.as_str().to_string())
+                    .collect()
+            ))
+        );
         assert_eq!(fields.get("at"), Some(&CelType::Timestamp));
         assert_eq!(fields.get("schema"), Some(&CelType::UInt));
         assert_eq!(fields.get("title"), Some(&CelType::String));
-        assert!(matches!(fields.get("actor"), Some(CelType::Map(_))), "actor should resolve through its $ref to a nested Map");
+        assert!(
+            matches!(fields.get("actor"), Some(CelType::Map(_))),
+            "actor should resolve through its $ref to a nested Map"
+        );
     }
 
     #[test]
@@ -283,7 +336,9 @@ mod tests {
         let fields = record_fields(schema);
         // `HandoffBody.fields` is a deliberately open `serde_json::Value` field
         // (see schema_export.rs's own module doc) — no `type` key at all.
-        let CelType::Map(body) = fields.get("body").expect("a handoff has a body") else { panic!("body did not resolve to a Map") };
+        let CelType::Map(body) = fields.get("body").expect("a handoff has a body") else {
+            panic!("body did not resolve to a Map")
+        };
         assert_eq!(body.get("fields"), Some(&CelType::Dyn));
     }
 
@@ -291,7 +346,13 @@ mod tests {
     fn enum_domain_returns_the_closed_member_list_for_an_enum_field() {
         let registry = SchemaRegistry::load();
         let members = registry.enum_domain(RecordKind::Change, "kind");
-        assert_eq!(members, RecordKind::ALL.iter().map(|k| k.as_str().to_string()).collect::<Vec<_>>());
+        assert_eq!(
+            members,
+            RecordKind::ALL
+                .iter()
+                .map(|k| k.as_str().to_string())
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]
@@ -303,7 +364,9 @@ mod tests {
     #[test]
     fn enum_domain_is_empty_for_an_undeclared_field() {
         let registry = SchemaRegistry::load();
-        assert!(registry.enum_domain(RecordKind::Change, "not-a-real-field").is_empty());
+        assert!(registry
+            .enum_domain(RecordKind::Change, "not-a-real-field")
+            .is_empty());
     }
 
     #[test]
@@ -313,6 +376,9 @@ mod tests {
     }
 
     fn registry_only_schema() -> schemars::Schema {
-        schemars::Schema::try_from(serde_json::json!({"type": "object", "properties": {"kind": {"type": "string"}}})).unwrap()
+        schemars::Schema::try_from(
+            serde_json::json!({"type": "object", "properties": {"kind": {"type": "string"}}}),
+        )
+        .unwrap()
     }
 }

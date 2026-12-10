@@ -140,14 +140,25 @@ pub fn resolve_snapshot_dir(repo: &Path, snapshot: Option<&Path>) -> PathBuf {
 pub enum SnapshotState {
     Ready,
     /// Why there is none, and what to do about it.
-    Unavailable { reason: String, fix: String },
+    Unavailable {
+        reason: String,
+        fix: String,
+    },
 }
 
 impl SnapshotState {
     fn status(&self) -> SnapshotStatus<'_> {
         match self {
-            SnapshotState::Ready => SnapshotStatus { available: true, reason: None, fix: None },
-            SnapshotState::Unavailable { reason, fix } => SnapshotStatus { available: false, reason: Some(reason), fix: Some(fix) },
+            SnapshotState::Ready => SnapshotStatus {
+                available: true,
+                reason: None,
+                fix: None,
+            },
+            SnapshotState::Unavailable { reason, fix } => SnapshotStatus {
+                available: false,
+                reason: Some(reason),
+                fix: Some(fix),
+            },
         }
     }
 }
@@ -197,7 +208,11 @@ impl crate::json_out::Report for DashboardStatusReport<'_> {}
 /// has no `manifest.json` yet (an explicitly-given dir is the caller's
 /// own; served as-is when it already has content, never stomped). A
 /// failed generation is the returned state, not an error.
-fn ensure_snapshot(inputs: &canon_report::ReportInputs, dir: &Path, explicit: bool) -> SnapshotState {
+fn ensure_snapshot(
+    inputs: &canon_report::ReportInputs,
+    dir: &Path,
+    explicit: bool,
+) -> SnapshotState {
     if explicit && dir.join("manifest.json").is_file() {
         return SnapshotState::Ready;
     }
@@ -208,7 +223,10 @@ fn ensure_snapshot(inputs: &canon_report::ReportInputs, dir: &Path, explicit: bo
                 canon_report::ReportError::DuckDbMissing => "install DuckDB (https://duckdb.org/docs/installation) so the `duckdb` command is on PATH, then run `canon dashboard` again".to_string(),
                 _ => "run `canon report snapshot <dir>` to see the full error, fix it, then run `canon dashboard` again".to_string(),
             };
-            SnapshotState::Unavailable { reason: format!("the snapshot could not be generated: {e}"), fix }
+            SnapshotState::Unavailable {
+                reason: format!("the snapshot could not be generated: {e}"),
+                fix,
+            }
         }
     }
 }
@@ -248,15 +266,27 @@ impl AppSource {
             AppSource::Dir(dist) => {
                 let file = bounded(dist, &relative)?;
                 let from_root = file.strip_prefix(dist.canonicalize().ok()?).ok()?;
-                if from_root.components().next().is_some_and(|c| c.as_os_str() == DEMO_FIXTURE) {
+                if from_root
+                    .components()
+                    .next()
+                    .is_some_and(|c| c.as_os_str() == DEMO_FIXTURE)
+                {
                     return None;
                 }
                 let bytes = std::fs::read(&file).ok()?;
-                Some(AppFile { content_type: content_type(&file), body: Cow::Owned(bytes), gzipped: false })
+                Some(AppFile {
+                    content_type: content_type(&file),
+                    body: Cow::Owned(bytes),
+                    gzipped: false,
+                })
             }
             AppSource::Embedded(table) => {
                 let file = table.iter().find(|f| f.path == relative)?;
-                Some(AppFile { content_type: content_type(Path::new(file.path)), body: Cow::Borrowed(file.gz), gzipped: true })
+                Some(AppFile {
+                    content_type: content_type(Path::new(file.path)),
+                    body: Cow::Borrowed(file.gz),
+                    gzipped: true,
+                })
             }
         }
     }
@@ -264,14 +294,22 @@ impl AppSource {
 
 /// Whether `<dir>/package.json` is canon's own dashboard package.
 fn is_canon_dashboard_package(dir: &Path) -> bool {
-    std::fs::read_to_string(dir.join("package.json")).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok()).is_some_and(|package| package["name"] == DEV_PACKAGE_NAME)
+    std::fs::read_to_string(dir.join("package.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .is_some_and(|package| package["name"] == DEV_PACKAGE_NAME)
 }
 
 /// Picks the app to serve (module doc): `repo`'s own build when `repo` is
 /// canon's checkout, else `embedded`, else [`DashboardError::NotBuilt`].
-pub fn resolve_app(repo: &Path, embedded: &'static [EmbeddedFile]) -> Result<AppSource, DashboardError> {
+pub fn resolve_app(
+    repo: &Path,
+    embedded: &'static [EmbeddedFile],
+) -> Result<AppSource, DashboardError> {
     let dist = repo.join(DASHBOARD_DIST_DIR);
-    if is_canon_dashboard_package(&repo.join("packages/dashboard")) && dist.join("index.html").is_file() {
+    if is_canon_dashboard_package(&repo.join("packages/dashboard"))
+        && dist.join("index.html").is_file()
+    {
         return Ok(AppSource::Dir(dist));
     }
     if embedded.iter().any(|f| f.path == "index.html") {
@@ -308,11 +346,20 @@ pub struct BoundDashboard {
 /// snapshot per [`ensure_snapshot`], and binds the listener — everything
 /// [`BoundDashboard::serve_forever`] needs, split out so callers (and
 /// tests) can bind + query before the infinite serve loop starts.
-pub fn prepare(repo: &Path, snapshot: Option<&Path>, port: u16) -> Result<BoundDashboard, DashboardError> {
+pub fn prepare(
+    repo: &Path,
+    snapshot: Option<&Path>,
+    port: u16,
+) -> Result<BoundDashboard, DashboardError> {
     prepare_with(repo, snapshot, port, EMBEDDED_APP)
 }
 
-fn prepare_with(repo: &Path, snapshot: Option<&Path>, port: u16, embedded: &'static [EmbeddedFile]) -> Result<BoundDashboard, DashboardError> {
+fn prepare_with(
+    repo: &Path,
+    snapshot: Option<&Path>,
+    port: u16,
+    embedded: &'static [EmbeddedFile],
+) -> Result<BoundDashboard, DashboardError> {
     if !repo.is_dir() {
         return Err(DashboardError::RepoMissing(repo.to_path_buf()));
     }
@@ -320,9 +367,21 @@ fn prepare_with(repo: &Path, snapshot: Option<&Path>, port: u16, embedded: &'sta
     let app = resolve_app(&repo, embedded)?;
     let snapshot_dir = resolve_snapshot_dir(&repo, snapshot);
     // The port is taken before the snapshot is written: a command that cannot start (`DASHBOARD_PORT_UNAVAILABLE`, exit 2) has written nothing.
-    let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| if e.kind() == std::io::ErrorKind::AddrInUse { DashboardError::PortInUse(port) } else { e.into() })?;
+    let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AddrInUse {
+            DashboardError::PortInUse(port)
+        } else {
+            e.into()
+        }
+    })?;
     let state = ensure_snapshot(&inputs, &snapshot_dir, snapshot.is_some());
-    Ok(BoundDashboard { listener, repo, app, snapshot_dir, snapshot: state })
+    Ok(BoundDashboard {
+        listener,
+        repo,
+        app,
+        snapshot_dir,
+        snapshot: state,
+    })
 }
 
 impl BoundDashboard {
@@ -335,7 +394,10 @@ impl BoundDashboard {
     /// The URL to open: the app root with `?snapshot=` already pointed
     /// at [`LIVE_SNAPSHOT_ROUTE`] (module doc).
     pub fn url(&self) -> String {
-        format!("http://127.0.0.1:{}/?snapshot={LIVE_SNAPSHOT_ROUTE}", self.port())
+        format!(
+            "http://127.0.0.1:{}/?snapshot={LIVE_SNAPSHOT_ROUTE}",
+            self.port()
+        )
     }
 
     /// The briefs page, where the human approves briefs.
@@ -348,7 +410,14 @@ impl BoundDashboard {
     /// returns; a caller wanting a bounded lifetime (tests) drives the
     /// listener directly instead of calling this.
     pub fn serve_forever(self) {
-        let server = Arc::new(Server { port: self.port(), repo: self.repo, app: self.app, snapshot_dir: self.snapshot_dir, snapshot: self.snapshot, approvals: Mutex::new(()) });
+        let server = Arc::new(Server {
+            port: self.port(),
+            repo: self.repo,
+            app: self.app,
+            snapshot_dir: self.snapshot_dir,
+            snapshot: self.snapshot,
+            approvals: Mutex::new(()),
+        });
         for stream in self.listener.incoming() {
             let Ok(stream) = stream else { continue };
             let server = Arc::clone(&server);
@@ -375,7 +444,11 @@ impl Head {
 /// One line, at most [`MAX_LINE`] bytes. `Ok(None)` at end of input.
 fn read_line_bounded(reader: &mut impl BufRead) -> Result<Option<String>, String> {
     let mut line = String::new();
-    let read = reader.by_ref().take(MAX_LINE).read_line(&mut line).map_err(|e| e.to_string())?;
+    let read = reader
+        .by_ref()
+        .take(MAX_LINE)
+        .read_line(&mut line)
+        .map_err(|e| e.to_string())?;
     if read == 0 {
         return Ok(None);
     }
@@ -386,20 +459,33 @@ fn read_line_bounded(reader: &mut impl BufRead) -> Result<Option<String>, String
 }
 
 fn read_head(reader: &mut impl BufRead) -> Result<Option<Head>, String> {
-    let Some(request_line) = read_line_bounded(reader)? else { return Ok(None) };
+    let Some(request_line) = read_line_bounded(reader)? else {
+        return Ok(None);
+    };
     let mut parts = request_line.split_whitespace();
-    let (Some(method), Some(target)) = (parts.next(), parts.next()) else { return Err("malformed request line".to_string()) };
+    let (Some(method), Some(target)) = (parts.next(), parts.next()) else {
+        return Err("malformed request line".to_string());
+    };
     let path = target.split('?').next().unwrap_or(target).to_string();
     let mut headers: HashMap<String, String> = HashMap::new();
     for _ in 0..MAX_HEADERS {
-        let Some(line) = read_line_bounded(reader)? else { break };
+        let Some(line) = read_line_bounded(reader)? else {
+            break;
+        };
         let line = line.trim_end_matches(['\r', '\n']);
         if line.is_empty() {
-            return Ok(Some(Head { method: method.to_string(), path, headers }));
+            return Ok(Some(Head {
+                method: method.to_string(),
+                path,
+                headers,
+            }));
         }
         if let Some((name, value)) = line.split_once(':') {
             let value = value.trim();
-            headers.entry(name.trim().to_ascii_lowercase()).and_modify(|v| *v = format!("{v}, {value}")).or_insert_with(|| value.to_string());
+            headers
+                .entry(name.trim().to_ascii_lowercase())
+                .and_modify(|v| *v = format!("{v}, {value}"))
+                .or_insert_with(|| value.to_string());
         }
     }
     Err("too many headers".to_string())
@@ -426,11 +512,23 @@ fn handle_connection(stream: TcpStream, server: &Server) {
     }
     match (head.method.as_str(), head.path.as_str()) {
         ("GET", "/api/status") => {
-            let source = if matches!(server.app, AppSource::Embedded(_)) { "embedded" } else { "directory" };
-            let body = crate::json_out::envelope("dashboard", &DashboardStatusReport { snapshot: server.snapshot.status(), app: AppStatus { source } });
+            let source = if matches!(server.app, AppSource::Embedded(_)) {
+                "embedded"
+            } else {
+                "directory"
+            };
+            let body = crate::json_out::envelope(
+                "dashboard",
+                &DashboardStatusReport {
+                    snapshot: server.snapshot.status(),
+                    app: AppStatus { source },
+                },
+            );
             write_reply(&mut stream, &Reply { status: 200, body });
         }
-        ("GET", "/api/briefs") => write_reply(&mut stream, &crate::dashboard_briefs::list(&server.repo)),
+        ("GET", "/api/briefs") => {
+            write_reply(&mut stream, &crate::dashboard_briefs::list(&server.repo))
+        }
         (_, "/api/briefs/approve") => match approve_guards(&head, server.port) {
             Err(reply) => {
                 write_reply(&mut stream, &reply);
@@ -446,7 +544,11 @@ fn handle_connection(stream: TcpStream, server: &Server) {
 /// The `Host` header must name the bound address: a page reached under
 /// another name (DNS rebinding) is refused.
 fn guard_host(head: &Head, port: u16) -> Result<(), Reply> {
-    let allowed = head.header("host").is_some_and(|host| [format!("127.0.0.1:{port}"), format!("localhost:{port}")].iter().any(|own| host.eq_ignore_ascii_case(own)));
+    let allowed = head.header("host").is_some_and(|host| {
+        [format!("127.0.0.1:{port}"), format!("localhost:{port}")]
+            .iter()
+            .any(|own| host.eq_ignore_ascii_case(own))
+    });
     if allowed {
         return Ok(());
     }
@@ -456,7 +558,14 @@ fn guard_host(head: &Head, port: u16) -> Result<(), Reply> {
 /// The `Origin` header must be the page's own origin: another site's page
 /// cannot make the browser approve a brief here.
 fn guard_origin(head: &Head, port: u16) -> Result<(), Reply> {
-    let allowed = head.header("origin").is_some_and(|origin| [format!("http://127.0.0.1:{port}"), format!("http://localhost:{port}")].iter().any(|own| origin.eq_ignore_ascii_case(own)));
+    let allowed = head.header("origin").is_some_and(|origin| {
+        [
+            format!("http://127.0.0.1:{port}"),
+            format!("http://localhost:{port}"),
+        ]
+        .iter()
+        .any(|own| origin.eq_ignore_ascii_case(own))
+    });
     if allowed {
         return Ok(());
     }
@@ -473,18 +582,34 @@ fn guard_origin(head: &Head, port: u16) -> Result<(), Reply> {
 /// present and at most [`MAX_BODY`]. Returns the body's length.
 fn approve_guards(head: &Head, port: u16) -> Result<usize, Reply> {
     if head.method != "POST" {
-        return Err(Reply::error(405, &crate::cli_error::refused("DASHBOARD_REQUEST_INVALID", format!("{} is not allowed here: approvals are POSTed", head.method)).hint(atip::Hint::text("POST a JSON body from the briefs page"))));
+        return Err(Reply::error(
+            405,
+            &crate::cli_error::refused(
+                "DASHBOARD_REQUEST_INVALID",
+                format!("{} is not allowed here: approvals are POSTed", head.method),
+            )
+            .hint(atip::Hint::text("POST a JSON body from the briefs page")),
+        ));
     }
     guard_origin(head, port)?;
-    let json_type = head.header("content-type").is_some_and(|ct| ct.split(';').next().is_some_and(|media| media.trim().eq_ignore_ascii_case("application/json")));
+    let json_type = head.header("content-type").is_some_and(|ct| {
+        ct.split(';')
+            .next()
+            .is_some_and(|media| media.trim().eq_ignore_ascii_case("application/json"))
+    });
     if !json_type {
         return Err(bad_request("the Content-Type must be application/json"));
     }
-    let Some(length) = head.header("content-length").and_then(|v| v.parse::<usize>().ok()) else {
+    let Some(length) = head
+        .header("content-length")
+        .and_then(|v| v.parse::<usize>().ok())
+    else {
         return Err(bad_request("the request needs a Content-Length"));
     };
     if length > MAX_BODY {
-        return Err(bad_request(format!("the body is {length} bytes; the limit is {MAX_BODY}")));
+        return Err(bad_request(format!(
+            "the body is {length} bytes; the limit is {MAX_BODY}"
+        )));
     }
     Ok(length)
 }
@@ -495,30 +620,49 @@ fn read_and_approve(reader: &mut impl Read, length: usize, server: &Server) -> R
     if reader.read_exact(&mut body).is_err() {
         return bad_request("the body is shorter than its Content-Length");
     }
-    let _approving = server.approvals.lock().expect("dashboard approvals lock poisoned");
+    let _approving = server
+        .approvals
+        .lock()
+        .expect("dashboard approvals lock poisoned");
     crate::dashboard_briefs::approve(&server.repo, &body)
 }
 
 /// Serves `GET path` from the snapshot or the app.
 fn serve_file(stream: &mut TcpStream, head: &Head, path: &str, server: &Server) {
     if let Some(relative) = path.strip_prefix(LIVE_SNAPSHOT_ROUTE) {
-        let file = (server.snapshot == SnapshotState::Ready).then(|| snapshot_file(&server.snapshot_dir, relative)).flatten();
+        let file = (server.snapshot == SnapshotState::Ready)
+            .then(|| snapshot_file(&server.snapshot_dir, relative))
+            .flatten();
         match file.and_then(|f| std::fs::read(&f).ok().map(|bytes| (f, bytes))) {
             Some((file, bytes)) => write_response(stream, 200, content_type(&file), &bytes, &[]),
             None => write_status(stream, 404, "not found"),
         }
         return;
     }
-    let Some(file) = server.app.read(path) else { return write_status(stream, 404, "not found") };
+    let Some(file) = server.app.read(path) else {
+        return write_status(stream, 404, "not found");
+    };
     if !file.gzipped {
         return write_response(stream, 200, file.content_type, &file.body, &[]);
     }
     if accepts_gzip(head.header("accept-encoding")) {
-        return write_response(stream, 200, file.content_type, &file.body, &[("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")]);
+        return write_response(
+            stream,
+            200,
+            file.content_type,
+            &file.body,
+            &[("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")],
+        );
     }
     let mut plain = Vec::new();
     match flate2::read::GzDecoder::new(&*file.body).read_to_end(&mut plain) {
-        Ok(_) => write_response(stream, 200, file.content_type, &plain, &[("Vary", "Accept-Encoding")]),
+        Ok(_) => write_response(
+            stream,
+            200,
+            file.content_type,
+            &plain,
+            &[("Vary", "Accept-Encoding")],
+        ),
         Err(_) => write_status(stream, 500, "the embedded app file is unreadable"),
     }
 }
@@ -529,7 +673,11 @@ fn accepts_gzip(header: Option<&str>) -> bool {
         value.split(',').any(|item| {
             let mut parts = item.split(';');
             let coding = parts.next().unwrap_or("").trim();
-            let refused = parts.any(|p| p.trim().strip_prefix("q=").is_some_and(|q| q.trim().parse::<f32>().is_ok_and(|q| q == 0.0)));
+            let refused = parts.any(|p| {
+                p.trim()
+                    .strip_prefix("q=")
+                    .is_some_and(|q| q.trim().parse::<f32>().is_ok_and(|q| q == 0.0))
+            });
             (coding.eq_ignore_ascii_case("gzip") || coding == "*") && !refused
         })
     })
@@ -544,14 +692,21 @@ fn app_path(path: &str) -> Option<String> {
         return None;
     }
     let rest = path.trim_start_matches('/');
-    let relative = if rest.is_empty() || rest.ends_with('/') { format!("{rest}index.html") } else { rest.to_string() };
+    let relative = if rest.is_empty() || rest.ends_with('/') {
+        format!("{rest}index.html")
+    } else {
+        rest.to_string()
+    };
     (relative.split('/').next() != Some(DEMO_FIXTURE)).then_some(relative)
 }
 
 /// The snapshot file a [`LIVE_SNAPSHOT_ROUTE`] remainder names, if it stays
 /// inside `snapshot_dir`.
 fn snapshot_file(snapshot_dir: &Path, relative: &str) -> Option<PathBuf> {
-    if relative.is_empty() || Path::new(relative).is_absolute() || relative.split('/').any(|segment| segment == "..") {
+    if relative.is_empty()
+        || Path::new(relative).is_absolute()
+        || relative.split('/').any(|segment| segment == "..")
+    {
         return None;
     }
     bounded(snapshot_dir, relative)
@@ -589,11 +744,27 @@ fn content_type(file: &Path) -> &'static str {
 }
 
 fn reason(code: u16) -> &'static str {
-    const REASONS: [(u16, &str); 6] = [(200, "OK"), (400, "Bad Request"), (403, "Forbidden"), (404, "Not Found"), (405, "Method Not Allowed"), (409, "Conflict")];
-    REASONS.iter().find(|(c, _)| *c == code).map_or("Internal Server Error", |(_, phrase)| phrase)
+    const REASONS: [(u16, &str); 6] = [
+        (200, "OK"),
+        (400, "Bad Request"),
+        (403, "Forbidden"),
+        (404, "Not Found"),
+        (405, "Method Not Allowed"),
+        (409, "Conflict"),
+    ];
+    REASONS
+        .iter()
+        .find(|(c, _)| *c == code)
+        .map_or("Internal Server Error", |(_, phrase)| phrase)
 }
 
-fn write_response(stream: &mut TcpStream, code: u16, content_type: &str, body: &[u8], extra: &[(&str, &str)]) {
+fn write_response(
+    stream: &mut TcpStream,
+    code: u16,
+    content_type: &str,
+    body: &[u8],
+    extra: &[(&str, &str)],
+) {
     let mut header = format!("HTTP/1.1 {code} {}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n", reason(code), body.len());
     for (name, value) in extra {
         header.push_str(&format!("{name}: {value}\r\n"));
@@ -624,7 +795,13 @@ fn linger_close(stream: &mut TcpStream) {
 }
 
 fn write_status(stream: &mut TcpStream, code: u16, body: &str) {
-    write_response(stream, code, "text/plain; charset=utf-8", body.as_bytes(), &[]);
+    write_response(
+        stream,
+        code,
+        "text/plain; charset=utf-8",
+        body.as_bytes(),
+        &[],
+    );
 }
 
 fn write_reply(stream: &mut TcpStream, reply: &Reply) {
@@ -633,7 +810,13 @@ fn write_reply(stream: &mut TcpStream, reply: &Reply) {
     if reply.status == 405 {
         extra.push(("Allow", "POST"));
     }
-    write_response(stream, reply.status, "application/json", body.as_bytes(), &extra);
+    write_response(
+        stream,
+        reply.status,
+        "application/json",
+        body.as_bytes(),
+        &extra,
+    );
     let _ = stream.flush();
 }
 
@@ -641,8 +824,15 @@ fn write_reply(stream: &mut TcpStream, reply: &Reply) {
 /// [`MAX_BODY`] bytes), so closing the socket does not reset the connection
 /// under the client before it has read the refusal.
 fn drain(reader: &mut impl Read, head: &Head) {
-    let unread = head.header("content-length").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0).min(MAX_BODY);
-    let _ = std::io::copy(&mut reader.by_ref().take(unread as u64), &mut std::io::sink());
+    let unread = head
+        .header("content-length")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(0)
+        .min(MAX_BODY);
+    let _ = std::io::copy(
+        &mut reader.by_ref().take(unread as u64),
+        &mut std::io::sink(),
+    );
 }
 
 #[cfg(test)]
@@ -659,7 +849,10 @@ mod tests {
             .map(|(path, content)| {
                 let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
                 encoder.write_all(content.as_bytes()).unwrap();
-                EmbeddedFile { path, gz: Box::leak(encoder.finish().unwrap().into_boxed_slice()) }
+                EmbeddedFile {
+                    path,
+                    gz: Box::leak(encoder.finish().unwrap().into_boxed_slice()),
+                }
             })
             .collect();
         Box::leak(entries.into_boxed_slice())
@@ -667,7 +860,9 @@ mod tests {
 
     fn gunzip(bytes: &[u8]) -> String {
         let mut text = String::new();
-        flate2::read::GzDecoder::new(bytes).read_to_string(&mut text).unwrap();
+        flate2::read::GzDecoder::new(bytes)
+            .read_to_string(&mut text)
+            .unwrap();
         text
     }
 
@@ -680,16 +875,32 @@ mod tests {
 
     impl Response {
         fn header(&self, name: &str) -> Option<&str> {
-            self.head.lines().skip(1).find_map(|l| l.split_once(':').filter(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim()))
+            self.head.lines().skip(1).find_map(|l| {
+                l.split_once(':')
+                    .filter(|(n, _)| n.eq_ignore_ascii_case(name))
+                    .map(|(_, v)| v.trim())
+            })
         }
     }
 
     /// Sends one raw request (built from the bound port) to a one-shot
     /// `handle_connection` on real sockets.
-    fn exchange(app: AppSource, snapshot_dir: &Path, snapshot: SnapshotState, request: impl Fn(u16) -> String) -> Response {
+    fn exchange(
+        app: AppSource,
+        snapshot_dir: &Path,
+        snapshot: SnapshotState,
+        request: impl Fn(u16) -> String,
+    ) -> Response {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
-        let server = Server { repo: PathBuf::from("/nonexistent-repo"), app, snapshot_dir: snapshot_dir.to_path_buf(), snapshot, port, approvals: Mutex::new(()) };
+        let server = Server {
+            repo: PathBuf::from("/nonexistent-repo"),
+            app,
+            snapshot_dir: snapshot_dir.to_path_buf(),
+            snapshot,
+            port,
+            approvals: Mutex::new(()),
+        };
         let handle = std::thread::spawn(move || {
             let (stream, _) = listener.accept().unwrap();
             handle_connection(stream, &server);
@@ -700,16 +911,33 @@ mod tests {
         let mut raw = Vec::new();
         stream.read_to_end(&mut raw).unwrap();
         handle.join().unwrap();
-        let split = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("a header/body separator");
+        let split = raw
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("a header/body separator");
         let head = String::from_utf8_lossy(&raw[..split]).into_owned();
-        let code = head.lines().next().and_then(|l| l.split_whitespace().nth(1)).and_then(|c| c.parse().ok()).expect("a status code");
-        Response { code, head, body: raw[split + 4..].to_vec() }
+        let code = head
+            .lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|c| c.parse().ok())
+            .expect("a status code");
+        Response {
+            code,
+            head,
+            body: raw[split + 4..].to_vec(),
+        }
     }
 
     fn get(app: AppSource, path: &str, extra_headers: &str) -> Response {
         let path = path.to_string();
         let extra = extra_headers.to_string();
-        exchange(app, Path::new("/nonexistent-snapshot"), SnapshotState::Ready, move |port| format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{extra}\r\n"))
+        exchange(
+            app,
+            Path::new("/nonexistent-snapshot"),
+            SnapshotState::Ready,
+            move |port| format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{extra}\r\n"),
+        )
     }
 
     /// Builds a real `dist_dir` and `snapshot_dir` on disk.
@@ -727,13 +955,21 @@ mod tests {
 
     fn get_live(dist_dir: &Path, snapshot_dir: &Path, path: &str) -> Response {
         let path = path.to_string();
-        exchange(AppSource::Dir(dist_dir.to_path_buf()), snapshot_dir, SnapshotState::Ready, move |port| format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"))
+        exchange(
+            AppSource::Dir(dist_dir.to_path_buf()),
+            snapshot_dir,
+            SnapshotState::Ready,
+            move |port| format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"),
+        )
     }
 
     #[test]
     fn resolve_snapshot_dir_defaults_to_the_conventional_scratch_dir_under_repo_root() {
         let repo = PathBuf::from("/some/repo");
-        assert_eq!(resolve_snapshot_dir(&repo, None), PathBuf::from("/some/repo/.canon/dashboard-snapshot"));
+        assert_eq!(
+            resolve_snapshot_dir(&repo, None),
+            PathBuf::from("/some/repo/.canon/dashboard-snapshot")
+        );
     }
 
     #[test]
@@ -747,7 +983,10 @@ mod tests {
     fn app_path_maps_directories_to_index_html_and_refuses_traversal_and_the_demo_fixture() {
         assert_eq!(app_path("/").as_deref(), Some("index.html"));
         assert_eq!(app_path("/briefs.html").as_deref(), Some("briefs.html"));
-        assert_eq!(app_path("/assets/duckdb-mvp.wasm").as_deref(), Some("assets/duckdb-mvp.wasm"));
+        assert_eq!(
+            app_path("/assets/duckdb-mvp.wasm").as_deref(),
+            Some("assets/duckdb-mvp.wasm")
+        );
         assert_eq!(app_path("/../../etc/passwd"), None);
         assert_eq!(app_path("/snapshot/manifest.json"), None);
         assert_eq!(app_path("/snapshot"), None);
@@ -765,13 +1004,31 @@ mod tests {
 
     #[test]
     fn content_type_covers_every_dashboard_asset_extension() {
-        assert_eq!(content_type(Path::new("index.html")), "text/html; charset=utf-8");
-        assert_eq!(content_type(Path::new("app.js")), "text/javascript; charset=utf-8");
-        assert_eq!(content_type(Path::new("style.css")), "text/css; charset=utf-8");
+        assert_eq!(
+            content_type(Path::new("index.html")),
+            "text/html; charset=utf-8"
+        );
+        assert_eq!(
+            content_type(Path::new("app.js")),
+            "text/javascript; charset=utf-8"
+        );
+        assert_eq!(
+            content_type(Path::new("style.css")),
+            "text/css; charset=utf-8"
+        );
         assert_eq!(content_type(Path::new("manifest.json")), "application/json");
-        assert_eq!(content_type(Path::new("duckdb-mvp.wasm")), "application/wasm");
-        assert_eq!(content_type(Path::new("mart_trust_matrix.parquet")), "application/octet-stream");
-        assert_eq!(content_type(Path::new("no-extension")), "application/octet-stream");
+        assert_eq!(
+            content_type(Path::new("duckdb-mvp.wasm")),
+            "application/wasm"
+        );
+        assert_eq!(
+            content_type(Path::new("mart_trust_matrix.parquet")),
+            "application/octet-stream"
+        );
+        assert_eq!(
+            content_type(Path::new("no-extension")),
+            "application/octet-stream"
+        );
     }
 
     #[test]
@@ -788,7 +1045,13 @@ mod tests {
     #[test]
     fn bound_dashboard_urls_point_at_the_live_snapshot_and_the_briefs_page() {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let bound = BoundDashboard { listener, repo: PathBuf::from("/repo"), app: AppSource::Dir(PathBuf::from("/dist")), snapshot_dir: PathBuf::from("/snap"), snapshot: SnapshotState::Ready };
+        let bound = BoundDashboard {
+            listener,
+            repo: PathBuf::from("/repo"),
+            app: AppSource::Dir(PathBuf::from("/dist")),
+            snapshot_dir: PathBuf::from("/snap"),
+            snapshot: SnapshotState::Ready,
+        };
         assert!(bound.url().starts_with("http://127.0.0.1:"));
         assert!(bound.url().ends_with("/?snapshot=/live-snapshot/"));
         assert!(bound.briefs_url().starts_with("http://127.0.0.1:"));
@@ -798,20 +1061,34 @@ mod tests {
     /// report.dashboard.01: the app embedded in the binary is served gzip-compressed to a browser that accepts it.
     #[test]
     fn report_dashboard_01_an_embedded_app_is_served_gzip_to_a_browser_that_accepts_it() {
-        let app = AppSource::Embedded(table(&[("index.html", "<html>embedded</html>"), ("assets/app.js", "console.log(1)")]));
+        let app = AppSource::Embedded(table(&[
+            ("index.html", "<html>embedded</html>"),
+            ("assets/app.js", "console.log(1)"),
+        ]));
         let response = get(app, "/assets/app.js", "Accept-Encoding: gzip, deflate\r\n");
         assert_eq!(response.code, 200);
         assert_eq!(response.header("content-encoding"), Some("gzip"));
-        assert_eq!(response.header("content-type"), Some("text/javascript; charset=utf-8"));
-        assert_eq!(response.header("content-length"), Some(response.body.len().to_string().as_str()));
+        assert_eq!(
+            response.header("content-type"),
+            Some("text/javascript; charset=utf-8")
+        );
+        assert_eq!(
+            response.header("content-length"),
+            Some(response.body.len().to_string().as_str())
+        );
         assert_eq!(gunzip(&response.body), "console.log(1)");
     }
 
     /// report.dashboard.01: the same app is served decompressed to a browser that does not accept gzip.
     #[test]
-    fn report_dashboard_01_an_embedded_app_is_served_decompressed_to_a_browser_that_does_not_accept_gzip() {
+    fn report_dashboard_01_an_embedded_app_is_served_decompressed_to_a_browser_that_does_not_accept_gzip(
+    ) {
         let app = AppSource::Embedded(table(&[("index.html", "<html>embedded</html>")]));
-        for headers in ["", "Accept-Encoding: identity\r\n", "Accept-Encoding: gzip;q=0\r\n"] {
+        for headers in [
+            "",
+            "Accept-Encoding: identity\r\n",
+            "Accept-Encoding: gzip;q=0\r\n",
+        ] {
             let response = get(app.clone(), "/", headers);
             assert_eq!(response.code, 200, "{headers}");
             assert_eq!(response.header("content-encoding"), None, "{headers}");
@@ -829,12 +1106,20 @@ mod tests {
     #[test]
     fn report_dashboard_04_the_demo_fixture_is_never_served_from_either_source() {
         // An embedded table that (wrongly) holds the fixture still does not serve it.
-        let embedded = AppSource::Embedded(table(&[("index.html", "x"), ("snapshot/manifest.json", "{\"demo\":true}")]));
+        let embedded = AppSource::Embedded(table(&[
+            ("index.html", "x"),
+            ("snapshot/manifest.json", "{\"demo\":true}"),
+        ]));
         for path in ["/snapshot/manifest.json", "/snapshot/", "/snapshot"] {
             assert_eq!(get(embedded.clone(), path, "").code, 404, "embedded {path}");
         }
         let (_root, dist_dir, snapshot_dir) = served_roots();
-        for path in ["/snapshot/manifest.json", "/snapshot/", "/./snapshot/manifest.json", "/assets/../snapshot/manifest.json"] {
+        for path in [
+            "/snapshot/manifest.json",
+            "/snapshot/",
+            "/./snapshot/manifest.json",
+            "/assets/../snapshot/manifest.json",
+        ] {
             let response = get_live(&dist_dir, &snapshot_dir, path);
             assert_eq!(response.code, 404, "directory {path}");
             assert_eq!(response.body, b"not found");
@@ -843,7 +1128,8 @@ mod tests {
 
     /// report.dashboard.01: canon's own checkout build overrides the embedded app, and nobody else's `packages/dashboard` is ever served.
     #[test]
-    fn report_dashboard_01_resolve_app_serves_the_checkout_build_only_for_canons_own_dashboard_package() {
+    fn report_dashboard_01_resolve_app_serves_the_checkout_build_only_for_canons_own_dashboard_package(
+    ) {
         let embedded = table(&[("index.html", "embedded")]);
         let repo = tempfile::tempdir().unwrap();
         let package = repo.path().join("packages/dashboard");
@@ -851,21 +1137,50 @@ mod tests {
         std::fs::write(package.join("dist/index.html"), "built").unwrap();
 
         // Another project's packages/dashboard (or none naming it) is never served.
-        std::fs::write(package.join("package.json"), r#"{"name":"@acme/dashboard"}"#).unwrap();
-        assert!(matches!(resolve_app(repo.path(), embedded).unwrap(), AppSource::Embedded(_)));
-        assert!(matches!(resolve_app(repo.path(), &[]), Err(DashboardError::NotBuilt(_))));
+        std::fs::write(
+            package.join("package.json"),
+            r#"{"name":"@acme/dashboard"}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            resolve_app(repo.path(), embedded).unwrap(),
+            AppSource::Embedded(_)
+        ));
+        assert!(matches!(
+            resolve_app(repo.path(), &[]),
+            Err(DashboardError::NotBuilt(_))
+        ));
         std::fs::write(package.join("package.json"), "not json").unwrap();
-        assert!(matches!(resolve_app(repo.path(), &[]), Err(DashboardError::NotBuilt(_))));
+        assert!(matches!(
+            resolve_app(repo.path(), &[]),
+            Err(DashboardError::NotBuilt(_))
+        ));
 
         // Canon's own checkout, built: the development override beats the embedded app.
-        std::fs::write(package.join("package.json"), format!(r#"{{"name":"{DEV_PACKAGE_NAME}"}}"#)).unwrap();
-        assert!(matches!(resolve_app(repo.path(), embedded).unwrap(), AppSource::Dir(_)));
-        assert!(matches!(resolve_app(repo.path(), &[]).unwrap(), AppSource::Dir(_)));
+        std::fs::write(
+            package.join("package.json"),
+            format!(r#"{{"name":"{DEV_PACKAGE_NAME}"}}"#),
+        )
+        .unwrap();
+        assert!(matches!(
+            resolve_app(repo.path(), embedded).unwrap(),
+            AppSource::Dir(_)
+        ));
+        assert!(matches!(
+            resolve_app(repo.path(), &[]).unwrap(),
+            AppSource::Dir(_)
+        ));
 
         // Canon's own checkout, not built: the embedded app, else not built.
         std::fs::remove_file(package.join("dist/index.html")).unwrap();
-        assert!(matches!(resolve_app(repo.path(), embedded).unwrap(), AppSource::Embedded(_)));
-        assert!(matches!(resolve_app(repo.path(), &[]), Err(DashboardError::NotBuilt(_))));
+        assert!(matches!(
+            resolve_app(repo.path(), embedded).unwrap(),
+            AppSource::Embedded(_)
+        ));
+        assert!(matches!(
+            resolve_app(repo.path(), &[]),
+            Err(DashboardError::NotBuilt(_))
+        ));
     }
 
     #[test]
@@ -881,13 +1196,24 @@ mod tests {
     #[test]
     fn live_snapshot_route_rejects_dotdot_traversal_end_to_end() {
         let (_root, dist_dir, snapshot_dir) = served_roots();
-        assert_eq!(get_live(&dist_dir, &snapshot_dir, "/live-snapshot/../../../etc/passwd").code, 404);
+        assert_eq!(
+            get_live(
+                &dist_dir,
+                &snapshot_dir,
+                "/live-snapshot/../../../etc/passwd"
+            )
+            .code,
+            404
+        );
     }
 
     #[test]
     fn dist_route_rejects_dotdot_traversal_end_to_end() {
         let (_root, dist_dir, snapshot_dir) = served_roots();
-        assert_eq!(get_live(&dist_dir, &snapshot_dir, "/../../etc/passwd").code, 404);
+        assert_eq!(
+            get_live(&dist_dir, &snapshot_dir, "/../../etc/passwd").code,
+            404
+        );
     }
 
     #[test]
@@ -910,8 +1236,20 @@ mod tests {
     #[test]
     fn live_snapshot_route_is_not_served_when_the_snapshot_is_unavailable() {
         let (_root, dist_dir, snapshot_dir) = served_roots();
-        let unavailable = SnapshotState::Unavailable { reason: "no duckdb".into(), fix: "install it".into() };
-        let response = exchange(AppSource::Dir(dist_dir), &snapshot_dir, unavailable, |port| format!("GET /live-snapshot/manifest.json HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"));
+        let unavailable = SnapshotState::Unavailable {
+            reason: "no duckdb".into(),
+            fix: "install it".into(),
+        };
+        let response = exchange(
+            AppSource::Dir(dist_dir),
+            &snapshot_dir,
+            unavailable,
+            |port| {
+                format!(
+                    "GET /live-snapshot/manifest.json HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"
+                )
+            },
+        );
         assert_eq!(response.code, 404);
     }
 
@@ -930,7 +1268,11 @@ mod tests {
     #[test]
     fn a_symlink_into_the_demo_fixture_is_not_served_either() {
         let (_root, dist_dir, snapshot_dir) = served_roots();
-        std::os::unix::fs::symlink(dist_dir.join("snapshot/manifest.json"), dist_dir.join("alias.json")).unwrap();
+        std::os::unix::fs::symlink(
+            dist_dir.join("snapshot/manifest.json"),
+            dist_dir.join("alias.json"),
+        )
+        .unwrap();
         assert_eq!(get_live(&dist_dir, &snapshot_dir, "/alias.json").code, 404);
     }
 
@@ -942,6 +1284,9 @@ mod tests {
         let secret = outside.path().join("secret.txt");
         std::fs::write(&secret, b"TOP SECRET OUTSIDE snapshot_dir").unwrap();
         std::os::unix::fs::symlink(&secret, snapshot_dir.join("escape.txt")).unwrap();
-        assert_eq!(get_live(&dist_dir, &snapshot_dir, "/live-snapshot/escape.txt").code, 404);
+        assert_eq!(
+            get_live(&dist_dir, &snapshot_dir, "/live-snapshot/escape.txt").code,
+            404
+        );
     }
 }

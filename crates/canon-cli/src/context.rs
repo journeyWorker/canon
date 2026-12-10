@@ -59,8 +59,8 @@ use canon_vocab::CapabilitySnapshot;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::json_out::Report;
 use crate::cli_error::CliError;
+use crate::json_out::Report;
 
 /// The authoring-surface CAPABILITY version — `canon context`'s own
 /// outline/JSON contract version, deliberately NOT any record kind's
@@ -166,7 +166,9 @@ pub enum PolicyFieldSurface {
         #[schemars(with = "PolicyFlatValue")]
         value: serde_json::Value,
     },
-    Cel { expression: String },
+    Cel {
+        expression: String,
+    },
 }
 
 /// What a fixed `policy.yaml` field can be: a flag, a count, a ratio or a name (a trust level).
@@ -255,7 +257,9 @@ pub enum SpecCoverageSurface {
         #[serde(skip_serializing_if = "Option::is_none")]
         require_ci_run: Option<RequireCiRunSurface>,
     },
-    Invalid { invalid: String },
+    Invalid {
+        invalid: String,
+    },
 }
 
 /// `experimental.evidence_binding`, keyed like `policy.yaml` (`case`,
@@ -264,10 +268,17 @@ pub enum SpecCoverageSurface {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum EvidenceBindingSurface {
-    Active { mode: &'static str, strength: &'static str, case: Vec<String>, lane: Vec<String>, scope: Vec<String> },
-    Invalid { invalid: String },
+    Active {
+        mode: &'static str,
+        strength: &'static str,
+        case: Vec<String>,
+        lane: Vec<String>,
+        scope: Vec<String>,
+    },
+    Invalid {
+        invalid: String,
+    },
 }
-
 
 /// `canon_gate::PolicyResolution`'s own fields, summarized field-by-field
 /// via [`PolicyFieldSurface`] — one Rust field per `PolicyResolution` field,
@@ -447,7 +458,10 @@ pub fn resolve_repo_root(repo: &Path) -> PathBuf {
 /// else the current directory: what `--repo` means when it is absent (D5).
 pub fn discover_repo_root() -> PathBuf {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    cwd.ancestors().find(|dir| dir.join("canon.yaml").is_file()).map(Path::to_path_buf).unwrap_or(cwd)
+    cwd.ancestors()
+        .find(|dir| dir.join("canon.yaml").is_file())
+        .map(Path::to_path_buf)
+        .unwrap_or(cwd)
 }
 
 /// The commands with a `--repo` option that run without a `canon.yaml`
@@ -498,12 +512,20 @@ pub fn needs_config(command: &str) -> bool {
 /// `canon.yaml`; present: that directory, no search).
 pub fn require_config(repo: Option<&Path>) -> Result<PathBuf, CliError> {
     let root = match repo {
-        Some(dir) if dir == Path::new(".") => std::env::current_dir().unwrap_or_else(|_| dir.to_path_buf()),
+        Some(dir) if dir == Path::new(".") => {
+            std::env::current_dir().unwrap_or_else(|_| dir.to_path_buf())
+        }
         Some(dir) => dir.to_path_buf(),
         None => discover_repo_root(),
     };
     // The refusal points at `repo` only when the request gave it; a repository found by the search has no argument to blame.
-    let at_repo = |refusal: CliError| if crate::call::gave("repo") { refusal.field("--repo") } else { refusal };
+    let at_repo = |refusal: CliError| {
+        if crate::call::gave("repo") {
+            refusal.field("--repo")
+        } else {
+            refusal
+        }
+    };
     match std::fs::metadata(root.join("canon.yaml")) {
         Ok(meta) if meta.is_file() => return Ok(root),
         Ok(_) => {
@@ -512,7 +534,11 @@ pub fn require_config(repo: Option<&Path>) -> Result<PathBuf, CliError> {
         }
         Err(_) => {}
     }
-    let searched = if repo.is_none() { format!("`{}` and its parent directories", root.display()) } else { format!("`{}`", root.display()) };
+    let searched = if repo.is_none() {
+        format!("`{}` and its parent directories", root.display())
+    } else {
+        format!("`{}`", root.display())
+    };
     Err(at_repo(crate::cli_error::refused("CONFIG_REQUIRED", format!("no canon.yaml in {searched}")))
         .hint(atip::Hint::text(format!("run `canon init` in the repository root to set canon up, or pass --repo <dir> naming a directory that holds canon.yaml (searched {searched})"))))
 }
@@ -563,7 +589,10 @@ pub fn resolve_surface(repo: &Path, opts: ContextOptions) -> ContextReport {
         policy: summarize_policy(&policy),
         vocab: VocabularySurface {
             snapshot: vocab_snapshot,
-            diagnostics: vocab_diagnostics.into_iter().map(|d| format!("{}: {} ({})", d.code, d.message, d.subject)).collect(),
+            diagnostics: vocab_diagnostics
+                .into_iter()
+                .map(|d| format!("{}: {} ({})", d.code, d.message, d.subject))
+                .collect(),
         },
         review,
         cel: collect_cel(&registry),
@@ -574,9 +603,15 @@ pub fn resolve_surface(repo: &Path, opts: ContextOptions) -> ContextReport {
 /// `review` (issue #2): the finding vocabulary from the parsers that
 /// accept it, the review kind's fields from the `kinds` projection, and
 /// the resolved `require_review` settings.
-fn summarize_review(policy: &PolicyResolution, kinds: &BTreeMap<String, KindSurface>) -> ReviewSurface {
+fn summarize_review(
+    policy: &PolicyResolution,
+    kinds: &BTreeMap<String, KindSurface>,
+) -> ReviewSurface {
     let require_review = match &policy.spec_coverage {
-        Some(SpecCoverage::Active { require_review: Some(rr), .. }) => Some(ReviewRequirementSurface {
+        Some(SpecCoverage::Active {
+            require_review: Some(rr),
+            ..
+        }) => Some(ReviewRequirementSurface {
             scope: status_slugs(&rr.scope),
             distinct_actor: rr.distinct_actor,
             block_on_findings: rr.block_on_findings,
@@ -584,20 +619,34 @@ fn summarize_review(policy: &PolicyResolution, kinds: &BTreeMap<String, KindSurf
         _ => None,
     };
     ReviewSurface {
-        finding_severities: crate::finding::SEVERITY_VALUES.iter().map(std::string::ToString::to_string).collect(),
-        finding_dispositions: crate::finding::DISPOSITION_VALUES.iter().map(std::string::ToString::to_string).collect(),
-        review_fields: kinds.get(canon_model::RecordKind::Review.as_str()).map_or_default(|k| k.envelope_fields.clone()),
+        finding_severities: crate::finding::SEVERITY_VALUES
+            .iter()
+            .map(std::string::ToString::to_string)
+            .collect(),
+        finding_dispositions: crate::finding::DISPOSITION_VALUES
+            .iter()
+            .map(std::string::ToString::to_string)
+            .collect(),
+        review_fields: kinds
+            .get(canon_model::RecordKind::Review.as_str())
+            .map_or_default(|k| k.envelope_fields.clone()),
         require_review,
     }
 }
 
 fn status_slugs(statuses: &[SubjectStatus]) -> Vec<String> {
-    statuses.iter().map(|s| subject_status_slug(s).to_string()).collect()
+    statuses
+        .iter()
+        .map(|s| subject_status_slug(s).to_string())
+        .collect()
 }
 
 /// The outline's one-line `require_review` summary.
 fn require_review_line(scope: &[String], distinct_actor: bool, block_on_findings: bool) -> String {
-    format!("scope={} distinct_actor={distinct_actor} block_on_findings={block_on_findings}", scope_text(scope))
+    format!(
+        "scope={} distinct_actor={distinct_actor} block_on_findings={block_on_findings}",
+        scope_text(scope)
+    )
 }
 
 /// An outline status list; empty reads as every scenario.
@@ -612,7 +661,12 @@ fn scope_text(scope: &[String]) -> String {
 /// The one-line `require_audit` summary `canon context` and `canon
 /// status` print.
 pub fn require_audit_line(ra: &RequireAuditSurface) -> String {
-    format!("rate={} seed=`{}` scope={}", ra.rate, ra.seed, scope_text(&ra.scope))
+    format!(
+        "rate={} seed=`{}` scope={}",
+        ra.rate,
+        ra.seed,
+        scope_text(&ra.scope)
+    )
 }
 
 /// The one-line `require_ci_run` summary `canon context` and `canon status` print.
@@ -627,8 +681,19 @@ impl SpecCoverageSurface {
     /// The outline's one-line summary.
     fn outline(&self) -> String {
         match self {
-            SpecCoverageSurface::Active { require_evidence, scope, exclude_lanes, require_cases, require_review, require_audit, require_ci_run } => {
-                let mut summary = format!("require_evidence={require_evidence} scope={}", scope_text(scope));
+            SpecCoverageSurface::Active {
+                require_evidence,
+                scope,
+                exclude_lanes,
+                require_cases,
+                require_review,
+                require_audit,
+                require_ci_run,
+            } => {
+                let mut summary = format!(
+                    "require_evidence={require_evidence} scope={}",
+                    scope_text(scope)
+                );
                 if !exclude_lanes.is_empty() {
                     summary.push_str(&format!(" exclude_lanes={}", exclude_lanes.join(", ")));
                 }
@@ -636,7 +701,10 @@ impl SpecCoverageSurface {
                     summary.push_str(&format!(" require_cases={}", require_cases.join(", ")));
                 }
                 if let Some(rr) = require_review {
-                    summary.push_str(&format!(" require_review=({})", require_review_line(&rr.scope, rr.distinct_actor, rr.block_on_findings)));
+                    summary.push_str(&format!(
+                        " require_review=({})",
+                        require_review_line(&rr.scope, rr.distinct_actor, rr.block_on_findings)
+                    ));
                 }
                 if let Some(ra) = require_audit {
                     summary.push_str(&format!(" require_audit=({})", require_audit_line(ra)));
@@ -655,7 +723,13 @@ impl EvidenceBindingSurface {
     /// The outline's one-line summary.
     fn outline(&self) -> String {
         match self {
-            EvidenceBindingSurface::Active { mode, strength, case, lane, scope } => {
+            EvidenceBindingSurface::Active {
+                mode,
+                strength,
+                case,
+                lane,
+                scope,
+            } => {
                 let mut summary = format!("mode={mode} strength={strength}");
                 for (field, values) in [("case", case), ("lane", lane), ("scope", scope)] {
                     if !values.is_empty() {
@@ -677,17 +751,36 @@ impl EvidenceBindingSurface {
 fn collect_kinds(registry: &SchemaRegistry) -> BTreeMap<String, KindSurface> {
     let mut kinds = BTreeMap::new();
     for kind in registry.kinds() {
-        let Some(schema) = registry.get(kind) else { continue };
+        let Some(schema) = registry.get(kind) else {
+            continue;
+        };
         let value = schema.as_value();
-        let required: std::collections::BTreeSet<&str> =
-            value.get("required").and_then(|r| r.as_array()).map_or_default(|arr| arr.iter().filter_map(|v| v.as_str()).collect());
+        let required: std::collections::BTreeSet<&str> = value
+            .get("required")
+            .and_then(|r| r.as_array())
+            .map_or_default(|arr| arr.iter().filter_map(|v| v.as_str()).collect());
         let envelope_fields: BTreeMap<String, bool> = value
             .get("properties")
             .and_then(|p| p.as_object())
-            .map_or_default(|props| props.keys().map(|name| (name.clone(), required.contains(name.as_str()))).collect());
-        let partition = PartitionLayout { template: kind.partition_template() };
+            .map_or_default(|props| {
+                props
+                    .keys()
+                    .map(|name| (name.clone(), required.contains(name.as_str())))
+                    .collect()
+            });
+        let partition = PartitionLayout {
+            template: kind.partition_template(),
+        };
         let schema = format!("{SCHEMA_DIR}/{}.schema.json", kind.as_str());
-        kinds.insert(kind.as_str().to_string(), KindSurface { schema_version: kind.schema_version(), envelope_fields, partition, schema });
+        kinds.insert(
+            kind.as_str().to_string(),
+            KindSurface {
+                schema_version: kind.schema_version(),
+                envelope_fields,
+                partition,
+                schema,
+            },
+        );
     }
     kinds
 }
@@ -704,7 +797,11 @@ fn collect_families() -> Vec<FamilySurface> {
         .map(|family| FamilySurface {
             family: family.as_str().to_string(),
             schema: format!("{SCHEMA_DIR}/family-{}.schema.json", family.as_str()),
-            record_kinds: canon_model::RecordKind::ALL.iter().filter(|k| k.as_str() == family.as_str()).map(|k| k.as_str().to_string()).collect(),
+            record_kinds: canon_model::RecordKind::ALL
+                .iter()
+                .filter(|k| k.as_str() == family.as_str())
+                .map(|k| k.as_str().to_string())
+                .collect(),
         })
         .collect()
 }
@@ -716,11 +813,19 @@ fn collect_commands(role: Option<crate::role::Role>) -> Vec<CommandSurface> {
         .tree()
         .operations
         .iter()
-        .filter(|entry| role.is_none_or(|role| crate::spec::roles_of(&entry.operation).contains(&role)))
+        .filter(|entry| {
+            role.is_none_or(|role| crate::spec::roles_of(&entry.operation).contains(&role))
+        })
         .map(|entry| {
             let command = crate::spec::path_of(&entry.operation);
             let example = crate::schema::example_for(&command);
-            CommandSurface { command, effect: entry.effect.as_str(), roles: crate::spec::roles_of(&entry.operation).to_vec(), about: Some(entry.summary.clone()), example }
+            CommandSurface {
+                command,
+                effect: entry.effect.as_str(),
+                roles: crate::spec::roles_of(&entry.operation).to_vec(),
+                about: Some(entry.summary.clone()),
+                example,
+            }
         })
         .collect()
 }
@@ -734,14 +839,23 @@ fn collect_commands(role: Option<crate::role::Role>) -> Vec<CommandSurface> {
 fn collect_enums(registry: &SchemaRegistry) -> BTreeMap<String, Vec<String>> {
     let mut enums: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for kind in registry.kinds() {
-        let Some(schema) = registry.get(kind) else { continue };
-        let Some(defs) = schema.as_value().get("$defs").and_then(|d| d.as_object()) else { continue };
+        let Some(schema) = registry.get(kind) else {
+            continue;
+        };
+        let Some(defs) = schema.as_value().get("$defs").and_then(|d| d.as_object()) else {
+            continue;
+        };
         for (name, def) in defs {
             if name == "RecordKind" {
                 continue;
             }
-            let Some(members) = def.get("enum").and_then(|e| e.as_array()) else { continue };
-            let mut values: Vec<String> = members.iter().filter_map(|v| v.as_str().map(str::to_string)).collect();
+            let Some(members) = def.get("enum").and_then(|e| e.as_array()) else {
+                continue;
+            };
+            let mut values: Vec<String> = members
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect();
             values.sort();
             enums.entry(name.clone()).or_insert(values);
         }
@@ -761,12 +875,18 @@ fn collect_cel(registry: &SchemaRegistry) -> BTreeMap<String, CelSurface> {
             .field_names()
             .into_iter()
             .map(|name| {
-                let ty = bindings.record_fields.get(&name).expect("field_names() is derived from record_fields' own keys");
+                let ty = bindings
+                    .record_fields
+                    .get(&name)
+                    .expect("field_names() is derived from record_fields' own keys");
                 (format!("record.{name}"), ty.to_string())
             })
             .collect();
-        let functions: Vec<String> =
-            bindings.callable_function_names().into_iter().filter_map(|name| bindings.function(&name).map(ToString::to_string)).collect();
+        let functions: Vec<String> = bindings
+            .callable_function_names()
+            .into_iter()
+            .filter_map(|name| bindings.function(&name).map(ToString::to_string))
+            .collect();
         cel.insert(kind.as_str().to_string(), CelSurface { fields, functions });
     }
     cel
@@ -779,7 +899,15 @@ fn collect_cel(registry: &SchemaRegistry) -> BTreeMap<String, CelSurface> {
 /// own `"sha\` / \`pr"` literal) — stripped here so the JSON key is a plain
 /// string, not markdown.
 fn collect_join_keys() -> BTreeMap<String, String> {
-    canon_model::join_spine_doc::rows().into_iter().map(|row| (row.key.replace('`', "").trim().to_string(), row.grammar.to_string())).collect()
+    canon_model::join_spine_doc::rows()
+        .into_iter()
+        .map(|row| {
+            (
+                row.key.replace('`', "").trim().to_string(),
+                row.grammar.to_string(),
+            )
+        })
+        .collect()
 }
 
 /// `policy` (design D3/task 2.5): `PolicyResolution`'s own fields,
@@ -787,29 +915,58 @@ fn collect_join_keys() -> BTreeMap<String, String> {
 /// requirement shape.
 fn summarize_policy(policy: &PolicyResolution) -> PolicySurface {
     PolicySurface {
-        trust_required: policy.trust_required.iter().map(|(k, v)| (k.clone(), summarize_field(v))).collect(),
-        trust_sample: policy.trust_sample.iter().map(|(k, v)| (k.clone(), summarize_field(v))).collect(),
+        trust_required: policy
+            .trust_required
+            .iter()
+            .map(|(k, v)| (k.clone(), summarize_field(v)))
+            .collect(),
+        trust_sample: policy
+            .trust_sample
+            .iter()
+            .map(|(k, v)| (k.clone(), summarize_field(v)))
+            .collect(),
         staleness: StalenessSurface {
             max_commits_behind: summarize_field(&policy.staleness.max_commits_behind),
             surface_scoped: summarize_field(&policy.staleness.surface_scoped),
         },
-        risk_routing: policy.risk_routing.iter().map(|(k, v)| (k.clone(), summarize_field(v))).collect(),
-        risk_tiers: policy.risk_tiers.iter().map(|(name, rule)| (name.clone(), summarize_risk_tier(rule))).collect(),
+        risk_routing: policy
+            .risk_routing
+            .iter()
+            .map(|(k, v)| (k.clone(), summarize_field(v)))
+            .collect(),
+        risk_tiers: policy
+            .risk_tiers
+            .iter()
+            .map(|(name, rule)| (name.clone(), summarize_risk_tier(rule)))
+            .collect(),
         spec_coverage: spec_coverage_surface(policy),
-        evidence_binding: policy.evidence_binding.as_ref().map(|binding| match binding {
-            canon_gate::EvidenceBinding::Active { mode, strength, cases, lanes, scope } => EvidenceBindingSurface::Active {
-                mode: match mode {
-                    canon_gate::BindingMode::Off => "off",
-                    canon_gate::BindingMode::Warn => "warn",
-                    canon_gate::BindingMode::Require => "require",
+        evidence_binding: policy
+            .evidence_binding
+            .as_ref()
+            .map(|binding| match binding {
+                canon_gate::EvidenceBinding::Active {
+                    mode,
+                    strength,
+                    cases,
+                    lanes,
+                    scope,
+                } => EvidenceBindingSurface::Active {
+                    mode: match mode {
+                        canon_gate::BindingMode::Off => "off",
+                        canon_gate::BindingMode::Warn => "warn",
+                        canon_gate::BindingMode::Require => "require",
+                    },
+                    strength: strength.as_str(),
+                    case: cases.clone(),
+                    lane: lanes.clone(),
+                    scope: status_slugs(scope),
                 },
-                strength: strength.as_str(),
-                case: cases.clone(),
-                lane: lanes.clone(),
-                scope: status_slugs(scope),
-            },
-            canon_gate::EvidenceBinding::Invalid { detail } => EvidenceBindingSurface::Invalid { invalid: detail.clone() },
-        }),
+                canon_gate::EvidenceBinding::Invalid { detail } => {
+                    EvidenceBindingSurface::Invalid {
+                        invalid: detail.clone(),
+                    }
+                }
+            }),
         clean: policy.is_clean(),
         diagnostics: policy.diagnostics.iter().map(ToString::to_string).collect(),
     }
@@ -819,7 +976,15 @@ fn summarize_policy(policy: &PolicyResolution) -> PolicySurface {
 /// `canon status` both print, keyed like `policy.yaml`.
 pub fn spec_coverage_surface(policy: &PolicyResolution) -> Option<SpecCoverageSurface> {
     policy.spec_coverage.as_ref().map(|sc| match sc {
-        SpecCoverage::Active { require_evidence, scope, exclude_lanes, require_cases, require_review, require_audit, require_ci_run } => SpecCoverageSurface::Active {
+        SpecCoverage::Active {
+            require_evidence,
+            scope,
+            exclude_lanes,
+            require_cases,
+            require_review,
+            require_audit,
+            require_ci_run,
+        } => SpecCoverageSurface::Active {
             require_evidence: *require_evidence,
             scope: status_slugs(scope),
             exclude_lanes: exclude_lanes.clone(),
@@ -830,18 +995,29 @@ pub fn spec_coverage_surface(policy: &PolicyResolution) -> Option<SpecCoverageSu
                 block_on_findings: rr.block_on_findings,
             }),
             require_audit: require_audit.as_ref().map(|ra| RequireAuditSurface {
-                rate: serde_json::Number::from_f64(ra.rate.get()).expect("a resolved audit rate is finite"),
+                rate: serde_json::Number::from_f64(ra.rate.get())
+                    .expect("a resolved audit rate is finite"),
                 seed: ra.seed.clone(),
                 scope: status_slugs(&ra.scope),
             }),
-            require_ci_run: require_ci_run.as_ref().map(|rc| RequireCiRunSurface { scope: status_slugs(&rc.scope), min_cases: rc.min_cases }),
+            require_ci_run: require_ci_run.as_ref().map(|rc| RequireCiRunSurface {
+                scope: status_slugs(&rc.scope),
+                min_cases: rc.min_cases,
+            }),
         },
-        SpecCoverage::Invalid { detail } => SpecCoverageSurface::Invalid { invalid: detail.clone() },
+        SpecCoverage::Invalid { detail } => SpecCoverageSurface::Invalid {
+            invalid: detail.clone(),
+        },
     })
 }
 
 fn summarize_risk_tier(rule: &RiskTierRule) -> RiskTierSurface {
-    RiskTierSurface { rank: rule.rank, paths: rule.paths.clone(), effects: rule.effects.clone(), min_human_approvals: rule.min_human_approvals }
+    RiskTierSurface {
+        rank: rule.rank,
+        paths: rule.paths.clone(),
+        effects: rule.effects.clone(),
+        min_human_approvals: rule.min_human_approvals,
+    }
 }
 
 /// A [`SubjectStatus`]'s wire spelling — the same vocabulary
@@ -869,8 +1045,12 @@ fn subject_status_slug(status: &SubjectStatus) -> &'static str {
 /// `authoring_surface`).
 fn summarize_field<T: Serialize>(field: &PolicyField<T>) -> PolicyFieldSurface {
     match field {
-        PolicyField::Flat(value) => PolicyFieldSurface::Flat { value: serde_json::to_value(value).unwrap_or(serde_json::Value::Null) },
-        PolicyField::Cel(compiled) => PolicyFieldSurface::Cel { expression: compiled.source().to_string() },
+        PolicyField::Flat(value) => PolicyFieldSurface::Flat {
+            value: serde_json::to_value(value).unwrap_or(serde_json::Value::Null),
+        },
+        PolicyField::Cel(compiled) => PolicyFieldSurface::Cel {
+            expression: compiled.source().to_string(),
+        },
     }
 }
 
@@ -880,7 +1060,9 @@ fn summarize_field<T: Serialize>(field: &PolicyField<T>) -> PolicyFieldSurface {
 /// value that could plausibly fail to serialize is already normalized by
 /// [`summarize_field`], so the fallback below is defensive-only.
 pub fn render_json(surface: &ContextReport) -> String {
-    serde_json::to_string_pretty(surface).unwrap_or_else(|e| format!("{{\"error\": \"failed to serialize authoring surface: {e}\"}}"))
+    serde_json::to_string_pretty(surface).unwrap_or_else(|e| {
+        format!("{{\"error\": \"failed to serialize authoring surface: {e}\"}}")
+    })
 }
 
 /// Phase 2, default mode (design D5): a compact, per-section outline — name
@@ -893,7 +1075,10 @@ pub fn render_json(surface: &ContextReport) -> String {
 pub fn render_outline(surface: &ContextReport, fields: Option<&[String]>) -> String {
     let want = |name: &str| fields.is_none_or(|f| f.iter().any(|x| x == name));
     let mut out = String::new();
-    let _ = writeln!(out, "status: run `canon status` for this repo's subjects, gaps and next commands");
+    let _ = writeln!(
+        out,
+        "status: run `canon status` for this repo's subjects, gaps and next commands"
+    );
     if let Some(warning) = &surface.policy_warning {
         let _ = writeln!(out, "warning: {warning}");
     }
@@ -903,7 +1088,12 @@ pub fn render_outline(surface: &ContextReport, fields: Option<&[String]>) -> Str
     }
 
     if want("kinds") {
-        let _ = writeln!(out, "kinds ({}): {}", surface.kinds.len(), surface.kinds.keys().cloned().collect::<Vec<_>>().join(", "));
+        let _ = writeln!(
+            out,
+            "kinds ({}): {}",
+            surface.kinds.len(),
+            surface.kinds.keys().cloned().collect::<Vec<_>>().join(", ")
+        );
         for (name, kind) in &surface.kinds {
             let _ = writeln!(
                 out,
@@ -918,25 +1108,57 @@ pub fn render_outline(surface: &ContextReport, fields: Option<&[String]>) -> Str
     if want("families") {
         let _ = writeln!(out, "families ({}):", surface.families.len());
         for family in &surface.families {
-            let _ = writeln!(out, "  {}: schema={} recordKinds={}", family.family, family.schema, family.record_kinds.join(","));
+            let _ = writeln!(
+                out,
+                "  {}: schema={} recordKinds={}",
+                family.family,
+                family.schema,
+                family.record_kinds.join(",")
+            );
         }
     }
     if want("commands") {
         let _ = writeln!(out, "commands ({}):", surface.commands.len());
-        let width = surface.commands.iter().map(|c| c.command.len()).max().unwrap_or(0);
+        let width = surface
+            .commands
+            .iter()
+            .map(|c| c.command.len())
+            .max()
+            .unwrap_or(0);
         for c in &surface.commands {
-            let _ = writeln!(out, "  {:<width$}  {:<11} {}", c.command, c.effect, c.about.as_deref().unwrap_or(""));
+            let _ = writeln!(
+                out,
+                "  {:<width$}  {:<11} {}",
+                c.command,
+                c.effect,
+                c.about.as_deref().unwrap_or("")
+            );
         }
     }
     if want("enums") {
-        let _ = writeln!(out, "enums ({}): {}", surface.enums.len(), surface.enums.keys().cloned().collect::<Vec<_>>().join(", "));
+        let _ = writeln!(
+            out,
+            "enums ({}): {}",
+            surface.enums.len(),
+            surface.enums.keys().cloned().collect::<Vec<_>>().join(", ")
+        );
         for (name, members) in &surface.enums {
             let _ = writeln!(out, "  {name}: {}", members.join(", "));
         }
     }
 
     if want("joinKeys") {
-        let _ = writeln!(out, "joinKeys ({}): {}", surface.join_keys.len(), surface.join_keys.keys().cloned().collect::<Vec<_>>().join(", "));
+        let _ = writeln!(
+            out,
+            "joinKeys ({}): {}",
+            surface.join_keys.len(),
+            surface
+                .join_keys
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
         for (key, grammar) in &surface.join_keys {
             let _ = writeln!(out, "  {key}: {grammar}");
         }
@@ -968,10 +1190,17 @@ pub fn render_outline(surface: &ContextReport, fields: Option<&[String]>) -> Str
             Some(section) => writeln!(out, "  spec_coverage: {}", section.outline()),
             // Printed even when absent: "this repo has not opted in" is the
             // fact an author most needs before writing a `.feature` file.
-            None => writeln!(out, "  spec_coverage: <absent — spec-corpus coverage is not enforced here>"),
+            None => writeln!(
+                out,
+                "  spec_coverage: <absent — spec-corpus coverage is not enforced here>"
+            ),
         };
         if let Some(section) = &surface.policy.evidence_binding {
-            let _ = writeln!(out, "  experimental.evidence_binding: {}", section.outline());
+            let _ = writeln!(
+                out,
+                "  experimental.evidence_binding: {}",
+                section.outline()
+            );
         }
         let _ = writeln!(out, "  clean: {}", surface.policy.clean);
         let _ = writeln!(out, "  diagnostics ({}):", surface.policy.diagnostics.len());
@@ -982,9 +1211,22 @@ pub fn render_outline(surface: &ContextReport, fields: Option<&[String]>) -> Str
 
     if want("review") {
         let _ = writeln!(out, "review:");
-        let _ = writeln!(out, "  findingSeverities: {}", surface.review.finding_severities.join(", "));
-        let _ = writeln!(out, "  findingDispositions: {}", surface.review.finding_dispositions.join(", "));
-        let fields: Vec<String> = surface.review.review_fields.iter().map(|(name, required)| format!("{name}{}", if *required { "*" } else { "" })).collect();
+        let _ = writeln!(
+            out,
+            "  findingSeverities: {}",
+            surface.review.finding_severities.join(", ")
+        );
+        let _ = writeln!(
+            out,
+            "  findingDispositions: {}",
+            surface.review.finding_dispositions.join(", ")
+        );
+        let fields: Vec<String> = surface
+            .review
+            .review_fields
+            .iter()
+            .map(|(name, required)| format!("{name}{}", if *required { "*" } else { "" }))
+            .collect();
         let _ = writeln!(out, "  reviewFields: {}", fields.join(", "));
         let _ = match &surface.review.require_review {
             Some(rr) => writeln!(out, "  require_review: {}", require_review_line(&rr.scope, rr.distinct_actor, rr.block_on_findings)),
@@ -998,17 +1240,35 @@ pub fn render_outline(surface: &ContextReport, fields: Option<&[String]>) -> Str
             out,
             "  directives ({}): {}",
             surface.vocab.snapshot.directives.len(),
-            surface.vocab.snapshot.directives.keys().cloned().collect::<Vec<_>>().join(", ")
+            surface
+                .vocab
+                .snapshot
+                .directives
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
         );
         for (tag, decl) in &surface.vocab.snapshot.directives {
-            let attrs: Vec<String> = decl.attrs.iter().map(|a| format!("{}{}", a.name, if a.required { "*" } else { "" })).collect();
+            let attrs: Vec<String> = decl
+                .attrs
+                .iter()
+                .map(|a| format!("{}{}", a.name, if a.required { "*" } else { "" }))
+                .collect();
             let _ = writeln!(out, "    ::{tag}: {}", attrs.join(", "));
         }
         let _ = writeln!(
             out,
             "  enums ({}): {}",
             surface.vocab.snapshot.enums.len(),
-            surface.vocab.snapshot.enums.keys().cloned().collect::<Vec<_>>().join(", ")
+            surface
+                .vocab
+                .snapshot
+                .enums
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
         );
         for (name, members) in &surface.vocab.snapshot.enums {
             let _ = writeln!(out, "    {name}: {}", members.join(", "));
@@ -1029,11 +1289,21 @@ pub fn render_outline(surface: &ContextReport, fields: Option<&[String]>) -> Str
         let _ = writeln!(out, "cel:");
         for (kind, cel) in &surface.cel {
             let _ = writeln!(out, "  {kind}:");
-            let _ = writeln!(out, "    fields ({}): {}", cel.fields.len(), cel.fields.keys().cloned().collect::<Vec<_>>().join(", "));
+            let _ = writeln!(
+                out,
+                "    fields ({}): {}",
+                cel.fields.len(),
+                cel.fields.keys().cloned().collect::<Vec<_>>().join(", ")
+            );
             for (field, ty) in &cel.fields {
                 let _ = writeln!(out, "      {field}: {ty}");
             }
-            let _ = writeln!(out, "    functions ({}): {}", cel.functions.len(), cel.functions.join(", "));
+            let _ = writeln!(
+                out,
+                "    functions ({}): {}",
+                cel.functions.len(),
+                cel.functions.join(", ")
+            );
         }
     }
 
@@ -1076,7 +1346,10 @@ pub fn selftest() -> Result<usize, Vec<String>> {
     if a == b {
         passed += 1;
     } else {
-        failures.push("render-json-byte-stable: two resolutions of the same repo produced different JSON".to_string());
+        failures.push(
+            "render-json-byte-stable: two resolutions of the same repo produced different JSON"
+                .to_string(),
+        );
     }
 
     let surface = resolve_surface(repo, ContextOptions::default());
@@ -1092,14 +1365,22 @@ pub fn selftest() -> Result<usize, Vec<String>> {
     if surface.cel.keys().collect::<Vec<_>>() == surface.kinds.keys().collect::<Vec<_>>() {
         passed += 1;
     } else {
-        failures.push("cel-covers-kinds: the cel section does not cover the same kind set as `kinds`".to_string());
+        failures.push(
+            "cel-covers-kinds: the cel section does not cover the same kind set as `kinds`"
+                .to_string(),
+        );
     }
 
-    if failures.is_empty() { Ok(passed) } else { Err(failures) }
+    if failures.is_empty() {
+        Ok(passed)
+    } else {
+        Err(failures)
+    }
 }
 
 fn check_json_outline_agreement(surface: &ContextReport) -> Result<(), String> {
-    let json: serde_json::Value = serde_json::from_str(&render_json(surface)).map_err(|e| e.to_string())?;
+    let json: serde_json::Value =
+        serde_json::from_str(&render_json(surface)).map_err(|e| e.to_string())?;
     let outline = render_outline(surface, None);
     for name in surface.kinds.keys() {
         if json["kinds"].get(name).is_none() {
@@ -1160,10 +1441,23 @@ mod tests {
     fn resolve_surface_never_fails_on_a_repo_with_no_canon_state_at_all() {
         let dir = fixture_repo(None);
         let surface = resolve_surface(dir.path(), ContextOptions::default());
-        assert_eq!(surface.kinds.len(), canon_model::envelope::RecordKind::ALL.len(), "every registered kind must still appear");
-        assert!(!surface.enums.is_empty(), "enum domains must still be populated with no corpus present");
-        assert!(!surface.join_keys.is_empty(), "join-spine keys must still be populated with no corpus present");
-        assert!(!surface.policy.clean, "a missing policy.yaml is recorded as a diagnostic, never a panic/failure");
+        assert_eq!(
+            surface.kinds.len(),
+            canon_model::envelope::RecordKind::ALL.len(),
+            "every registered kind must still appear"
+        );
+        assert!(
+            !surface.enums.is_empty(),
+            "enum domains must still be populated with no corpus present"
+        );
+        assert!(
+            !surface.join_keys.is_empty(),
+            "join-spine keys must still be populated with no corpus present"
+        );
+        assert!(
+            !surface.policy.clean,
+            "a missing policy.yaml is recorded as a diagnostic, never a panic/failure"
+        );
         assert!(!surface.policy.diagnostics.is_empty());
     }
 
@@ -1178,16 +1472,34 @@ mod tests {
         let outline = render_outline(&surface, None);
 
         for name in surface.kinds.keys() {
-            assert!(json["kinds"].get(name).is_some(), "JSON missing kind `{name}`");
-            assert!(outline.contains(name.as_str()), "outline missing kind `{name}`");
+            assert!(
+                json["kinds"].get(name).is_some(),
+                "JSON missing kind `{name}`"
+            );
+            assert!(
+                outline.contains(name.as_str()),
+                "outline missing kind `{name}`"
+            );
         }
         for name in surface.enums.keys() {
-            assert!(json["enums"].get(name).is_some(), "JSON missing enum `{name}`");
-            assert!(outline.contains(name.as_str()), "outline missing enum `{name}`");
+            assert!(
+                json["enums"].get(name).is_some(),
+                "JSON missing enum `{name}`"
+            );
+            assert!(
+                outline.contains(name.as_str()),
+                "outline missing enum `{name}`"
+            );
         }
         for key in surface.join_keys.keys() {
-            assert!(json["joinKeys"].get(key).is_some(), "JSON missing join key `{key}`");
-            assert!(outline.contains(key.as_str()), "outline missing join key `{key}`");
+            assert!(
+                json["joinKeys"].get(key).is_some(),
+                "JSON missing join key `{key}`"
+            );
+            assert!(
+                outline.contains(key.as_str()),
+                "outline missing join key `{key}`"
+            );
         }
     }
 
@@ -1208,15 +1520,30 @@ mod tests {
         let expected_kinds = collect_kinds(&registry);
         let expected_enums = collect_enums(&registry);
 
-        assert_eq!(surface.kinds.keys().collect::<Vec<_>>(), expected_kinds.keys().collect::<Vec<_>>());
+        assert_eq!(
+            surface.kinds.keys().collect::<Vec<_>>(),
+            expected_kinds.keys().collect::<Vec<_>>()
+        );
         for (name, kind) in &surface.kinds {
             let expected = &expected_kinds[name];
-            assert_eq!(kind.envelope_fields, expected.envelope_fields, "kind `{name}` fields diverged from a fresh registry walk");
+            assert_eq!(
+                kind.envelope_fields, expected.envelope_fields,
+                "kind `{name}` fields diverged from a fresh registry walk"
+            );
             assert_eq!(kind.partition.template, expected.partition.template);
         }
-        assert_eq!(surface.enums, expected_enums, "enums must be byte-identical to a fresh SchemaRegistry::load() walk");
-        assert!(surface.enums.len() >= 2, "fixture expectation: at least two enum domains registered");
-        assert!(surface.kinds.len() >= 2, "fixture expectation: at least two kinds registered");
+        assert_eq!(
+            surface.enums, expected_enums,
+            "enums must be byte-identical to a fresh SchemaRegistry::load() walk"
+        );
+        assert!(
+            surface.enums.len() >= 2,
+            "fixture expectation: at least two enum domains registered"
+        );
+        assert!(
+            surface.kinds.len() >= 2,
+            "fixture expectation: at least two kinds registered"
+        );
     }
 
     /// S13 5.3 (design D6): `resolve_surface`'s `cel[kind]` is
@@ -1232,7 +1559,11 @@ mod tests {
         let surface = resolve_surface(dir.path(), ContextOptions::default());
 
         let registry = SchemaRegistry::load();
-        assert_eq!(surface.cel.keys().collect::<Vec<_>>(), surface.kinds.keys().collect::<Vec<_>>(), "cel must cover the SAME kind set as `kinds`");
+        assert_eq!(
+            surface.cel.keys().collect::<Vec<_>>(),
+            surface.kinds.keys().collect::<Vec<_>>(),
+            "cel must cover the SAME kind set as `kinds`"
+        );
         for kind in registry.kinds() {
             let expected = canon_policy::bindings_for(kind, &registry);
             let actual = &surface.cel[kind.as_str()];
@@ -1245,16 +1576,29 @@ mod tests {
                     (format!("record.{name}"), ty.to_string())
                 })
                 .collect();
-            assert_eq!(actual.fields, expected_fields, "cel fields for kind `{}` diverged from a fresh bindings_for walk", kind.as_str());
+            assert_eq!(
+                actual.fields,
+                expected_fields,
+                "cel fields for kind `{}` diverged from a fresh bindings_for walk",
+                kind.as_str()
+            );
 
             let expected_functions: Vec<String> = expected
                 .callable_function_names()
                 .into_iter()
                 .filter_map(|name| expected.function(&name).map(ToString::to_string))
                 .collect();
-            assert_eq!(actual.functions, expected_functions, "cel functions for kind `{}` diverged from a fresh bindings_for walk", kind.as_str());
+            assert_eq!(
+                actual.functions,
+                expected_functions,
+                "cel functions for kind `{}` diverged from a fresh bindings_for walk",
+                kind.as_str()
+            );
         }
-        assert!(!surface.cel.is_empty(), "fixture expectation: at least one kind's cel surface resolved");
+        assert!(
+            !surface.cel.is_empty(),
+            "fixture expectation: at least one kind's cel surface resolved"
+        );
     }
 
     /// Design D5, extended to the CEL section: `--json` and the outline
@@ -1267,20 +1611,42 @@ mod tests {
         let json: serde_json::Value = serde_json::from_str(&render_json(&surface)).unwrap();
         let outline = render_outline(&surface, None);
 
-        assert!(!surface.cel.is_empty(), "fixture expectation: at least one kind's cel surface resolved");
+        assert!(
+            !surface.cel.is_empty(),
+            "fixture expectation: at least one kind's cel surface resolved"
+        );
         for (kind, cel) in &surface.cel {
-            assert!(json["cel"].get(kind).is_some(), "JSON missing cel section for kind `{kind}`");
-            assert!(outline.contains(kind.as_str()), "outline missing cel kind `{kind}`");
+            assert!(
+                json["cel"].get(kind).is_some(),
+                "JSON missing cel section for kind `{kind}`"
+            );
+            assert!(
+                outline.contains(kind.as_str()),
+                "outline missing cel kind `{kind}`"
+            );
             for (field, ty) in &cel.fields {
-                assert!(json["cel"][kind]["fields"][field] == *ty, "JSON cel field `{field}` for kind `{kind}` missing or wrong type");
-                assert!(outline.contains(field.as_str()), "outline missing cel field `{field}` for kind `{kind}`");
+                assert!(
+                    json["cel"][kind]["fields"][field] == *ty,
+                    "JSON cel field `{field}` for kind `{kind}` missing or wrong type"
+                );
+                assert!(
+                    outline.contains(field.as_str()),
+                    "outline missing cel field `{field}` for kind `{kind}`"
+                );
             }
             for function in &cel.functions {
                 assert!(
-                    json["cel"][kind]["functions"].as_array().unwrap().iter().any(|v| v == function),
+                    json["cel"][kind]["functions"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|v| v == function),
                     "JSON cel functions for kind `{kind}` missing `{function}`"
                 );
-                assert!(outline.contains(function.as_str()), "outline missing cel function `{function}` for kind `{kind}`");
+                assert!(
+                    outline.contains(function.as_str()),
+                    "outline missing cel function `{function}` for kind `{kind}`"
+                );
             }
         }
     }
@@ -1296,7 +1662,10 @@ mod tests {
             other => panic!("expected a flat value, got {other:?}"),
         }
         match &surface.policy.trust_required["p2"] {
-            PolicyFieldSurface::Cel { expression } => assert_eq!(expression, "record.verdict == 'divergent' ? 'human' : 'agent'"),
+            PolicyFieldSurface::Cel { expression } => assert_eq!(
+                expression,
+                "record.verdict == 'divergent' ? 'human' : 'agent'"
+            ),
             other => panic!("expected a cel expression, got {other:?}"),
         }
     }
@@ -1318,7 +1687,11 @@ mod tests {
             "directives:\n  - name: task\n    attrs:\n      - name: desc\n        type: string\n        required: true\n      - name: status\n        type: { domain: task-status }\n        required: true\n      - name: evidence\n        type: evidence\n        required: true\n",
         )
         .unwrap();
-        std::fs::write(dir.join(".canon/vocab/canon.core/enums.yaml"), "enums:\n  task-status:\n    - open\n    - done\n").unwrap();
+        std::fs::write(
+            dir.join(".canon/vocab/canon.core/enums.yaml"),
+            "enums:\n  task-status:\n    - open\n    - done\n",
+        )
+        .unwrap();
     }
 
     /// Design.md D3, S10 part2 task 6.1: `resolve_surface`'s `vocab.snapshot`
@@ -1333,11 +1706,26 @@ mod tests {
         let surface = resolve_surface(dir.path(), ContextOptions::default());
         let (expected_snapshot, expected_diags) = canon_vocab::resolve_snapshot(dir.path(), None);
 
-        assert_eq!(surface.vocab.snapshot.directives.keys().collect::<Vec<_>>(), expected_snapshot.directives.keys().collect::<Vec<_>>());
-        assert!(surface.vocab.snapshot.directives.contains_key("task"), "the seeded `task` directive must appear");
-        assert_eq!(surface.vocab.snapshot.enums, expected_snapshot.enums, "vocab enums must be byte-identical to a fresh resolve_snapshot walk");
-        assert_eq!(surface.vocab.snapshot.evidence_kinds, expected_snapshot.evidence_kinds);
-        assert_eq!(surface.vocab.snapshot.evidence_kinds, vec!["test-run".to_string()]);
+        assert_eq!(
+            surface.vocab.snapshot.directives.keys().collect::<Vec<_>>(),
+            expected_snapshot.directives.keys().collect::<Vec<_>>()
+        );
+        assert!(
+            surface.vocab.snapshot.directives.contains_key("task"),
+            "the seeded `task` directive must appear"
+        );
+        assert_eq!(
+            surface.vocab.snapshot.enums, expected_snapshot.enums,
+            "vocab enums must be byte-identical to a fresh resolve_snapshot walk"
+        );
+        assert_eq!(
+            surface.vocab.snapshot.evidence_kinds,
+            expected_snapshot.evidence_kinds
+        );
+        assert_eq!(
+            surface.vocab.snapshot.evidence_kinds,
+            vec!["test-run".to_string()]
+        );
         assert_eq!(surface.vocab.diagnostics.len(), expected_diags.len());
     }
 
@@ -1350,7 +1738,10 @@ mod tests {
         seed_vocab(dir.path());
         let first = render_json(&resolve_surface(dir.path(), ContextOptions::default()));
         let second = render_json(&resolve_surface(dir.path(), ContextOptions::default()));
-        assert_eq!(first, second, "canon context --json must stay byte-identical with a vocabulary present");
+        assert_eq!(
+            first, second,
+            "canon context --json must stay byte-identical with a vocabulary present"
+        );
     }
 
     /// Design D5: the vocab section's directive tags, enum names, and
@@ -1365,15 +1756,30 @@ mod tests {
         let outline = render_outline(&surface, None);
 
         for tag in surface.vocab.snapshot.directives.keys() {
-            assert!(json["vocab"]["snapshot"]["directives"].get(tag).is_some(), "JSON missing vocab directive `{tag}`");
-            assert!(outline.contains(&format!("::{tag}")), "outline missing vocab directive `::{tag}`");
+            assert!(
+                json["vocab"]["snapshot"]["directives"].get(tag).is_some(),
+                "JSON missing vocab directive `{tag}`"
+            );
+            assert!(
+                outline.contains(&format!("::{tag}")),
+                "outline missing vocab directive `::{tag}`"
+            );
         }
         for name in surface.vocab.snapshot.enums.keys() {
-            assert!(json["vocab"]["snapshot"]["enums"].get(name).is_some(), "JSON missing vocab enum `{name}`");
-            assert!(outline.contains(name.as_str()), "outline missing vocab enum `{name}`");
+            assert!(
+                json["vocab"]["snapshot"]["enums"].get(name).is_some(),
+                "JSON missing vocab enum `{name}`"
+            );
+            assert!(
+                outline.contains(name.as_str()),
+                "outline missing vocab enum `{name}`"
+            );
         }
         for kind in &surface.vocab.snapshot.evidence_kinds {
-            assert!(outline.contains(kind.as_str()), "outline missing evidence kind `{kind}`");
+            assert!(
+                outline.contains(kind.as_str()),
+                "outline missing evidence kind `{kind}`"
+            );
         }
     }
 
@@ -1396,16 +1802,26 @@ mod tests {
         let surface = resolve_surface(dir.path(), ContextOptions::default());
         let json: serde_json::Value = serde_json::from_str(&render_json(&surface)).unwrap();
         assert_eq!(json["policy"]["risk_tiers"]["high"]["rank"], 3);
-        assert_eq!(json["policy"]["risk_tiers"]["high"]["paths"][0], "src/auth/**");
-        assert_eq!(json["policy"]["risk_tiers"]["high"]["effects"][0], "secret-access");
-        assert_eq!(json["policy"]["risk_tiers"]["high"]["min_human_approvals"], 1);
+        assert_eq!(
+            json["policy"]["risk_tiers"]["high"]["paths"][0],
+            "src/auth/**"
+        );
+        assert_eq!(
+            json["policy"]["risk_tiers"]["high"]["effects"][0],
+            "secret-access"
+        );
+        assert_eq!(
+            json["policy"]["risk_tiers"]["high"]["min_human_approvals"],
+            1
+        );
         let outline = render_outline(&surface, None);
         assert!(outline.contains("risk_tiers (1):"));
         assert!(outline.contains("high: rank=3"));
 
         let absent = fixture_repo(None);
         let absent_surface = resolve_surface(absent.path(), ContextOptions::default());
-        let absent_json: serde_json::Value = serde_json::from_str(&render_json(&absent_surface)).unwrap();
+        let absent_json: serde_json::Value =
+            serde_json::from_str(&render_json(&absent_surface)).unwrap();
         assert_eq!(absent_json["policy"]["risk_tiers"], serde_json::json!({}));
         assert!(render_outline(&absent_surface, None).contains("risk_tiers (0):"));
     }
@@ -1416,17 +1832,34 @@ mod tests {
     /// so `require_cases` is visible before writing a `.feature` file.
     #[test]
     fn a_malformed_spec_coverage_surfaces_as_invalid_and_a_valid_one_names_its_cases() {
-        let broken = fixture_repo(Some("spec_coverage:\n  require_evidence: true\n  require_cases: [Not-A-Case]\n"));
+        let broken = fixture_repo(Some(
+            "spec_coverage:\n  require_evidence: true\n  require_cases: [Not-A-Case]\n",
+        ));
         let surface = resolve_surface(broken.path(), ContextOptions::default());
-        let section = surface.policy.spec_coverage.as_ref().expect("a present section is never reported absent");
-        assert!(matches!(section, SpecCoverageSurface::Invalid { invalid } if invalid.contains("Not-A-Case")), "{section:?}");
-        assert!(!surface.policy.clean, "a poisoned section makes the policy unclean");
+        let section = surface
+            .policy
+            .spec_coverage
+            .as_ref()
+            .expect("a present section is never reported absent");
+        assert!(
+            matches!(section, SpecCoverageSurface::Invalid { invalid } if invalid.contains("Not-A-Case")),
+            "{section:?}"
+        );
+        assert!(
+            !surface.policy.clean,
+            "a poisoned section makes the policy unclean"
+        );
         assert!(render_outline(&surface, None).contains("spec_coverage: INVALID — "));
         let json: serde_json::Value = serde_json::from_str(&render_json(&surface)).unwrap();
-        let invalid = json["policy"]["spec_coverage"].as_object().expect("an invalid section is an object");
+        let invalid = json["policy"]["spec_coverage"]
+            .as_object()
+            .expect("an invalid section is an object");
         assert_eq!(invalid.keys().collect::<Vec<_>>(), ["invalid"]);
         assert!(invalid["invalid"].as_str().unwrap().contains("Not-A-Case"));
-        assert!(json["review"]["requireReview"].is_null(), "an invalid spec_coverage requires no review");
+        assert!(
+            json["review"]["requireReview"].is_null(),
+            "an invalid spec_coverage requires no review"
+        );
 
         let valid = fixture_repo(Some("spec_coverage:\n  require_evidence: true\n  exclude_lanes: [process]\n  require_cases: [failure]\n"));
         let surface = resolve_surface(valid.path(), ContextOptions::default());
@@ -1459,7 +1892,10 @@ mod tests {
             json["policy"]["evidence_binding"],
             serde_json::json!({"mode": "warn", "strength": "report", "case": ["failure"], "lane": ["e2e", "unit"], "scope": ["verifying"]})
         );
-        assert_eq!(json["review"]["requireReview"], serde_json::json!({"scope": ["verifying", "shipped"], "distinctActor": true, "blockOnFindings": true}));
+        assert_eq!(
+            json["review"]["requireReview"],
+            serde_json::json!({"scope": ["verifying", "shipped"], "distinctActor": true, "blockOnFindings": true})
+        );
 
         let outline = render_outline(&surface, None);
         for line in [
@@ -1483,27 +1919,52 @@ mod tests {
                 "require_review": {"scope": [], "distinct_actor": true, "block_on_findings": true},
             })
         );
-        assert_eq!(json["policy"]["evidence_binding"], serde_json::json!({"mode": "off", "strength": "artifact", "case": [], "lane": [], "scope": []}));
+        assert_eq!(
+            json["policy"]["evidence_binding"],
+            serde_json::json!({"mode": "off", "strength": "artifact", "case": [], "lane": [], "scope": []})
+        );
         let outline = render_outline(&surface, None);
         assert!(outline.contains("\n  spec_coverage: require_evidence=false scope=<every scenario> require_review=(scope=<every scenario> distinct_actor=true block_on_findings=true)\n"), "{outline}");
-        assert!(outline.contains("\n  experimental.evidence_binding: mode=off strength=artifact\n"), "{outline}");
+        assert!(
+            outline.contains("\n  experimental.evidence_binding: mode=off strength=artifact\n"),
+            "{outline}"
+        );
     }
 
     #[test]
     fn an_invalid_evidence_binding_is_an_invalid_object_and_absent_sections_stay_null_or_omitted() {
-        let dir = fixture_repo(Some("experimental:\n  evidence_binding:\n    mode: strict\n"));
+        let dir = fixture_repo(Some(
+            "experimental:\n  evidence_binding:\n    mode: strict\n",
+        ));
         let surface = resolve_surface(dir.path(), ContextOptions::default());
         let json: serde_json::Value = serde_json::from_str(&render_json(&surface)).unwrap();
-        let invalid = json["policy"]["evidence_binding"]["invalid"].as_str().expect("an invalid section is {\"invalid\": ...}");
+        let invalid = json["policy"]["evidence_binding"]["invalid"]
+            .as_str()
+            .expect("an invalid section is {\"invalid\": ...}");
         assert!(invalid.contains("`strict`"), "{invalid}");
-        assert_eq!(json["policy"]["evidence_binding"].as_object().unwrap().len(), 1);
-        assert!(render_outline(&surface, None).contains(&format!("\n  experimental.evidence_binding: INVALID — {invalid}\n")));
+        assert_eq!(
+            json["policy"]["evidence_binding"]
+                .as_object()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(render_outline(&surface, None).contains(&format!(
+            "\n  experimental.evidence_binding: INVALID — {invalid}\n"
+        )));
         assert!(json["policy"]["spec_coverage"].is_null());
 
         let absent = fixture_repo(Some("trust_required:\n  p1: human\n"));
-        let json: serde_json::Value = serde_json::from_str(&render_json(&resolve_surface(absent.path(), ContextOptions::default()))).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&render_json(&resolve_surface(
+            absent.path(),
+            ContextOptions::default(),
+        )))
+        .unwrap();
         assert!(json["policy"]["spec_coverage"].is_null());
-        assert!(json["policy"].get("evidence_binding").is_none(), "an absent evidence_binding is omitted");
+        assert!(
+            json["policy"].get("evidence_binding").is_none(),
+            "an absent evidence_binding is omitted"
+        );
         assert!(json["review"]["requireReview"].is_null());
     }
 }

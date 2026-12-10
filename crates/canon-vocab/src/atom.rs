@@ -47,7 +47,9 @@ impl std::error::Error for ParseError {}
 /// `serde_yaml::from_str` call site in this crate (`crate::manifest::loader`
 /// module doc's "never panics" guarantee, extended to the atom parser).
 pub fn parse_atoms_file(text: &str) -> Result<Vec<AtomRecord>, ParseError> {
-    serde_yaml::from_str(text).map_err(|e| ParseError { message: e.to_string() })
+    serde_yaml::from_str(text).map_err(|e| ParseError {
+        message: e.to_string(),
+    })
 }
 
 /// Validate every atom in `atoms` against `snapshot`, anchoring each atom's
@@ -84,7 +86,15 @@ mod tests {
         let mut snap = CapabilitySnapshot::default();
         snap.directives.insert(
             "task".to_string(),
-            DirectiveDecl { name: "task".into(), attrs: vec![AttrDecl { name: "desc".into(), required: true, ty: Type::Str, default: None }] },
+            DirectiveDecl {
+                name: "task".into(),
+                attrs: vec![AttrDecl {
+                    name: "desc".into(),
+                    required: true,
+                    ty: Type::Str,
+                    default: None,
+                }],
+            },
         );
         snap
     }
@@ -96,7 +106,10 @@ mod tests {
         assert_eq!(atoms.len(), 1);
         assert_eq!(atoms[0].id, "s10#4.1");
         assert_eq!(atoms[0].tag, "task");
-        assert_eq!(atoms[0].attrs.get("desc").unwrap().as_str(), Some("do the thing"));
+        assert_eq!(
+            atoms[0].attrs.get("desc").unwrap().as_str(),
+            Some("do the thing")
+        );
     }
 
     #[test]
@@ -108,8 +121,22 @@ mod tests {
     fn duplicate_atom_ids_are_reported() {
         let snap = snapshot_with_task_directive();
         let atoms = vec![
-            AtomRecord { id: "a#1".into(), tag: "task".into(), attrs: BTreeMap::from([("desc".to_string(), serde_yaml::Value::String("x".into()))]) },
-            AtomRecord { id: "a#1".into(), tag: "task".into(), attrs: BTreeMap::from([("desc".to_string(), serde_yaml::Value::String("y".into()))]) },
+            AtomRecord {
+                id: "a#1".into(),
+                tag: "task".into(),
+                attrs: BTreeMap::from([(
+                    "desc".to_string(),
+                    serde_yaml::Value::String("x".into()),
+                )]),
+            },
+            AtomRecord {
+                id: "a#1".into(),
+                tag: "task".into(),
+                attrs: BTreeMap::from([(
+                    "desc".to_string(),
+                    serde_yaml::Value::String("y".into()),
+                )]),
+            },
         ];
         let diags = validate_atoms(&atoms, &snap);
         assert!(diags.iter().any(|d| d.code == "E-DUPLICATE-ATOM-ID"));
@@ -118,7 +145,11 @@ mod tests {
     #[test]
     fn a_well_formed_atoms_file_validates_clean() {
         let snap = snapshot_with_task_directive();
-        let atoms = vec![AtomRecord { id: "a#1".into(), tag: "task".into(), attrs: BTreeMap::from([("desc".to_string(), serde_yaml::Value::String("x".into()))]) }];
+        let atoms = vec![AtomRecord {
+            id: "a#1".into(),
+            tag: "task".into(),
+            attrs: BTreeMap::from([("desc".to_string(), serde_yaml::Value::String("x".into()))]),
+        }];
         assert!(validate_atoms(&atoms, &snap).is_empty());
     }
 }

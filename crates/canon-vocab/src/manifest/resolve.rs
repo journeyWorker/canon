@@ -62,7 +62,12 @@ pub enum ResolveError {
     #[error("plugin `{plugin}` depends on `{dep}`, which is not installed")]
     UnresolvedDepends { plugin: String, dep: String },
     #[error("plugin `{plugin}` needs `{dep}` {need}, found {found}")]
-    DependsVersionMismatch { plugin: String, dep: String, need: String, found: String },
+    DependsVersionMismatch {
+        plugin: String,
+        dep: String,
+        need: String,
+        found: String,
+    },
     #[error("plugin dependency cycle through `{0}`")]
     DependsCycle(String),
 }
@@ -82,7 +87,10 @@ impl ResolveError {
 impl ProfileGraph {
     /// A default, empty graph: only `canon.core` (always active) resolves.
     pub fn empty(default_profile: impl Into<String>) -> Self {
-        Self { profiles: BTreeMap::new(), default_profile: default_profile.into() }
+        Self {
+            profiles: BTreeMap::new(),
+            default_profile: default_profile.into(),
+        }
     }
 
     fn extends_chain(&self, selected: &str) -> Result<Vec<String>, ResolveError> {
@@ -108,11 +116,17 @@ impl ProfileGraph {
 /// module doc) + §11.2 merge. If `graph` has no profile at all (the
 /// `canon.project.yaml`-absent case), `selected` resolves against an empty
 /// chain and only `canon.core` activates.
-pub fn resolve_activation(graph: &ProfileGraph, selected: &str, installed: &InstalledPlugins) -> Result<Vec<ActivePlugin>, ResolveError> {
+pub fn resolve_activation(
+    graph: &ProfileGraph,
+    selected: &str,
+    installed: &InstalledPlugins,
+) -> Result<Vec<ActivePlugin>, ResolveError> {
     let mut order: Vec<String> = Vec::new();
     let mut merged: BTreeMap<String, BTreeMap<String, Literal>> = BTreeMap::new();
 
-    let apply = |acts: &ActivationMap, order: &mut Vec<String>, merged: &mut BTreeMap<String, BTreeMap<String, Literal>>| {
+    let apply = |acts: &ActivationMap,
+                 order: &mut Vec<String>,
+                 merged: &mut BTreeMap<String, BTreeMap<String, Literal>>| {
         for (id, opts) in acts {
             if !merged.contains_key(id) {
                 order.push(id.clone());
@@ -155,13 +169,20 @@ pub fn resolve_activation(graph: &ProfileGraph, selected: &str, installed: &Inst
     //    `depends` of an active plugin, deterministic (sorted-id) order.
     let mut queue: Vec<String> = order.clone();
     while let Some(id) = queue.pop() {
-        let Some(inst) = installed.get(&id) else { continue };
+        let Some(inst) = installed.get(&id) else {
+            continue;
+        };
         let mut deps = inst.loaded.manifest.depends.clone();
         deps.sort_by(|a, b| a.id.cmp(&b.id));
         for dep in deps {
             match installed.get(&dep.id) {
                 None if dep.id == CORE_PLUGIN_ID => {}
-                None => return Err(ResolveError::UnresolvedDepends { plugin: id.clone(), dep: dep.id.clone() }),
+                None => {
+                    return Err(ResolveError::UnresolvedDepends {
+                        plugin: id.clone(),
+                        dep: dep.id.clone(),
+                    })
+                }
                 Some(dep_inst) => {
                     if !range_satisfies(&dep.range, &dep_inst.loaded.manifest.version) {
                         return Err(ResolveError::DependsVersionMismatch {
@@ -182,7 +203,13 @@ pub fn resolve_activation(graph: &ProfileGraph, selected: &str, installed: &Inst
     }
     detect_depends_cycle(&order, installed)?;
 
-    Ok(order.into_iter().map(|id| ActivePlugin { options: merged.remove(&id).unwrap_or_default(), id }).collect())
+    Ok(order
+        .into_iter()
+        .map(|id| ActivePlugin {
+            options: merged.remove(&id).unwrap_or_default(),
+            id,
+        })
+        .collect())
 }
 
 fn merge_map(dst: &mut BTreeMap<String, Literal>, src: &BTreeMap<String, Literal>) {
@@ -199,7 +226,10 @@ fn merge_map(dst: &mut BTreeMap<String, Literal>, src: &BTreeMap<String, Literal
 /// Detect a cycle in the `depends` graph restricted to activated plugins.
 /// Iterative DFS with visiting/done marks; deterministic (roots in `order`,
 /// deps sorted) — never a panic, never unbounded recursion.
-fn detect_depends_cycle(order: &[String], installed: &InstalledPlugins) -> Result<(), ResolveError> {
+fn detect_depends_cycle(
+    order: &[String],
+    installed: &InstalledPlugins,
+) -> Result<(), ResolveError> {
     let mut visiting = std::collections::BTreeSet::new();
     let mut done = std::collections::BTreeSet::new();
 
@@ -210,7 +240,14 @@ fn detect_depends_cycle(order: &[String], installed: &InstalledPlugins) -> Resul
         let mut stack: Vec<(String, usize)> = vec![(root.clone(), 0)];
         visiting.insert(root.clone());
         while let Some((node, mut ix)) = stack.pop() {
-            let mut deps: Vec<String> = installed.get(&node).map_or_default(|i| i.loaded.manifest.depends.iter().map(|d| d.id.clone()).collect());
+            let mut deps: Vec<String> = installed.get(&node).map_or_default(|i| {
+                i.loaded
+                    .manifest
+                    .depends
+                    .iter()
+                    .map(|d| d.id.clone())
+                    .collect()
+            });
             deps.sort();
             let mut advanced = false;
             while ix < deps.len() {
@@ -252,9 +289,13 @@ fn range_satisfies(range: &str, version: &str) -> bool {
         Some((major, minor, patch))
     }
 
-    let Some(v) = parts(version) else { return false };
+    let Some(v) = parts(version) else {
+        return false;
+    };
     if let Some(caret) = range.strip_prefix('^') {
-        let Some((rmaj, rmin, rpat)) = parts(caret) else { return false };
+        let Some((rmaj, rmin, rpat)) = parts(caret) else {
+            return false;
+        };
         return if rmaj > 0 {
             v.0 == rmaj && (v.1, v.2) >= (rmin, rpat)
         } else if rmin > 0 {
@@ -263,7 +304,9 @@ fn range_satisfies(range: &str, version: &str) -> bool {
             v == (0, 0, rpat)
         };
     }
-    let Some(exact) = parts(range) else { return false };
+    let Some(exact) = parts(range) else {
+        return false;
+    };
     v == exact
 }
 
@@ -294,7 +337,10 @@ mod tests {
                         id: CORE_PLUGIN_ID.into(),
                         version: "0.1.0".into(),
                         kind: PluginKind::Core,
-                        depends: vec![Depends { id: "consumer.missing".into(), range: "^1.0.0".into() }],
+                        depends: vec![Depends {
+                            id: "consumer.missing".into(),
+                            range: "^1.0.0".into(),
+                        }],
                         exports: Default::default(),
                         options: vec![],
                     },
@@ -311,14 +357,34 @@ mod tests {
     #[test]
     fn resolve_error_display_names_every_variant_and_leaves_debug_untouched() {
         let cases = [
-            (ResolveError::UnknownProfile("p".into()), "unknown profile `p`"),
-            (ResolveError::ExtendsCycle("p".into()), "profile `p` extends itself through a cycle"),
-            (ResolveError::UnresolvedDepends { plugin: "a".into(), dep: "b".into() }, "plugin `a` depends on `b`, which is not installed"),
             (
-                ResolveError::DependsVersionMismatch { plugin: "a".into(), dep: "b".into(), need: "^1.0.0".into(), found: "2.0.0".into() },
+                ResolveError::UnknownProfile("p".into()),
+                "unknown profile `p`",
+            ),
+            (
+                ResolveError::ExtendsCycle("p".into()),
+                "profile `p` extends itself through a cycle",
+            ),
+            (
+                ResolveError::UnresolvedDepends {
+                    plugin: "a".into(),
+                    dep: "b".into(),
+                },
+                "plugin `a` depends on `b`, which is not installed",
+            ),
+            (
+                ResolveError::DependsVersionMismatch {
+                    plugin: "a".into(),
+                    dep: "b".into(),
+                    need: "^1.0.0".into(),
+                    found: "2.0.0".into(),
+                },
                 "plugin `a` needs `b` ^1.0.0, found 2.0.0",
             ),
-            (ResolveError::DependsCycle("b".into()), "plugin dependency cycle through `b`"),
+            (
+                ResolveError::DependsCycle("b".into()),
+                "plugin dependency cycle through `b`",
+            ),
         ];
         for (err, expected) in cases {
             assert_eq!(err.to_string(), expected);
@@ -326,7 +392,10 @@ mod tests {
             assert!(as_error.source().is_none());
         }
         // `resolve_snapshot` renders diagnostics with `{:?}`; that text is a user-visible byte-identity invariant.
-        assert_eq!(format!("{:?}", ResolveError::UnknownProfile("p".into())), r#"UnknownProfile("p")"#);
+        assert_eq!(
+            format!("{:?}", ResolveError::UnknownProfile("p".into())),
+            r#"UnknownProfile("p")"#
+        );
     }
 
     #[test]

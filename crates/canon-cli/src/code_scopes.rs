@@ -43,10 +43,19 @@ impl CodeScopes {
     /// Read `<repo>/.canon/policy.yaml`. No file, no key and a key that is not a
     /// well-formed map all declare no scope.
     pub fn read(repo: &Path) -> Self {
-        let approved = matches!(crate::policy_approval::approval_state(repo), crate::policy_approval::ApprovalState::Approved(_));
-        let Ok(raw) = std::fs::read_to_string(repo.join(paths::POLICY_FILE)) else { return Self::default() };
+        let approved = matches!(
+            crate::policy_approval::approval_state(repo),
+            crate::policy_approval::ApprovalState::Approved(_)
+        );
+        let Ok(raw) = std::fs::read_to_string(repo.join(paths::POLICY_FILE)) else {
+            return Self::default();
+        };
         let (declared, problem) = declared_in(&raw);
-        Self { declared, problem, approved }
+        Self {
+            declared,
+            problem,
+            approved,
+        }
     }
 
     /// Whether the policy declares any scope (or tries to).
@@ -61,7 +70,9 @@ impl CodeScopes {
             return None;
         }
         let surface = format!("{}.{}", scenario.area(), scenario.surface());
-        let found = [surface.as_str(), scenario.area()].into_iter().find_map(|key| self.declared.get_key_value(key));
+        let found = [surface.as_str(), scenario.area()]
+            .into_iter()
+            .find_map(|key| self.declared.get_key_value(key));
         found.map(|(key, patterns)| (key.as_str(), patterns.as_slice()))
     }
 
@@ -69,7 +80,11 @@ impl CodeScopes {
     /// of the code tree, a key that matches no scenario, a key that is not a map of
     /// lists. Empty for a policy without `code_scopes`. `files` is the code tree's
     /// files; `None` when it cannot be listed, which leaves the patterns unjudged.
-    pub fn warnings<'a>(&self, files: Option<&[String]>, scenarios: impl Iterator<Item = &'a ScenarioId>) -> Vec<String> {
+    pub fn warnings<'a>(
+        &self,
+        files: Option<&[String]>,
+        scenarios: impl Iterator<Item = &'a ScenarioId>,
+    ) -> Vec<String> {
         let mut out = Vec::new();
         if let Some(problem) = &self.problem {
             out.push(format!("`code_scopes` in {} is malformed ({problem}), so no scenario has a code scope; the key is a map of scenario areas or surfaces to lists of path patterns", paths::POLICY_FILE));
@@ -88,7 +103,11 @@ impl CodeScopes {
             for pattern in patterns {
                 let glob = Glob::new(pattern, Anchor::Anywhere);
                 if !files.iter().any(|file| glob.matches(file)) {
-                    let rule = if dead_key { "; no pattern of the key matches a file, so the key declares no scope and its scenarios follow the 0.37 rule" } else { "" };
+                    let rule = if dead_key {
+                        "; no pattern of the key matches a file, so the key declares no scope and its scenarios follow the 0.37 rule"
+                    } else {
+                        ""
+                    };
                     out.push(format!("code scope `{key}`: the pattern `{pattern}` matches no file of the code tree{rule}; fix it in {} and have the human approve the policy again", paths::POLICY_FILE));
                 }
             }
@@ -102,18 +121,29 @@ impl CodeScopes {
 /// declares no scope: the scenarios follow the rule without scopes.
 pub fn live(patterns: &[String], files: Option<&[String]>) -> bool {
     let globs = compile(patterns);
-    files.is_some_and(|files| globs.iter().any(|glob| files.iter().any(|file| glob.matches(file))))
+    files.is_some_and(|files| {
+        globs
+            .iter()
+            .any(|glob| files.iter().any(|file| glob.matches(file)))
+    })
 }
 
 /// The patterns of a scope, compiled once to be matched against many paths: a `code.exclude` glob, a name at any depth.
 pub fn compile(patterns: &[String]) -> Vec<Glob> {
-    patterns.iter().map(|pattern| Glob::new(pattern, Anchor::Anywhere)).collect()
+    patterns
+        .iter()
+        .map(|pattern| Glob::new(pattern, Anchor::Anywhere))
+        .collect()
 }
 
 /// The `code_scopes` of policy text: the keys, and why they could not be read.
 fn declared_in(raw: &str) -> (BTreeMap<String, Vec<String>>, Option<String>) {
-    let Ok(serde_yaml::Value::Mapping(top)) = serde_yaml::from_str::<serde_yaml::Value>(raw) else { return (BTreeMap::new(), None) };
-    let Some(value) = top.get("code_scopes") else { return (BTreeMap::new(), None) };
+    let Ok(serde_yaml::Value::Mapping(top)) = serde_yaml::from_str::<serde_yaml::Value>(raw) else {
+        return (BTreeMap::new(), None);
+    };
+    let Some(value) = top.get("code_scopes") else {
+        return (BTreeMap::new(), None);
+    };
     match parse(value) {
         Ok(declared) => (declared, None),
         Err(problem) => (BTreeMap::new(), Some(problem)),
@@ -128,7 +158,11 @@ fn declared_in(raw: &str) -> (BTreeMap<String, Vec<String>>, Option<String>) {
 /// for a first approval, an unchanged policy, an unchanged `code_scopes`, or a policy that
 /// declares none.
 pub fn changed_since_approval(repo: &Path) -> Option<Vec<String>> {
-    let crate::policy_approval::ApprovalState::Changed { approval, .. } = crate::policy_approval::approval_state(repo) else { return None };
+    let crate::policy_approval::ApprovalState::Changed { approval, .. } =
+        crate::policy_approval::approval_state(repo)
+    else {
+        return None;
+    };
     let now_raw = std::fs::read_to_string(repo.join(paths::POLICY_FILE)).ok()?;
     let (now, now_problem) = declared_in(&now_raw);
     if now.is_empty() && now_problem.is_none() {
@@ -160,10 +194,18 @@ pub fn changed_since_approval(repo: &Path) -> Option<Vec<String>> {
 
 /// The policy file as it was when its digest was `digest`, from git history.
 pub(crate) fn approved_bytes(repo: &Path, digest: &str) -> Option<String> {
-    let git = |args: &[&str]| GitCall::new(repo).args(args).run().ok().map(|output| output.stdout);
+    let git = |args: &[&str]| {
+        GitCall::new(repo)
+            .args(args)
+            .run()
+            .ok()
+            .map(|output| output.stdout)
+    };
     let revs = git(&["log", "--format=%H", "--", paths::POLICY_FILE])?;
     for rev in String::from_utf8_lossy(&revs).lines() {
-        let Some(bytes) = git(&["show", &format!("{rev}:{}", paths::POLICY_FILE)]) else { continue };
+        let Some(bytes) = git(&["show", &format!("{rev}:{}", paths::POLICY_FILE)]) else {
+            continue;
+        };
         if crate::policy_approval::policy_digest(&bytes) == digest {
             return String::from_utf8(bytes).ok();
         }
@@ -172,16 +214,26 @@ pub(crate) fn approved_bytes(repo: &Path, digest: &str) -> Option<String> {
 }
 
 fn parse(value: &serde_yaml::Value) -> Result<BTreeMap<String, Vec<String>>, String> {
-    let serde_yaml::Value::Mapping(map) = value else { return Err("not a map".to_string()) };
+    let serde_yaml::Value::Mapping(map) = value else {
+        return Err("not a map".to_string());
+    };
     let mut declared = BTreeMap::new();
     for (key, patterns) in map {
-        let Some(key) = key.as_str().filter(|k| !k.trim().is_empty()) else { return Err("a key is not a non-empty string".to_string()) };
-        let serde_yaml::Value::Sequence(list) = patterns else { return Err(format!("`{key}` is not a list of path patterns")) };
+        let Some(key) = key.as_str().filter(|k| !k.trim().is_empty()) else {
+            return Err("a key is not a non-empty string".to_string());
+        };
+        let serde_yaml::Value::Sequence(list) = patterns else {
+            return Err(format!("`{key}` is not a list of path patterns"));
+        };
         let mut globs = Vec::new();
         for pattern in list {
             match pattern.as_str().filter(|p| !p.trim_matches('/').is_empty()) {
                 Some(glob) => globs.push(glob.to_string()),
-                None => return Err(format!("`{key}` has a pattern that is not a non-empty string")),
+                None => {
+                    return Err(format!(
+                        "`{key}` has a pattern that is not a non-empty string"
+                    ))
+                }
             }
         }
         if globs.is_empty() {

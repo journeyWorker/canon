@@ -32,7 +32,10 @@ fn stub() -> Vec<u8> {
 
 /// What an install bundles (the stub and the scripts, never `reference/**`), by path in the bundle.
 fn bundle_files() -> BTreeMap<&'static str, Vec<u8>> {
-    BTreeMap::from([("SKILL.src.md", stub()), ("scripts/pre-dispatch.sh", SCRIPT.to_vec())])
+    BTreeMap::from([
+        ("SKILL.src.md", stub()),
+        ("scripts/pre-dispatch.sh", SCRIPT.to_vec()),
+    ])
 }
 
 fn bundle_hash(files: &BTreeMap<&'static str, Vec<u8>>) -> String {
@@ -70,33 +73,73 @@ fn context_json_is_byte_stable_and_has_the_public_capability_shape() {
         .output()
         .expect("spawn canon context");
 
-    assert!(first.status.success(), "stderr: {}", String::from_utf8_lossy(&first.stderr));
-    assert!(second.status.success(), "stderr: {}", String::from_utf8_lossy(&second.stderr));
-    assert_eq!(first.stdout, second.stdout, "unchanged context input must produce byte-identical JSON");
+    assert!(
+        first.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    assert!(
+        second.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    assert_eq!(
+        first.stdout, second.stdout,
+        "unchanged context input must produce byte-identical JSON"
+    );
 
-    let envelope: Value = serde_json::from_slice(&first.stdout).expect("context --json must be valid JSON");
+    let envelope: Value =
+        serde_json::from_slice(&first.stdout).expect("context --json must be valid JSON");
     let surface = envelope["data"].clone();
     let object = surface.as_object().expect("context JSON must be an object");
     let mut keys: Vec<_> = object.keys().map(String::as_str).collect();
     keys.sort_unstable();
     assert_eq!(
         keys,
-        ["capabilityVersion", "cel", "commands", "enums", "families", "joinKeys", "kinds", "policy", "review", "vocab"],
+        [
+            "capabilityVersion",
+            "cel",
+            "commands",
+            "enums",
+            "families",
+            "joinKeys",
+            "kinds",
+            "policy",
+            "review",
+            "vocab"
+        ],
         "context JSON public top-level shape changed"
     );
     assert_eq!(surface["capabilityVersion"], 6);
-    assert_eq!(surface["review"]["findingSeverities"], serde_json::json!(["blocker", "should-fix", "note"]));
-    assert_eq!(surface["review"]["findingDispositions"], serde_json::json!(["open", "fixed", "rejected", "deferred"]));
-    assert_eq!(surface["review"]["reviewFields"], surface["kinds"]["review"]["envelopeFields"], "review fields come from the kinds projection");
-    assert!(surface["review"]["requireReview"].is_null(), "a repo with no policy does not require review");
-    assert_eq!(surface["kinds"].as_object().map(serde_json::Map::len), Some(13));
+    assert_eq!(
+        surface["review"]["findingSeverities"],
+        serde_json::json!(["blocker", "should-fix", "note"])
+    );
+    assert_eq!(
+        surface["review"]["findingDispositions"],
+        serde_json::json!(["open", "fixed", "rejected", "deferred"])
+    );
+    assert_eq!(
+        surface["review"]["reviewFields"], surface["kinds"]["review"]["envelopeFields"],
+        "review fields come from the kinds projection"
+    );
+    assert!(
+        surface["review"]["requireReview"].is_null(),
+        "a repo with no policy does not require review"
+    );
+    assert_eq!(
+        surface["kinds"].as_object().map(serde_json::Map::len),
+        Some(13)
+    );
     assert_eq!(
         surface["cel"].as_object().map(serde_json::Map::len),
         surface["kinds"].as_object().map(serde_json::Map::len),
         "CEL projection must cover exactly the kind projection"
     );
     assert!(surface["enums"].as_object().is_some_and(|v| !v.is_empty()));
-    assert!(surface["joinKeys"].as_object().is_some_and(|v| !v.is_empty()));
+    assert!(surface["joinKeys"]
+        .as_object()
+        .is_some_and(|v| !v.is_empty()));
     assert!(surface["policy"].is_object());
     assert!(surface["policy"]["risk_tiers"].is_object());
     assert!(surface["vocab"].is_object());
@@ -117,28 +160,50 @@ fn skills_install_projects_omp_and_pi_with_exact_files_and_hashes() {
         .args(["--harness", "pi", "--harness", "omp"])
         .output()
         .expect("spawn canon skills install");
-    assert!(first.status.success(), "stderr: {}", String::from_utf8_lossy(&first.stderr));
+    assert!(
+        first.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&first.stderr)
+    );
     let stub = stub();
     let expected_files: BTreeMap<String, Vec<u8>> = [
         (".omp/skills/canon/SKILL.md".to_string(), stub.clone()),
-        (".omp/skills/canon/scripts/pre-dispatch.sh".to_string(), SCRIPT.to_vec()),
+        (
+            ".omp/skills/canon/scripts/pre-dispatch.sh".to_string(),
+            SCRIPT.to_vec(),
+        ),
         (".pi/skills/canon/SKILL.md".to_string(), stub),
-        (".pi/skills/canon/scripts/pre-dispatch.sh".to_string(), SCRIPT.to_vec()),
+        (
+            ".pi/skills/canon/scripts/pre-dispatch.sh".to_string(),
+            SCRIPT.to_vec(),
+        ),
     ]
     .into_iter()
     .collect();
     for (relative, expected) in &expected_files {
-        assert_eq!(&std::fs::read(target.join(relative)).unwrap(), expected, "projection bytes for {relative}");
+        assert_eq!(
+            &std::fs::read(target.join(relative)).unwrap(),
+            expected,
+            "projection bytes for {relative}"
+        );
     }
     for provider in [".omp", ".pi"] {
-        assert!(!target.join(provider).join("skills/canon/reference").exists(), "the guide is not projected: `canon skills show` prints it");
+        assert!(
+            !target
+                .join(provider)
+                .join("skills/canon/reference")
+                .exists(),
+            "the guide is not projected: `canon skills show` prints it"
+        );
     }
     assert!(!target.join(".claude").exists());
     assert!(!target.join(".codex").exists());
     assert!(!target.join(".agents").exists());
 
-    let manifest: Value = serde_json::from_slice(&std::fs::read(target.join(".canon/skills/.install-lock.json")).unwrap())
-        .expect("install manifest must be valid JSON");
+    let manifest: Value = serde_json::from_slice(
+        &std::fs::read(target.join(".canon/skills/.install-lock.json")).unwrap(),
+    )
+    .expect("install manifest must be valid JSON");
     assert_eq!(manifest["version"], 1);
     assert_eq!(manifest["providers"], serde_json::json!(["omp", "pi"]));
     assert_eq!(manifest["source_hash"], bundle_hash(&bundle_files()));
@@ -162,7 +227,11 @@ fn skills_install_projects_omp_and_pi_with_exact_files_and_hashes() {
         .args(["--harness", "omp", "--harness", "pi"])
         .output()
         .expect("spawn canon skills install");
-    assert!(second.status.success(), "stderr: {}", String::from_utf8_lossy(&second.stderr));
+    assert!(
+        second.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&second.stderr)
+    );
     let again = hermetic::canon()
         .args(["skills-install", "--json", "--skills-source"])
         .arg(&source)
@@ -172,21 +241,39 @@ fn skills_install_projects_omp_and_pi_with_exact_files_and_hashes() {
         .output()
         .expect("spawn canon skills install");
     let again: Value = serde_json::from_slice(&again.stdout).expect("the install report is JSON");
-    assert_eq!(again["data"]["changed"], false, "a second install changes nothing");
+    assert_eq!(
+        again["data"]["changed"], false,
+        "a second install changes nothing"
+    );
 }
 
 #[test]
 fn dispatch_refuses_a_role_regime_mismatch_as_a_stable_usage_error() {
     let repo = tempfile::tempdir().unwrap();
     let output = hermetic::canon()
-        .args(["runs", "create", "--role", "reviewer", "--regime", REGIME, "--repo"])
+        .args([
+            "runs", "create", "--role", "reviewer", "--regime", REGIME, "--repo",
+        ])
         .arg(repo.path())
         .output()
         .expect("spawn canon dispatch begin");
 
-    assert_eq!(output.status.code(), Some(2), "role/regime mismatch is a usage refusal");
-    assert!(output.stdout.is_empty(), "refusal must not emit a success snapshot");
-    assert!(String::from_utf8_lossy(&output.stderr).contains("DISPATCH_ROLE_CONFLICT"), "{}", String::from_utf8_lossy(&output.stderr));
-    assert!(!repo.path().join(".canon/dispatch").exists(), "a refused dispatch must not write a manifest");
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "role/regime mismatch is a usage refusal"
+    );
+    assert!(
+        output.stdout.is_empty(),
+        "refusal must not emit a success snapshot"
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("DISPATCH_ROLE_CONFLICT"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        !repo.path().join(".canon/dispatch").exists(),
+        "a refused dispatch must not write a manifest"
+    );
 }
-

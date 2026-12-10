@@ -25,7 +25,7 @@
 //! handle-based records-source adapters that emit the events these
 //! functions derive verdicts from.
 
-use canon_model::ids::{JoinKeyError, RegimeKey, RoleId, regime_key};
+use canon_model::ids::{regime_key, JoinKeyError, RegimeKey, RoleId};
 use canon_model::records::DivergenceStatus;
 
 use crate::artifact_adapter::{ArtifactEventKind, ArtifactJoinKey};
@@ -109,7 +109,8 @@ pub struct Verdict {
 }
 
 fn role(slug: &'static str) -> RoleId {
-    RoleId::parse(slug).unwrap_or_else(|e| panic!("built-in role slug {slug:?} must be a valid RoleId: {e}"))
+    RoleId::parse(slug)
+        .unwrap_or_else(|e| panic!("built-in role slug {slug:?} must be a valid RoleId: {e}"))
 }
 
 /// The pure, table-driven review→verdict mapping (task 5.1, design §5
@@ -127,29 +128,46 @@ fn role(slug: &'static str) -> RoleId {
 /// Returns `None` for [`ArtifactEventKind::NonVerdict`] and for
 /// `ReviewPromotion` with no derivable `authoring_role` — every other
 /// variant always maps to exactly one row.
-pub fn derive_verdict(kind: ArtifactEventKind, authoring_role: Option<&RoleId>) -> Option<VerdictRow> {
+pub fn derive_verdict(
+    kind: ArtifactEventKind,
+    authoring_role: Option<&RoleId>,
+) -> Option<VerdictRow> {
     match kind {
-        ArtifactEventKind::CodeReviewFinding => {
-            Some(VerdictRow { role: role("dev"), polarity: Polarity::Failure, becomes: Becomes::GuardrailCandidate })
-        }
-        ArtifactEventKind::DesignReviewFinding => {
-            Some(VerdictRow { role: role("design"), polarity: Polarity::Failure, becomes: Becomes::GuardrailCandidate })
-        }
-        ArtifactEventKind::ReviewPromotion => {
-            authoring_role.map(|r| VerdictRow { role: r.clone(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate })
-        }
-        ArtifactEventKind::ClearAfterFlagged => {
-            Some(VerdictRow { role: role("review"), polarity: Polarity::Corrective, becomes: Becomes::GuardrailWhatTheSampleCaught })
-        }
-        ArtifactEventKind::RemediationResolved => {
-            Some(VerdictRow { role: role("dev"), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate })
-        }
-        ArtifactEventKind::CiFailOrPrRevert => {
-            Some(VerdictRow { role: role("dev"), polarity: Polarity::Failure, becomes: Becomes::GuardrailCandidate })
-        }
-        ArtifactEventKind::PrMergeNoRevert => {
-            Some(VerdictRow { role: role("dev"), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate })
-        }
+        ArtifactEventKind::CodeReviewFinding => Some(VerdictRow {
+            role: role("dev"),
+            polarity: Polarity::Failure,
+            becomes: Becomes::GuardrailCandidate,
+        }),
+        ArtifactEventKind::DesignReviewFinding => Some(VerdictRow {
+            role: role("design"),
+            polarity: Polarity::Failure,
+            becomes: Becomes::GuardrailCandidate,
+        }),
+        ArtifactEventKind::ReviewPromotion => authoring_role.map(|r| VerdictRow {
+            role: r.clone(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        }),
+        ArtifactEventKind::ClearAfterFlagged => Some(VerdictRow {
+            role: role("review"),
+            polarity: Polarity::Corrective,
+            becomes: Becomes::GuardrailWhatTheSampleCaught,
+        }),
+        ArtifactEventKind::RemediationResolved => Some(VerdictRow {
+            role: role("dev"),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        }),
+        ArtifactEventKind::CiFailOrPrRevert => Some(VerdictRow {
+            role: role("dev"),
+            polarity: Polarity::Failure,
+            becomes: Becomes::GuardrailCandidate,
+        }),
+        ArtifactEventKind::PrMergeNoRevert => Some(VerdictRow {
+            role: role("dev"),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        }),
         ArtifactEventKind::NonVerdict => None,
     }
 }
@@ -169,7 +187,11 @@ pub fn derive_verdict(kind: ArtifactEventKind, authoring_role: Option<&RoleId>) 
 /// signature takes `&RoleId`, not `Option<&RoleId>`, precisely so a
 /// missing role can never be silently coerced into one here).
 pub fn derive_native_review_verdict(actor_role: &RoleId) -> VerdictRow {
-    VerdictRow { role: actor_role.clone(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate }
+    VerdictRow {
+        role: actor_role.clone(),
+        polarity: Polarity::Success,
+        becomes: Becomes::StrategyCandidate,
+    }
 }
 
 /// Native verdict derivation for a `Divergence` record (S15 P4,
@@ -188,13 +210,24 @@ pub fn derive_native_review_verdict(actor_role: &RoleId) -> VerdictRow {
 /// row's hard-coded `dev` constant: a native `Divergence`'s author may
 /// be any registered role, and this path exists precisely so that
 /// role survives rather than being papered over by a fixed constant.
-pub fn derive_native_divergence_verdict(status: &DivergenceStatus, actor_role: &RoleId) -> Option<VerdictRow> {
+pub fn derive_native_divergence_verdict(
+    status: &DivergenceStatus,
+    actor_role: &RoleId,
+) -> Option<VerdictRow> {
     match status {
-        DivergenceStatus::Resolved => Some(VerdictRow { role: actor_role.clone(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate }),
-        DivergenceStatus::StillDivergent => {
-            Some(VerdictRow { role: actor_role.clone(), polarity: Polarity::Failure, becomes: Becomes::GuardrailCandidate })
-        }
-        DivergenceStatus::Open | DivergenceStatus::Deferred { .. } | DivergenceStatus::Accepted { .. } => None,
+        DivergenceStatus::Resolved => Some(VerdictRow {
+            role: actor_role.clone(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        }),
+        DivergenceStatus::StillDivergent => Some(VerdictRow {
+            role: actor_role.clone(),
+            polarity: Polarity::Failure,
+            becomes: Becomes::GuardrailCandidate,
+        }),
+        DivergenceStatus::Open
+        | DivergenceStatus::Deferred { .. }
+        | DivergenceStatus::Accepted { .. } => None,
     }
 }
 
@@ -214,7 +247,12 @@ pub fn attach_regime_key(
 ) -> Result<Verdict, JoinKeyError> {
     let key = regime_key(row.role.as_str(), repo, area, hash);
     let regime_key = RegimeKey::parse(key)?;
-    Ok(Verdict { join_key, row, regime_key, trust_level })
+    Ok(Verdict {
+        join_key,
+        row,
+        regime_key,
+        trust_level,
+    })
 }
 
 #[cfg(test)]
@@ -307,11 +345,25 @@ mod tests {
         let scenario = ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap();
         let join_key = ArtifactJoinKey::Scenario(scenario);
         let row = derive_verdict(ArtifactEventKind::CodeReviewFinding, None).unwrap();
-        let verdict_a = attach_regime_key(row.clone(), join_key.clone(), "canon", "world", "abcdef", Some("@reviewed".to_string())).unwrap();
+        let verdict_a = attach_regime_key(
+            row.clone(),
+            join_key.clone(),
+            "canon",
+            "world",
+            "abcdef",
+            Some("@reviewed".to_string()),
+        )
+        .unwrap();
         let verdict_b = attach_regime_key(row, join_key, "canon", "world", "123456", None).unwrap();
         assert_eq!(verdict_a.regime_key.role(), "dev");
-        assert!(verdict_a.regime_key.as_str().starts_with("dev/canon/world/"));
-        assert!(verdict_b.regime_key.as_str().starts_with("dev/canon/world/"));
+        assert!(verdict_a
+            .regime_key
+            .as_str()
+            .starts_with("dev/canon/world/"));
+        assert!(verdict_b
+            .regime_key
+            .as_str()
+            .starts_with("dev/canon/world/"));
         assert_eq!(verdict_a.trust_level.as_deref(), Some("@reviewed"));
         assert_eq!(verdict_b.trust_level, None);
     }
@@ -348,7 +400,8 @@ mod tests {
     #[test]
     fn native_divergence_still_divergent_becomes_failure_guardrail_candidate() {
         let actor = RoleId::parse("dev").unwrap();
-        let row = derive_native_divergence_verdict(&DivergenceStatus::StillDivergent, &actor).unwrap();
+        let row =
+            derive_native_divergence_verdict(&DivergenceStatus::StillDivergent, &actor).unwrap();
         assert_eq!(row.polarity, Polarity::Failure);
         assert_eq!(row.becomes, Becomes::GuardrailCandidate);
     }
@@ -365,7 +418,10 @@ mod tests {
         // Intentionally deferred — no terminal verdict either.
         let actor = RoleId::parse("dev").unwrap();
         let expiry: chrono::DateTime<chrono::Utc> = "2026-08-01T00:00:00Z".parse().unwrap();
-        let status = DivergenceStatus::Deferred { reason: "waiting on design".to_string(), expiry };
+        let status = DivergenceStatus::Deferred {
+            reason: "waiting on design".to_string(),
+            expiry,
+        };
         assert!(derive_native_divergence_verdict(&status, &actor).is_none());
     }
 

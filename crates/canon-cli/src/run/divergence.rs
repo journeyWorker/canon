@@ -1,29 +1,57 @@
 //! `canon divergences` — the handlers of the group.
 
-use crate::cli::divergence::{DivergenceCliCommand, DivergenceResolveArgs, DivergenceDeferArgs, DivergenceAcceptArgs, DivergenceListArgs, DivergenceAddArgs};
+use super::record_role;
+use crate::cli::divergence::{
+    DivergenceAcceptArgs, DivergenceAddArgs, DivergenceCliCommand, DivergenceDeferArgs,
+    DivergenceListArgs, DivergenceResolveArgs,
+};
 use crate::cli_error::CliErrorExt as _;
 use canon_model::ProjectId;
+use canon_model::RoleId;
 use std::path::Path;
 use std::process::ExitCode;
-use super::record_role;
-use canon_model::RoleId;
 
 /// `--project` of a divergence leaf (D1): the one given, else the only
 /// spec root `canon.yaml` configures.
-fn project_for(repo: &Path, given: Option<ProjectId>, command: &str, json: bool) -> Result<ProjectId, ExitCode> {
+fn project_for(
+    repo: &Path,
+    given: Option<ProjectId>,
+    command: &str,
+    json: bool,
+) -> Result<ProjectId, ExitCode> {
     let repo = crate::context::resolve_repo_root(repo);
-    crate::inventory::resolve_project_id(&repo, given.as_ref(), "DIVERGENCE_ARGUMENT_INVALID", command, json).map_err(ExitCode::from)
+    crate::inventory::resolve_project_id(
+        &repo,
+        given.as_ref(),
+        "DIVERGENCE_ARGUMENT_INVALID",
+        command,
+        json,
+    )
+    .map_err(ExitCode::from)
 }
 
 pub fn run(cmd: DivergenceCliCommand) -> ExitCode {
     match cmd {
         DivergenceCliCommand::Add(args) => run_divergence_add(args),
-        DivergenceCliCommand::Resolve(DivergenceResolveArgs { project_id, scenario_id, rev, round, detail, actor_id, session, role, repo, json, .. }) => {
+        DivergenceCliCommand::Resolve(DivergenceResolveArgs {
+            project_id,
+            scenario_id,
+            rev,
+            round,
+            detail,
+            actor_id,
+            session,
+            role,
+            repo,
+            json,
+            ..
+        }) => {
             let role = match record_role(role, &repo, "canon divergences resolve", json) {
                 Ok(role) => role,
                 Err(code) => return code,
             };
-            let project_id = match project_for(&repo, project_id, "canon divergences resolve", json) {
+            let project_id = match project_for(&repo, project_id, "canon divergences resolve", json)
+            {
                 Ok(id) => id,
                 Err(code) => return code,
             };
@@ -31,9 +59,36 @@ pub fn run(cmd: DivergenceCliCommand) -> ExitCode {
                 Ok(commit) => commit,
                 Err(error) => return ExitCode::from(error.emit("canon divergences resolve", json)),
             };
-            ExitCode::from(crate::divergence::run_resolve(crate::divergence::CommitArgs { repo: &repo, project_id: &project_id, scenario_id: &scenario_id, commit: &commit, round, reviewer: &actor_id, detail: detail.as_deref().unwrap_or_default(), actor_id: &actor_id, role: &role, session: session.session_id.as_ref(), json }))
+            ExitCode::from(crate::divergence::run_resolve(
+                crate::divergence::CommitArgs {
+                    repo: &repo,
+                    project_id: &project_id,
+                    scenario_id: &scenario_id,
+                    commit: &commit,
+                    round,
+                    reviewer: &actor_id,
+                    detail: detail.as_deref().unwrap_or_default(),
+                    actor_id: &actor_id,
+                    role: &role,
+                    session: session.session_id.as_ref(),
+                    json,
+                },
+            ))
         }
-        DivergenceCliCommand::Defer(DivergenceDeferArgs { project_id, scenario_id, rev, round, reason, expiry, actor_id, session, role, repo, json, .. }) => {
+        DivergenceCliCommand::Defer(DivergenceDeferArgs {
+            project_id,
+            scenario_id,
+            rev,
+            round,
+            reason,
+            expiry,
+            actor_id,
+            session,
+            role,
+            repo,
+            json,
+            ..
+        }) => {
             let role = match record_role(role, &repo, "canon divergences defer", json) {
                 Ok(role) => role,
                 Err(code) => return code,
@@ -46,32 +101,124 @@ pub fn run(cmd: DivergenceCliCommand) -> ExitCode {
                 Ok(commit) => commit,
                 Err(error) => return ExitCode::from(error.emit("canon divergences defer", json)),
             };
-            ExitCode::from(crate::divergence::run_defer(crate::divergence::CommitArgs { repo: &repo, project_id: &project_id, scenario_id: &scenario_id, commit: &commit, round, reviewer: &actor_id, detail: "", actor_id: &actor_id, role: &role, session: session.session_id.as_ref(), json }, &reason, expiry))
+            ExitCode::from(crate::divergence::run_defer(
+                crate::divergence::CommitArgs {
+                    repo: &repo,
+                    project_id: &project_id,
+                    scenario_id: &scenario_id,
+                    commit: &commit,
+                    round,
+                    reviewer: &actor_id,
+                    detail: "",
+                    actor_id: &actor_id,
+                    role: &role,
+                    session: session.session_id.as_ref(),
+                    json,
+                },
+                &reason,
+                expiry,
+            ))
         }
-        DivergenceCliCommand::Accept(DivergenceAcceptArgs { project_id, scenario_ids, reason, tracking, expiry, actor_id, role, session_id, relayed_via, approver, note, repo, json, .. }) => {
+        DivergenceCliCommand::Accept(DivergenceAcceptArgs {
+            project_id,
+            scenario_ids,
+            reason,
+            tracking,
+            expiry,
+            actor_id,
+            role,
+            session_id,
+            relayed_via,
+            approver,
+            note,
+            repo,
+            json,
+            ..
+        }) => {
             let ids: Vec<String> = scenario_ids.iter().map(ToString::to_string).collect();
             let call = format!("canon divergences accept {} --actor <their name> --session <their session> --reason \"<why>\" --tracking <ISSUE_URL>", ids.join(" "));
             let relay_call = format!("canon divergences accept {} --actor <your actor id> --session <your session> --reason \"<why>\" --tracking <ISSUE_URL> --approver <their name> --note \"<their own words>\" --relayed-via <the question tool>", ids.join(" "));
             let root = crate::context::resolve_repo_root(&repo);
-            let relay = match crate::relay::authorize("canon divergences accept", &call, &relay_call, &root, crate::relay::Call { via: relayed_via.as_deref(), actor: Some(&actor_id), approver: approver.as_deref(), note: note.as_deref() }) {
-                Ok(relay) => relay.map(|relay| canon_model::ApprovalRelay { approver: approver.as_ref().map(|a| a.trim().to_string()), answer: note.as_ref().map(|n| n.trim().to_string()), ..relay }),
+            let relay = match crate::relay::authorize(
+                "canon divergences accept",
+                &call,
+                &relay_call,
+                &root,
+                crate::relay::Call {
+                    via: relayed_via.as_deref(),
+                    actor: Some(&actor_id),
+                    approver: approver.as_deref(),
+                    note: note.as_deref(),
+                },
+            ) {
+                Ok(relay) => relay.map(|relay| canon_model::ApprovalRelay {
+                    approver: approver.as_ref().map(|a| a.trim().to_string()),
+                    answer: note.as_ref().map(|n| n.trim().to_string()),
+                    ..relay
+                }),
                 Err(e) => return ExitCode::from(e.emit("canon divergences accept", json)),
             };
-            let project_id = match project_for(&repo, project_id, "canon divergences accept", json) {
+            let project_id = match project_for(&repo, project_id, "canon divergences accept", json)
+            {
                 Ok(id) => id,
                 Err(code) => return code,
             };
             // A human accepts as the reviewer: with no declared role the attribution defaults to `reviewer`.
-            let role = role.unwrap_or_else(|| RoleId::parse("reviewer").expect("a role name is a valid role id"));
-            ExitCode::from(crate::divergence::run_accept(&repo, &crate::divergence::AcceptArgs { project_id, scenario_ids, reason, tracking, expiry, reviewer: actor_id.clone(), actor_id, role, session_id, relay, json }))
+            let role = role.unwrap_or_else(|| {
+                RoleId::parse("reviewer").expect("a role name is a valid role id")
+            });
+            ExitCode::from(crate::divergence::run_accept(
+                &repo,
+                &crate::divergence::AcceptArgs {
+                    project_id,
+                    scenario_ids,
+                    reason,
+                    tracking,
+                    expiry,
+                    reviewer: actor_id.clone(),
+                    actor_id,
+                    role,
+                    session_id,
+                    relay,
+                    json,
+                },
+            ))
         }
-        DivergenceCliCommand::List(DivergenceListArgs { repo, as_of, json, page, fields }) => ExitCode::from(crate::divergence::run_list(&repo, as_of, json, &page.page(), crate::cli::fields_text(&fields).as_deref())),
+        DivergenceCliCommand::List(DivergenceListArgs {
+            repo,
+            as_of,
+            json,
+            page,
+            fields,
+        }) => ExitCode::from(crate::divergence::run_list(
+            &repo,
+            as_of,
+            json,
+            &page.page(),
+            crate::cli::fields_text(&fields).as_deref(),
+        )),
     }
 }
 
 /// `canon divergences add`.
 fn run_divergence_add(args: DivergenceAddArgs) -> ExitCode {
-    let DivergenceAddArgs { project_id, scenario_id, rev, state, reason, expiry, round, detail, actor_id, session, role, promote, repo, json, .. } = args;
+    let DivergenceAddArgs {
+        project_id,
+        scenario_id,
+        rev,
+        state,
+        reason,
+        expiry,
+        round,
+        detail,
+        actor_id,
+        session,
+        role,
+        promote,
+        repo,
+        json,
+        ..
+    } = args;
     let role = match record_role(role, &repo, "canon divergences add", json) {
         Ok(role) => role,
         Err(code) => return code,
@@ -85,7 +232,23 @@ fn run_divergence_add(args: DivergenceAddArgs) -> ExitCode {
         Err(error) => return ExitCode::from(error.emit("canon divergences add", json)),
     };
     match crate::divergence::parse_status(&state, reason.as_deref(), expiry) {
-        Ok(status) => ExitCode::from(crate::divergence::run_stage(crate::divergence::CommitArgs { repo: &repo, project_id: &project_id, scenario_id: &scenario_id, commit: &commit, round, reviewer: &actor_id, detail: detail.as_deref().unwrap_or_default(), actor_id: &actor_id, role: &role, session: session.session_id.as_ref(), json }, status, promote.flag())),
+        Ok(status) => ExitCode::from(crate::divergence::run_stage(
+            crate::divergence::CommitArgs {
+                repo: &repo,
+                project_id: &project_id,
+                scenario_id: &scenario_id,
+                commit: &commit,
+                round,
+                reviewer: &actor_id,
+                detail: detail.as_deref().unwrap_or_default(),
+                actor_id: &actor_id,
+                role: &role,
+                session: session.session_id.as_ref(),
+                json,
+            },
+            status,
+            promote.flag(),
+        )),
         Err(e) => {
             let field = match e {
                 crate::divergence::DivergenceStateError::DeferredNeedsReason => "--reason",

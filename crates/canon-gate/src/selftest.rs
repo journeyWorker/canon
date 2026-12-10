@@ -65,8 +65,9 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use canon_model::{
-    Actor, AuditResult, ChangeId, Envelope, EvidenceAudit, EvidenceRecord, EvidenceVerdict, Finding, FindingSeverity, FlaggedOverlay, ProjectId, ProvenanceRef,
-    RecordKind, Review, RoleId, ScenarioId, Sha, Subject, SubjectId, SubjectStatus, TaskId, TrustLifecycle,
+    Actor, AuditResult, ChangeId, Envelope, EvidenceAudit, EvidenceRecord, EvidenceVerdict,
+    Finding, FindingSeverity, FlaggedOverlay, ProjectId, ProvenanceRef, RecordKind, Review, RoleId,
+    ScenarioId, Sha, Subject, SubjectId, SubjectStatus, TaskId, TrustLifecycle,
 };
 use canon_policy::SchemaRegistry;
 use canon_store::git::GitCall;
@@ -90,7 +91,10 @@ impl ScratchDir {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("canon-gate-selftest-{label}-{}-{n}", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "canon-gate-selftest-{label}-{}-{n}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&path).expect("create canon-gate selftest scratch dir");
         Self(path)
     }
@@ -111,7 +115,15 @@ fn ledger_root(dir: &Path) -> PathBuf {
 }
 
 fn envelope(role: &str) -> Envelope {
-    Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("selftest-agent", RoleId::parse(role).expect("selftest role is a valid RoleId")))
+    Envelope::new(
+        1,
+        RecordKind::Evidence,
+        Utc::now(),
+        Actor::new(
+            "selftest-agent",
+            RoleId::parse(role).expect("selftest role is a valid RoleId"),
+        ),
+    )
 }
 
 fn write_policy_yaml(dir: &Path, contents: &str) {
@@ -127,21 +139,33 @@ fn write_policy_yaml(dir: &Path, contents: &str) {
 /// `surface_ref` are now `EvidenceRecord`'s own native, typed fields
 /// (`.with_lifecycle`/`.with_flagged`/`.with_evidence_sha`/
 /// `.with_surface_ref`) and no longer need this raw-injection path.
-fn write_evidence_with(ledger_root: &Path, record: &EvidenceRecord, extra: &[(&str, serde_json::Value)]) {
+fn write_evidence_with(
+    ledger_root: &Path,
+    record: &EvidenceRecord,
+    extra: &[(&str, serde_json::Value)],
+) {
     let mut body = serde_json::to_value(record).expect("EvidenceRecord always serializes");
-    let obj = body.as_object_mut().expect("EvidenceRecord serializes to a JSON object");
+    let obj = body
+        .as_object_mut()
+        .expect("EvidenceRecord serializes to a JSON object");
     for (key, value) in extra {
         obj.insert((*key).to_string(), value.clone());
     }
-    GitTier::new(ledger_root).write(&RawWrite(canon_model::RawRecord(body))).expect("write selftest fixture evidence record");
+    GitTier::new(ledger_root)
+        .write(&RawWrite(canon_model::RawRecord(body)))
+        .expect("write selftest fixture evidence record");
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    GitCall::new(dir).args(args).run().unwrap_or_else(|error| panic!("{error} while building the stale-evidence selftest fixture"));
+    GitCall::new(dir).args(args).run().unwrap_or_else(|error| {
+        panic!("{error} while building the stale-evidence selftest fixture")
+    });
 }
 
 fn git_output(dir: &Path, args: &[&str]) -> String {
-    let output = GitCall::new(dir).args(args).run().unwrap_or_else(|error| panic!("{error} while building the stale-evidence selftest fixture"));
+    let output = GitCall::new(dir).args(args).run().unwrap_or_else(|error| {
+        panic!("{error} while building the stale-evidence selftest fixture")
+    });
     String::from_utf8(output.stdout).expect("git output is UTF-8")
 }
 
@@ -150,35 +174,70 @@ fn git_output(dir: &Path, args: &[&str]) -> String {
 fn build_uncovered_cell(dir: &Path) {
     write_policy_yaml(dir, "risk_routing:\n  reviewer: true\n");
     let task_id = TaskId::parse("s5-selftest-uncovered-cell#1").expect("valid TaskId");
-    let record = EvidenceRecord::new(envelope("implementer"), Some(task_id), None, None, EvidenceVerdict::Faithful);
-    GitTier::new(ledger_root(dir)).write(&record).expect("write uncovered-cell fixture evidence");
+    let record = EvidenceRecord::new(
+        envelope("implementer"),
+        Some(task_id),
+        None,
+        None,
+        EvidenceVerdict::Faithful,
+    );
+    GitTier::new(ledger_root(dir))
+        .write(&record)
+        .expect("write uncovered-cell fixture evidence");
 }
 
 fn build_unreviewed_promotion(dir: &Path) {
     let task_id = TaskId::parse("s5-selftest-unreviewed-promotion#1").expect("valid TaskId");
-    let record = EvidenceRecord::new(envelope("implementer"), Some(task_id), None, None, EvidenceVerdict::Faithful).with_lifecycle(TrustLifecycle::Reviewed);
-    GitTier::new(ledger_root(dir)).write(&record).expect("write unreviewed-promotion fixture evidence");
+    let record = EvidenceRecord::new(
+        envelope("implementer"),
+        Some(task_id),
+        None,
+        None,
+        EvidenceVerdict::Faithful,
+    )
+    .with_lifecycle(TrustLifecycle::Reviewed);
+    GitTier::new(ledger_root(dir))
+        .write(&record)
+        .expect("write unreviewed-promotion fixture evidence");
 }
 
 fn build_trust_below_required(dir: &Path) {
     write_policy_yaml(dir, "trust_required:\n  p1: human\n");
     let task_id = TaskId::parse("s5-selftest-trust-below-required#1").expect("valid TaskId");
-    let scenario_id = ScenarioId::parse("selftest.trust-below-required.01").expect("valid ScenarioId");
-    let record = EvidenceRecord::new(envelope("implementer"), Some(task_id), Some(scenario_id.clone()), None, EvidenceVerdict::Faithful).with_lifecycle(TrustLifecycle::Reviewed);
+    let scenario_id =
+        ScenarioId::parse("selftest.trust-below-required.01").expect("valid ScenarioId");
+    let record = EvidenceRecord::new(
+        envelope("implementer"),
+        Some(task_id),
+        Some(scenario_id.clone()),
+        None,
+        EvidenceVerdict::Faithful,
+    )
+    .with_lifecycle(TrustLifecycle::Reviewed);
     let ledger_root = ledger_root(dir);
     // `class` is the one field still a raw companion, never migrated
     // (module doc) — `lifecycle` is the native field above.
     write_evidence_with(&ledger_root, &record, &[("class", serde_json::json!("p1"))]);
 
     let review = Review::new(
-        Envelope::new(1, RecordKind::Review, Utc::now(), Actor::new("selftest-reviewer", RoleId::parse("reviewer").expect("valid RoleId"))),
+        Envelope::new(
+            1,
+            RecordKind::Review,
+            Utc::now(),
+            Actor::new(
+                "selftest-reviewer",
+                RoleId::parse("reviewer").expect("valid RoleId"),
+            ),
+        ),
         ProjectId::parse("root").expect("valid ProjectId"),
         scenario_id,
         "selftest-reviewer",
         "abc123abc123",
         ProvenanceRef::UpstreamRef("selftest#trust-below-required-fixture".to_string()),
     );
-    GitTier::new(&ledger_root).write(&review).expect("write trust-below-required fixture review record");
+    GitTier::new(&ledger_root)
+        .write(&review)
+        .expect("write trust-below-required fixture review record");
 }
 
 fn build_stale_evidence(dir: &Path) {
@@ -191,10 +250,18 @@ fn build_stale_evidence(dir: &Path) {
     let sha = git_output(dir, &["rev-parse", "HEAD"]).trim().to_string();
 
     let task_id = TaskId::parse("s5-selftest-stale-evidence#1").expect("valid TaskId");
-    let record = EvidenceRecord::new(envelope("implementer"), Some(task_id), None, None, EvidenceVerdict::Faithful)
-        .with_evidence_sha(Sha::parse(sha).expect("git rev-parse HEAD is a valid Sha"))
-        .with_surface_ref(vec!["surface.txt".to_string()]);
-    GitTier::new(ledger_root(dir)).write(&record).expect("write stale-evidence fixture evidence");
+    let record = EvidenceRecord::new(
+        envelope("implementer"),
+        Some(task_id),
+        None,
+        None,
+        EvidenceVerdict::Faithful,
+    )
+    .with_evidence_sha(Sha::parse(sha).expect("git rev-parse HEAD is a valid Sha"))
+    .with_surface_ref(vec!["surface.txt".to_string()]);
+    GitTier::new(ledger_root(dir))
+        .write(&record)
+        .expect("write stale-evidence fixture evidence");
 
     // Move HEAD past `evidence_sha` by touching the DECLARED surface —
     // the ledger evidence file above is never `git add`-ed, so this
@@ -206,30 +273,53 @@ fn build_stale_evidence(dir: &Path) {
 
 fn build_malformed_evidence(dir: &Path) {
     let path = ledger_root(dir).join("kind=evidence").join("broken.json");
-    std::fs::create_dir_all(path.parent().expect("has a parent dir")).expect("create fixture ledger dir");
+    std::fs::create_dir_all(path.parent().expect("has a parent dir"))
+        .expect("create fixture ledger dir");
     std::fs::write(&path, b"{ this is not valid json").expect("write malformed fixture file");
 }
 
 fn build_old_layout(dir: &Path) {
-    let path = ledger_root(dir).join("kind=evidence_record").join("world.firstbuy-hotdeal.14__0123456789ab.json");
-    std::fs::create_dir_all(path.parent().expect("has a parent dir")).expect("create fixture ledger dir");
+    let path = ledger_root(dir)
+        .join("kind=evidence_record")
+        .join("world.firstbuy-hotdeal.14__0123456789ab.json");
+    std::fs::create_dir_all(path.parent().expect("has a parent dir"))
+        .expect("create fixture ledger dir");
     std::fs::write(&path, b"{}").expect("write 0.29-named fixture file");
 }
 
 fn build_flagged(dir: &Path) {
     let task_id = TaskId::parse("s5-selftest-flagged#1").expect("valid TaskId");
-    let flagged_by = Actor::new("human-operator", RoleId::parse("human").expect("valid RoleId"));
-    let record = EvidenceRecord::new(envelope("implementer"), Some(task_id), None, None, EvidenceVerdict::Faithful)
-        .with_lifecycle(TrustLifecycle::Ratified)
-        .with_flagged(FlaggedOverlay::set(flagged_by, Utc::now()));
-    GitTier::new(ledger_root(dir)).write(&record).expect("write flagged fixture evidence");
+    let flagged_by = Actor::new(
+        "human-operator",
+        RoleId::parse("human").expect("valid RoleId"),
+    );
+    let record = EvidenceRecord::new(
+        envelope("implementer"),
+        Some(task_id),
+        None,
+        None,
+        EvidenceVerdict::Faithful,
+    )
+    .with_lifecycle(TrustLifecycle::Ratified)
+    .with_flagged(FlaggedOverlay::set(flagged_by, Utc::now()));
+    GitTier::new(ledger_root(dir))
+        .write(&record)
+        .expect("write flagged fixture evidence");
 }
 
 fn build_open_blocker(dir: &Path) {
     write_policy_yaml(dir, "spec_coverage:\n  require_review: {}\n");
     let change_id = ChangeId::parse("selftest-open-blocker").expect("valid ChangeId");
     let subject = Subject::new(
-        Envelope::new(1, RecordKind::Subject, Utc::now(), Actor::new("selftest-agent", RoleId::parse("implementer").expect("valid RoleId"))),
+        Envelope::new(
+            1,
+            RecordKind::Subject,
+            Utc::now(),
+            Actor::new(
+                "selftest-agent",
+                RoleId::parse("implementer").expect("valid RoleId"),
+            ),
+        ),
         SubjectId::parse("selftest-open-blocker").expect("valid SubjectId"),
         "selftest",
         "open blocker fixture",
@@ -239,7 +329,15 @@ fn build_open_blocker(dir: &Path) {
     )
     .with_change_ids(vec![change_id.clone()]);
     let finding = Finding::new(
-        Envelope::new(1, RecordKind::Finding, Utc::now(), Actor::new("selftest-reviewer", RoleId::parse("reviewer").expect("valid RoleId"))),
+        Envelope::new(
+            1,
+            RecordKind::Finding,
+            Utc::now(),
+            Actor::new(
+                "selftest-reviewer",
+                RoleId::parse("reviewer").expect("valid RoleId"),
+            ),
+        ),
         change_id,
         1,
         1,
@@ -248,8 +346,10 @@ fn build_open_blocker(dir: &Path) {
         "an open blocker on a verifying subject's change",
     );
     let tier = GitTier::new(ledger_root(dir));
-    tier.write(&subject).expect("write open-blocker fixture subject");
-    tier.write(&finding).expect("write open-blocker fixture finding");
+    tier.write(&subject)
+        .expect("write open-blocker fixture subject");
+    tier.write(&finding)
+        .expect("write open-blocker fixture finding");
 }
 
 /// A refuted audit beside a declared `faithful` record for the same
@@ -257,29 +357,62 @@ fn build_open_blocker(dir: &Path) {
 fn build_false_success(dir: &Path) {
     let project = ProjectId::parse("selftest").expect("valid ProjectId");
     let scenario = ScenarioId::parse("selftest.false-success.01").expect("valid ScenarioId");
-    let declared = EvidenceRecord::new(envelope("implementer"), None, Some(scenario.clone()), None, EvidenceVerdict::Faithful).with_project_id(project.clone());
-    let audit = EvidenceRecord::new(envelope("auditor"), None, Some(scenario), None, EvidenceVerdict::Divergent).with_project_id(project).with_audit(EvidenceAudit {
+    let declared = EvidenceRecord::new(
+        envelope("implementer"),
+        None,
+        Some(scenario.clone()),
+        None,
+        EvidenceVerdict::Faithful,
+    )
+    .with_project_id(project.clone());
+    let audit = EvidenceRecord::new(
+        envelope("auditor"),
+        None,
+        Some(scenario),
+        None,
+        EvidenceVerdict::Divergent,
+    )
+    .with_project_id(project)
+    .with_audit(EvidenceAudit {
         evaluator_id: "selftest-evaluator".to_string(),
         evaluator_version: "1.0.0".to_string(),
         evaluator_digest: "a".repeat(64),
         result: AuditResult::Refuted,
     });
     let tier = GitTier::new(ledger_root(dir));
-    tier.write(&declared).expect("write false-success fixture declared evidence");
-    tier.write(&audit).expect("write false-success fixture audit");
+    tier.write(&declared)
+        .expect("write false-success fixture declared evidence");
+    tier.write(&audit)
+        .expect("write false-success fixture audit");
 }
 
 fn build_unevidenced_flip(_dir: &Path) -> (String, TaskId, Vec<EvidenceNote>) {
     let task_id = TaskId::parse("s5-selftest-unevidenced-flip#1").expect("valid TaskId");
-    ("- [ ] 1 Do the selftest thing\n".to_string(), task_id, Vec::new())
+    (
+        "- [ ] 1 Do the selftest thing\n".to_string(),
+        task_id,
+        Vec::new(),
+    )
 }
 
 fn build_fabricated_evidence(dir: &Path) -> (String, TaskId, Vec<EvidenceNote>) {
     let task_id = TaskId::parse("s5-selftest-fabricated-evidence#1").expect("valid TaskId");
-    let record = EvidenceRecord::new(envelope("implementer"), Some(task_id.clone()), None, None, EvidenceVerdict::Faithful);
-    GitTier::new(ledger_root(dir)).write(&record).expect("write fabricated-evidence fixture evidence");
+    let record = EvidenceRecord::new(
+        envelope("implementer"),
+        Some(task_id.clone()),
+        None,
+        None,
+        EvidenceVerdict::Faithful,
+    );
+    GitTier::new(ledger_root(dir))
+        .write(&record)
+        .expect("write fabricated-evidence fixture evidence");
     let note = EvidenceNote::new(task_id.clone(), "TBD", None);
-    ("- [ ] 1 Do the selftest thing\n".to_string(), task_id, vec![note])
+    (
+        "- [ ] 1 Do the selftest thing\n".to_string(),
+        task_id,
+        vec![note],
+    )
 }
 
 // ── runners: reduce one fixture's build to its actual `(class, subject)` set ──
@@ -289,27 +422,37 @@ fn run_check_fixture(build: fn(&Path), now: DateTime<Utc>) -> BTreeSet<(FailureC
     build(scratch.path());
     let ctx = GateCtx::from_fixture(scratch.path());
     let registry = SchemaRegistry::load();
-    let gate_context = GateContext::load(ctx, &registry, now).expect("selftest fixture ledger must load");
-    check_set(true).iter().flat_map(|check| check.run(&gate_context)).map(|v| v.pair()).collect()
+    let gate_context =
+        GateContext::load(ctx, &registry, now).expect("selftest fixture ledger must load");
+    check_set(true)
+        .iter()
+        .flat_map(|check| check.run(&gate_context))
+        .map(|v| v.pair())
+        .collect()
 }
 
-fn run_taskflip_fixture(build: fn(&Path) -> (String, TaskId, Vec<EvidenceNote>), now: DateTime<Utc>) -> BTreeSet<(FailureClass, String)> {
+fn run_taskflip_fixture(
+    build: fn(&Path) -> (String, TaskId, Vec<EvidenceNote>),
+    now: DateTime<Utc>,
+) -> BTreeSet<(FailureClass, String)> {
     let scratch = ScratchDir::new("taskflip");
     let (_document, task_id, notes) = build(scratch.path());
     let ctx = GateCtx::from_fixture(scratch.path());
     let registry = SchemaRegistry::load();
-    let gate_context = GateContext::load(ctx, &registry, now).expect("selftest fixture ledger must load");
+    let gate_context =
+        GateContext::load(ctx, &registry, now).expect("selftest fixture ledger must load");
     // s35: `gate_task` is the pure evidence DECISION — no document. The
     // fixture's `document` field is retained for shape parity with the
     // pre-s35 fixtures but is now the write-back layer's concern, never
     // this crate's; the selftest oracle only cares about the blocked
     // violations the decision emits.
     match gate_task(&task_id, &gate_context.evidence, &notes) {
-        crate::checkbox::TaskFlipDecision::Blocked { violations } => violations.into_iter().map(|v| v.pair()).collect(),
+        crate::checkbox::TaskFlipDecision::Blocked { violations } => {
+            violations.into_iter().map(|v| v.pair()).collect()
+        }
         crate::checkbox::TaskFlipDecision::Approved { .. } => BTreeSet::new(),
     }
 }
-
 
 /// One fixture's identity, corpus builder, and checked-in EXPECTED
 /// oracle (module doc).
@@ -355,17 +498,61 @@ fn run_false_success(now: DateTime<Utc>) -> BTreeSet<(FailureClass, String)> {
 
 fn fixtures() -> Vec<Fixture> {
     vec![
-        Fixture { class: FailureClass::UncoveredCell, run: run_uncovered_cell, expected: include_str!("../fixtures/uncovered-cell/expected_failures.txt") },
-        Fixture { class: FailureClass::UnreviewedPromotion, run: run_unreviewed_promotion, expected: include_str!("../fixtures/unreviewed-promotion/expected_failures.txt") },
-        Fixture { class: FailureClass::TrustBelowRequired, run: run_trust_below_required, expected: include_str!("../fixtures/trust-below-required/expected_failures.txt") },
-        Fixture { class: FailureClass::StaleEvidence, run: run_stale_evidence, expected: include_str!("../fixtures/stale-evidence/expected_failures.txt") },
-        Fixture { class: FailureClass::MalformedEvidence, run: run_malformed_evidence, expected: include_str!("../fixtures/malformed-evidence/expected_failures.txt") },
-        Fixture { class: FailureClass::Flagged, run: run_flagged, expected: include_str!("../fixtures/flagged/expected_failures.txt") },
-        Fixture { class: FailureClass::UnevidencedFlip, run: run_unevidenced_flip, expected: include_str!("../fixtures/unevidenced-flip/expected_failures.txt") },
-        Fixture { class: FailureClass::FabricatedEvidence, run: run_fabricated_evidence, expected: include_str!("../fixtures/fabricated-evidence/expected_failures.txt") },
-        Fixture { class: FailureClass::OpenBlocker, run: run_open_blocker, expected: include_str!("../fixtures/open-blocker/expected_failures.txt") },
-        Fixture { class: FailureClass::FalseSuccess, run: run_false_success, expected: include_str!("../fixtures/false-success/expected_failures.txt") },
-        Fixture { class: FailureClass::OldLayout, run: run_old_layout, expected: include_str!("../fixtures/old-layout/expected_failures.txt") },
+        Fixture {
+            class: FailureClass::UncoveredCell,
+            run: run_uncovered_cell,
+            expected: include_str!("../fixtures/uncovered-cell/expected_failures.txt"),
+        },
+        Fixture {
+            class: FailureClass::UnreviewedPromotion,
+            run: run_unreviewed_promotion,
+            expected: include_str!("../fixtures/unreviewed-promotion/expected_failures.txt"),
+        },
+        Fixture {
+            class: FailureClass::TrustBelowRequired,
+            run: run_trust_below_required,
+            expected: include_str!("../fixtures/trust-below-required/expected_failures.txt"),
+        },
+        Fixture {
+            class: FailureClass::StaleEvidence,
+            run: run_stale_evidence,
+            expected: include_str!("../fixtures/stale-evidence/expected_failures.txt"),
+        },
+        Fixture {
+            class: FailureClass::MalformedEvidence,
+            run: run_malformed_evidence,
+            expected: include_str!("../fixtures/malformed-evidence/expected_failures.txt"),
+        },
+        Fixture {
+            class: FailureClass::Flagged,
+            run: run_flagged,
+            expected: include_str!("../fixtures/flagged/expected_failures.txt"),
+        },
+        Fixture {
+            class: FailureClass::UnevidencedFlip,
+            run: run_unevidenced_flip,
+            expected: include_str!("../fixtures/unevidenced-flip/expected_failures.txt"),
+        },
+        Fixture {
+            class: FailureClass::FabricatedEvidence,
+            run: run_fabricated_evidence,
+            expected: include_str!("../fixtures/fabricated-evidence/expected_failures.txt"),
+        },
+        Fixture {
+            class: FailureClass::OpenBlocker,
+            run: run_open_blocker,
+            expected: include_str!("../fixtures/open-blocker/expected_failures.txt"),
+        },
+        Fixture {
+            class: FailureClass::FalseSuccess,
+            run: run_false_success,
+            expected: include_str!("../fixtures/false-success/expected_failures.txt"),
+        },
+        Fixture {
+            class: FailureClass::OldLayout,
+            run: run_old_layout,
+            expected: include_str!("../fixtures/old-layout/expected_failures.txt"),
+        },
     ]
 }
 
@@ -380,9 +567,17 @@ fn fixtures() -> Vec<Fixture> {
 /// broken oracle pass as clean.
 fn parse_expected(text: &str) -> Result<BTreeSet<(FailureClass, String)>, String> {
     let mut set = BTreeSet::new();
-    for line in text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
-        let (class_str, subject) = line.split_once(' ').ok_or_else(|| format!("malformed EXPECTED line (expected `<failure-class> <subject>`): {line:?}"))?;
-        let class = FailureClass::from_str_exact(class_str).ok_or_else(|| format!("malformed EXPECTED line (unknown failure class {class_str:?}): {line:?}"))?;
+    for line in text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    {
+        let (class_str, subject) = line.split_once(' ').ok_or_else(|| {
+            format!("malformed EXPECTED line (expected `<failure-class> <subject>`): {line:?}")
+        })?;
+        let class = FailureClass::from_str_exact(class_str).ok_or_else(|| {
+            format!("malformed EXPECTED line (unknown failure class {class_str:?}): {line:?}")
+        })?;
         set.insert((class, subject.trim().to_string()));
     }
     Ok(set)
@@ -444,10 +639,18 @@ impl SelftestReport {
                 out.push_str(&format!("  malformed EXPECTED file: {err}\n"));
             }
             for (class, subject) in &outcome.missing {
-                out.push_str(&format!("  missing (under-detection): {} {}\n", class.as_str(), subject));
+                out.push_str(&format!(
+                    "  missing (under-detection): {} {}\n",
+                    class.as_str(),
+                    subject
+                ));
             }
             for (class, subject) in &outcome.extra {
-                out.push_str(&format!("  extra (over-triggering):   {} {}\n", class.as_str(), subject));
+                out.push_str(&format!(
+                    "  extra (over-triggering):   {} {}\n",
+                    class.as_str(),
+                    subject
+                ));
             }
         }
         out
@@ -470,9 +673,19 @@ pub fn run() -> SelftestReport {
                 Ok(expected) => {
                     let missing = expected.difference(&actual).cloned().collect();
                     let extra = actual.difference(&expected).cloned().collect();
-                    FixtureOutcome { class: fixture.class, missing, extra, expected_parse_error: None }
+                    FixtureOutcome {
+                        class: fixture.class,
+                        missing,
+                        extra,
+                        expected_parse_error: None,
+                    }
                 }
-                Err(err) => FixtureOutcome { class: fixture.class, missing: BTreeSet::new(), extra: BTreeSet::new(), expected_parse_error: Some(err) },
+                Err(err) => FixtureOutcome {
+                    class: fixture.class,
+                    missing: BTreeSet::new(),
+                    extra: BTreeSet::new(),
+                    expected_parse_error: Some(err),
+                },
             }
         })
         .collect();
@@ -489,7 +702,11 @@ mod tests {
     #[test]
     fn every_failure_class_fires_exactly_on_its_own_fixture() {
         let report = run();
-        assert_eq!(report.outcomes.len(), crate::FAILURE_CLASSES.len(), "one fixture per FAILURE_CLASSES entry");
+        assert_eq!(
+            report.outcomes.len(),
+            crate::FAILURE_CLASSES.len(),
+            "one fixture per FAILURE_CLASSES entry"
+        );
         assert!(report.is_clean(), "{}", report.format_human());
         assert_eq!(report.exit_code(), 0);
     }
@@ -503,8 +720,16 @@ mod tests {
     fn fixture_table_covers_every_failure_class_exactly_once() {
         let classes: Vec<FailureClass> = fixtures().iter().map(|f| f.class).collect();
         let unique: BTreeSet<FailureClass> = classes.iter().copied().collect();
-        assert_eq!(classes.len(), unique.len(), "no failure class fixtured twice");
-        assert_eq!(unique, FailureClass::ALL.into_iter().collect(), "every FailureClass::ALL member has exactly one fixture");
+        assert_eq!(
+            classes.len(),
+            unique.len(),
+            "no failure class fixtured twice"
+        );
+        assert_eq!(
+            unique,
+            FailureClass::ALL.into_iter().collect(),
+            "every FailureClass::ALL member has exactly one fixture"
+        );
     }
 
     /// A regressed `expected_failures.txt` (a class omitted, or an
@@ -513,11 +738,16 @@ mod tests {
     /// expectations regress" scenario.
     #[test]
     fn a_mismatched_expected_set_produces_a_dirty_report() {
-        let actual: BTreeSet<(FailureClass, String)> = run_check_fixture(build_uncovered_cell, Utc::now());
-        let wrong_expected = parse_expected("uncovered-cell some-other-subject\n").expect("well-formed EXPECTED text parses");
+        let actual: BTreeSet<(FailureClass, String)> =
+            run_check_fixture(build_uncovered_cell, Utc::now());
+        let wrong_expected = parse_expected("uncovered-cell some-other-subject\n")
+            .expect("well-formed EXPECTED text parses");
         let missing: BTreeSet<_> = wrong_expected.difference(&actual).cloned().collect();
         let extra: BTreeSet<_> = actual.difference(&wrong_expected).cloned().collect();
-        assert!(!missing.is_empty() || !extra.is_empty(), "a deliberately wrong expected set must not diff clean");
+        assert!(
+            !missing.is_empty() || !extra.is_empty(),
+            "a deliberately wrong expected set must not diff clean"
+        );
     }
 
     /// The bug this fix closes (assignment): a fixture whose EXPECTED
@@ -531,15 +761,31 @@ mod tests {
     fn a_malformed_extra_expected_line_fails_the_fixture_instead_of_silently_matching() {
         let actual = run_check_fixture(build_uncovered_cell, Utc::now());
         let clean_text = include_str!("../fixtures/uncovered-cell/expected_failures.txt");
-        let clean_expected = parse_expected(clean_text).expect("the shipped EXPECTED file is well-formed");
-        assert_eq!(clean_expected, actual, "precondition: the real fixture's EXPECTED set matches actual exactly");
+        let clean_expected =
+            parse_expected(clean_text).expect("the shipped EXPECTED file is well-formed");
+        assert_eq!(
+            clean_expected, actual,
+            "precondition: the real fixture's EXPECTED set matches actual exactly"
+        );
 
         let dirty_text = format!("{clean_text}\nnot-a-real-class some-typo-subject\n");
-        let err = parse_expected(&dirty_text).expect_err("an unknown failure-class column must be rejected, never silently dropped");
-        assert!(err.contains("not-a-real-class"), "the error must name the offending line: {err}");
+        let err = parse_expected(&dirty_text)
+            .expect_err("an unknown failure-class column must be rejected, never silently dropped");
+        assert!(
+            err.contains("not-a-real-class"),
+            "the error must name the offending line: {err}"
+        );
 
         // Mirror `run()`'s own `Err` branch to prove the reported outcome is dirty.
-        let outcome = FixtureOutcome { class: FailureClass::UncoveredCell, missing: BTreeSet::new(), extra: BTreeSet::new(), expected_parse_error: Some(err) };
-        assert!(!outcome.is_clean(), "a malformed EXPECTED file must never report as a clean fixture");
+        let outcome = FixtureOutcome {
+            class: FailureClass::UncoveredCell,
+            missing: BTreeSet::new(),
+            extra: BTreeSet::new(),
+            expected_parse_error: Some(err),
+        };
+        assert!(
+            !outcome.is_clean(),
+            "a malformed EXPECTED file must never report as a clean fixture"
+        );
     }
 }

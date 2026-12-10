@@ -112,7 +112,12 @@ pub struct Diagnostic {
 
 impl Diagnostic {
     pub fn error(code: &str, message: impl Into<String>, subject: impl Into<String>) -> Self {
-        Diagnostic { code: code.to_string(), severity: Severity::Error, message: message.into(), subject: subject.into() }
+        Diagnostic {
+            code: code.to_string(),
+            severity: Severity::Error,
+            message: message.into(),
+            subject: subject.into(),
+        }
     }
 }
 

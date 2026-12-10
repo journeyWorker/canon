@@ -15,9 +15,9 @@ use crate::cli_error::{CliError, CliErrorExt as _};
 use crate::context::resolve_canon_yaml;
 use crate::json_out::Report;
 use crate::safety::{path_digest, Effect, Mode, Plan, Preview, Reads};
+use crate::stores::StoreCliError;
 use schemars::JsonSchema;
 use serde::Serialize;
-use crate::stores::StoreCliError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum RetentionError {
@@ -28,7 +28,11 @@ pub enum RetentionError {
     #[error("learn: {0}")]
     Learn(#[from] canon_learn::LearnError),
     #[error("partial purge: {matched} record(s) matched; at least {deleted} deleted: {reason}; the stores are non-transactional")]
-    PartialPurge { matched: usize, deleted: usize, reason: String },
+    PartialPurge {
+        matched: usize,
+        deleted: usize,
+        reason: String,
+    },
     #[error("{}", .0.message())]
     Refusal(Box<CliError>),
     #[error("io: {0}")]
@@ -74,8 +78,11 @@ fn store_code(error: &RetentionError) -> &'static str {
         _ => "RETENTION_STORE_INVALID",
     };
     match error {
-        RetentionError::Io(io) | RetentionError::Open(StoreCliError::ReadCanonYaml { source: io, .. }) => by_cause(io),
-        RetentionError::Store(store) | RetentionError::Open(StoreCliError::Store(store)) => by_store(store),
+        RetentionError::Io(io)
+        | RetentionError::Open(StoreCliError::ReadCanonYaml { source: io, .. }) => by_cause(io),
+        RetentionError::Store(store) | RetentionError::Open(StoreCliError::Store(store)) => {
+            by_store(store)
+        }
         RetentionError::Learn(canon_learn::LearnError::Parquet(_)) => "RETENTION_STORE_CORRUPT",
         RetentionError::Learn(canon_learn::LearnError::Io(io)) => by_cause(io),
         _ => "RETENTION_STORE_INVALID",
@@ -106,7 +113,10 @@ fn audit_path(repo: &Path) -> Option<PathBuf> {
     if !yaml.is_file() {
         return None;
     }
-    let root = yaml.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let root = yaml
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     Some(root.join(canon_model::paths::ACCESS_AUDIT_FILE))
 }
 
@@ -169,7 +179,11 @@ fn sensitive_allowed(repo: &Path) -> Result<bool, RetentionError> {
         return Ok(false);
     }
     let value: serde_yaml::Value = serde_yaml::from_str(&fs::read_to_string(path)?)?;
-    Ok(value.get("query").and_then(|q| q.get("allow_sensitive")).and_then(serde_yaml::Value::as_bool).unwrap_or(false))
+    Ok(value
+        .get("query")
+        .and_then(|q| q.get("allow_sensitive"))
+        .and_then(serde_yaml::Value::as_bool)
+        .unwrap_or(false))
 }
 
 pub fn validate_sensitive(repo: &Path, requested: bool) -> Result<(), RetentionError> {
@@ -178,7 +192,9 @@ pub fn validate_sensitive(repo: &Path, requested: bool) -> Result<(), RetentionE
 
 fn ensure_sensitive(repo: &Path, requested: bool) -> Result<(), RetentionError> {
     if requested && !sensitive_allowed(repo)? {
-        return Err(RetentionError::Message("--include-sensitive requires policy query.allow_sensitive=true".to_string()));
+        return Err(RetentionError::Message(
+            "--include-sensitive requires policy query.allow_sensitive=true".to_string(),
+        ));
     }
     Ok(())
 }
@@ -187,7 +203,11 @@ fn ensure_sensitive(repo: &Path, requested: bool) -> Result<(), RetentionError> 
 /// a purge of a ledger kind never opens the progress db.
 fn open_registry(repo: &Path, read_only: bool) -> Result<(PathBuf, Store), RetentionError> {
     let yaml = resolve_canon_yaml(repo);
-    let store = if read_only { crate::stores::open_store_for_read(&yaml)? } else { crate::stores::open_store(&yaml)? };
+    let store = if read_only {
+        crate::stores::open_store_for_read(&yaml)?
+    } else {
+        crate::stores::open_store(&yaml)?
+    };
     Ok((yaml, store))
 }
 
@@ -195,22 +215,46 @@ fn open_registry(repo: &Path, read_only: bool) -> Result<(PathBuf, Store), Reten
 /// retention command must not turn a missing/unreadable configured learn root
 /// into a successful zero-row purge: that would leave the raw learning tier
 /// untouched while claiming the kind was fully retained.
-fn loaded_trajectory_store(repo: &Path, yaml: &Path) -> Result<ParquetTrajectoryStore, RetentionError> {
+fn loaded_trajectory_store(
+    repo: &Path,
+    yaml: &Path,
+) -> Result<ParquetTrajectoryStore, RetentionError> {
     let manifest = fs::read_to_string(yaml)?;
-    let config = LearnConfig::from_manifest(&manifest).map_err(|err| RetentionError::Message(format!("cannot load learn retention config from {}: {err}", yaml.display())))?;
-    let project_root = yaml.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(repo);
+    let config = LearnConfig::from_manifest(&manifest).map_err(|err| {
+        RetentionError::Message(format!(
+            "cannot load learn retention config from {}: {err}",
+            yaml.display()
+        ))
+    })?;
+    let project_root = yaml
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(repo);
     let learn_root = project_root.join(&config.root);
     let metadata = fs::metadata(&learn_root).map_err(|err| {
-        RetentionError::Message(format!("trajectory purge requires configured learn root {}: {err}", learn_root.display()))
+        RetentionError::Message(format!(
+            "trajectory purge requires configured learn root {}: {err}",
+            learn_root.display()
+        ))
     })?;
     if !metadata.is_dir() {
-        return Err(RetentionError::Message(format!("trajectory purge requires learn root {} to be a directory", learn_root.display())));
+        return Err(RetentionError::Message(format!(
+            "trajectory purge requires learn root {} to be a directory",
+            learn_root.display()
+        )));
     }
-    fs::read_dir(&learn_root).map_err(|err| RetentionError::Message(format!("trajectory purge cannot read learn root {}: {err}", learn_root.display())))?;
+    fs::read_dir(&learn_root).map_err(|err| {
+        RetentionError::Message(format!(
+            "trajectory purge cannot read learn root {}: {err}",
+            learn_root.display()
+        ))
+    })?;
     // Opening the store is side-effect free. Its `trajectories` child may be
     // absent in a newly initialized but otherwise usable learn root; the
     // store treats that as an empty tier.
-    Ok(ParquetTrajectoryStore::open(learn_root.join("trajectories")))
+    Ok(ParquetTrajectoryStore::open(
+        learn_root.join("trajectories"),
+    ))
 }
 
 /// One store's counts in a purge report.
@@ -269,35 +313,84 @@ pub struct PartialPurgeReport {
 
 impl Report for PartialPurgeReport {}
 
-fn purge_report(outcome: &PurgeOutcome, learn_counts: Option<(usize, usize)>, plan: Preview) -> PurgeReport {
+fn purge_report(
+    outcome: &PurgeOutcome,
+    learn_counts: Option<(usize, usize)>,
+    plan: Preview,
+) -> PurgeReport {
     PurgeReport {
         kind: outcome.kind.as_str().to_string(),
         before: outcome.before.to_rfc3339(),
         source_scope: "routed_and_aging_destinations",
-        stores: outcome.stores.iter().map(|r| PurgeStore { store: r.store.as_str().to_string(), matched: r.matched, deleted: r.deleted }).collect(),
-        learn_store: learn_counts.map(|(matched, deleted)| PurgeLearnStore { backend: "parquet", matched, deleted }),
+        stores: outcome
+            .stores
+            .iter()
+            .map(|r| PurgeStore {
+                store: r.store.as_str().to_string(),
+                matched: r.matched,
+                deleted: r.deleted,
+            })
+            .collect(),
+        learn_store: learn_counts.map(|(matched, deleted)| PurgeLearnStore {
+            backend: "parquet",
+            matched,
+            deleted,
+        }),
         plan,
     }
 }
 
-fn partial_purge_report(kind: RecordKind, before: DateTime<Utc>, matched: usize, deleted: usize, error: &str) -> PartialPurgeReport {
-    PartialPurgeReport { kind: kind.as_str().to_string(), before: before.to_rfc3339(), status: "partial", matched, deleted, error: error.to_string(), atomic: false }
+fn partial_purge_report(
+    kind: RecordKind,
+    before: DateTime<Utc>,
+    matched: usize,
+    deleted: usize,
+    error: &str,
+) -> PartialPurgeReport {
+    PartialPurgeReport {
+        kind: kind.as_str().to_string(),
+        before: before.to_rfc3339(),
+        status: "partial",
+        matched,
+        deleted,
+        error: error.to_string(),
+        atomic: false,
+    }
 }
 
 /// The plan of a purge: one `delete` per record the removal set holds, in
 /// every store and in the learn store.
 fn purge_effects(keys: &[String], learn_keys: Option<&[String]>) -> Vec<Effect> {
-    let mut effects: Vec<Effect> = keys.iter().map(|key| Effect::record("delete", key.as_str())).collect();
-    effects.extend(learn_keys.unwrap_or_default().iter().map(|key| Effect::record("delete", format!("learn:parquet:{key}"))));
+    let mut effects: Vec<Effect> = keys
+        .iter()
+        .map(|key| Effect::record("delete", key.as_str()))
+        .collect();
+    effects.extend(
+        learn_keys
+            .unwrap_or_default()
+            .iter()
+            .map(|key| Effect::record("delete", format!("learn:parquet:{key}"))),
+    );
     effects
 }
 
 /// The record a purge's audit line is made of, as far as it is known when the plan is made: everything but `actor` and `at`.
 fn audit_effect(repo: &Path, kind: RecordKind, matched: usize) -> Option<Effect> {
     let path = audit_path(repo)?;
-    let label = path.strip_prefix(repo).unwrap_or(&path).display().to_string();
+    let label = path
+        .strip_prefix(repo)
+        .unwrap_or(&path)
+        .display()
+        .to_string();
     let line = json!({"operation": "purge", "kind": kind.as_str(), "scope": PURGE_SCOPE, "sensitive": false, "result_counts": {"matched": matched, "deleted": matched}});
-    Some(Effect::path("append", label).detail(format!("one access audit line: purge of {}, {matched} matched and deleted", kind.as_str())).with("line", line))
+    Some(
+        Effect::path("append", label)
+            .detail(format!(
+                "one access audit line: purge of {}, {matched} matched and deleted",
+                kind.as_str()
+            ))
+            .with("line", line),
+    )
 }
 
 /// The scope a purge's audit line names.
@@ -305,58 +398,122 @@ const PURGE_SCOPE: &str = "routed_and_aging_destinations";
 
 /// A time after every record: the removal set of a purge before it is the whole kind, which is what the plan read.
 fn after_every_record() -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339("9999-12-31T23:59:59Z").expect("a fixed time parses").with_timezone(&Utc)
+    DateTime::parse_from_rfc3339("9999-12-31T23:59:59Z")
+        .expect("a fixed time parses")
+        .with_timezone(&Utc)
 }
 
 /// `canon purge --kind K --before T [--commit --plan-digest D]`. A bare run
 /// previews and writes nothing, not even the access-audit line; `--commit`
 /// deletes only when the plan recomputed now has the digest given. The plan lists the audit line a commit
 /// appends (when it deletes anything) as its last effect, and reads the whole kind in every store it lives in.
-pub fn run_purge(repo: &Path, kind: RecordKind, before: DateTime<Utc>, mode: &Mode, json_output: bool) -> u8 {
+pub fn run_purge(
+    repo: &Path,
+    kind: RecordKind,
+    before: DateTime<Utc>,
+    mode: &Mode,
+    json_output: bool,
+) -> u8 {
     let base = crate::safety::preview_command("purge");
     let deleting = std::cell::Cell::new(false);
     let result = (|| -> Result<(), RetentionError> {
         let (yaml, registry) = open_registry(repo, true)?;
-        let learn_store = if kind == RecordKind::Trajectory { Some(loaded_trajectory_store(repo, &yaml)?) } else { None };
-        let learn_preflight = if let Some(store) = &learn_store { Some(store.purge_before(before, true)?) } else { None };
+        let learn_store = if kind == RecordKind::Trajectory {
+            Some(loaded_trajectory_store(repo, &yaml)?)
+        } else {
+            None
+        };
+        let learn_preflight = if let Some(store) = &learn_store {
+            Some(store.purge_before(before, true)?)
+        } else {
+            None
+        };
         let preflight = RetentionService::new(&registry).purge(kind, before, true)?;
         let keys = RetentionService::new(&registry).purge_plan_keys(kind, before)?;
-        let learn_keys = if let Some(store) = &learn_store { Some(store.purge_keys_before(before)?) } else { None };
+        let learn_keys = if let Some(store) = &learn_store {
+            Some(store.purge_keys_before(before)?)
+        } else {
+            None
+        };
         // What the plan read to pick its removal set: every record of the kind in its store, with its content digest.
         let every = after_every_record();
         let scanned = RetentionService::new(&registry).purge_plan_keys(kind, every)?;
-        let learn_scanned = if let Some(store) = &learn_store { store.purge_keys_before(every)? } else { Vec::new() };
-        let root = yaml.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(repo);
-        let reads = Reads::new().digest("canon.yaml", path_digest(root, &yaml)).set("records", &scanned).set("learn-records", &learn_scanned);
-        let will_match: usize = preflight.stores.iter().map(|store| store.matched).sum::<usize>() + learn_preflight.unwrap_or(0);
+        let learn_scanned = if let Some(store) = &learn_store {
+            store.purge_keys_before(every)?
+        } else {
+            Vec::new()
+        };
+        let root = yaml
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or(repo);
+        let reads = Reads::new()
+            .digest("canon.yaml", path_digest(root, &yaml))
+            .set("records", &scanned)
+            .set("learn-records", &learn_scanned);
+        let will_match: usize = preflight
+            .stores
+            .iter()
+            .map(|store| store.matched)
+            .sum::<usize>()
+            + learn_preflight.unwrap_or(0);
         let mut effects = purge_effects(&keys, learn_keys.as_deref());
         if will_match > 0 {
             effects.extend(audit_effect(repo, kind, will_match));
         }
-        let plan = Plan::new("purge", effects, reads).map_err(|e| RetentionError::Refusal(Box::new(e)))?;
-        let commit = plan.gate(mode).map_err(|e| RetentionError::Refusal(Box::new(e)))?;
+        let plan =
+            Plan::new("purge", effects, reads).map_err(|e| RetentionError::Refusal(Box::new(e)))?;
+        let commit = plan
+            .gate(mode)
+            .map_err(|e| RetentionError::Refusal(Box::new(e)))?;
         // Deleting touches every store the kind lives in, and a committed run appends an audit line: each must take the change before the first removal. A plan that removes nothing writes nothing and is not refused.
-        if commit && (preflight.stores.iter().any(|store| store.matched > 0) || learn_preflight.unwrap_or(0) > 0) {
+        if commit
+            && (preflight.stores.iter().any(|store| store.matched > 0)
+                || learn_preflight.unwrap_or(0) > 0)
+        {
             let mut targets = crate::write_mode::resident_targets(&yaml, kind);
             targets.extend(audit_path(repo));
             if learn_store.is_some() {
-                let learn = LearnConfig::from_manifest(&fs::read_to_string(&yaml).unwrap_or_default()).ok();
-                targets.extend(learn.map(|config| yaml.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(repo).join(&config.root).join("trajectories")));
+                let learn =
+                    LearnConfig::from_manifest(&fs::read_to_string(&yaml).unwrap_or_default()).ok();
+                targets.extend(learn.map(|config| {
+                    yaml.parent()
+                        .filter(|parent| !parent.as_os_str().is_empty())
+                        .unwrap_or(repo)
+                        .join(&config.root)
+                        .join("trajectories")
+                }));
             }
             for target in &targets {
-                crate::write_mode::check_writable(target).map_err(|cause| RetentionError::Refusal(Box::new(crate::write_mode::unwritable(target, &cause))))?;
+                crate::write_mode::check_writable(target).map_err(|cause| {
+                    RetentionError::Refusal(Box::new(crate::write_mode::unwritable(target, &cause)))
+                })?;
             }
         }
         deleting.set(commit);
         // `purge-before-delete` (a debug build's test seam, `incomplete::injected_stop`): the purge fails before it deleted any record.
-        if let Some(stop) = crate::incomplete::injected_stop("purge-before-delete").filter(|_| commit) {
-            return Err(RetentionError::Store(canon_store::tier::StoreError::Io(stop)));
+        if let Some(stop) =
+            crate::incomplete::injected_stop("purge-before-delete").filter(|_| commit)
+        {
+            return Err(RetentionError::Store(canon_store::tier::StoreError::Io(
+                stop,
+            )));
         }
         // Deleting writes the progress db; the plan above only read it, so a preview or a refused digest leaves no db behind.
-        let outcome = if commit { RetentionService::new(&open_registry(repo, false)?.1).purge(kind, before, false)? } else { preflight };
-        if let Some(stop) = crate::incomplete::injected_stop("purge-after-delete").filter(|_| commit) {
+        let outcome = if commit {
+            RetentionService::new(&open_registry(repo, false)?.1).purge(kind, before, false)?
+        } else {
+            preflight
+        };
+        if let Some(stop) =
+            crate::incomplete::injected_stop("purge-after-delete").filter(|_| commit)
+        {
             // The deletion in the stores is done, and the step after it stops (the test seam stands for the learn store, which a trajectory purge empties next).
-            return Err(RetentionError::PartialPurge { matched: outcome.stores.iter().map(|r| r.matched).sum(), deleted: outcome.stores.iter().map(|r| r.deleted).sum(), reason: stop.to_string() });
+            return Err(RetentionError::PartialPurge {
+                matched: outcome.stores.iter().map(|r| r.matched).sum(),
+                deleted: outcome.stores.iter().map(|r| r.deleted).sum(),
+                reason: stop.to_string(),
+            });
         }
         let registry_matched: usize = outcome.stores.iter().map(|r| r.matched).sum();
         let registry_deleted: usize = outcome.stores.iter().map(|r| r.deleted).sum();
@@ -364,10 +521,12 @@ pub fn run_purge(repo: &Path, kind: RecordKind, before: DateTime<Utc>, mode: &Mo
             if !commit {
                 Some((learn_preflight.expect("trajectory preflight count"), 0))
             } else {
-                let count = store.purge_before(before, false).map_err(|err| RetentionError::PartialPurge {
-                    matched: registry_matched + learn_preflight.unwrap_or(0),
-                    deleted: registry_deleted,
-                    reason: format!("learn parquet store failed after tier deletion: {err}"),
+                let count = store.purge_before(before, false).map_err(|err| {
+                    RetentionError::PartialPurge {
+                        matched: registry_matched + learn_preflight.unwrap_or(0),
+                        deleted: registry_deleted,
+                        reason: format!("learn parquet store failed after tier deletion: {err}"),
+                    }
                 })?;
                 Some((learn_preflight.unwrap_or(count), count))
             }
@@ -380,38 +539,91 @@ pub fn run_purge(repo: &Path, kind: RecordKind, before: DateTime<Utc>, mode: &Mo
             // Nothing was in the removal set, so nothing was read or deleted: no audit line, an unchanged run.
             crate::json_out::mark_unchanged();
         } else if commit {
-            append_access_audit(repo, "purge", Some(kind.as_str()), PURGE_SCOPE, false, matched, deleted)?;
+            append_access_audit(
+                repo,
+                "purge",
+                Some(kind.as_str()),
+                PURGE_SCOPE,
+                false,
+                matched,
+                deleted,
+            )?;
         }
-        let report = purge_report(&outcome, learn_counts, if commit { plan.committed() } else { plan.preview() });
+        let report = purge_report(
+            &outcome,
+            learn_counts,
+            if commit {
+                plan.committed()
+            } else {
+                plan.preview()
+            },
+        );
         if commit {
             if !json_output {
-                println!("canon purge --kind {}: {matched} matched, {deleted} deleted", kind.as_str());
+                println!(
+                    "canon purge --kind {}: {matched} matched, {deleted} deleted",
+                    kind.as_str()
+                );
             }
-            crate::next::finish(repo, "purge", &crate::next::Scope::Repo, false, json_output, &report);
+            crate::next::finish(
+                repo,
+                "purge",
+                &crate::next::Scope::Repo,
+                false,
+                json_output,
+                &report,
+            );
         } else {
-            plan.finish_preview("purge", "the plan only lists what would be removed; deleting takes its planDigest", json_output, &report);
+            plan.finish_preview(
+                "purge",
+                "the plan only lists what would be removed; deleting takes its planDigest",
+                json_output,
+                &report,
+            );
         }
         Ok(())
     })();
     match result {
         Ok(()) => 0,
         Err(RetentionError::Refusal(error)) => error.emit("canon purge", json_output),
-        Err(RetentionError::Open(open @ StoreCliError::Storage { .. })) if storage_names_a_key(&open) => crate::read_cause::store_cli_error(&open).emit("canon purge", json_output),
+        Err(RetentionError::Open(open @ StoreCliError::Storage { .. }))
+            if storage_names_a_key(&open) =>
+        {
+            crate::read_cause::store_cli_error(&open).emit("canon purge", json_output)
+        }
         Err(err) => {
             let (matched, deleted) = match &err {
-                RetentionError::Store(canon_store::tier::StoreError::PurgePartial { matched, deleted, .. }) => (*matched, *deleted),
-                RetentionError::PartialPurge { matched, deleted, .. } => (*matched, *deleted),
+                RetentionError::Store(canon_store::tier::StoreError::PurgePartial {
+                    matched,
+                    deleted,
+                    ..
+                }) => (*matched, *deleted),
+                RetentionError::PartialPurge {
+                    matched, deleted, ..
+                } => (*matched, *deleted),
                 _ => (0, 0),
             };
             // A refusal that read and deleted nothing leaves no audit line (O7).
             if matched > 0 || deleted > 0 {
-                let _ = append_access_audit(repo, "purge", Some(kind.as_str()), PURGE_SCOPE, false, matched, deleted);
+                let _ = append_access_audit(
+                    repo,
+                    "purge",
+                    Some(kind.as_str()),
+                    PURGE_SCOPE,
+                    false,
+                    matched,
+                    deleted,
+                );
             }
             // The tiers are opened and the plan is read and gated before anything is deleted (exit 2). A commit that stops after it deleted something is
             // `RETENTION_PURGE_INCOMPLETE` (exit 1, what was deleted stays deleted); one that stopped before the first record was deleted (the error carries the
             // counts) is answered by its cause like the refusals before it.
             let incomplete = deleting.get() && deleted > 0;
-            let code = if incomplete { "RETENTION_PURGE_INCOMPLETE" } else { store_code(&err) };
+            let code = if incomplete {
+                "RETENTION_PURGE_INCOMPLETE"
+            } else {
+                store_code(&err)
+            };
             if incomplete {
                 crate::incomplete::read_status("read what the purge deleted before it stopped (`data` names the counts): what was deleted stays deleted");
             }
@@ -420,12 +632,28 @@ pub fn run_purge(repo: &Path, kind: RecordKind, before: DateTime<Utc>, mode: &Mo
             } else {
                 format!("{}, then run `{base}` again and commit its plan with `--commit --plan-digest <planDigest>`", store_hint(code))
             };
-            let error = crate::cli_error::refused(code, err.to_string()).hint(atip::Hint::text(hint));
-            let error = if incomplete { error.reason("WRITE_FAILED") } else { error };
+            let error =
+                crate::cli_error::refused(code, err.to_string()).hint(atip::Hint::text(hint));
+            let error = if incomplete {
+                error.reason("WRITE_FAILED")
+            } else {
+                error
+            };
             let partial = match &err {
-                RetentionError::Store(canon_store::tier::StoreError::PurgePartial { matched, deleted, .. }) | RetentionError::PartialPurge { matched, deleted, .. } => {
-                    Some(partial_purge_report(kind, before, *matched, *deleted, &err.to_string()))
-                }
+                RetentionError::Store(canon_store::tier::StoreError::PurgePartial {
+                    matched,
+                    deleted,
+                    ..
+                })
+                | RetentionError::PartialPurge {
+                    matched, deleted, ..
+                } => Some(partial_purge_report(
+                    kind,
+                    before,
+                    *matched,
+                    *deleted,
+                    &err.to_string(),
+                )),
                 _ => None,
             };
             match partial {
@@ -454,8 +682,15 @@ impl ExportRecord {
     fn of(kind: RecordKind, raw: &canon_model::evidence::RawRecord) -> Self {
         let digest = canon_store::partition::content_digest(&raw.0);
         let at = raw_record_at(raw).to_rfc3339();
-        let id = canon_store::partition::resolve_partition(kind, &raw.0).ok().map(|p| p.natural_key);
-        Self { kind: kind.as_str(), at, id, digest }
+        let id = canon_store::partition::resolve_partition(kind, &raw.0)
+            .ok()
+            .map(|p| p.natural_key);
+        Self {
+            kind: kind.as_str(),
+            at,
+            id,
+            digest,
+        }
     }
 }
 
@@ -543,7 +778,19 @@ pub(crate) fn check_window(args: &crate::cli::top::ExportArgs) -> Result<(), Cli
 }
 
 pub fn run_export(args: crate::cli::top::ExportArgs) -> u8 {
-    let crate::cli::top::ExportArgs { kind, before, after, output, repo, json: json_output, include_sensitive, page, fields, dry_run, .. } = args;
+    let crate::cli::top::ExportArgs {
+        kind,
+        before,
+        after,
+        output,
+        repo,
+        json: json_output,
+        include_sensitive,
+        page,
+        fields,
+        dry_run,
+        ..
+    } = args;
     let repo = repo.as_path();
     let out = output.as_deref();
     let page = &page.page();
@@ -555,28 +802,46 @@ pub fn run_export(args: crate::cli::top::ExportArgs) -> u8 {
     let result = (|| -> Result<(), ExportFailure> {
         // `--fields` is read against the output this call selects (spec 6.10): the preview; with `--json` and `--output`, the answer that
         // names the file; otherwise the manifest, which is what a text-mode run prints or writes to the file.
-        let answer = if dry_run { "ExportPreviewReport" } else if json_output && out.is_some() { "ExportWrittenReport" } else { "ExportReport" };
-        let chosen = crate::fields::choose_output("export", Some(answer), fields, None).map_err(ExportFailure::Refused)?;
+        let answer = if dry_run {
+            "ExportPreviewReport"
+        } else if json_output && out.is_some() {
+            "ExportWrittenReport"
+        } else {
+            "ExportReport"
+        };
+        let chosen = crate::fields::choose_output("export", Some(answer), fields, None)
+            .map_err(ExportFailure::Refused)?;
         ensure_sensitive(repo, include_sensitive).map_err(|error| match error {
             RetentionError::Message(message) => ExportFailure::Refused(crate::cli_error::refused("RETENTION_EXPORT_DENIED", message).hint(atip::Hint::text("ask the human to set `query.allow_sensitive: true` in .canon/policy.yaml, or export without --include-sensitive"))),
             other => ExportFailure::from(other),
         })?;
         let (_, registry) = open_registry(repo, true)?;
         let mut query = TierQuery::kind(kind);
-        if let Some(after) = after { query = query.since(after); }
+        if let Some(after) = after {
+            query = query.since(after);
+        }
         let rows = registry.query(&query)?.records;
-        let rows: Vec<_> = rows.into_iter().filter(|raw| before.is_none_or(|cutoff| raw_record_at(raw) < cutoff)).collect();
+        let rows: Vec<_> = rows
+            .into_iter()
+            .filter(|raw| before.is_none_or(|cutoff| raw_record_at(raw) < cutoff))
+            .collect();
         let (rows, meta) = crate::paging::paginate(
             "export",
             rows,
             |raw| {
                 let record = ExportRecord::of(kind, raw);
-                format!("{}|{}|{}", record.at, record.id.as_deref().unwrap_or_default(), record.digest)
+                format!(
+                    "{}|{}|{}",
+                    record.at,
+                    record.id.as_deref().unwrap_or_default(),
+                    record.digest
+                )
             },
             page,
         )
         .map_err(ExportFailure::Refused)?;
-        let records: Vec<ExportRecord> = rows.iter().map(|raw| ExportRecord::of(kind, raw)).collect();
+        let records: Vec<ExportRecord> =
+            rows.iter().map(|raw| ExportRecord::of(kind, raw)).collect();
         let content_digests = records.iter().map(|m| m.digest.clone()).collect();
         let manifest = ExportManifest {
             schema: "canon.retention.export",
@@ -589,9 +854,16 @@ pub fn run_export(args: crate::cli::top::ExportArgs) -> u8 {
             content_digests,
             records,
             sensitive: include_sensitive,
-            sensitive_records: include_sensitive.then(|| rows.iter().map(|r| crate::json_out::LedgerRecord(r.0.clone())).collect()),
+            sensitive_records: include_sensitive.then(|| {
+                rows.iter()
+                    .map(|r| crate::json_out::LedgerRecord(r.0.clone()))
+                    .collect()
+            }),
         };
-        let document = ExportDocument { manifest: &manifest, meta: &meta };
+        let document = ExportDocument {
+            manifest: &manifest,
+            meta: &meta,
+        };
         // The bytes of the manifest (the file, or stdout in text mode) are cut only when the manifest is the output this call selects.
         let encoded = match &chosen {
             Some(chosen) if answer == "ExportReport" => {
@@ -603,21 +875,41 @@ pub fn run_export(args: crate::cli::top::ExportArgs) -> u8 {
         };
         // The destination is checked before anything is written, for a preview as for a run: an output that cannot be created refuses with nothing written and no audit line.
         if let Some(path) = out.filter(|path| !fs::read(path).is_ok_and(|held| held == encoded)) {
-            crate::write_mode::check_creatable(path, false).and_then(|()| crate::write_mode::check_writable(path)).map_err(|e| ExportFailure::Refused(crate::write_mode::unwritable(path, &e)))?;
+            crate::write_mode::check_creatable(path, false)
+                .and_then(|()| crate::write_mode::check_writable(path))
+                .map_err(|e| ExportFailure::Refused(crate::write_mode::unwritable(path, &e)))?;
         }
         // A real run appends one audit line; a repo whose audit file cannot take it is refused the same way. A preview appends none.
         if let Some(path) = audit_path(repo).filter(|_| !dry_run) {
-            crate::write_mode::check_writable(&path).map_err(|e| ExportFailure::Refused(crate::write_mode::unwritable(&path, &e)))?;
+            crate::write_mode::check_writable(&path)
+                .map_err(|e| ExportFailure::Refused(crate::write_mode::unwritable(&path, &e)))?;
         }
         if dry_run {
             if json_output {
-                let data = ExportPreview { dry_run: true, output: out.map(|p| p.display().to_string()), kind: kind.as_str(), record_count: rows.len() };
+                let data = ExportPreview {
+                    dry_run: true,
+                    output: out.map(|p| p.display().to_string()),
+                    kind: kind.as_str(),
+                    record_count: rows.len(),
+                };
                 if let Some(chosen) = &chosen {
                     chosen.activate();
                 }
-                crate::next::finish_with_meta(repo, "export", &crate::next::Scope::Repo, false, true, &data, meta.to_json());
+                crate::next::finish_with_meta(
+                    repo,
+                    "export",
+                    &crate::next::Scope::Repo,
+                    false,
+                    true,
+                    &data,
+                    meta.to_json(),
+                );
             } else {
-                crate::human_err!("canon export: would write {} record(s){}", rows.len(), out.map_or_default(|p| format!(" to {}", p.display())));
+                crate::human_err!(
+                    "canon export: would write {} record(s){}",
+                    rows.len(),
+                    out.map_or_default(|p| format!(" to {}", p.display()))
+                );
             }
             next_cursor_line = meta.human_line();
             return Ok(());
@@ -640,18 +932,48 @@ pub fn run_export(args: crate::cli::top::ExportArgs) -> u8 {
         } else if !json_output {
             println!("{}", String::from_utf8_lossy(&encoded));
         }
-        append_access_audit(repo, "export", Some(kind.as_str()), "routed_and_aging_destinations", include_sensitive, rows.len(), 0)?;
+        append_access_audit(
+            repo,
+            "export",
+            Some(kind.as_str()),
+            "routed_and_aging_destinations",
+            include_sensitive,
+            rows.len(),
+            0,
+        )?;
         if json_output {
             // The manifest is the result; with `--output` it went to the file, and the result names it.
             if let Some(chosen) = &chosen {
                 chosen.activate();
             }
             match out {
-                Some(path) => crate::next::finish_with_meta(repo, "export", &crate::next::Scope::Repo, false, true, &ExportWritten { output: path.display().to_string(), kind: kind.as_str(), record_count: rows.len() }, meta.to_json()),
-                None => crate::next::finish_with_meta(repo, "export", &crate::next::Scope::Repo, false, true, &manifest, meta.to_json()),
+                Some(path) => crate::next::finish_with_meta(
+                    repo,
+                    "export",
+                    &crate::next::Scope::Repo,
+                    false,
+                    true,
+                    &ExportWritten {
+                        output: path.display().to_string(),
+                        kind: kind.as_str(),
+                        record_count: rows.len(),
+                    },
+                    meta.to_json(),
+                ),
+                None => crate::next::finish_with_meta(
+                    repo,
+                    "export",
+                    &crate::next::Scope::Repo,
+                    false,
+                    true,
+                    &manifest,
+                    meta.to_json(),
+                ),
             }
         }
-        if out.is_some() && !json_output { crate::human_err!("canon export: wrote {} record(s)", rows.len()); }
+        if out.is_some() && !json_output {
+            crate::human_err!("canon export: wrote {} record(s)", rows.len());
+        }
         // The manifest itself is JSON on stdout, so the human cursor line
         // goes to stderr and never breaks a pipe into a JSON parser.
         next_cursor_line = meta.human_line();
@@ -665,15 +987,27 @@ pub fn run_export(args: crate::cli::top::ExportArgs) -> u8 {
             0
         }
         // A refused export read and wrote nothing: no audit line (O7).
-        Err(ExportFailure::Refused(err)) => {
-            err.emit("canon export", json_output)
+        Err(ExportFailure::Refused(err)) => err.emit("canon export", json_output),
+        Err(ExportFailure::Retention(RetentionError::Open(
+            open @ StoreCliError::Storage { .. },
+        ))) if storage_names_a_key(&open) => {
+            crate::read_cause::store_cli_error(&open).emit("canon export", json_output)
         }
-        Err(ExportFailure::Retention(RetentionError::Open(open @ StoreCliError::Storage { .. }))) if storage_names_a_key(&open) => crate::read_cause::store_cli_error(&open).emit("canon export", json_output),
         Err(ExportFailure::Retention(err)) => {
             // The ledger is read and the destination is checked before anything is written (exit 2); once the manifest is being written the same errors are a failure during the work (exit 1).
-            let code = if writing { "RETENTION_EXPORT_FAILED" } else { store_code(&err) };
-            let hint = if writing { "check that the destination is writable and the ledger is readable, then run `canon export` again".to_string() } else { format!("{}, then run `canon export` again", store_hint(code)) };
-            crate::cli_error::refused(code, err.to_string()).hint(atip::Hint::text(hint)).emit("canon export", json_output)
+            let code = if writing {
+                "RETENTION_EXPORT_FAILED"
+            } else {
+                store_code(&err)
+            };
+            let hint = if writing {
+                "check that the destination is writable and the ledger is readable, then run `canon export` again".to_string()
+            } else {
+                format!("{}, then run `canon export` again", store_hint(code))
+            };
+            crate::cli_error::refused(code, err.to_string())
+                .hint(atip::Hint::text(hint))
+                .emit("canon export", json_output)
         }
     }
 }
@@ -695,8 +1029,22 @@ impl<E: Into<RetentionError>> From<E> for ExportFailure {
 /// The access event for one `canon query`, scoped like every other
 /// event ([`audit_path`]). Written only for a query that reached the store: a
 /// refused one leaves no line (O7).
-pub fn audit_query(repo: &Path, kind: RecordKind, since: Option<DateTime<Utc>>, sensitive: bool, matched: usize) -> Result<(), RetentionError> {
-    append_access_audit(repo, "query", Some(kind.as_str()), if since.is_some() { "since" } else { "all" }, sensitive, matched, 0)
+pub fn audit_query(
+    repo: &Path,
+    kind: RecordKind,
+    since: Option<DateTime<Utc>>,
+    sensitive: bool,
+    matched: usize,
+) -> Result<(), RetentionError> {
+    append_access_audit(
+        repo,
+        "query",
+        Some(kind.as_str()),
+        if since.is_some() { "since" } else { "all" },
+        sensitive,
+        matched,
+        0,
+    )
 }
 
 /// Whether a storage refusal names a `canon.yaml` key (a removed placement key, a bad `storage:` value): those are `CONFIG_INVALID`/`STORAGE`. A file that
@@ -717,18 +1065,56 @@ mod tests {
         use canon_store::tier::StoreError;
         let store = |error: StoreError| RetentionError::Store(error);
         for (error, code) in [
-            (store(StoreError::StoreUnavailable { store: Placement::Progress, reason: "file is not a database".into() }), "RETENTION_STORE_UNAVAILABLE"),
-            (RetentionError::Learn(canon_learn::LearnError::Parquet("Invalid Parquet file. Corrupt footer".into())), "RETENTION_STORE_CORRUPT"),
-            (store(StoreError::Sql("database is locked".into())), "RETENTION_STORE_UNAVAILABLE"),
-            (RetentionError::Io(std::io::Error::from_raw_os_error(5)), "RETENTION_STORE_UNAVAILABLE"),
-            (store(StoreError::Io(std::io::Error::from_raw_os_error(13))), "RETENTION_STORE_DENIED"),
-            (RetentionError::Learn(canon_learn::LearnError::Io(std::io::Error::from_raw_os_error(13))), "RETENTION_STORE_DENIED"),
-            (RetentionError::Io(std::io::Error::from_raw_os_error(2)), "RETENTION_STORE_INVALID"),
-            (RetentionError::Io(std::io::Error::from_raw_os_error(21)), "RETENTION_STORE_INVALID"),
-            (store(StoreError::Policy("bad path".into())), "RETENTION_STORE_INVALID"),
+            (
+                store(StoreError::StoreUnavailable {
+                    store: Placement::Progress,
+                    reason: "file is not a database".into(),
+                }),
+                "RETENTION_STORE_UNAVAILABLE",
+            ),
+            (
+                RetentionError::Learn(canon_learn::LearnError::Parquet(
+                    "Invalid Parquet file. Corrupt footer".into(),
+                )),
+                "RETENTION_STORE_CORRUPT",
+            ),
+            (
+                store(StoreError::Sql("database is locked".into())),
+                "RETENTION_STORE_UNAVAILABLE",
+            ),
+            (
+                RetentionError::Io(std::io::Error::from_raw_os_error(5)),
+                "RETENTION_STORE_UNAVAILABLE",
+            ),
+            (
+                store(StoreError::Io(std::io::Error::from_raw_os_error(13))),
+                "RETENTION_STORE_DENIED",
+            ),
+            (
+                RetentionError::Learn(canon_learn::LearnError::Io(
+                    std::io::Error::from_raw_os_error(13),
+                )),
+                "RETENTION_STORE_DENIED",
+            ),
+            (
+                RetentionError::Io(std::io::Error::from_raw_os_error(2)),
+                "RETENTION_STORE_INVALID",
+            ),
+            (
+                RetentionError::Io(std::io::Error::from_raw_os_error(21)),
+                "RETENTION_STORE_INVALID",
+            ),
+            (
+                store(StoreError::Policy("bad path".into())),
+                "RETENTION_STORE_INVALID",
+            ),
         ] {
             assert_eq!(store_code(&error), code, "{error}");
-            assert_eq!(crate::cli_error::code_info(code).map(|info| info.retryable), Some(code.ends_with("_UNAVAILABLE")), "{code}");
+            assert_eq!(
+                crate::cli_error::code_info(code).map(|info| info.retryable),
+                Some(code.ends_with("_UNAVAILABLE")),
+                "{code}"
+            );
         }
     }
 
@@ -754,8 +1140,20 @@ mod tests {
 
     #[test]
     fn trajectory_purge_manifest_reports_parquet_learn_store_counts() {
-        let outcome = PurgeOutcome { kind: RecordKind::Trajectory, before: Utc::now(), dry_run: false, stores: vec![] };
-        let value = serde_json::to_value(purge_report(&outcome, Some((3, 2)), Plan::new("purge", Vec::new(), Reads::new()).unwrap().preview())).unwrap();
+        let outcome = PurgeOutcome {
+            kind: RecordKind::Trajectory,
+            before: Utc::now(),
+            dry_run: false,
+            stores: vec![],
+        };
+        let value = serde_json::to_value(purge_report(
+            &outcome,
+            Some((3, 2)),
+            Plan::new("purge", Vec::new(), Reads::new())
+                .unwrap()
+                .preview(),
+        ))
+        .unwrap();
         assert_eq!(value["learnStore"]["backend"], "parquet");
         assert_eq!(value["learnStore"]["matched"], 3);
         assert_eq!(value["learnStore"]["deleted"], 2);
@@ -764,7 +1162,14 @@ mod tests {
 
     #[test]
     fn partial_purge_manifest_preserves_non_atomic_counts() {
-        let value = serde_json::to_value(partial_purge_report(RecordKind::Run, Utc::now(), 8, 3, "cold failed")).unwrap();
+        let value = serde_json::to_value(partial_purge_report(
+            RecordKind::Run,
+            Utc::now(),
+            8,
+            3,
+            "cold failed",
+        ))
+        .unwrap();
         assert_eq!(value["status"], "partial");
         assert_eq!(value["matched"], 8);
         assert_eq!(value["deleted"], 3);
@@ -787,7 +1192,11 @@ mod tests {
         fs::write(dir.path().join("canon.yaml"), "").unwrap();
         append_access_audit(dir.path(), "query", Some("run"), "all", false, 0, 0).unwrap();
         use std::os::unix::fs::PermissionsExt;
-        let mode = fs::metadata(audit_path(dir.path()).unwrap()).unwrap().permissions().mode() & 0o777;
+        let mode = fs::metadata(audit_path(dir.path()).unwrap())
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
         assert_eq!(mode, 0o600);
     }
 
@@ -814,9 +1223,15 @@ mod tests {
     #[test]
     fn tier_durability_08_an_audit_line_and_its_newline_leave_in_one_write_call() {
         let mut sink = CountingSink::default();
-        write_audit_line(&mut sink, &json!({"operation": "query", "result_counts": {"matched": 3, "deleted": 0}})).unwrap();
+        write_audit_line(
+            &mut sink,
+            &json!({"operation": "query", "result_counts": {"matched": 3, "deleted": 0}}),
+        )
+        .unwrap();
         assert_eq!(sink.calls, 1, "the JSON and the newline go out together");
-        assert!(sink.bytes.ends_with(b"\n") && sink.bytes.iter().filter(|b| **b == b'\n').count() == 1);
+        assert!(
+            sink.bytes.ends_with(b"\n") && sink.bytes.iter().filter(|b| **b == b'\n').count() == 1
+        );
         let parsed: serde_json::Value = serde_json::from_slice(&sink.bytes).unwrap();
         assert_eq!(parsed["operation"], "query");
     }
@@ -831,7 +1246,11 @@ mod tests {
         }
         let text = fs::read_to_string(audit_path(dir.path()).unwrap()).unwrap();
         assert_eq!(text.lines().count(), 2);
-        assert!(text.lines().all(|line| serde_json::from_str::<serde_json::Value>(line).is_ok()), "{text}");
+        assert!(
+            text.lines()
+                .all(|line| serde_json::from_str::<serde_json::Value>(line).is_ok()),
+            "{text}"
+        );
     }
 
     /// tier.durability.10 (F5 failure path): an audit file that cannot be opened is an error.
@@ -840,13 +1259,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("canon.yaml"), "").unwrap();
         fs::create_dir_all(audit_path(dir.path()).unwrap()).unwrap();
-        assert!(append_access_audit(dir.path(), "query", Some("handoff"), "all", false, 0, 0).is_err(), "a directory where the audit file belongs");
+        assert!(
+            append_access_audit(dir.path(), "query", Some("handoff"), "all", false, 0, 0).is_err(),
+            "a directory where the audit file belongs"
+        );
     }
 
     #[test]
     fn no_canon_yaml_means_no_audit_write() {
         let dir = tempfile::tempdir().unwrap();
         append_access_audit(dir.path(), "query", Some("run"), "all", false, 0, 0).unwrap();
-        assert!(fs::read_dir(dir.path()).unwrap().next().is_none(), "a directory without canon.yaml must be left untouched");
+        assert!(
+            fs::read_dir(dir.path()).unwrap().next().is_none(),
+            "a directory without canon.yaml must be left untouched"
+        );
     }
 }

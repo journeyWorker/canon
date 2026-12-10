@@ -127,9 +127,15 @@ mod tests {
 
     #[test]
     fn enum_and_list_single_key_maps_round_trip() {
-        roundtrip("enum: [open, closed]\n", &Type::Enum(vec!["open".to_string(), "closed".to_string()]));
+        roundtrip(
+            "enum: [open, closed]\n",
+            &Type::Enum(vec!["open".to_string(), "closed".to_string()]),
+        );
         roundtrip("list: string\n", &Type::List(Box::new(Type::Str)));
-        roundtrip("list:\n  enum: [a, b]\n", &Type::List(Box::new(Type::Enum(vec!["a".to_string(), "b".to_string()]))));
+        roundtrip(
+            "list:\n  enum: [a, b]\n",
+            &Type::List(Box::new(Type::Enum(vec!["a".to_string(), "b".to_string()]))),
+        );
     }
 
     #[test]

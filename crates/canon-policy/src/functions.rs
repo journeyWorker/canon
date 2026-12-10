@@ -30,12 +30,18 @@ use chrono::{DateTime, Utc};
 /// `now` threaded through as each evaluation call's caller-supplied
 /// "current time" (never read from the wall clock internally).
 pub(crate) fn register(ctx: &mut cel::Context<'_>, now: DateTime<Utc>) {
-    ctx.add_function("age_days", move |ts: cel::Value| -> Result<cel::Value, cel::ExecutionError> { age_days(ts, now) });
+    ctx.add_function(
+        "age_days",
+        move |ts: cel::Value| -> Result<cel::Value, cel::ExecutionError> { age_days(ts, now) },
+    );
 }
 
 fn age_days(ts: cel::Value, now: DateTime<Utc>) -> Result<cel::Value, cel::ExecutionError> {
     let cel::Value::Timestamp(ts) = ts else {
-        return Err(cel::ExecutionError::function_error("age_days", format!("expected a timestamp argument, got {:?}", ts.type_of())));
+        return Err(cel::ExecutionError::function_error(
+            "age_days",
+            format!("expected a timestamp argument, got {:?}", ts.type_of()),
+        ));
     };
     let now = now.fixed_offset();
     let days = now.signed_duration_since(ts).num_days();
@@ -59,6 +65,9 @@ mod tests {
     fn age_days_on_non_timestamp_is_an_error_value_not_a_panic() {
         let now = Utc::now();
         let result = age_days(cel::Value::Int(1), now);
-        assert!(matches!(result, Err(cel::ExecutionError::FunctionError { .. })));
+        assert!(matches!(
+            result,
+            Err(cel::ExecutionError::FunctionError { .. })
+        ));
     }
 }

@@ -31,9 +31,15 @@ pub(crate) struct StaleTemp {
 
 /// Whether `name` is the name a staging write gives its temp file: `.tmp-<64 lowercase hex>-<digits>-<digits>`.
 pub(crate) fn is_staging_name(name: &str) -> bool {
-    let Some(rest) = name.strip_prefix(PREFIX) else { return false };
+    let Some(rest) = name.strip_prefix(PREFIX) else {
+        return false;
+    };
     let mut parts = rest.split('-');
-    let (Some(sha), Some(pid), Some(nanos), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else { return false };
+    let (Some(sha), Some(pid), Some(nanos), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
     let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
     is_sha256_hex(sha) && digits(pid) && digits(nanos)
 }
@@ -41,7 +47,9 @@ pub(crate) fn is_staging_name(name: &str) -> bool {
 /// Whether a file with `meta` is a stale temp file at `now`: a regular file (a link is not followed, so `meta` must come from `symlink_metadata`)
 /// last modified before `now - STALE_AFTER`. A time in the future, or one the file system does not give, is not stale.
 fn is_stale(meta: &std::fs::Metadata, now: SystemTime) -> bool {
-    let Some(cutoff) = now.checked_sub(STALE_AFTER) else { return false };
+    let Some(cutoff) = now.checked_sub(STALE_AFTER) else {
+        return false;
+    };
     meta.file_type().is_file() && meta.modified().is_ok_and(|modified| modified < cutoff)
 }
 
@@ -51,7 +59,12 @@ pub(crate) fn find(repo: &Path, now: SystemTime) -> std::io::Result<Vec<StaleTem
     let dir = store_dir(repo);
     match std::fs::symlink_metadata(&dir) {
         Ok(meta) if meta.file_type().is_dir() => {}
-        Ok(_) => return Err(std::io::Error::other(format!("{} is not a real directory", dir.display()))),
+        Ok(_) => {
+            return Err(std::io::Error::other(format!(
+                "{} is not a real directory",
+                dir.display()
+            )))
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e),
     }
@@ -64,7 +77,11 @@ pub(crate) fn find(repo: &Path, now: SystemTime) -> std::io::Result<Vec<StaleTem
         }
         let path = entry.path();
         match std::fs::symlink_metadata(&path) {
-            Ok(meta) if is_stale(&meta, now) => found.push(StaleTemp { name, path, bytes: meta.len() }),
+            Ok(meta) if is_stale(&meta, now) => found.push(StaleTemp {
+                name,
+                path,
+                bytes: meta.len(),
+            }),
             Ok(_) => {}
             // Gone since the listing: a write finished or another sweep ran.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -120,7 +137,18 @@ mod tests {
     #[test]
     fn only_the_exact_shape_is_a_staging_name() {
         assert!(is_staging_name(&format!(".tmp-{SHA}-123-456")));
-        for name in [".tmp-x", ".tmp-notes", &format!(".tmp-{SHA}"), &format!(".tmp-{SHA}-1"), &format!(".tmp-{SHA}-1-2-3"), &format!(".tmp-{SHA}--2"), &format!(".tmp-{SHA}-a-2"), &format!(".tmp-{}-1-2", SHA.to_uppercase()), &format!(".tmp-{}-1-2", &SHA[..63]), &format!("tmp-{SHA}-1-2")] {
+        for name in [
+            ".tmp-x",
+            ".tmp-notes",
+            &format!(".tmp-{SHA}"),
+            &format!(".tmp-{SHA}-1"),
+            &format!(".tmp-{SHA}-1-2-3"),
+            &format!(".tmp-{SHA}--2"),
+            &format!(".tmp-{SHA}-a-2"),
+            &format!(".tmp-{}-1-2", SHA.to_uppercase()),
+            &format!(".tmp-{}-1-2", &SHA[..63]),
+            &format!("tmp-{SHA}-1-2"),
+        ] {
             assert!(!is_staging_name(name), "{name}");
         }
     }
@@ -133,13 +161,27 @@ mod tests {
         let dir = store(root.path());
         let old = format!(".tmp-{SHA}-1-1");
         aged(&dir.join(&old), b"abcd", Some(Duration::from_secs(6 * 60)));
-        aged(&dir.join(format!(".tmp-{SHA}-2-2")), b"young", Some(Duration::from_secs(60)));
+        aged(
+            &dir.join(format!(".tmp-{SHA}-2-2")),
+            b"young",
+            Some(Duration::from_secs(60)),
+        );
         aged(&dir.join(format!(".tmp-{SHA}-3-3")), b"future", None);
-        aged(&dir.join(".tmp-x"), b"mine", Some(Duration::from_secs(3600)));
+        aged(
+            &dir.join(".tmp-x"),
+            b"mine",
+            Some(Duration::from_secs(3600)),
+        );
         std::fs::create_dir(dir.join(format!(".tmp-{SHA}-4-4"))).unwrap();
         std::os::unix::fs::symlink(dir.join(&old), dir.join(format!(".tmp-{SHA}-5-5"))).unwrap();
         let found = find(root.path(), SystemTime::now()).unwrap();
-        assert_eq!(found.iter().map(|t| (t.name.as_str(), t.bytes)).collect::<Vec<_>>(), [(old.as_str(), 4)]);
+        assert_eq!(
+            found
+                .iter()
+                .map(|t| (t.name.as_str(), t.bytes))
+                .collect::<Vec<_>>(),
+            [(old.as_str(), 4)]
+        );
     }
 
     /// No store directory is no temp files; a store that is no directory is an error, not zero.

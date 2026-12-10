@@ -82,10 +82,13 @@ mod support;
 
 use canon_model::envelope::{Actor, Envelope, RecordKind};
 use canon_model::evidence::RawRecord;
-use canon_model::ids::{ChangeId, ProjectId, RoleId, RunId, ScenarioId, Sha, SessionId, SubjectId, TaskId, TotalOrder};
+use canon_model::ids::{
+    ChangeId, ProjectId, RoleId, RunId, ScenarioId, SessionId, Sha, SubjectId, TaskId, TotalOrder,
+};
 use canon_model::records::DivergenceFields;
 use canon_model::records::{
-    Divergence, DivergenceStatus, EvidenceRecord, EvidenceVerdict, Finding, FindingSeverity, Run, RunStatus, Subject, SubjectStatus, Task, TaskStatus,
+    Divergence, DivergenceStatus, EvidenceRecord, EvidenceVerdict, Finding, FindingSeverity, Run,
+    RunStatus, Subject, SubjectStatus, Task, TaskStatus,
 };
 use canon_report::marts;
 use canon_report::roots::Roots;
@@ -132,7 +135,12 @@ fn dispatched_run_corpus(git_root: &std::path::Path) {
 
     let run_id = RunId::new();
     tier.write(&Run::new(
-        Envelope::new(1, RecordKind::Run, at(2026, 5, 1, 10), Actor::new_unattributed("claude-code")),
+        Envelope::new(
+            1,
+            RecordKind::Run,
+            at(2026, 5, 1, 10),
+            Actor::new_unattributed("claude-code"),
+        ),
         run_id,
         Some(session_id.clone()),
         None,
@@ -142,7 +150,12 @@ fn dispatched_run_corpus(git_root: &std::path::Path) {
     ))
     .unwrap();
     tier.write(&Run::new(
-        Envelope::new(1, RecordKind::Run, at(2026, 5, 1, 11), Actor::new_unattributed("claude-code")),
+        Envelope::new(
+            1,
+            RecordKind::Run,
+            at(2026, 5, 1, 11),
+            Actor::new_unattributed("claude-code"),
+        ),
         run_id,
         Some(session_id.clone()),
         None,
@@ -168,8 +181,16 @@ fn run_observability_reports_a_run_stored_as_two_versions_once_with_its_latest_s
 
     // Unfolded this emitted TWO rows for one run, one claiming
     // `running` and one `succeeded`, with no column saying which is current.
-    assert_eq!(result.rows.len(), 1, "one run must yield exactly one row, got {:?}", result.rows);
-    assert_eq!(result.rows[0]["status"], "succeeded", "the surviving row must be the LATEST version, never the superseded `running` one");
+    assert_eq!(
+        result.rows.len(),
+        1,
+        "one run must yield exactly one row, got {:?}",
+        result.rows
+    );
+    assert_eq!(
+        result.rows[0]["status"], "succeeded",
+        "the surviving row must be the LATEST version, never the superseded `running` one"
+    );
 }
 
 #[test]
@@ -198,7 +219,12 @@ fn subjects_counts_scenarios_once_across_a_status_lifecycle() {
         (13, SubjectStatus::Shipped),
     ] {
         tier.write(&Subject::new(
-            Envelope::new(1, RecordKind::Subject, at(2026, 5, 2, hour), actor("planner")),
+            Envelope::new(
+                1,
+                RecordKind::Subject,
+                at(2026, 5, 2, hour),
+                actor("planner"),
+            ),
             subject_id.clone(),
             "folded subject",
             "one product unit, five stored versions",
@@ -215,7 +241,12 @@ fn subjects_counts_scenarios_once_across_a_status_lifecycle() {
     // second sync, so only its STALE generation still names the subject.
     let scenario = |id: &ScenarioId, hour: u32, tagged: bool| {
         let mut s = canon_model::Scenario::new(
-            Envelope::new(1, RecordKind::Scenario, at(2026, 5, 2, hour), actor("canon")),
+            Envelope::new(
+                1,
+                RecordKind::Scenario,
+                at(2026, 5, 2, hour),
+                actor("canon"),
+            ),
             canon_model::ProjectId::parse("fold-project").unwrap(),
             id.clone(),
             "fold scenario",
@@ -247,14 +278,28 @@ fn subjects_counts_scenarios_once_across_a_status_lifecycle() {
     let roots = Roots::new(git_root, dir.path().join("learn"));
     let result = marts::fetch_subjects(&roots).unwrap();
 
-    assert_eq!(result.rows.len(), 1, "one subject must yield exactly one row however many statuses it walked, got {:?}", result.rows);
+    assert_eq!(
+        result.rows.len(),
+        1,
+        "one subject must yield exactly one row however many statuses it walked, got {:?}",
+        result.rows
+    );
     let row = &result.rows[0];
-    assert_eq!(row["status"], "shipped", "the row must carry the LATEST status, not an arbitrary superseded one");
+    assert_eq!(
+        row["status"], "shipped",
+        "the row must carry the LATEST status, not an arbitrary superseded one"
+    );
     // Unfolded on either side the counts multiply: five subject
     // versions read 2 scenarios as 10, and an unfolded scenario corpus
     // counts `uncovered` twice and keeps the untagged one linked.
-    assert_eq!(row["scenario_count"], 2, "two scenarios whose LATEST generation carries the tag — once each");
-    assert_eq!(row["covered_scenarios"], 1, "exactly one of them carries a non-divergent verdict");
+    assert_eq!(
+        row["scenario_count"], 2,
+        "two scenarios whose LATEST generation carries the tag — once each"
+    );
+    assert_eq!(
+        row["covered_scenarios"], 1,
+        "exactly one of them carries a non-divergent verdict"
+    );
 }
 
 /// 0.16: a scenario whose latest generation is a tombstone (`removed`,
@@ -285,7 +330,12 @@ fn a_tombstoned_scenario_leaves_scope_status_and_subjects() {
 
     let scenario = |id: &str, hour: u32, removed: bool| {
         let mut s = canon_model::Scenario::new(
-            Envelope::new(1, RecordKind::Scenario, at(2026, 5, 4, hour), actor("canon")),
+            Envelope::new(
+                1,
+                RecordKind::Scenario,
+                at(2026, 5, 4, hour),
+                actor("canon"),
+            ),
             canon_model::ProjectId::parse("fold-project").unwrap(),
             ScenarioId::parse(id).unwrap(),
             "fold scenario",
@@ -296,16 +346,29 @@ fn a_tombstoned_scenario_leaves_scope_status_and_subjects() {
         s.removed = removed;
         s
     };
-    for record in [scenario("fold.kept.01", 9, false), scenario("fold.gone.01", 9, false), scenario("fold.gone.01", 10, true)] {
+    for record in [
+        scenario("fold.kept.01", 9, false),
+        scenario("fold.gone.01", 9, false),
+        scenario("fold.gone.01", 10, true),
+    ] {
         tier.write(&record).unwrap();
     }
 
     let roots = Roots::new(git_root, dir.path().join("learn"));
     let scope = marts::fetch_scope_status(&roots).unwrap();
     let ids: Vec<&serde_json::Value> = scope.rows.iter().map(|row| &row["scenario_id"]).collect();
-    assert_eq!(ids, vec![&json!("fold.kept.01")], "the removed scenario has no worklist row: {:?}", scope.rows);
+    assert_eq!(
+        ids,
+        vec![&json!("fold.kept.01")],
+        "the removed scenario has no worklist row: {:?}",
+        scope.rows
+    );
     let subjects = marts::fetch_subjects(&roots).unwrap();
-    assert_eq!(subjects.rows[0]["scenario_count"], 1, "the subject no longer counts the removed scenario: {:?}", subjects.rows);
+    assert_eq!(
+        subjects.rows[0]["scenario_count"], 1,
+        "the subject no longer counts the removed scenario: {:?}",
+        subjects.rows
+    );
 }
 
 #[test]
@@ -350,15 +413,28 @@ fn trust_matrix_and_scope_status_yield_one_row_per_task_after_a_checkbox_flip() 
     let roots = Roots::new(git_root, dir.path().join("learn"));
 
     let trust = marts::fetch_trust_matrix(&roots).unwrap();
-    assert_eq!(trust.rows.len(), 1, "one task must yield exactly one trust-matrix row, got {:?}", trust.rows);
-    assert_eq!(trust.rows[0]["task_status"], "done", "the row must carry the flipped status, not the superseded `open` one");
+    assert_eq!(
+        trust.rows.len(),
+        1,
+        "one task must yield exactly one trust-matrix row, got {:?}",
+        trust.rows
+    );
+    assert_eq!(
+        trust.rows[0]["task_status"], "done",
+        "the row must carry the flipped status, not the superseded `open` one"
+    );
 
     // `mart_scope_status` joined TWO unfolded task relations
     // (`int_task_scenario_refs` and `mart_trust_matrix`), so it was
     // QUADRATIC in versions: one declared pair rendered as four rows,
     // two of them claiming a `task_status` the plan no longer holds.
     let scope = marts::fetch_scope_status(&roots).unwrap();
-    assert_eq!(scope.rows.len(), 1, "one declared (task_id, scenario_id) pair must yield exactly one row, got {:?}", scope.rows);
+    assert_eq!(
+        scope.rows.len(),
+        1,
+        "one declared (task_id, scenario_id) pair must yield exactly one row, got {:?}",
+        scope.rows
+    );
     assert_eq!(scope.rows[0]["task_status"], "done");
 }
 
@@ -375,7 +451,22 @@ fn review_burndown_still_reads_every_divergence_version_as_its_own_event() {
     // ONE divergence, opened day 1 and resolved day 3 — two versions at
     // the same natural key (`project__scenario__run_seq__round`).
     for (day, status) in [(1, DivergenceStatus::Open), (3, DivergenceStatus::Resolved)] {
-        tier.write(&Divergence::new(DivergenceFields { envelope: Envelope::new(1, RecordKind::Divergence, at(2026, 5, day, 12), actor("reviewer")), project_id: ProjectId::parse("root").unwrap(), scenario_id: ScenarioId::parse("fold.diverge.01").unwrap(), sha: Sha::parse("c".repeat(40)).unwrap(), status, run_seq: TotalOrder::new(1), round: 1, reviewer: "reviewer1".into(), detail: "one divergence, opened then resolved".into() }))
+        tier.write(&Divergence::new(DivergenceFields {
+            envelope: Envelope::new(
+                1,
+                RecordKind::Divergence,
+                at(2026, 5, day, 12),
+                actor("reviewer"),
+            ),
+            project_id: ProjectId::parse("root").unwrap(),
+            scenario_id: ScenarioId::parse("fold.diverge.01").unwrap(),
+            sha: Sha::parse("c".repeat(40)).unwrap(),
+            status,
+            run_seq: TotalOrder::new(1),
+            round: 1,
+            reviewer: "reviewer1".into(),
+            detail: "one divergence, opened then resolved".into(),
+        }))
         .unwrap();
     }
 
@@ -386,13 +477,24 @@ fn review_burndown_still_reads_every_divergence_version_as_its_own_event() {
     // folding to the latest version drops the `+1` and leaves only the
     // `-1`, driving the running total NEGATIVE. The burn-down is on
     // `views.sql`'s RAW-STREAM list for exactly this reason.
-    assert_eq!(result.rows.len(), 2, "the open day and the resolve day are two distinct points on the curve, got {:?}", result.rows);
+    assert_eq!(
+        result.rows.len(),
+        2,
+        "the open day and the resolve day are two distinct points on the curve, got {:?}",
+        result.rows
+    );
     assert_eq!(result.rows[0]["divergence_opened"], 1);
     assert_eq!(result.rows[0]["divergence_resolved"], 0);
-    assert_eq!(result.rows[0]["divergence_open_running_total"], 1, "opened, not yet resolved");
+    assert_eq!(
+        result.rows[0]["divergence_open_running_total"], 1,
+        "opened, not yet resolved"
+    );
     assert_eq!(result.rows[1]["divergence_opened"], 0);
     assert_eq!(result.rows[1]["divergence_resolved"], 1);
-    assert_eq!(result.rows[1]["divergence_open_running_total"], 0, "burnt down to zero — never negative");
+    assert_eq!(
+        result.rows[1]["divergence_open_running_total"], 0,
+        "burnt down to zero — never negative"
+    );
 }
 
 /// The one scenario id TWO different spec roots both author coverage
@@ -415,8 +517,19 @@ fn coverage_overlay(project_id: &str, scenario_id: &str, covered: bool) -> RawRe
 /// validate_envelope_shape` admits any `is_u64() || is_i64()` integer,
 /// so a value outside `u32` is a legal stored record here — which is
 /// exactly the domain the fold rungs have to agree about.
-fn coverage_overlay_at_schema(project_id: &str, scenario_id: &str, covered: bool, schema: u64) -> RawRecord {
-    coverage_overlay_at_stamp(project_id, scenario_id, covered, schema, &at(2026, 5, 5, 11).to_rfc3339())
+fn coverage_overlay_at_schema(
+    project_id: &str,
+    scenario_id: &str,
+    covered: bool,
+    schema: u64,
+) -> RawRecord {
+    coverage_overlay_at_stamp(
+        project_id,
+        scenario_id,
+        covered,
+        schema,
+        &at(2026, 5, 5, 11).to_rfc3339(),
+    )
 }
 
 /// [`coverage_overlay_at_schema`] with the envelope `at` left OPEN, as
@@ -428,7 +541,13 @@ fn coverage_overlay_at_schema(project_id: &str, scenario_id: &str, covered: bool
 /// nanoseconds). A hand-authored or imported overlay body is where
 /// that width is reachable, and it is exactly the domain the `at` rung
 /// has to agree about.
-fn coverage_overlay_at_stamp(project_id: &str, scenario_id: &str, covered: bool, schema: u64, stamp: &str) -> RawRecord {
+fn coverage_overlay_at_stamp(
+    project_id: &str,
+    scenario_id: &str,
+    covered: bool,
+    schema: u64,
+    stamp: &str,
+) -> RawRecord {
     RawRecord(json!({
         "schema": schema,
         "kind": "porting.coverage",
@@ -454,7 +573,12 @@ fn scope_status_reports_each_projects_own_coverage_for_a_shared_scenario_id() {
     let task_id = TaskId::parse("fold-cov#1").unwrap();
     tier.write(
         &Task::new(
-            Envelope::new(RecordKind::Task.schema_version(), RecordKind::Task, at(2026, 5, 5, 9), actor("planner")),
+            Envelope::new(
+                RecordKind::Task.schema_version(),
+                RecordKind::Task,
+                at(2026, 5, 5, 9),
+                actor("planner"),
+            ),
             task_id.clone(),
             "coverage fan-out task",
             TaskStatus::Done,
@@ -472,7 +596,12 @@ fn scope_status_reports_each_projects_own_coverage_for_a_shared_scenario_id() {
     for (project_id, covered) in [("alpha", true), ("beta", false)] {
         write_scenario(&git_root, project_id, SHARED_SCENARIO);
         let natural_key = [project_id.to_string(), SHARED_SCENARIO.to_string()];
-        tier.write_namespaced("porting.coverage", &natural_key, coverage_overlay(project_id, SHARED_SCENARIO, covered)).unwrap();
+        tier.write_namespaced(
+            "porting.coverage",
+            &natural_key,
+            coverage_overlay(project_id, SHARED_SCENARIO, covered),
+        )
+        .unwrap();
     }
 
     let roots = Roots::new(git_root, dir.path().join("learn"));
@@ -485,23 +614,44 @@ fn scope_status_reports_each_projects_own_coverage_for_a_shared_scenario_id() {
     // s45: two rows because two spec roots AUTHOR the scenario, so the
     // driving side supplies the project and `spec_project_id` is no
     // longer needed to name whose coverage a row reports.
-    assert_eq!(scope.rows.len(), 2, "one row per AUTHORING PROJECT for the shared scenario id, got {:?}", scope.rows);
+    assert_eq!(
+        scope.rows.len(),
+        2,
+        "one row per AUTHORING PROJECT for the shared scenario id, got {:?}",
+        scope.rows
+    );
 
     let spec_covered_for = |project_id: &str| {
         scope
             .rows
             .iter()
             .find(|r| r.get("project_id").and_then(|v| v.as_str()) == Some(project_id))
-            .unwrap_or_else(|| panic!("no row reports {project_id}'s own coverage: {:?}", scope.rows))["spec_covered"]
+            .unwrap_or_else(|| {
+                panic!(
+                    "no row reports {project_id}'s own coverage: {:?}",
+                    scope.rows
+                )
+            })["spec_covered"]
             .clone()
     };
-    assert_eq!(spec_covered_for("alpha"), json!(true), "alpha authored covered = true");
-    assert_eq!(spec_covered_for("beta"), json!(false), "beta authored covered = false, and must not read alpha's answer");
+    assert_eq!(
+        spec_covered_for("alpha"),
+        json!(true),
+        "alpha authored covered = true"
+    );
+    assert_eq!(
+        spec_covered_for("beta"),
+        json!(false),
+        "beta authored covered = false, and must not read alpha's answer"
+    );
 
     for row in &scope.rows {
         assert_eq!(row["task_id"], "fold-cov#1");
         assert_eq!(row["scenario_id"], SHARED_SCENARIO);
-        assert_eq!(row["task_status"], "done", "the task side is a single version and must be unaffected by the coverage fan-out");
+        assert_eq!(
+            row["task_status"], "done",
+            "the task side is a single version and must be unaffected by the coverage fan-out"
+        );
     }
 }
 
@@ -527,15 +677,26 @@ fn trust_matrix_breaks_an_equal_at_task_tie_the_same_way_canon_query_does() {
 
     // Generation 1: pre-s37, no `depends_on`.
     tier.write(
-        &Task::new(Envelope::new(1, RecordKind::Task, tied_at, actor("planner")), task_id.clone(), "generation tie task", TaskStatus::Open, None)
-            .with_scenario_refs(vec![scenario_id.clone()]),
+        &Task::new(
+            Envelope::new(1, RecordKind::Task, tied_at, actor("planner")),
+            task_id.clone(),
+            "generation tie task",
+            TaskStatus::Open,
+            None,
+        )
+        .with_scenario_refs(vec![scenario_id.clone()]),
     )
     .unwrap();
     // Generation 2: the current one, carrying the field the bump exists
     // for, at the IDENTICAL `at`.
     tier.write(
         &Task::new(
-            Envelope::new(RecordKind::Task.schema_version(), RecordKind::Task, tied_at, actor("planner")),
+            Envelope::new(
+                RecordKind::Task.schema_version(),
+                RecordKind::Task,
+                tied_at,
+                actor("planner"),
+            ),
             task_id.clone(),
             "generation tie task",
             TaskStatus::Done,
@@ -560,18 +721,32 @@ fn trust_matrix_breaks_an_equal_at_task_tie_the_same_way_canon_query_does() {
         status: String,
     }
     let stored = tier.read(&TierQuery::kind(RecordKind::Task)).unwrap();
-    assert!(stored.violations.is_empty(), "both generations must store cleanly: {:?}", stored.violations);
-    assert_eq!(stored.records.len(), 2, "two generations at one task_id must be two physical objects, got {:?}", stored.records);
+    assert!(
+        stored.violations.is_empty(),
+        "both generations must store cleanly: {:?}",
+        stored.violations
+    );
+    assert_eq!(
+        stored.records.len(),
+        2,
+        "two generations at one task_id must be two physical objects, got {:?}",
+        stored.records
+    );
 
     let candidates: Vec<Candidate> = stored
         .records
         .iter()
         .map(|record| Candidate {
-            key: resolve_partition(RecordKind::Task, &record.0).unwrap().natural_key,
+            key: resolve_partition(RecordKind::Task, &record.0)
+                .unwrap()
+                .natural_key,
             at: raw_record_at(record),
             schema: raw_record_schema(record),
             digest: content_digest(&record.0),
-            status: record.0["status"].as_str().expect("a stored Task always carries a string status").to_string(),
+            status: record.0["status"]
+                .as_str()
+                .expect("a stored Task always carries a string status")
+                .to_string(),
         })
         .collect();
 
@@ -582,9 +757,18 @@ fn trust_matrix_breaks_an_equal_at_task_tie_the_same_way_canon_query_does() {
     // `Task` field flips this ordering, retune the fixture (vary the
     // title) — otherwise the test would still pass while no longer
     // distinguishing the two fold rules.
-    let stale = candidates.iter().find(|c| c.schema == 1).expect("generation 1 is stored");
-    let fresh = candidates.iter().find(|c| c.schema == RecordKind::Task.schema_version()).expect("generation 2 is stored");
-    assert_eq!(stale.at, fresh.at, "the two generations must TIE on `at` — that is the whole scenario");
+    let stale = candidates
+        .iter()
+        .find(|c| c.schema == 1)
+        .expect("generation 1 is stored");
+    let fresh = candidates
+        .iter()
+        .find(|c| c.schema == RecordKind::Task.schema_version())
+        .expect("generation 2 is stored");
+    assert_eq!(
+        stale.at, fresh.at,
+        "the two generations must TIE on `at` — that is the whole scenario"
+    );
     assert!(
         stale.digest < fresh.digest,
         "fixture must arrange the STALE body to sort first ({} < {}), so an `at`-only fold demonstrably keeps the wrong one",
@@ -592,17 +776,31 @@ fn trust_matrix_breaks_an_equal_at_task_tie_the_same_way_canon_query_does() {
         fresh.digest
     );
 
-    let expected_status = fold_latest_by_key(candidates, |c| c.key.clone(), |c| c.at, |c| c.schema, |c| c.digest.as_str())
-        .into_values()
-        .next()
-        .expect("one natural key, one winner")
-        .status;
-    assert_eq!(expected_status, "done", "`fold_latest_by_key` breaks the `at` tie by the greater `schema`, i.e. generation 2");
+    let expected_status = fold_latest_by_key(
+        candidates,
+        |c| c.key.clone(),
+        |c| c.at,
+        |c| c.schema,
+        |c| c.digest.as_str(),
+    )
+    .into_values()
+    .next()
+    .expect("one natural key, one winner")
+    .status;
+    assert_eq!(
+        expected_status, "done",
+        "`fold_latest_by_key` breaks the `at` tie by the greater `schema`, i.e. generation 2"
+    );
 
     let roots = Roots::new(git_root, dir.path().join("learn"));
 
     let trust = marts::fetch_trust_matrix(&roots).unwrap();
-    assert_eq!(trust.rows.len(), 1, "one task must yield exactly one trust-matrix row, got {:?}", trust.rows);
+    assert_eq!(
+        trust.rows.len(),
+        1,
+        "one task must yield exactly one trust-matrix row, got {:?}",
+        trust.rows
+    );
     assert_eq!(
         trust.rows[0]["task_status"], expected_status,
         "`mart_trust_matrix` must pick the version `canon query` picks; ordering by `at` alone picked the superseded generation"
@@ -611,7 +809,12 @@ fn trust_matrix_breaks_an_equal_at_task_tie_the_same_way_canon_query_does() {
     // `int_task_scenario_refs` folds the same key, so the same tie
     // decides which version's declared refs `mart_scope_status` reads.
     let scope = marts::fetch_scope_status(&roots).unwrap();
-    assert_eq!(scope.rows.len(), 1, "one declared pair must yield exactly one row, got {:?}", scope.rows);
+    assert_eq!(
+        scope.rows.len(),
+        1,
+        "one declared pair must yield exactly one row, got {:?}",
+        scope.rows
+    );
     assert_eq!(scope.rows[0]["task_status"], expected_status);
 }
 
@@ -645,7 +848,12 @@ fn scope_status_picks_the_schema_version_canon_query_picks_when_a_rung_overflows
 
     tier.write(
         &Task::new(
-            Envelope::new(RecordKind::Task.schema_version(), RecordKind::Task, at(2026, 5, 5, 9), actor("planner")),
+            Envelope::new(
+                RecordKind::Task.schema_version(),
+                RecordKind::Task,
+                at(2026, 5, 5, 9),
+                actor("planner"),
+            ),
             TaskId::parse("fold-u32#1").unwrap(),
             "u32 rung task",
             TaskStatus::Done,
@@ -661,12 +869,29 @@ fn scope_status_picks_the_schema_version_canon_query_picks_when_a_rung_overflows
     // changed body), tied on `at`, disagreeing about `covered` so the
     // winner is observable, and differing on the ONE rung under test.
     let natural_key = [PROJECT.to_string(), SCENARIO.to_string()];
-    tier.write_namespaced("porting.coverage", &natural_key, coverage_overlay_at_schema(PROJECT, SCENARIO, true, 1)).unwrap();
-    tier.write_namespaced("porting.coverage", &natural_key, coverage_overlay_at_schema(PROJECT, SCENARIO, false, OVERFLOWED_SCHEMA)).unwrap();
+    tier.write_namespaced(
+        "porting.coverage",
+        &natural_key,
+        coverage_overlay_at_schema(PROJECT, SCENARIO, true, 1),
+    )
+    .unwrap();
+    tier.write_namespaced(
+        "porting.coverage",
+        &natural_key,
+        coverage_overlay_at_schema(PROJECT, SCENARIO, false, OVERFLOWED_SCHEMA),
+    )
+    .unwrap();
 
     let (stored, violations) = tier.scan_namespaced_kind("porting.coverage").unwrap();
-    assert!(violations.is_empty(), "an out-of-`u32` `schema` is a legal stored overlay, not a violation: {violations:?}");
-    assert_eq!(stored.len(), 2, "two versions at one overlay key must be two physical objects, got {stored:?}");
+    assert!(
+        violations.is_empty(),
+        "an out-of-`u32` `schema` is a legal stored overlay, not a violation: {violations:?}"
+    );
+    assert_eq!(
+        stored.len(),
+        2,
+        "two versions at one overlay key must be two physical objects, got {stored:?}"
+    );
 
     // Expectation COMPUTED by the Rust fold, never hardcoded — the same
     // posture `trust_matrix_breaks_an_equal_at_task_tie_…` takes, and
@@ -682,12 +907,20 @@ fn scope_status_picks_the_schema_version_canon_query_picks_when_a_rung_overflows
     let candidates: Vec<Candidate> = stored
         .iter()
         .map(|(_, record)| Candidate {
-            key: format!("{}__{}", record.0["project_id"].as_str().unwrap(), record.0["scenario_id"].as_str().unwrap()),
+            key: format!(
+                "{}__{}",
+                record.0["project_id"].as_str().unwrap(),
+                record.0["scenario_id"].as_str().unwrap()
+            ),
             at: raw_record_at(record),
             schema: raw_record_schema(record),
             digest: content_digest(&record.0),
-            raw_schema: record.0["schema"].as_u64().expect("both fixture bodies store `schema` as a JSON integer"),
-            covered: record.0["covered"].as_bool().expect("a coverage overlay always carries a boolean `covered`"),
+            raw_schema: record.0["schema"]
+                .as_u64()
+                .expect("both fixture bodies store `schema` as a JSON integer"),
+            covered: record.0["covered"]
+                .as_bool()
+                .expect("a coverage overlay always carries a boolean `covered`"),
         })
         .collect();
 
@@ -695,24 +928,56 @@ fn scope_status_picks_the_schema_version_canon_query_picks_when_a_rung_overflows
     // coincidence: the two versions tie on `at` (so `schema` decides),
     // they disagree on the answer (so the winner is visible), and the
     // RAW integer out-ranks while the FOLD value ranks last.
-    let overflowed = candidates.iter().find(|c| c.raw_schema == OVERFLOWED_SCHEMA).expect("the overflowed generation is stored");
-    let kept = candidates.iter().find(|c| c.raw_schema == 1).expect("the `schema: 1` generation is stored");
-    assert_eq!(overflowed.at, kept.at, "the two versions must TIE on `at` — `schema` is the rung under test");
-    assert_eq!(overflowed.schema, 0, "`raw_record_schema` floors a value outside `u32` to 0");
+    let overflowed = candidates
+        .iter()
+        .find(|c| c.raw_schema == OVERFLOWED_SCHEMA)
+        .expect("the overflowed generation is stored");
+    let kept = candidates
+        .iter()
+        .find(|c| c.raw_schema == 1)
+        .expect("the `schema: 1` generation is stored");
+    assert_eq!(
+        overflowed.at, kept.at,
+        "the two versions must TIE on `at` — `schema` is the rung under test"
+    );
+    assert_eq!(
+        overflowed.schema, 0,
+        "`raw_record_schema` floors a value outside `u32` to 0"
+    );
     assert_eq!(kept.schema, 1);
-    assert!(overflowed.raw_schema > u64::from(kept.schema), "the RAW integer must out-rank, so a `BIGINT` rung demonstrably picks the other version");
-    assert_ne!(overflowed.covered, kept.covered, "the two versions must disagree, or the winner is unobservable");
+    assert!(
+        overflowed.raw_schema > u64::from(kept.schema),
+        "the RAW integer must out-rank, so a `BIGINT` rung demonstrably picks the other version"
+    );
+    assert_ne!(
+        overflowed.covered, kept.covered,
+        "the two versions must disagree, or the winner is unobservable"
+    );
 
-    let expected_covered = fold_latest_by_key(candidates, |c| c.key.clone(), |c| c.at, |c| c.schema, |c| c.digest.as_str())
-        .into_values()
-        .next()
-        .expect("one overlay key, one winner")
-        .covered;
-    assert!(expected_covered, "`fold_latest_by_key` keeps the `schema: 1` version — its overflowed sibling ranks 0");
+    let expected_covered = fold_latest_by_key(
+        candidates,
+        |c| c.key.clone(),
+        |c| c.at,
+        |c| c.schema,
+        |c| c.digest.as_str(),
+    )
+    .into_values()
+    .next()
+    .expect("one overlay key, one winner")
+    .covered;
+    assert!(
+        expected_covered,
+        "`fold_latest_by_key` keeps the `schema: 1` version — its overflowed sibling ranks 0"
+    );
 
     let roots = Roots::new(git_root, dir.path().join("learn"));
     let scope = marts::fetch_scope_status(&roots).unwrap();
-    assert_eq!(scope.rows.len(), 1, "one declared pair, one covering project, got {:?}", scope.rows);
+    assert_eq!(
+        scope.rows.len(),
+        1,
+        "one declared pair, one covering project, got {:?}",
+        scope.rows
+    );
     assert_eq!(
         scope.rows[0]["spec_covered"],
         json!(expected_covered),
@@ -762,7 +1027,12 @@ impl AtRungCorpus {
 
         tier.write(
             &Task::new(
-                Envelope::new(RecordKind::Task.schema_version(), RecordKind::Task, at(2026, 5, 7, 8), actor("planner")),
+                Envelope::new(
+                    RecordKind::Task.schema_version(),
+                    RecordKind::Task,
+                    at(2026, 5, 7, 8),
+                    actor("planner"),
+                ),
                 TaskId::parse(task_id).unwrap(),
                 "at rung task",
                 TaskStatus::Done,
@@ -776,49 +1046,84 @@ impl AtRungCorpus {
 
         let natural_key = [AT_RUNG_PROJECT.to_string(), scenario.to_string()];
         for (stamp, schema, covered) in versions {
-            tier.write_namespaced("porting.coverage", &natural_key, coverage_overlay_at_stamp(AT_RUNG_PROJECT, scenario, covered, schema, stamp))
-                .unwrap();
+            tier.write_namespaced(
+                "porting.coverage",
+                &natural_key,
+                coverage_overlay_at_stamp(AT_RUNG_PROJECT, scenario, covered, schema, stamp),
+            )
+            .unwrap();
         }
 
         let (stored, violations) = tier.scan_namespaced_kind("porting.coverage").unwrap();
         assert!(violations.is_empty(), "every `at` spelling under test is a LEGAL stored overlay, not a violation: {violations:?}");
-        assert_eq!(stored.len(), 2, "two versions at one overlay key must be two physical objects, got {stored:?}");
+        assert_eq!(
+            stored.len(),
+            2,
+            "two versions at one overlay key must be two physical objects, got {stored:?}"
+        );
 
         let versions = stored
             .iter()
             .map(|(_, record)| AtVersion {
-                key: format!("{}__{}", record.0["project_id"].as_str().unwrap(), record.0["scenario_id"].as_str().unwrap()),
+                key: format!(
+                    "{}__{}",
+                    record.0["project_id"].as_str().unwrap(),
+                    record.0["scenario_id"].as_str().unwrap()
+                ),
                 at: raw_record_at(record),
-                at_text: record.0["at"].as_str().expect("the fixture always stores `at` as a string").to_string(),
+                at_text: record.0["at"]
+                    .as_str()
+                    .expect("the fixture always stores `at` as a string")
+                    .to_string(),
                 schema: raw_record_schema(record),
                 digest: content_digest(&record.0),
-                covered: record.0["covered"].as_bool().expect("a coverage overlay always carries a boolean `covered`"),
+                covered: record.0["covered"]
+                    .as_bool()
+                    .expect("a coverage overlay always carries a boolean `covered`"),
             })
             .collect();
 
-        Self { dir, git_root, versions }
+        Self {
+            dir,
+            git_root,
+            versions,
+        }
     }
 
     fn stamped(&self, at_text: &str) -> &AtVersion {
-        self.versions.iter().find(|v| v.at_text == at_text).unwrap_or_else(|| panic!("no stored version is stamped `{at_text}`"))
+        self.versions
+            .iter()
+            .find(|v| v.at_text == at_text)
+            .unwrap_or_else(|| panic!("no stored version is stamped `{at_text}`"))
     }
 
     /// The winner `canon query` returns, COMPUTED by the Rust fold and
     /// never hardcoded — the posture every other rung test here takes,
     /// and what makes these fail on a divergence in EITHER direction.
     fn rust_winner_covered(&self) -> bool {
-        fold_latest_by_key(self.versions.clone(), |v| v.key.clone(), |v| v.at, |v| v.schema, |v| v.digest.as_str())
-            .into_values()
-            .next()
-            .expect("one overlay key, one winner")
-            .covered
+        fold_latest_by_key(
+            self.versions.clone(),
+            |v| v.key.clone(),
+            |v| v.at,
+            |v| v.schema,
+            |v| v.digest.as_str(),
+        )
+        .into_values()
+        .next()
+        .expect("one overlay key, one winner")
+        .covered
     }
 
     /// The winner `mart_scope_status` reports for that same key.
     fn sql_winner_covered(&self) -> serde_json::Value {
         let roots = Roots::new(self.git_root.clone(), self.dir.path().join("learn"));
         let scope = marts::fetch_scope_status(&roots).unwrap();
-        assert_eq!(scope.rows.len(), 1, "one declared pair, one covering project, got {:?}", scope.rows);
+        assert_eq!(
+            scope.rows.len(),
+            1,
+            "one declared pair, one covering project, got {:?}",
+            scope.rows
+        );
         scope.rows[0]["spec_covered"].clone()
     }
 }
@@ -848,17 +1153,36 @@ fn scope_status_ranks_one_instant_written_in_two_offsets_as_a_tie() {
     // deliberately the one the Rust fold demotes, by carrying the
     // lower `schema`. Without that inversion the two rules would agree
     // by luck and this would prove nothing.
-    let corpus = AtRungCorpus::build("fold-atoff#1", "fold.atoff.01", [(OFFSET_STAMP, 1, false), (ZULU_STAMP, 2, true)]);
+    let corpus = AtRungCorpus::build(
+        "fold-atoff#1",
+        "fold.atoff.01",
+        [(OFFSET_STAMP, 1, false), (ZULU_STAMP, 2, true)],
+    );
 
     let offset = corpus.stamped(OFFSET_STAMP);
     let zulu = corpus.stamped(ZULU_STAMP);
-    assert_eq!(offset.at, zulu.at, "the two stamps must be the SAME instant — that is the whole scenario");
-    assert_ne!(offset.at_text, zulu.at_text, "…written two DIFFERENT ways, or there is no offset to discard");
-    assert!(offset.schema < zulu.schema, "the wall-clock winner must be the fold's LOSER, or the two rules are indistinguishable");
-    assert_ne!(offset.covered, zulu.covered, "the two versions must disagree, or the winner is unobservable");
+    assert_eq!(
+        offset.at, zulu.at,
+        "the two stamps must be the SAME instant — that is the whole scenario"
+    );
+    assert_ne!(
+        offset.at_text, zulu.at_text,
+        "…written two DIFFERENT ways, or there is no offset to discard"
+    );
+    assert!(
+        offset.schema < zulu.schema,
+        "the wall-clock winner must be the fold's LOSER, or the two rules are indistinguishable"
+    );
+    assert_ne!(
+        offset.covered, zulu.covered,
+        "the two versions must disagree, or the winner is unobservable"
+    );
 
     let expected = corpus.rust_winner_covered();
-    assert!(expected, "with `at` tied, `fold_latest_by_key` keeps the greater `schema` — the `Z`-stamped version");
+    assert!(
+        expected,
+        "with `at` tied, `fold_latest_by_key` keeps the greater `schema` — the `Z`-stamped version"
+    );
     assert_eq!(
         corpus.sql_winner_covered(),
         json!(expected),
@@ -895,7 +1219,14 @@ fn scope_status_ranks_a_one_nanosecond_version_bump_as_the_later_version() {
     // Same inversion device as the offset test: the EARLIER version
     // carries the higher `schema`, so a rung that cannot see the
     // nanosecond demonstrably falls through and keeps the wrong one.
-    let corpus = AtRungCorpus::build("fold-atns#1", "fold.atns.01", [(begin_stamp.as_str(), 2, false), (close_stamp.as_str(), 1, true)]);
+    let corpus = AtRungCorpus::build(
+        "fold-atns#1",
+        "fold.atns.01",
+        [
+            (begin_stamp.as_str(), 2, false),
+            (close_stamp.as_str(), 1, true),
+        ],
+    );
 
     let begin = corpus.stamped(&begin_stamp);
     let close = corpus.stamped(&close_stamp);
@@ -909,8 +1240,14 @@ fn scope_status_ranks_a_one_nanosecond_version_bump_as_the_later_version() {
         close.at.timestamp_micros(),
         "…and must be INVISIBLE at microsecond resolution, or the old rung would already have seen it"
     );
-    assert!(begin.schema > close.schema, "the earlier version must out-rank on `schema`, or a tie would keep the right one by luck");
-    assert_ne!(begin.covered, close.covered, "the two versions must disagree, or the winner is unobservable");
+    assert!(
+        begin.schema > close.schema,
+        "the earlier version must out-rank on `schema`, or a tie would keep the right one by luck"
+    );
+    assert_ne!(
+        begin.covered, close.covered,
+        "the two versions must disagree, or the winner is unobservable"
+    );
 
     let expected = corpus.rust_winner_covered();
     assert!(expected, "`fold_latest_by_key` compares nanoseconds, so the CLOSED version wins on `at` before `schema` is consulted");
@@ -941,7 +1278,11 @@ fn scope_status_ranks_a_lowercase_rfc3339_stamp_at_its_real_instant() {
 
     // Equal `schema`, so `at` ALONE decides and no lower rung can
     // rescue a floored stamp.
-    let corpus = AtRungCorpus::build("fold-atlc#1", "fold.atlc.01", [(UPPER_STAMP, 1, false), (LOWER_STAMP, 1, true)]);
+    let corpus = AtRungCorpus::build(
+        "fold-atlc#1",
+        "fold.atlc.01",
+        [(UPPER_STAMP, 1, false), (LOWER_STAMP, 1, true)],
+    );
 
     let upper = corpus.stamped(UPPER_STAMP);
     let lower = corpus.stamped(LOWER_STAMP);
@@ -949,12 +1290,24 @@ fn scope_status_ranks_a_lowercase_rfc3339_stamp_at_its_real_instant() {
         !LOWER_STAMP.contains('T') && !LOWER_STAMP.contains('Z'),
         "the stamp under test must be the lowercase spelling, or nothing about the parse surface is exercised"
     );
-    assert!(lower.at > upper.at, "the lowercase stamp is an hour LATER — `parse_from_rfc3339` reads it at its real instant");
-    assert_eq!(lower.schema, upper.schema, "the `schema` rung must be neutral here, or it could mask a floored `at`");
-    assert_ne!(lower.covered, upper.covered, "the two versions must disagree, or the winner is unobservable");
+    assert!(
+        lower.at > upper.at,
+        "the lowercase stamp is an hour LATER — `parse_from_rfc3339` reads it at its real instant"
+    );
+    assert_eq!(
+        lower.schema, upper.schema,
+        "the `schema` rung must be neutral here, or it could mask a floored `at`"
+    );
+    assert_ne!(
+        lower.covered, upper.covered,
+        "the two versions must disagree, or the winner is unobservable"
+    );
 
     let expected = corpus.rust_winner_covered();
-    assert!(expected, "`fold_latest_by_key` keeps the later instant, however its offset is spelled");
+    assert!(
+        expected,
+        "`fold_latest_by_key` keeps the later instant, however its offset is spelled"
+    );
     assert_eq!(
         corpus.sql_winner_covered(),
         json!(expected),
@@ -968,7 +1321,18 @@ fn scope_status_ranks_a_lowercase_rfc3339_stamp_at_its_real_instant() {
 const TAMPERED_DIGEST: &str = "ffffffff";
 
 fn digest_residual_task(task_id: &TaskId, at: DateTime<Utc>, status: TaskStatus) -> Task {
-    Task::new(Envelope::new(RecordKind::Task.schema_version(), RecordKind::Task, at, actor("planner")), task_id.clone(), "digest residual task", status, None)
+    Task::new(
+        Envelope::new(
+            RecordKind::Task.schema_version(),
+            RecordKind::Task,
+            at,
+            actor("planner"),
+        ),
+        task_id.clone(),
+        "digest residual task",
+        status,
+        None,
+    )
 }
 
 /// Rung 3, `digest`: an EXECUTABLE PIN of the residual
@@ -1007,26 +1371,61 @@ fn the_ledger_folds_a_digest_the_rust_reader_refuses_to_return() {
     // no longer matches its own body.
     let git_task = TaskId::parse("fold-dig-git#1").unwrap();
     let git_tier = GitTier::new(&git_root);
-    let git_done = git_tier.write(&digest_residual_task(&git_task, tied, TaskStatus::Done)).unwrap();
-    let git_open = git_tier.write(&digest_residual_task(&git_task, tied, TaskStatus::Open)).unwrap();
-    assert_ne!(git_done.digest, git_open.digest, "two differing bodies must be two distinct objects");
+    let git_done = git_tier
+        .write(&digest_residual_task(&git_task, tied, TaskStatus::Done))
+        .unwrap();
+    let git_open = git_tier
+        .write(&digest_residual_task(&git_task, tied, TaskStatus::Open))
+        .unwrap();
+    assert_ne!(
+        git_done.digest, git_open.digest,
+        "two differing bodies must be two distinct objects"
+    );
     // The views take the digest from the BODY (R10), so the renamed file
     // folds at its real digest: rename the version whose real digest
     // out-ranks its sibling, so the mart still reports the version the
     // Rust reader refused.
-    let (git_refused, git_refused_status) = if git_open.digest > git_done.digest { (git_open, "open") } else { (git_done, "done") };
-    let git_kept_status = if git_refused_status == "open" { "done" } else { "open" };
+    let (git_refused, git_refused_status) = if git_open.digest > git_done.digest {
+        (git_open, "open")
+    } else {
+        (git_done, "done")
+    };
+    let git_kept_status = if git_refused_status == "open" {
+        "done"
+    } else {
+        "open"
+    };
     std::fs::rename(
         git_root.join(&git_refused.location),
-        git_root.join(git_refused.location.replace(&format!("_{}.json", git_refused.digest), &format!("_{TAMPERED_DIGEST}.json"))),
+        git_root.join(git_refused.location.replace(
+            &format!("_{}.json", git_refused.digest),
+            &format!("_{TAMPERED_DIGEST}.json"),
+        )),
     )
     .unwrap();
 
     let git_read = git_tier.read(&TierQuery::kind(RecordKind::Task)).unwrap();
-    assert_eq!(git_read.records.len(), 1, "the renamed file must be refused, leaving one readable version, got {:?}", git_read.records);
-    assert_eq!(git_read.records[0].0["status"], git_kept_status, "the readable version is the one whose name still matches its body");
-    assert_eq!(git_read.violations.len(), 1, "…and refused LOUDLY: {:?}", git_read.violations);
-    assert!(git_read.violations[0].detail.starts_with("layout:"), "git refuses it through the layout gate, got {:?}", git_read.violations[0]);
+    assert_eq!(
+        git_read.records.len(),
+        1,
+        "the renamed file must be refused, leaving one readable version, got {:?}",
+        git_read.records
+    );
+    assert_eq!(
+        git_read.records[0].0["status"], git_kept_status,
+        "the readable version is the one whose name still matches its body"
+    );
+    assert_eq!(
+        git_read.violations.len(),
+        1,
+        "…and refused LOUDLY: {:?}",
+        git_read.violations
+    );
+    assert!(
+        git_read.violations[0].detail.starts_with("layout:"),
+        "git refuses it through the layout gate, got {:?}",
+        git_read.violations[0]
+    );
 
     // The mart reports the version the Rust reader REFUSED.
     let roots = Roots::new(git_root, dir.path().join("learn"));
@@ -1086,7 +1485,12 @@ fn review_rounds_counts_a_refixed_finding_once_at_its_latest_disposition() {
     tier.write(&raised).unwrap();
     tier.write(
         &Finding::new(
-            Envelope::new(1, RecordKind::Finding, at(2026, 6, 1, 10), actor("reviewer")),
+            Envelope::new(
+                1,
+                RecordKind::Finding,
+                at(2026, 6, 1, 10),
+                actor("reviewer"),
+            ),
             change.clone(),
             1,
             1,
@@ -1126,14 +1530,30 @@ fn review_rounds_counts_a_refixed_finding_once_at_its_latest_disposition() {
     };
 
     let round_1 = row(1);
-    assert_eq!(round_1["findings"], 1, "two versions of ONE finding are one finding, got {round_1:?}");
-    assert_eq!(round_1["disposition_fixed"], 1, "the latest version's disposition is the one reported");
-    assert_eq!(round_1["disposition_open"], 0, "the superseded `open` version must not also be counted");
-    assert_eq!(round_1["introduced_by_unsourced"], 1, "one finding, one unsourced slot — never one per version");
+    assert_eq!(
+        round_1["findings"], 1,
+        "two versions of ONE finding are one finding, got {round_1:?}"
+    );
+    assert_eq!(
+        round_1["disposition_fixed"], 1,
+        "the latest version's disposition is the one reported"
+    );
+    assert_eq!(
+        round_1["disposition_open"], 0,
+        "the superseded `open` version must not also be counted"
+    );
+    assert_eq!(
+        round_1["introduced_by_unsourced"], 1,
+        "one finding, one unsourced slot — never one per version"
+    );
 
     // The edge still resolves: `fix_of_fix` reads the FOLDED winner's
     // `resolution_sha`, which only the latest version carries.
-    assert_eq!(row(2)["fix_of_fix"], 1, "the fix-of-fix join must see the folded winner's resolution_sha");
+    assert_eq!(
+        row(2)["fix_of_fix"],
+        1,
+        "the fix-of-fix join must see the folded winner's resolution_sha"
+    );
 
     // s43 round 5: the fold has to survive the roll-up. `mart_review_
     // totals` reads `mart_review_rounds` and nothing else, so a total
@@ -1141,15 +1561,35 @@ fn review_rounds_counts_a_refixed_finding_once_at_its_latest_disposition() {
     // being the sum of the rows a reader sees — the exact failure a
     // second aggregate over `finding_latest` would have introduced.
     let totals = marts::fetch_review_totals(&roots).unwrap();
-    assert_eq!(totals.rows.len(), 1, "one change, one totals row: {:?}", totals.rows);
+    assert_eq!(
+        totals.rows.len(),
+        1,
+        "one change, one totals row: {:?}",
+        totals.rows
+    );
     let total = &totals.rows[0];
-    assert_eq!(total["rounds_recorded"], 2, "two rounds recorded a finding; the three WRITES are not three rounds");
-    assert_eq!(total["findings"], 2, "two findings across two rounds — never three, which is the version count");
+    assert_eq!(
+        total["rounds_recorded"], 2,
+        "two rounds recorded a finding; the three WRITES are not three rounds"
+    );
+    assert_eq!(
+        total["findings"], 2,
+        "two findings across two rounds — never three, which is the version count"
+    );
     // Round 2's live finding is the only open one. The superseded
     // round-1 `open` version would make this 2 — that is the number
     // the fold is keeping out of the total.
-    assert_eq!(total["disposition_open"], 1, "the superseded `open` version must not reach the total either");
+    assert_eq!(
+        total["disposition_open"], 1,
+        "the superseded `open` version must not reach the total either"
+    );
     assert_eq!(total["disposition_fixed"], 1);
-    assert_eq!(total["fix_of_fix"], 1, "the derived edge must reach the per-change total exactly once");
-    assert_eq!(total["introduced_by_unsourced"], 1, "one unsourced finding, folded once, counted once");
+    assert_eq!(
+        total["fix_of_fix"], 1,
+        "the derived edge must reach the per-change total exactly once"
+    );
+    assert_eq!(
+        total["introduced_by_unsourced"], 1,
+        "one unsourced finding, folded once, counted once"
+    );
 }

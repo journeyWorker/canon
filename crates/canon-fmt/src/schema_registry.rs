@@ -79,7 +79,10 @@ pub fn check(kind_str: &str, value: &serde_json::Value) -> Option<SchemaCheck> {
     let Some(validator) = REGISTRY.get(kind_str) else {
         return Some(SchemaCheck::NoRegisteredSchema);
     };
-    let errors: Vec<String> = validator.iter_errors(value).map(|e| format_violation(kind_str, &e)).collect();
+    let errors: Vec<String> = validator
+        .iter_errors(value)
+        .map(|e| format_violation(kind_str, &e))
+        .collect();
     if errors.is_empty() {
         None
     } else {
@@ -97,11 +100,19 @@ pub fn check(kind_str: &str, value: &serde_json::Value) -> Option<SchemaCheck> {
 /// empty option set.
 fn format_violation(kind_str: &str, error: &jsonschema::ValidationError<'_>) -> String {
     if let ValidationErrorKind::Enum { options } = error.kind() {
-        if let (Some(field), Some(members)) = (last_path_segment(error.instance_path().as_str()), options.as_array()) {
+        if let (Some(field), Some(members)) = (
+            last_path_segment(error.instance_path().as_str()),
+            options.as_array(),
+        ) {
             if !members.is_empty() {
-                let render = |m: &serde_json::Value| m.as_str().map_or_else(|| m.to_string(), str::to_string);
+                let render = |m: &serde_json::Value| {
+                    m.as_str().map_or_else(|| m.to_string(), str::to_string)
+                };
                 let rendered = members.iter().map(render).collect::<Vec<_>>().join(", ");
-                let got = error.instance().as_str().map_or_else(|| error.instance().to_string(), str::to_string);
+                let got = error
+                    .instance()
+                    .as_str()
+                    .map_or_else(|| error.instance().to_string(), str::to_string);
                 return format!("`{got}` is not a valid value for `{field}` of `{kind_str}` (expected one of: {rendered})");
             }
         }
@@ -112,7 +123,9 @@ fn format_violation(kind_str: &str, error: &jsonschema::ValidationError<'_>) -> 
 /// The last non-empty `/`-delimited segment of a JSON pointer instance
 /// path (e.g. `/kind` -> `kind`) — the violated field's name.
 fn last_path_segment(path: &str) -> Option<String> {
-    path.rsplit('/').find(|segment| !segment.is_empty()).map(str::to_string)
+    path.rsplit('/')
+        .find(|segment| !segment.is_empty())
+        .map(str::to_string)
 }
 
 #[cfg(test)]
@@ -122,7 +135,11 @@ mod tests {
     #[test]
     fn registry_covers_every_family_kind_wire_string() {
         for kind in canon_model::family::FamilyKind::ALL {
-            assert!(REGISTRY.contains_key(kind.as_str()), "no registered schema validator for `{}`", kind.as_str());
+            assert!(
+                REGISTRY.contains_key(kind.as_str()),
+                "no registered schema validator for `{}`",
+                kind.as_str()
+            );
         }
     }
 
@@ -183,7 +200,9 @@ mod tests {
         });
         match check("run", &value) {
             Some(SchemaCheck::Violations(errors)) => assert!(!errors.is_empty()),
-            other => panic!("expected schema Violations for wrong-type scenario_ids, got {other:?}"),
+            other => {
+                panic!("expected schema Violations for wrong-type scenario_ids, got {other:?}")
+            }
         }
     }
 
@@ -206,7 +225,9 @@ mod tests {
         });
         match check("run", &value) {
             Some(SchemaCheck::Violations(errors)) => assert!(!errors.is_empty()),
-            other => panic!("expected schema Violations for an out-of-domain `kind`, got {other:?}"),
+            other => {
+                panic!("expected schema Violations for an out-of-domain `kind`, got {other:?}")
+            }
         }
     }
 
@@ -230,7 +251,10 @@ mod tests {
 
         let before = severity_validator(&["low", "high"]);
         let before_value = serde_json::json!({"severity": "medium"});
-        let before_error = before.iter_errors(&before_value).next().expect("`medium` is outside the two-member domain");
+        let before_error = before
+            .iter_errors(&before_value)
+            .next()
+            .expect("`medium` is outside the two-member domain");
         assert_eq!(
             format_violation("synthetic", &before_error),
             "`medium` is not a valid value for `severity` of `synthetic` (expected one of: low, high)"
@@ -239,7 +263,10 @@ mod tests {
         // `medium` now conforms after the edit — pick a value still outside the (now three-member) domain.
         let after = severity_validator(&["low", "medium", "high"]);
         let after_value = serde_json::json!({"severity": "critical"});
-        let after_error = after.iter_errors(&after_value).next().expect("`critical` is outside the three-member domain");
+        let after_error = after
+            .iter_errors(&after_value)
+            .next()
+            .expect("`critical` is outside the three-member domain");
         assert_eq!(
             format_violation("synthetic", &after_error),
             "`critical` is not a valid value for `severity` of `synthetic` (expected one of: low, medium, high)"

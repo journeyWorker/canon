@@ -56,10 +56,13 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use canon_model::ids::TotalOrder;
-use canon_model::{paths, Actor, BindingSnapshot, Divergence, DivergenceFields, DivergenceStatus, Envelope, FoldedState, ProjectId, RecordKind, RoleId, ScenarioId, Sha, fold_to_current_state};
+use canon_model::{
+    fold_to_current_state, paths, Actor, BindingSnapshot, Divergence, DivergenceFields,
+    DivergenceStatus, Envelope, FoldedState, ProjectId, RecordKind, RoleId, ScenarioId, Sha,
+};
 use chrono::{DateTime, Utc};
 
-use crate::inventory::{RootSyncOutcome, SyncCtx, run_sync_with_ctx};
+use crate::inventory::{run_sync_with_ctx, RootSyncOutcome, SyncCtx};
 
 /// A scratch directory for one selftest fixture, deleted best-effort on
 /// drop — module doc's "no `tempfile` dependency" discipline, ported
@@ -71,7 +74,10 @@ impl ScratchDir {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("canon-cli-inventory-selftest-{label}-{}-{n}", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "canon-cli-inventory-selftest-{label}-{}-{n}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&path).expect("create canon-cli inventory selftest scratch dir");
         Self(path)
     }
@@ -89,7 +95,8 @@ impl Drop for ScratchDir {
 
 fn write(dir: &Path, rel: &str, content: &str) {
     let path = dir.join(rel);
-    std::fs::create_dir_all(path.parent().expect("fixture file path has a parent dir")).expect("create fixture corpus dir");
+    std::fs::create_dir_all(path.parent().expect("fixture file path has a parent dir"))
+        .expect("create fixture corpus dir");
     std::fs::write(path, content).expect("write fixture corpus file");
 }
 
@@ -105,7 +112,11 @@ fn provenance_comment() -> String {
 fn write_clean_feature(spec_root: &Path, area: &str, surface: &str, nn: &str, title: &str) {
     let prov = provenance_comment();
     let text = format!("Feature: {area} {surface}\n{prov}\n\n  @{area}.{surface}.{nn}\n  Scenario: {title}\n{prov}\n    Given a precondition\n");
-    write(spec_root, &format!("kind=feature/area={area}/{surface}.feature"), &text);
+    write(
+        spec_root,
+        &format!("kind=feature/area={area}/{surface}.feature"),
+        &text,
+    );
 }
 
 // ── the three sync fixture corpus builders (spec Req 1) ──
@@ -113,7 +124,13 @@ fn write_clean_feature(spec_root: &Path, area: &str, surface: &str, nn: &str, ti
 /// A clean root: one well-formed scenario, zero violations, exactly one
 /// `Scenario` record materialized.
 fn build_clean_root(dir: &Path) {
-    write_clean_feature(&dir.join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay");
+    write_clean_feature(
+        &dir.join(paths::SPECS_DIR),
+        "world",
+        "hotdeal",
+        "01",
+        "Opening the hotdeal overlay",
+    );
 }
 
 /// An S11-violation root: both headers lack a provenance comment —
@@ -157,8 +174,13 @@ fn run_root(build: fn(&Path)) -> RootSyncOutcome {
     let scratch = ScratchDir::new("inventory");
     build(scratch.path());
     let ctx = SyncCtx::from_fixture(scratch.path());
-    let outcome = run_sync_with_ctx(&ctx, None).expect("selftest fixture must sync without a config error");
-    outcome.roots.into_iter().next().expect("SyncCtx::from_fixture always resolves exactly one default root")
+    let outcome =
+        run_sync_with_ctx(&ctx, None).expect("selftest fixture must sync without a config error");
+    outcome
+        .roots
+        .into_iter()
+        .next()
+        .expect("SyncCtx::from_fixture always resolves exactly one default root")
 }
 
 /// Reduce a [`RootSyncOutcome`] to its `(tag, subject)` violation set —
@@ -172,7 +194,10 @@ fn run_root(build: fn(&Path)) -> RootSyncOutcome {
 fn outcome_pairs(outcome: &RootSyncOutcome) -> BTreeSet<(String, String)> {
     let mut set = BTreeSet::new();
     for v in &outcome.violations {
-        set.insert((format!("fmt:{}", v.class.as_str()), v.path.display().to_string()));
+        set.insert((
+            format!("fmt:{}", v.class.as_str()),
+            v.path.display().to_string(),
+        ));
     }
     for e in &outcome.sync_errors {
         set.insert(("sync:duplicate-scenario".to_string(), e.clone()));
@@ -204,7 +229,8 @@ fn frozen_scenario_id() -> ScenarioId {
 }
 
 fn rfc3339(s: &str) -> DateTime<Utc> {
-    s.parse::<DateTime<Utc>>().expect("literal RFC-3339 timestamp")
+    s.parse::<DateTime<Utc>>()
+        .expect("literal RFC-3339 timestamp")
 }
 
 /// The two REAL `Divergence` records `divergence-log.md` §3.3 audits
@@ -212,13 +238,48 @@ fn rfc3339(s: &str) -> DateTime<Utc> {
 /// round-3 fresh campaign (higher `run_seq`, must win).
 fn frozen_incident_divergences() -> Vec<Divergence> {
     vec![
-        Divergence::new(DivergenceFields { envelope: Envelope::new(1, RecordKind::Divergence, rfc3339("2026-07-07T12:00:00Z"), Actor::new("backfill-w1-retro", RoleId::parse("reviewer").expect("valid RoleId"))), project_id: frozen_project_id(), scenario_id: frozen_scenario_id(), sha: Sha::parse("87c1fc578467437918410502e9be5ea71cae315e").expect("valid Sha"), status: DivergenceStatus::Open, run_seq: TotalOrder::new(1), round: 8, reviewer: "backfill-w1-retro".into(), detail: "round-8 backfill of an earlier campaign (frozen incident, divergence-log.md §3.3)".into() }),
-        Divergence::new(DivergenceFields { envelope: Envelope::new(
+        Divergence::new(DivergenceFields {
+            envelope: Envelope::new(
+                1,
+                RecordKind::Divergence,
+                rfc3339("2026-07-07T12:00:00Z"),
+                Actor::new(
+                    "backfill-w1-retro",
+                    RoleId::parse("reviewer").expect("valid RoleId"),
+                ),
+            ),
+            project_id: frozen_project_id(),
+            scenario_id: frozen_scenario_id(),
+            sha: Sha::parse("87c1fc578467437918410502e9be5ea71cae315e").expect("valid Sha"),
+            status: DivergenceStatus::Open,
+            run_seq: TotalOrder::new(1),
+            round: 8,
+            reviewer: "backfill-w1-retro".into(),
+            detail:
+                "round-8 backfill of an earlier campaign (frozen incident, divergence-log.md §3.3)"
+                    .into(),
+        }),
+        Divergence::new(DivergenceFields {
+            envelope: Envelope::new(
                 1,
                 RecordKind::Divergence,
                 rfc3339("2026-07-08T20:05:49Z"),
-                Actor::new("code-reviewer-world-firstbuy-hotdeal", RoleId::parse("reviewer").expect("valid RoleId")),
-            ), project_id: frozen_project_id(), scenario_id: frozen_scenario_id(), sha: Sha::parse("8c81f9e13e9bda0a6a5ee29ba1b6b5137e7bf552").expect("valid Sha"), status: DivergenceStatus::Resolved, run_seq: TotalOrder::new(3), round: 3, reviewer: "code-reviewer-world-firstbuy-hotdeal".into(), detail: "round-3 fresh review campaign, run_seq 3 (frozen incident, divergence-log.md §3.3)".into() }),
+                Actor::new(
+                    "code-reviewer-world-firstbuy-hotdeal",
+                    RoleId::parse("reviewer").expect("valid RoleId"),
+                ),
+            ),
+            project_id: frozen_project_id(),
+            scenario_id: frozen_scenario_id(),
+            sha: Sha::parse("8c81f9e13e9bda0a6a5ee29ba1b6b5137e7bf552").expect("valid Sha"),
+            status: DivergenceStatus::Resolved,
+            run_seq: TotalOrder::new(3),
+            round: 3,
+            reviewer: "code-reviewer-world-firstbuy-hotdeal".into(),
+            detail:
+                "round-3 fresh review campaign, run_seq 3 (frozen incident, divergence-log.md §3.3)"
+                    .into(),
+        }),
     ]
 }
 
@@ -245,12 +306,24 @@ fn run_frozen_incident() -> BTreeSet<(String, String)> {
     let mut pairs = BTreeSet::new();
 
     let folded = fold_to_current_state(&records, &std::collections::BTreeMap::new(), Utc::now());
-    pairs.insert((format!("fold:{}", frozen_scenario_id().as_str()), folded_state_tag(folded.get(&key)).to_string()));
+    pairs.insert((
+        format!("fold:{}", frozen_scenario_id().as_str()),
+        folded_state_tag(folded.get(&key)).to_string(),
+    ));
 
     let mut live = std::collections::BTreeMap::new();
-    live.insert(key.clone(), BindingSnapshot { app_sha: Sha::parse("0".repeat(40)).expect("valid Sha"), reserved_digest: None });
+    live.insert(
+        key.clone(),
+        BindingSnapshot {
+            app_sha: Sha::parse("0".repeat(40)).expect("valid Sha"),
+            reserved_digest: None,
+        },
+    );
     let folded_stale = fold_to_current_state(&records, &live, Utc::now());
-    pairs.insert((format!("fold-live:{}", frozen_scenario_id().as_str()), folded_state_tag(folded_stale.get(&key)).to_string()));
+    pairs.insert((
+        format!("fold-live:{}", frozen_scenario_id().as_str()),
+        folded_state_tag(folded_stale.get(&key)).to_string(),
+    ));
 
     pairs
 }
@@ -269,10 +342,30 @@ struct Fixture {
 
 fn fixtures() -> Vec<Fixture> {
     vec![
-        Fixture { name: "clean-root", run: run_clean_root, expected: include_str!("../fixtures/inventory/clean-root/expected_violations.txt") },
-        Fixture { name: "missing-provenance", run: run_missing_provenance, expected: include_str!("../fixtures/inventory/missing-provenance/expected_violations.txt") },
-        Fixture { name: "duplicate-scenario", run: run_duplicate_scenario, expected: include_str!("../fixtures/inventory/duplicate-scenario/expected_violations.txt") },
-        Fixture { name: "frozen-incident", run: run_frozen_incident, expected: include_str!("../fixtures/inventory/frozen-incident/expected_state.txt") },
+        Fixture {
+            name: "clean-root",
+            run: run_clean_root,
+            expected: include_str!("../fixtures/inventory/clean-root/expected_violations.txt"),
+        },
+        Fixture {
+            name: "missing-provenance",
+            run: run_missing_provenance,
+            expected: include_str!(
+                "../fixtures/inventory/missing-provenance/expected_violations.txt"
+            ),
+        },
+        Fixture {
+            name: "duplicate-scenario",
+            run: run_duplicate_scenario,
+            expected: include_str!(
+                "../fixtures/inventory/duplicate-scenario/expected_violations.txt"
+            ),
+        },
+        Fixture {
+            name: "frozen-incident",
+            run: run_frozen_incident,
+            expected: include_str!("../fixtures/inventory/frozen-incident/expected_state.txt"),
+        },
     ]
 }
 
@@ -286,8 +379,14 @@ fn fixtures() -> Vec<Fixture> {
 /// oracle is a dirty outcome on its own" rule).
 fn parse_expected(text: &str) -> Result<BTreeSet<(String, String)>, String> {
     let mut set = BTreeSet::new();
-    for line in text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
-        let (tag, subject) = line.split_once(' ').ok_or_else(|| format!("malformed EXPECTED line (expected `<tag> <subject>`): {line:?}"))?;
+    for line in text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    {
+        let (tag, subject) = line.split_once(' ').ok_or_else(|| {
+            format!("malformed EXPECTED line (expected `<tag> <subject>`): {line:?}")
+        })?;
         set.insert((tag.to_string(), subject.trim().to_string()));
     }
     Ok(set)
@@ -352,9 +451,19 @@ pub fn run() -> SelftestReport {
                 Ok(expected) => {
                     let missing = expected.difference(&actual).cloned().collect();
                     let extra = actual.difference(&expected).cloned().collect();
-                    FixtureOutcome { name: fixture.name, missing, extra, expected_parse_error: None }
+                    FixtureOutcome {
+                        name: fixture.name,
+                        missing,
+                        extra,
+                        expected_parse_error: None,
+                    }
                 }
-                Err(err) => FixtureOutcome { name: fixture.name, missing: BTreeSet::new(), extra: BTreeSet::new(), expected_parse_error: Some(err) },
+                Err(err) => FixtureOutcome {
+                    name: fixture.name,
+                    missing: BTreeSet::new(),
+                    extra: BTreeSet::new(),
+                    expected_parse_error: Some(err),
+                },
             }
         })
         .collect();
@@ -397,7 +506,11 @@ pub fn selftest() -> Result<usize, Vec<String>> {
         }
     }
 
-    if failures.is_empty() { Ok(passed) } else { Err(failures) }
+    if failures.is_empty() {
+        Ok(passed)
+    } else {
+        Err(failures)
+    }
 }
 
 #[cfg(test)]
@@ -408,7 +521,10 @@ mod tests {
     fn spec_ledger_selftest_is_clean_against_its_own_fixtures() {
         match selftest() {
             Ok(passed) => assert_eq!(passed, 5, "4 fixtures + 1 materialized-count check"),
-            Err(failures) => panic!("spec-ledger-selftest fixtures are failing:\n{}", failures.join("\n")),
+            Err(failures) => panic!(
+                "spec-ledger-selftest fixtures are failing:\n{}",
+                failures.join("\n")
+            ),
         }
     }
 
@@ -427,12 +543,21 @@ mod tests {
     #[test]
     fn a_malformed_extra_expected_line_fails_the_fixture_instead_of_silently_matching() {
         let clean_text = include_str!("../fixtures/inventory/clean-root/expected_violations.txt");
-        let clean_expected = parse_expected(clean_text).expect("the shipped EXPECTED file is well-formed");
-        assert_eq!(clean_expected, run_clean_root(), "precondition: the real fixture's EXPECTED set matches actual exactly");
+        let clean_expected =
+            parse_expected(clean_text).expect("the shipped EXPECTED file is well-formed");
+        assert_eq!(
+            clean_expected,
+            run_clean_root(),
+            "precondition: the real fixture's EXPECTED set matches actual exactly"
+        );
 
         let dirty_text = format!("{clean_text}\nnomarker\n");
-        let err = parse_expected(&dirty_text).expect_err("a spaceless line must be rejected, never silently dropped");
-        assert!(err.contains("nomarker"), "the error must name the offending line: {err}");
+        let err = parse_expected(&dirty_text)
+            .expect_err("a spaceless line must be rejected, never silently dropped");
+        assert!(
+            err.contains("nomarker"),
+            "the error must name the offending line: {err}"
+        );
     }
 
     /// spec Req 1's own two scenarios, directly: a fixture whose actual
@@ -442,10 +567,14 @@ mod tests {
     #[test]
     fn a_missing_or_extra_entry_is_reported_two_sided() {
         let actual = run_missing_provenance();
-        let too_narrow = parse_expected("fmt:missing-provenance some/other/path.feature\n").unwrap();
+        let too_narrow =
+            parse_expected("fmt:missing-provenance some/other/path.feature\n").unwrap();
         let missing: BTreeSet<_> = too_narrow.difference(&actual).cloned().collect();
         let extra: BTreeSet<_> = actual.difference(&too_narrow).cloned().collect();
-        assert!(!missing.is_empty(), "the real subject must be reported missing against a wrong-subject oracle");
+        assert!(
+            !missing.is_empty(),
+            "the real subject must be reported missing against a wrong-subject oracle"
+        );
         assert!(!extra.is_empty(), "the real subject must ALSO be reported extra — over-triggering is never silently accepted");
     }
 
@@ -461,24 +590,49 @@ mod tests {
     fn a_round_primary_ordering_regression_would_flip_the_frozen_incident_winner() {
         let records = frozen_incident_divergences();
 
-        let run_seq_primary_winner = records.iter().max_by_key(|d| (d.run_seq, d.round)).expect("non-empty fixture");
-        let round_primary_winner = records.iter().max_by_key(|d| (d.round, d.run_seq)).expect("non-empty fixture");
+        let run_seq_primary_winner = records
+            .iter()
+            .max_by_key(|d| (d.run_seq, d.round))
+            .expect("non-empty fixture");
+        let round_primary_winner = records
+            .iter()
+            .max_by_key(|d| (d.round, d.run_seq))
+            .expect("non-empty fixture");
         assert_ne!(
             run_seq_primary_winner.status, round_primary_winner.status,
             "the frozen incident must pick different winners under run_seq-primary vs round-primary ordering, or a regression to the latter could never be caught"
         );
-        assert_eq!(run_seq_primary_winner.status, DivergenceStatus::Resolved, "run_seq 3 (round 3, the fresh campaign) must win");
-        assert_eq!(round_primary_winner.status, DivergenceStatus::Open, "a round-primary bug would resurrect round 8's stale open backfill");
+        assert_eq!(
+            run_seq_primary_winner.status,
+            DivergenceStatus::Resolved,
+            "run_seq 3 (round 3, the fresh campaign) must win"
+        );
+        assert_eq!(
+            round_primary_winner.status,
+            DivergenceStatus::Open,
+            "a round-primary bug would resurrect round 8's stale open backfill"
+        );
 
         let key = (frozen_project_id(), frozen_scenario_id());
-        let folded = fold_to_current_state(&records, &std::collections::BTreeMap::new(), Utc::now());
-        assert_eq!(folded.get(&key), Some(&FoldedState::Resolved), "the REAL fold_to_current_state must agree with run_seq-primary, never round-primary");
+        let folded =
+            fold_to_current_state(&records, &std::collections::BTreeMap::new(), Utc::now());
+        assert_eq!(
+            folded.get(&key),
+            Some(&FoldedState::Resolved),
+            "the REAL fold_to_current_state must agree with run_seq-primary, never round-primary"
+        );
     }
 
     #[test]
     fn frozen_incident_resolved_invalid_branch_fires_on_a_stale_live_binding() {
         let actual = run_frozen_incident();
-        assert!(actual.contains(&(format!("fold:{}", frozen_scenario_id().as_str()), "resolved".to_string())));
-        assert!(actual.contains(&(format!("fold-live:{}", frozen_scenario_id().as_str()), "resolved-invalid".to_string())));
+        assert!(actual.contains(&(
+            format!("fold:{}", frozen_scenario_id().as_str()),
+            "resolved".to_string()
+        )));
+        assert!(actual.contains(&(
+            format!("fold-live:{}", frozen_scenario_id().as_str()),
+            "resolved-invalid".to_string()
+        )));
     }
 }

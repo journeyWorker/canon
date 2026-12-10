@@ -57,15 +57,19 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use canon_model::records::Scenario;
-use canon_model::{Actor, Envelope, ProjectId, RawRecord, RecordKind, RoleId, ScenarioId, SpecDigest};
+use canon_model::{
+    Actor, Envelope, ProjectId, RawRecord, RecordKind, RoleId, ScenarioId, SpecDigest,
+};
 use canon_store::git_tier::GitTier;
 use chrono::{DateTime, Utc};
 use serde_json::json;
 
-use crate::diagnostic::{Diagnostic, E_PLUGIN_BODY_MISSING, E_PLUGIN_BODY_TYPE, E_PLUGIN_BODY_UNDECLARED};
+use crate::diagnostic::{
+    Diagnostic, E_PLUGIN_BODY_MISSING, E_PLUGIN_BODY_TYPE, E_PLUGIN_BODY_UNDECLARED,
+};
 use crate::manifest::snapshot::OverlayDecl;
-use crate::overlay::{OverlayEnvelope, OverlayWriteError, compose_overlay_body, write_overlay};
-use crate::project::{ProjectedOverlay, project_overlay};
+use crate::overlay::{compose_overlay_body, write_overlay, OverlayEnvelope, OverlayWriteError};
+use crate::project::{project_overlay, ProjectedOverlay};
 use crate::resolve_plugin_snapshot::resolve_plugin_snapshot;
 
 const PLUGIN_ID: &str = "selftest-coverage";
@@ -83,10 +87,16 @@ struct ScratchDir(PathBuf);
 impl ScratchDir {
     fn new() -> Result<Self, String> {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
         let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("canon-plugin-selftest-{}-{nanos}-{unique}", std::process::id()));
-        std::fs::create_dir_all(&path).map_err(|e| format!("create scratch dir {}: {e}", path.display()))?;
+        let path = std::env::temp_dir().join(format!(
+            "canon-plugin-selftest-{}-{nanos}-{unique}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&path)
+            .map_err(|e| format!("create scratch dir {}: {e}", path.display()))?;
         Ok(Self(path))
     }
 
@@ -104,13 +114,17 @@ impl Drop for ScratchDir {
 fn write_file(root: &Path, rel: &str, contents: &str) -> Result<(), String> {
     let path = root.join(rel);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("create dir {}: {e}", parent.display()))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("create dir {}: {e}", parent.display()))?;
     }
     std::fs::write(&path, contents).map_err(|e| format!("write {}: {e}", path.display()))
 }
 
 fn actor() -> Actor {
-    Actor::new("canon-plugin-selftest", RoleId::parse("implementer").expect("literal RoleId"))
+    Actor::new(
+        "canon-plugin-selftest",
+        RoleId::parse("implementer").expect("literal RoleId"),
+    )
 }
 
 fn at(offset_secs: i64) -> DateTime<Utc> {
@@ -234,43 +248,84 @@ struct FixtureRun {
 
 fn run_fixture() -> Result<FixtureRun, String> {
     let scratch = ScratchDir::new()?;
-    write_file(scratch.path(), &format!("{}/{PLUGIN_ID}/plugin.yaml", canon_model::paths::PLUGINS_DIR), PLUGIN_MANIFEST_YAML)?;
+    write_file(
+        scratch.path(),
+        &format!(
+            "{}/{PLUGIN_ID}/plugin.yaml",
+            canon_model::paths::PLUGINS_DIR
+        ),
+        PLUGIN_MANIFEST_YAML,
+    )?;
 
     let (snapshot, resolution_diags) = resolve_plugin_snapshot(scratch.path());
-    let decl = snapshot.overlay(OVERLAY_IDENTITY).cloned().ok_or_else(|| format!("resolved snapshot is missing the `{OVERLAY_IDENTITY}` overlay declaration"))?;
+    let decl = snapshot.overlay(OVERLAY_IDENTITY).cloned().ok_or_else(|| {
+        format!("resolved snapshot is missing the `{OVERLAY_IDENTITY}` overlay declaration")
+    })?;
 
     // Mirrors production's own `<repo>/.canon/ledger` default
     // (`GateCtx::from_repo`) -- nested under the SAME scratch root as
     // `.canon/plugins/`, so this fixture's layout matches a real repo's.
     let tier = GitTier::new(scratch.path().join(canon_model::paths::LEDGER_DIR));
 
-    let covered_receipt =
-        write_overlay(&tier, &decl, well_formed_body("world.selftest.01", true, &["world.selftest.01"])).map_err(|e| format!("write covered overlay: {e}"))?;
-    let uncovered_receipt =
-        write_overlay(&tier, &decl, well_formed_body("world.selftest.02", false, &[])).map_err(|e| format!("write uncovered overlay: {e}"))?;
+    let covered_receipt = write_overlay(
+        &tier,
+        &decl,
+        well_formed_body("world.selftest.01", true, &["world.selftest.01"]),
+    )
+    .map_err(|e| format!("write covered overlay: {e}"))?;
+    let uncovered_receipt = write_overlay(
+        &tier,
+        &decl,
+        well_formed_body("world.selftest.02", false, &[]),
+    )
+    .map_err(|e| format!("write uncovered overlay: {e}"))?;
 
     let mut malformed_validate_diags = Vec::new();
     for (label, body) in [
-        ("missing-field", body_missing_declared_field("world.selftest.90")),
-        ("undeclared-field", body_with_undeclared_field("world.selftest.91")),
+        (
+            "missing-field",
+            body_missing_declared_field("world.selftest.90"),
+        ),
+        (
+            "undeclared-field",
+            body_with_undeclared_field("world.selftest.91"),
+        ),
         ("wrong-type", body_with_wrong_type("world.selftest.92")),
     ] {
         match write_overlay(&tier, &decl, body) {
-            Ok(receipt) => return Err(format!("{label} body must be rejected before write, but wrote {}", receipt.location)),
+            Ok(receipt) => {
+                return Err(format!(
+                    "{label} body must be rejected before write, but wrote {}",
+                    receipt.location
+                ))
+            }
             Err(OverlayWriteError::Validation(diags)) => malformed_validate_diags.extend(diags),
-            Err(other) => return Err(format!("{label} body: unexpected write_overlay error: {other}")),
+            Err(other) => {
+                return Err(format!(
+                    "{label} body: unexpected write_overlay error: {other}"
+                ))
+            }
         }
     }
 
-    let (pre_records, pre_violations) = tier.scan_namespaced_kind(OVERLAY_IDENTITY).map_err(|e| format!("scan after malformed-write attempts: {e}"))?;
+    let (pre_records, pre_violations) = tier
+        .scan_namespaced_kind(OVERLAY_IDENTITY)
+        .map_err(|e| format!("scan after malformed-write attempts: {e}"))?;
 
     // Inject a schema-drifted record DIRECTLY (bypassing write_overlay's
     // own validation) -- design.md R7's scenario: a record already on
     // disk that no longer matches the CURRENT manifest.
     let malformed_on_disk = body_missing_covered_only("world.selftest.03");
-    tier.write_namespaced(OVERLAY_IDENTITY, &["root".to_string(), "world.selftest.03".to_string()], malformed_on_disk).map_err(|e| format!("inject schema-drifted on-disk record: {e}"))?;
+    tier.write_namespaced(
+        OVERLAY_IDENTITY,
+        &["root".to_string(), "world.selftest.03".to_string()],
+        malformed_on_disk,
+    )
+    .map_err(|e| format!("inject schema-drifted on-disk record: {e}"))?;
 
-    let (post_records, post_violations) = tier.scan_namespaced_kind(OVERLAY_IDENTITY).map_err(|e| format!("scan after injecting schema-drifted record: {e}"))?;
+    let (post_records, post_violations) = tier
+        .scan_namespaced_kind(OVERLAY_IDENTITY)
+        .map_err(|e| format!("scan after injecting schema-drifted record: {e}"))?;
 
     let core = vec![
         scenario("world.selftest.01"), // covered
@@ -298,7 +353,10 @@ fn run_fixture() -> Result<FixtureRun, String> {
 
 fn check_resolution(run: &FixtureRun) -> Result<(), String> {
     if !run.resolution_diags.is_empty() {
-        return Err(format!("expected zero diagnostics resolving a well-formed manifest, got {:?}", run.resolution_diags));
+        return Err(format!(
+            "expected zero diagnostics resolving a well-formed manifest, got {:?}",
+            run.resolution_diags
+        ));
     }
     Ok(())
 }
@@ -306,18 +364,35 @@ fn check_resolution(run: &FixtureRun) -> Result<(), String> {
 fn check_overlay_shape(run: &FixtureRun) -> Result<(), String> {
     let decl = &run.decl;
     let join_key_ok = decl.join_key == [String::from("project_id"), String::from("scenario_id")];
-    if decl.identity != OVERLAY_IDENTITY || decl.namespace != NAMESPACE || decl.core_kind != "scenario" || !join_key_ok || decl.fields.len() != 2 {
+    if decl.identity != OVERLAY_IDENTITY
+        || decl.namespace != NAMESPACE
+        || decl.core_kind != "scenario"
+        || !join_key_ok
+        || decl.fields.len() != 2
+    {
         return Err(format!("resolved overlay decl shape mismatch: {decl:?}"));
     }
     Ok(())
 }
 
 fn check_writes(run: &FixtureRun) -> Result<(), String> {
-    if !run.covered_receipt_location.starts_with("kind=selftest.coverage/root_world.selftest.01_") {
-        return Err(format!("unexpected covered receipt location `{}`", run.covered_receipt_location));
+    if !run
+        .covered_receipt_location
+        .starts_with("kind=selftest.coverage/root_world.selftest.01_")
+    {
+        return Err(format!(
+            "unexpected covered receipt location `{}`",
+            run.covered_receipt_location
+        ));
     }
-    if !run.uncovered_receipt_location.starts_with("kind=selftest.coverage/root_world.selftest.02_") {
-        return Err(format!("unexpected uncovered receipt location `{}`", run.uncovered_receipt_location));
+    if !run
+        .uncovered_receipt_location
+        .starts_with("kind=selftest.coverage/root_world.selftest.02_")
+    {
+        return Err(format!(
+            "unexpected uncovered receipt location `{}`",
+            run.uncovered_receipt_location
+        ));
     }
     if run.pre_injection_record_count != 2 || run.pre_injection_violation_count != 0 {
         return Err(format!(
@@ -340,18 +415,34 @@ fn check_scan_after_injection(run: &FixtureRun) -> Result<(), String> {
 
 fn check_projection_covered(run: &FixtureRun) -> Result<(), String> {
     let key = (project_id(), scenario_id("world.selftest.01"));
-    let fields = run.projected.get(&key).ok_or("covered scenario projected nothing")?;
-    if fields.get("covered") != Some(&json!(true)) || fields.get("surface_ref") != Some(&json!(["world.selftest.01"])) || fields.len() != 2 {
-        return Err(format!("covered scenario projected unexpected fields: {fields:?}"));
+    let fields = run
+        .projected
+        .get(&key)
+        .ok_or("covered scenario projected nothing")?;
+    if fields.get("covered") != Some(&json!(true))
+        || fields.get("surface_ref") != Some(&json!(["world.selftest.01"]))
+        || fields.len() != 2
+    {
+        return Err(format!(
+            "covered scenario projected unexpected fields: {fields:?}"
+        ));
     }
     Ok(())
 }
 
 fn check_projection_uncovered(run: &FixtureRun) -> Result<(), String> {
     let key = (project_id(), scenario_id("world.selftest.02"));
-    let fields = run.projected.get(&key).ok_or("uncovered scenario projected nothing")?;
-    if fields.get("covered") != Some(&json!(false)) || fields.get("surface_ref") != Some(&json!([])) || fields.len() != 2 {
-        return Err(format!("uncovered scenario projected unexpected fields: {fields:?}"));
+    let fields = run
+        .projected
+        .get(&key)
+        .ok_or("uncovered scenario projected nothing")?;
+    if fields.get("covered") != Some(&json!(false))
+        || fields.get("surface_ref") != Some(&json!([]))
+        || fields.len() != 2
+    {
+        return Err(format!(
+            "uncovered scenario projected unexpected fields: {fields:?}"
+        ));
     }
     Ok(())
 }
@@ -359,7 +450,9 @@ fn check_projection_uncovered(run: &FixtureRun) -> Result<(), String> {
 fn check_projection_malformed_skipped(run: &FixtureRun) -> Result<(), String> {
     let key = (project_id(), scenario_id("world.selftest.03"));
     if let Some(fields) = run.projected.get(&key) {
-        return Err(format!("a schema-drifted overlay record must be skipped, not projected: {fields:?}"));
+        return Err(format!(
+            "a schema-drifted overlay record must be skipped, not projected: {fields:?}"
+        ));
     }
     Ok(())
 }
@@ -373,9 +466,16 @@ fn check_projection_unmatched_absent(run: &FixtureRun) -> Result<(), String> {
 }
 
 fn check_diagnostic_oracle(run: &FixtureRun) -> Result<(), String> {
-    let actual: BTreeSet<(String, String)> =
-        run.malformed_validate_diags.iter().chain(run.project_diags.iter()).map(|d| (d.code.clone(), d.message.clone())).collect();
-    let expected: BTreeSet<(String, String)> = EXPECTED_DIAGNOSTICS.iter().map(|(code, message)| (code.to_string(), message.to_string())).collect();
+    let actual: BTreeSet<(String, String)> = run
+        .malformed_validate_diags
+        .iter()
+        .chain(run.project_diags.iter())
+        .map(|d| (d.code.clone(), d.message.clone()))
+        .collect();
+    let expected: BTreeSet<(String, String)> = EXPECTED_DIAGNOSTICS
+        .iter()
+        .map(|(code, message)| (code.to_string(), message.to_string()))
+        .collect();
 
     let missing: Vec<_> = expected.difference(&actual).cloned().collect();
     let extra: Vec<_> = actual.difference(&expected).cloned().collect();
@@ -393,12 +493,24 @@ type Check = (&'static str, fn(&FixtureRun) -> Result<(), String>);
 const CHECKS: &[Check] = &[
     ("resolve-clean", check_resolution),
     ("resolve-overlay-shape", check_overlay_shape),
-    ("write-covered-and-uncovered-never-a-malformed-body", check_writes),
-    ("scan-after-schema-drift-injection", check_scan_after_injection),
+    (
+        "write-covered-and-uncovered-never-a-malformed-body",
+        check_writes,
+    ),
+    (
+        "scan-after-schema-drift-injection",
+        check_scan_after_injection,
+    ),
     ("project-covered-true", check_projection_covered),
     ("project-uncovered-false", check_projection_uncovered),
-    ("project-schema-drifted-skipped", check_projection_malformed_skipped),
-    ("project-unmatched-absent", check_projection_unmatched_absent),
+    (
+        "project-schema-drifted-skipped",
+        check_projection_malformed_skipped,
+    ),
+    (
+        "project-unmatched-absent",
+        check_projection_unmatched_absent,
+    ),
     ("diagnostic-two-sided-exact-set", check_diagnostic_oracle),
 ];
 
@@ -420,7 +532,11 @@ pub fn selftest() -> Result<usize, Vec<String>> {
         }
     }
 
-    if failures.is_empty() { Ok(passed) } else { Err(failures) }
+    if failures.is_empty() {
+        Ok(passed)
+    } else {
+        Err(failures)
+    }
 }
 
 #[cfg(test)]
@@ -430,7 +546,10 @@ mod tests {
     #[test]
     fn selftest_is_clean_against_its_own_synthetic_fixture() {
         let result = selftest();
-        assert!(result.is_ok(), "canon-plugin selftest failed against its own fixture: {result:?}");
+        assert!(
+            result.is_ok(),
+            "canon-plugin selftest failed against its own fixture: {result:?}"
+        );
         assert_eq!(result.unwrap(), CHECKS.len());
     }
 
@@ -440,10 +559,24 @@ mod tests {
         // doc): an EXPECTED set that no longer matches the fixture's
         // actual diagnostics must fail loud, on the MISSING side.
         let run = run_fixture().expect("fixture setup");
-        let actual: BTreeSet<(String, String)> =
-            run.malformed_validate_diags.iter().chain(run.project_diags.iter()).map(|d| (d.code.clone(), d.message.clone())).collect();
-        let bogus_expected: BTreeSet<(String, String)> = std::iter::once(("E-PLUGIN-BODY-MISSING".to_string(), "a diagnostic this fixture never produces".to_string())).collect();
-        assert!(!bogus_expected.difference(&actual).collect::<Vec<_>>().is_empty(), "a bogus expected diagnostic must show up as missing");
+        let actual: BTreeSet<(String, String)> = run
+            .malformed_validate_diags
+            .iter()
+            .chain(run.project_diags.iter())
+            .map(|d| (d.code.clone(), d.message.clone()))
+            .collect();
+        let bogus_expected: BTreeSet<(String, String)> = std::iter::once((
+            "E-PLUGIN-BODY-MISSING".to_string(),
+            "a diagnostic this fixture never produces".to_string(),
+        ))
+        .collect();
+        assert!(
+            !bogus_expected
+                .difference(&actual)
+                .collect::<Vec<_>>()
+                .is_empty(),
+            "a bogus expected diagnostic must show up as missing"
+        );
     }
 
     #[test]
@@ -451,9 +584,19 @@ mod tests {
         // The EXTRA side: an actual diagnostic beyond EXPECTED_DIAGNOSTICS
         // must not silently pass.
         let run = run_fixture().expect("fixture setup");
-        let actual: BTreeSet<(String, String)> =
-            run.malformed_validate_diags.iter().chain(run.project_diags.iter()).map(|d| (d.code.clone(), d.message.clone())).collect();
+        let actual: BTreeSet<(String, String)> = run
+            .malformed_validate_diags
+            .iter()
+            .chain(run.project_diags.iter())
+            .map(|d| (d.code.clone(), d.message.clone()))
+            .collect();
         let empty_expected: BTreeSet<(String, String)> = BTreeSet::new();
-        assert!(!actual.difference(&empty_expected).collect::<Vec<_>>().is_empty(), "an empty expected set must surface every actual diagnostic as extra");
+        assert!(
+            !actual
+                .difference(&empty_expected)
+                .collect::<Vec<_>>()
+                .is_empty(),
+            "an empty expected set must surface every actual diagnostic as extra"
+        );
     }
 }

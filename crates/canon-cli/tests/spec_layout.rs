@@ -12,7 +12,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn canon(repo: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).env("CANON_ACTOR", "canon").current_dir(repo).output().expect("spawn canon")
+    hermetic::canon()
+        .args(args)
+        .env("CANON_ACTOR", "canon")
+        .current_dir(repo)
+        .output()
+        .expect("spawn canon")
 }
 
 fn stdout(out: &Output) -> String {
@@ -25,13 +30,25 @@ fn stderr(out: &Output) -> String {
 
 fn ok(repo: &Path, args: &[&str]) -> Output {
     let out = canon(repo, args);
-    assert!(out.status.success(), "canon {args:?} failed:\n{}{}", stdout(&out), stderr(&out));
+    assert!(
+        out.status.success(),
+        "canon {args:?} failed:\n{}{}",
+        stdout(&out),
+        stderr(&out)
+    );
     out
 }
 
 fn git(repo: &Path, args: &[&str]) -> Output {
     Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"])
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .current_dir(repo)
         .output()
@@ -42,7 +59,11 @@ fn git(repo: &Path, args: &[&str]) -> Output {
 fn init_repo() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     assert!(git(dir.path(), &["init", "-q"]).status.success());
-    assert!(git(dir.path(), &["commit", "-q", "--allow-empty", "-m", "x"]).status.success());
+    assert!(
+        git(dir.path(), &["commit", "-q", "--allow-empty", "-m", "x"])
+            .status
+            .success()
+    );
     ok(dir.path(), &["init", "--repo", ".", "--no-policy"]);
     dir
 }
@@ -65,7 +86,10 @@ fn files_under(dir: PathBuf) -> Vec<PathBuf> {
 }
 
 fn scenario_records(repo: &Path) -> Vec<serde_json::Value> {
-    files_under(repo.join(".canon/ledger/kind=scenario")).iter().map(|p| serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()).collect()
+    files_under(repo.join(".canon/ledger/kind=scenario"))
+        .iter()
+        .map(|p| serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap())
+        .collect()
 }
 
 const FEATURE: &str = ".canon/specs/kind=feature/area=world/hotdeal.feature";
@@ -77,14 +101,32 @@ const FEATURE: &str = ".canon/specs/kind=feature/area=world/hotdeal.feature";
 fn pre_0_17_repo(indexed: bool) -> tempfile::TempDir {
     let dir = init_repo();
     let repo = dir.path();
-    let yaml = std::fs::read_to_string(repo.join("canon.yaml")).unwrap().replace("root: .canon/specs", "root: specs");
+    let yaml = std::fs::read_to_string(repo.join("canon.yaml"))
+        .unwrap()
+        .replace("root: .canon/specs", "root: specs");
     std::fs::write(repo.join("canon.yaml"), yaml).unwrap();
-    ok(repo, &["scenarios", "create", "--id", "world.hotdeal.01", "--title", "A coupon applies", "--case", "failure"]);
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "world.hotdeal.01",
+            "--title",
+            "A coupon applies",
+            "--case",
+            "failure",
+        ],
+    );
     if indexed {
         ok(repo, &["inventory", "sync"]);
     }
     std::fs::create_dir_all(repo.join("specs/features")).unwrap();
-    std::fs::rename(repo.join("specs/kind=feature"), repo.join("specs/features/kind=feature")).unwrap();
+    std::fs::rename(
+        repo.join("specs/kind=feature"),
+        repo.join("specs/features/kind=feature"),
+    )
+    .unwrap();
     dir
 }
 
@@ -99,19 +141,61 @@ fn authoring_init_81_a_fresh_repo_authors_indexes_and_gates_under_canon_specs() 
     let yaml = std::fs::read_to_string(repo.join("canon.yaml")).unwrap();
     assert!(yaml.contains("root: .canon/specs"), "{yaml}");
 
-    let out = ok(repo, &["scenarios", "create", "--id", "world.hotdeal.01", "--title", "A coupon applies", "--case", "failure"]);
+    let out = ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "world.hotdeal.01",
+            "--title",
+            "A coupon applies",
+            "--case",
+            "failure",
+        ],
+    );
     assert!(stdout(&out).contains(FEATURE), "{}", stdout(&out));
     assert!(repo.join(FEATURE).is_file());
     ok(repo, &["format", ".canon/specs"]);
 
-    std::fs::write(repo.join(".canon/policy.yaml"), "spec_coverage:\n  require_evidence: true\n").unwrap();
+    std::fs::write(
+        repo.join(".canon/policy.yaml"),
+        "spec_coverage:\n  require_evidence: true\n",
+    )
+    .unwrap();
     let gate = canon(repo, &["gate", "check"]);
     // The gate is a read command: it grades the new scenario from the specs, in memory, and writes no index record.
-    assert!(scenario_records(repo).is_empty(), "a read leaves the index as it found it: {:?}", scenario_records(repo));
+    assert!(
+        scenario_records(repo).is_empty(),
+        "a read leaves the index as it found it: {:?}",
+        scenario_records(repo)
+    );
     assert_eq!(gate.status.code(), Some(1), "{}", stdout(&gate));
-    assert!(stdout(&gate).contains("world.hotdeal.01"), "the unevidenced scenario is graded: {}", stdout(&gate));
+    assert!(
+        stdout(&gate).contains("world.hotdeal.01"),
+        "the unevidenced scenario is graded: {}",
+        stdout(&gate)
+    );
 
-    ok(repo, &["evidence", "add", "--scenario", "world.hotdeal.01", "--project", "root", "--class", "test-run", "--ref", "cargo test", "--role", "implementer", "--actor", "impl"]);
+    ok(
+        repo,
+        &[
+            "evidence",
+            "add",
+            "--scenario",
+            "world.hotdeal.01",
+            "--project",
+            "root",
+            "--class",
+            "test-run",
+            "--ref",
+            "cargo test",
+            "--role",
+            "implementer",
+            "--actor",
+            "impl",
+        ],
+    );
     let records = scenario_records(repo);
     assert_eq!(records.len(), 1, "{records:?}");
     assert_eq!(records[0]["scenario_id"], "world.hotdeal.01");
@@ -124,15 +208,42 @@ fn authoring_init_81_a_fresh_repo_authors_indexes_and_gates_under_canon_specs() 
 fn authoring_init_82_the_canon_specs_corpus_is_never_ignored() {
     let dir = init_repo();
     let repo = dir.path();
-    ok(repo, &["scenarios", "create", "--id", "world.hotdeal.01", "--title", "A coupon applies", "--case", "failure"]);
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "world.hotdeal.01",
+            "--title",
+            "A coupon applies",
+            "--case",
+            "failure",
+        ],
+    );
     ok(repo, &["status"]);
     let ignored = |repo: &Path| git(repo, &["check-ignore", "-q", FEATURE]).status.code();
-    assert_eq!(ignored(repo), Some(1), "the .gitignore `canon init` writes must not ignore {FEATURE}");
-    let untracked = String::from_utf8(git(repo, &["status", "--porcelain", "--untracked-files=all"]).stdout).unwrap();
-    assert!(untracked.lines().any(|line| line == format!("?? {FEATURE}")), "{untracked}");
+    assert_eq!(
+        ignored(repo),
+        Some(1),
+        "the .gitignore `canon init` writes must not ignore {FEATURE}"
+    );
+    let untracked =
+        String::from_utf8(git(repo, &["status", "--porcelain", "--untracked-files=all"]).stdout)
+            .unwrap();
+    assert!(
+        untracked
+            .lines()
+            .any(|line| line == format!("?? {FEATURE}")),
+        "{untracked}"
+    );
 
     let canon_repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    assert_eq!(ignored(&canon_repo), Some(1), "canon's own .gitignore must not ignore {FEATURE}");
+    assert_eq!(
+        ignored(&canon_repo),
+        Some(1),
+        "canon's own .gitignore must not ignore {FEATURE}"
+    );
 }
 
 /// format.corpus.10: `canon format` refuses a root still on the pre-0.17
@@ -146,11 +257,18 @@ fn format_corpus_10_format_refuses_the_pre_0_17_layout() {
     // layout-grammar (no tag to resolve an area from) and missing-provenance
     // violations. It sorts after hotdeal, so the named first file is unchanged.
     let broken = "specs/features/kind=feature/area=world/zzz-broken.feature";
-    std::fs::write(dir.path().join(broken), "Feature: broken\n\n  Scenario: no tag, no provenance\n    Given a step\n").unwrap();
+    std::fs::write(
+        dir.path().join(broken),
+        "Feature: broken\n\n  Scenario: no tag, no provenance\n    Given a step\n",
+    )
+    .unwrap();
     let out = canon(dir.path(), &["format", "specs"]);
     assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
     let text = stdout(&out);
-    assert!(!text.contains("zzz-broken") && !text.contains("missing-provenance"), "the unread file raises nothing of its own: {text}");
+    assert!(
+        !text.contains("zzz-broken") && !text.contains("missing-provenance"),
+        "the unread file raises nothing of its own: {text}"
+    );
     assert!(text.contains("features"), "{text}");
     assert!(text.contains("layout-grammar"), "{text}");
 }
@@ -178,18 +296,36 @@ fn inventory_sync_49_the_pre_0_17_layout_fails_the_gate_closed_and_status_names_
         let dir = pre_0_17_repo(indexed);
         let repo = dir.path();
         let gate = canon(repo, &["gate", "check"]);
-        assert_eq!(gate.status.code(), Some(1), "indexed={indexed}: {}{}", stdout(&gate), stderr(&gate));
-        assert!(stdout(&gate).contains("uncovered-cell root"), "{}", stdout(&gate));
+        assert_eq!(
+            gate.status.code(),
+            Some(1),
+            "indexed={indexed}: {}{}",
+            stdout(&gate),
+            stderr(&gate)
+        );
+        assert!(
+            stdout(&gate).contains("uncovered-cell root"),
+            "{}",
+            stdout(&gate)
+        );
         let records = scenario_records(repo);
         assert_eq!(records.len(), usize::from(indexed), "{records:?}");
-        assert!(records.iter().all(|r| r.get("removed").is_none()), "a refused root writes no tombstone: {records:?}");
+        assert!(
+            records.iter().all(|r| r.get("removed").is_none()),
+            "a refused root writes no tombstone: {records:?}"
+        );
 
-        let report: serde_json::Value = serde_json::from_slice(&ok(repo, &["status", "--json"]).stdout).unwrap();
+        let report: serde_json::Value =
+            serde_json::from_slice(&ok(repo, &["status", "--json"]).stdout).unwrap();
         let next = report["meta"]["next"].as_array().unwrap();
         assert_eq!(next.len(), 1, "{report}");
         assert_eq!(next[0]["operation"], "migrate");
 
-        std::fs::rename(repo.join("specs/features/kind=feature"), repo.join("specs/kind=feature")).unwrap();
+        std::fs::rename(
+            repo.join("specs/features/kind=feature"),
+            repo.join("specs/kind=feature"),
+        )
+        .unwrap();
         // Whatever the gate then finds (an empty corpus is `unverifiable`), it no longer names the old layout.
         let gate = canon(repo, &["gate", "check"]);
         assert!(!stdout(&gate).contains("pre-0.17"), "{}", stdout(&gate));
@@ -205,19 +341,79 @@ fn authoring_scaffold_13_the_scaffold_refuses_a_pre_0_17_root() {
     let repo = dir.path();
     let before = files_under(repo.join("specs"));
 
-    let out = canon(repo, &["scenarios", "create", "--id", "world.hotdeal.02", "--title", "Another coupon", "--case", "failure"]);
+    let out = canon(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "world.hotdeal.02",
+            "--title",
+            "Another coupon",
+            "--case",
+            "failure",
+        ],
+    );
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(stderr(&out).contains("canon: LAYOUT_MIGRATION_REQUIRED"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("canon: LAYOUT_MIGRATION_REQUIRED"),
+        "{}",
+        stderr(&out)
+    );
 
-    let out = canon(repo, &["scenarios", "create", "--id", "world.cart.01", "--title", "A cart", "--feature", "specs/kind=feature/area=world/cart.feature"]);
-    assert_eq!(out.status.code(), Some(2), "an explicit --feature under the root is refused too: {}", stderr(&out));
-    assert!(stderr(&out).contains("canon: LAYOUT_MIGRATION_REQUIRED"), "{}", stderr(&out));
-    assert!(!repo.join("specs/kind=feature/area=world/cart.feature").exists(), "the explicit --feature target is not written");
-    assert_eq!(files_under(repo.join("specs")), before, "nothing written by the explicit --feature refusal");
+    let out = canon(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "world.cart.01",
+            "--title",
+            "A cart",
+            "--feature",
+            "specs/kind=feature/area=world/cart.feature",
+        ],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "an explicit --feature under the root is refused too: {}",
+        stderr(&out)
+    );
+    assert!(
+        stderr(&out).contains("canon: LAYOUT_MIGRATION_REQUIRED"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(
+        !repo
+            .join("specs/kind=feature/area=world/cart.feature")
+            .exists(),
+        "the explicit --feature target is not written"
+    );
+    assert_eq!(
+        files_under(repo.join("specs")),
+        before,
+        "nothing written by the explicit --feature refusal"
+    );
 
-    let out = canon(repo, &["features", "create", "--id", "world.cart", "--title", "Cart"]);
+    let out = canon(
+        repo,
+        &[
+            "features",
+            "create",
+            "--id",
+            "world.cart",
+            "--title",
+            "Cart",
+        ],
+    );
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(stderr(&out).contains("canon: LAYOUT_MIGRATION_REQUIRED"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("canon: LAYOUT_MIGRATION_REQUIRED"),
+        "{}",
+        stderr(&out)
+    );
 
     assert_eq!(files_under(repo.join("specs")), before, "nothing written");
 }

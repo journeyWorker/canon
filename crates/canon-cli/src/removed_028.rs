@@ -98,39 +98,137 @@ pub const fn releases(since: &str) -> (&'static str, &'static str) {
 
 /// A command 0.49 renamed to the operation `new`.
 const fn renamed(old: &'static str, new: &'static str, note: &'static str) -> Row {
-    Row { kind: Kind::Command, old, scope: &[], new, note, rule: ATIP2, since: V49, operand: false }
+    Row {
+        kind: Kind::Command,
+        old,
+        scope: &[],
+        new,
+        note,
+        rule: ATIP2,
+        since: V49,
+        operand: false,
+    }
 }
 
 /// An option 0.49 removed from `scope`: renamed to the option `new`, or become the operation `new`.
-const fn option49(old: &'static str, scope: &'static [&'static str], new: &'static str, note: &'static str) -> Row {
-    Row { kind: Kind::Option, old, scope, new, note, rule: ATIP2, since: V49, operand: false }
+const fn option49(
+    old: &'static str,
+    scope: &'static [&'static str],
+    new: &'static str,
+    note: &'static str,
+) -> Row {
+    Row {
+        kind: Kind::Option,
+        old,
+        scope,
+        new,
+        note,
+        rule: ATIP2,
+        since: V49,
+        operand: false,
+    }
 }
 
-const fn command(old: &'static str, new: &'static str, note: &'static str, rule: &'static str) -> Row {
-    Row { kind: Kind::Command, old, scope: &[], new, note, rule, since: V28, operand: false }
+const fn command(
+    old: &'static str,
+    new: &'static str,
+    note: &'static str,
+    rule: &'static str,
+) -> Row {
+    Row {
+        kind: Kind::Command,
+        old,
+        scope: &[],
+        new,
+        note,
+        rule,
+        since: V28,
+        operand: false,
+    }
 }
 
 const fn bare(old: &'static str, new: &'static str, note: &'static str, rule: &'static str) -> Row {
-    Row { kind: Kind::Bare, old, scope: &[], new, note, rule, since: V28, operand: false }
+    Row {
+        kind: Kind::Bare,
+        old,
+        scope: &[],
+        new,
+        note,
+        rule,
+        since: V28,
+        operand: false,
+    }
 }
 
-const fn option(old: &'static str, scope: &'static [&'static str], new: &'static str, note: &'static str, rule: &'static str) -> Row {
-    Row { kind: Kind::Option, old, scope, new, note, rule, since: V28, operand: false }
+const fn option(
+    old: &'static str,
+    scope: &'static [&'static str],
+    new: &'static str,
+    note: &'static str,
+    rule: &'static str,
+) -> Row {
+    Row {
+        kind: Kind::Option,
+        old,
+        scope,
+        new,
+        note,
+        rule,
+        since: V28,
+        operand: false,
+    }
 }
 
 /// An option whose value moved into the operand of `new` (or of the leaf it was typed on, when `scope` holds `new`).
-const fn operand(old: &'static str, scope: &'static [&'static str], new: &'static str, note: &'static str, rule: &'static str) -> Row {
-    Row { kind: Kind::Option, old, scope, new, note, rule, since: V28, operand: true }
+const fn operand(
+    old: &'static str,
+    scope: &'static [&'static str],
+    new: &'static str,
+    note: &'static str,
+    rule: &'static str,
+) -> Row {
+    Row {
+        kind: Kind::Option,
+        old,
+        scope,
+        new,
+        note,
+        rule,
+        since: V28,
+        operand: true,
+    }
 }
 
 /// An id option 0.31 renamed to the bare noun: the option takes the same value on the same command.
 const fn bare_noun(old: &'static str, scope: &'static [&'static str], new: &'static str) -> Row {
-    Row { kind: Kind::Option, old, scope, new, note: "", rule: "an id option is the bare noun", since: V31, operand: false }
+    Row {
+        kind: Kind::Option,
+        old,
+        scope,
+        new,
+        note: "",
+        rule: "an id option is the bare noun",
+        since: V31,
+        operand: false,
+    }
 }
 
 const CHANGE_OPERAND: &[&str] = &["briefs get", "briefs check", "briefs approve"];
-const SCENARIO_OPERAND: &[&str] = &["divergences add", "divergences defer", "divergences resolve", "divergences accept"];
-const REVIEWER: &[&str] = &["divergences add", "divergences defer", "divergences resolve", "divergences accept", "findings create", "reviews scenario", "reviews change"];
+const SCENARIO_OPERAND: &[&str] = &[
+    "divergences add",
+    "divergences defer",
+    "divergences resolve",
+    "divergences accept",
+];
+const REVIEWER: &[&str] = &[
+    "divergences add",
+    "divergences defer",
+    "divergences resolve",
+    "divergences accept",
+    "findings create",
+    "reviews scenario",
+    "reviews change",
+];
 const SKILLS: &[&str] = &["skills-install", "skills-check", "skills-doctor"];
 const HARNESS_COMMANDS: &[&str] = &["init", "skills-install", "skills-check", "skills-doctor"];
 const DESTRUCTIVE: &[&str] = &["ledger compact", "migrate", "purge"];
@@ -330,7 +428,11 @@ mod tests {
     fn every_row_names_what_replaces_it() {
         for row in ROWS {
             assert!(!row.old.is_empty() && !row.new.is_empty(), "{row:?}");
-            assert_eq!(row.kind == Kind::Option, !row.scope.is_empty(), "an option row names its commands, a command row none: {row:?}");
+            assert_eq!(
+                row.kind == Kind::Option,
+                !row.scope.is_empty(),
+                "an option row names its commands, a command row none: {row:?}"
+            );
             assert!(row.old != row.new || row.kind == Kind::Option, "{row:?}");
         }
     }
@@ -339,7 +441,9 @@ mod tests {
     fn no_row_is_listed_twice() {
         for (i, a) in ROWS.iter().enumerate() {
             for b in &ROWS[i + 1..] {
-                let overlap = a.kind == b.kind && a.old == b.old && (a.kind != Kind::Option || a.scope.iter().any(|s| b.scope.contains(s)));
+                let overlap = a.kind == b.kind
+                    && a.old == b.old
+                    && (a.kind != Kind::Option || a.scope.iter().any(|s| b.scope.contains(s)));
                 assert!(!overlap, "{a:?} and {b:?} remove the same spelling");
             }
         }

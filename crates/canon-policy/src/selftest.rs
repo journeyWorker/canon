@@ -60,8 +60,14 @@ struct CelRule {
 }
 
 const CEL_RULES: &[CelRule] = &[
-    CelRule { cell: "evidence-review", cel: "record.status == 'done' && age_days(record.at) > 7" },
-    CelRule { cell: "stale-flag", cel: "record.status == 'open' && age_days(record.at) > 30" },
+    CelRule {
+        cell: "evidence-review",
+        cel: "record.status == 'done' && age_days(record.at) > 7",
+    },
+    CelRule {
+        cell: "stale-flag",
+        cel: "record.status == 'open' && age_days(record.at) > 30",
+    },
 ];
 
 /// The identical two rules, expressed as a static Rust map/`match` over
@@ -77,15 +83,32 @@ fn static_map_required_cells(status: &str, age_days: i64) -> Vec<&'static str> {
     cells
 }
 
-fn cel_required_cells(bindings: &crate::BindingSet, record: &Value, now: DateTime<Utc>) -> Result<Vec<&'static str>, String> {
+fn cel_required_cells(
+    bindings: &crate::BindingSet,
+    record: &Value,
+    now: DateTime<Utc>,
+) -> Result<Vec<&'static str>, String> {
     let mut cells = Vec::new();
     for rule in CEL_RULES {
-        let compiled = compile(rule.cel, bindings).map_err(|e| format!("equivalence: fixture rule `{}` failed write-time validation: {e:?}", rule.cel))?;
-        let result = evaluate(&compiled, record, now, EvalBudget::default()).map_err(|e| format!("equivalence: fixture rule `{}` failed to evaluate: {e}", rule.cel))?;
+        let compiled = compile(rule.cel, bindings).map_err(|e| {
+            format!(
+                "equivalence: fixture rule `{}` failed write-time validation: {e:?}",
+                rule.cel
+            )
+        })?;
+        let result = evaluate(&compiled, record, now, EvalBudget::default()).map_err(|e| {
+            format!(
+                "equivalence: fixture rule `{}` failed to evaluate: {e}",
+                rule.cel
+            )
+        })?;
         if result.as_bool() == Some(true) {
             cells.push(rule.cell);
         } else if !matches!(result, PolicyValue::Bool(_)) {
-            return Err(format!("equivalence: fixture rule `{}` did not evaluate to a bool: {result:?}", rule.cel));
+            return Err(format!(
+                "equivalence: fixture rule `{}` did not evaluate to a bool: {result:?}",
+                rule.cel
+            ));
         }
     }
     Ok(cells)
@@ -108,7 +131,18 @@ fn check_equivalence() -> Result<(), String> {
     let now = Utc::now();
     // The fixture corpus: every (status, age) combination that crosses
     // one of the two rules' thresholds in either direction.
-    let corpus: Vec<(&str, i64)> = vec![("done", 0), ("done", 1), ("done", 7), ("done", 8), ("done", 400), ("open", 0), ("open", 29), ("open", 30), ("open", 31), ("open", 400)];
+    let corpus: Vec<(&str, i64)> = vec![
+        ("done", 0),
+        ("done", 1),
+        ("done", 7),
+        ("done", 8),
+        ("done", 400),
+        ("open", 0),
+        ("open", 29),
+        ("open", 30),
+        ("open", 31),
+        ("open", 400),
+    ];
 
     for (status, age) in corpus {
         let at = now - Duration::days(age);
@@ -203,7 +237,12 @@ fn check_rejection() -> Result<(), String> {
     let bindings = bindings_for(RecordKind::Task, &SchemaRegistry::load());
     for case in REJECTION_CASES {
         match compile(case.cel, &bindings) {
-            Ok(_) => return Err(format!("rejection: case `{}` (`{}`): expected rejection, but compile() accepted it", case.name, case.cel)),
+            Ok(_) => {
+                return Err(format!(
+                    "rejection: case `{}` (`{}`): expected rejection, but compile() accepted it",
+                    case.name, case.cel
+                ))
+            }
             Err(diagnostics) => {
                 if !diagnostics.iter().any(case.check) {
                     return Err(format!("rejection: case `{}` (`{}`): no diagnostic matched the expected shape; got {diagnostics:?}", case.name, case.cel));
@@ -219,7 +258,9 @@ fn check_rejection() -> Result<(), String> {
 // repeatedly and assert byte-identical results) ----
 
 fn determinism_fixed_now() -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339("2026-06-01T00:00:00Z").expect("literal is valid RFC3339").with_timezone(&Utc)
+    DateTime::parse_from_rfc3339("2026-06-01T00:00:00Z")
+        .expect("literal is valid RFC3339")
+        .with_timezone(&Utc)
 }
 
 fn determinism_fixture_records() -> Vec<Value> {
@@ -229,15 +270,22 @@ fn determinism_fixture_records() -> Vec<Value> {
     ]
 }
 
-const DETERMINISM_EXPRESSIONS: &[&str] =
-    &["record.status == 'done'", "age_days(record.at) > 30", "record.status == 'done' && age_days(record.at) > 7", "has(record.title)", "record.actor.agent_id == 'codex-cli'"];
+const DETERMINISM_EXPRESSIONS: &[&str] = &[
+    "record.status == 'done'",
+    "age_days(record.at) > 30",
+    "record.status == 'done' && age_days(record.at) > 7",
+    "has(record.title)",
+    "record.actor.agent_id == 'codex-cli'",
+];
 
 fn check_determinism() -> Result<(), String> {
     let bindings = bindings_for(RecordKind::Task, &SchemaRegistry::load());
     let now = determinism_fixed_now();
 
     for expr in DETERMINISM_EXPRESSIONS {
-        let compiled = compile(expr, &bindings).map_err(|e| format!("determinism: fixture expression `{expr}` failed write-time validation: {e:?}"))?;
+        let compiled = compile(expr, &bindings).map_err(|e| {
+            format!("determinism: fixture expression `{expr}` failed write-time validation: {e:?}")
+        })?;
         for record in determinism_fixture_records() {
             let first = evaluate(&compiled, &record, now, EvalBudget::default());
             let second = evaluate(&compiled, &record, now, EvalBudget::default());
@@ -253,12 +301,19 @@ fn check_determinism() -> Result<(), String> {
     }
 
     // The many-repeats variant: not just two evaluations agree, but 25.
-    let compiled = compile("record.status == 'done' && age_days(record.at) > 7", &bindings)
-        .map_err(|e| format!("determinism: many-repeats fixture expression failed write-time validation: {e:?}"))?;
+    let compiled = compile(
+        "record.status == 'done' && age_days(record.at) > 7",
+        &bindings,
+    )
+    .map_err(|e| {
+        format!("determinism: many-repeats fixture expression failed write-time validation: {e:?}")
+    })?;
     let record = &determinism_fixture_records()[0];
-    let baseline = evaluate(&compiled, record, now, EvalBudget::default()).map_err(|e| format!("determinism: many-repeats baseline evaluation failed: {e}"))?;
+    let baseline = evaluate(&compiled, record, now, EvalBudget::default())
+        .map_err(|e| format!("determinism: many-repeats baseline evaluation failed: {e}"))?;
     for i in 0..25 {
-        let result = evaluate(&compiled, record, now, EvalBudget::default()).map_err(|e| format!("determinism: many-repeats evaluation #{i} failed: {e}"))?;
+        let result = evaluate(&compiled, record, now, EvalBudget::default())
+            .map_err(|e| format!("determinism: many-repeats evaluation #{i} failed: {e}"))?;
         if result != baseline {
             return Err(format!("determinism: many-repeats evaluation #{i} diverged from the baseline ({result:?} vs {baseline:?})"));
         }
@@ -274,7 +329,10 @@ mod tests {
     #[test]
     fn selftest_passes_against_the_real_fixture_flows() {
         match selftest() {
-            Ok(passed) => assert_eq!(passed, 3, "expected all 3 CEL fixture flows (equivalence, rejection, determinism) to pass"),
+            Ok(passed) => assert_eq!(
+                passed, 3,
+                "expected all 3 CEL fixture flows (equivalence, rejection, determinism) to pass"
+            ),
             Err(failures) => panic!("selftest failures: {failures:?}"),
         }
     }

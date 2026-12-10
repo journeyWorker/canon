@@ -61,7 +61,10 @@ pub fn failed(code: &'static str, message: impl Into<String>) -> CliError {
 /// `error` with another message: every other member kept (the crate's error has no setter for the message, which a
 /// site states once).
 pub fn with_message(error: &CliError, message: impl Into<String>) -> CliError {
-    let mut renewed = CliError::new(row(error.code()), message).expected(error.expected_values().iter().cloned()).suggestions(error.suggested().iter().cloned()).details(error.detail_errors().to_vec());
+    let mut renewed = CliError::new(row(error.code()), message)
+        .expected(error.expected_values().iter().cloned())
+        .suggestions(error.suggested().iter().cloned())
+        .details(error.detail_errors().to_vec());
     if let Some(reason) = error.reason_name() {
         renewed = renewed.reason(reason);
     }
@@ -116,7 +119,13 @@ pub trait CliErrorExt {
 
     /// [`CliErrorExt::emit_with_data`] with extra `meta` keys beside `command`
     /// (`coverage`, …).
-    fn emit_with_data_and_meta<R: Report>(&self, command: &str, json: bool, data: &R, extra_meta: Value) -> u8;
+    fn emit_with_data_and_meta<R: Report>(
+        &self,
+        command: &str,
+        json: bool,
+        data: &R,
+        extra_meta: Value,
+    ) -> u8;
 
     /// The exit status of the error (ATIP-0011 1.1): 2 for a refusal, 1 for a failure after the command started.
     fn exit(&self) -> u8;
@@ -160,13 +169,23 @@ impl CliErrorExt for CliError {
         self.emit_with_data_and_meta(command, json, data, Value::Null)
     }
 
-    fn emit_with_data_and_meta<R: Report>(&self, command: &str, json: bool, data: &R, extra_meta: Value) -> u8 {
+    fn emit_with_data_and_meta<R: Report>(
+        &self,
+        command: &str,
+        json: bool,
+        data: &R,
+        extra_meta: Value,
+    ) -> u8 {
         if let Some(refusal) = crate::progress_db::outranks(self) {
             return refusal.emit(command, json);
         }
         debug_assert_answerable(self);
         // A refusal changed nothing and carries no `data` (ATIP-0002 1.3). Every test that runs the debug binary observes this.
-        debug_assert!(!self.refused(), "{} is a refusal: it carries no data", self.code());
+        debug_assert!(
+            !self.refused(),
+            "{} is a refusal: it carries no data",
+            self.code()
+        );
         if json {
             crate::json_out::print_failure_with_meta(command, self, Some(data), extra_meta);
         }
@@ -182,7 +201,10 @@ impl CliErrorExt for CliError {
 /// words. clap then knows the set: a bad value is refused with
 /// `possible values`, `canon schema` lists them as `possibleValues`, and the
 /// `--json` refusal carries them as `expected`.
-pub fn closed_set<T, E>(values: impl Into<clap::builder::PossibleValuesParser>, parse: fn(&str) -> Result<T, E>) -> impl clap::builder::TypedValueParser<Value = T>
+pub fn closed_set<T, E>(
+    values: impl Into<clap::builder::PossibleValuesParser>,
+    parse: fn(&str) -> Result<T, E>,
+) -> impl clap::builder::TypedValueParser<Value = T>
 where
     T: Clone + Send + Sync + 'static,
     E: Into<Box<dyn std::error::Error + Send + Sync + 'static>> + 'static,
@@ -208,11 +230,18 @@ pub mod feature_codes {
 /// hint gets one pointing at the command's schema: `canon schema <command> --json` for the command that was run, or
 /// `canon schema --json` when no command resolved (ATIP-0002 1.1). Any other error is returned as it is.
 pub fn with_usage_hint<'a>(error: &'a CliError, command: &str) -> std::borrow::Cow<'a, CliError> {
-    if error.code() != "INPUT_INVALID" || error.hint_value().is_some() || error.field_pointer().is_some_and(|field| !field.is_empty()) {
+    if error.code() != "INPUT_INVALID"
+        || error.hint_value().is_some()
+        || error.field_pointer().is_some_and(|field| !field.is_empty())
+    {
         return std::borrow::Cow::Borrowed(error);
     }
     let id = crate::json_out::command_id(command);
-    let hint = if id.is_empty() { "canon schema --json".to_string() } else { format!("canon schema {} --json", crate::spec::op_id(&id)) };
+    let hint = if id.is_empty() {
+        "canon schema --json".to_string()
+    } else {
+        format!("canon schema {} --json", crate::spec::op_id(&id))
+    };
     std::borrow::Cow::Owned(error.clone().hint(Hint::text(hint)))
 }
 
@@ -224,7 +253,11 @@ fn debug_assert_answerable(error: &CliError) {
         return;
     }
     for each in std::iter::once(error).chain(error.detail_errors()) {
-        debug_assert!(is_registered(each.code()), "error code {} is not in cli_error::all_codes()", each.code());
+        debug_assert!(
+            is_registered(each.code()),
+            "error code {} is not in cli_error::all_codes()",
+            each.code()
+        );
         debug_assert!(
             code_info(each.code()).is_some_and(|info| info.refused == each.refused() && info.retryable == each.retryable()),
             "{} answers refused {} and retryable {}, not its registry row's: a reason never changes either",
@@ -233,7 +266,9 @@ fn debug_assert_answerable(error: &CliError) {
             each.retryable()
         );
         debug_assert!(
-            each.reason_name().is_none_or(|reason| code_info(each.code()).is_some_and(|info| info.find_reason(reason).is_some())),
+            each.reason_name()
+                .is_none_or(|reason| code_info(each.code())
+                    .is_some_and(|info| info.find_reason(reason).is_some())),
             "reason {:?} is not registered under {} in cli_error::all_codes()",
             each.reason_name(),
             each.code()
@@ -289,8 +324,16 @@ const INPUT_INVALID_REASONS: &[ReasonInfo] = &[
 ];
 
 const INPUT_TOO_LARGE_REASONS: &[ReasonInfo] = &[
-    ReasonInfo { reason: "TOO_MANY_BYTES", meaning: "the `--input` source is over 8 MiB", fix: "Shrink the document, or split a batch into several runs." },
-    ReasonInfo { reason: "TOO_MANY_ITEMS", meaning: "a batch is over 10000 items", fix: "Split the batch into several runs, each under the limit." },
+    ReasonInfo {
+        reason: "TOO_MANY_BYTES",
+        meaning: "the `--input` source is over 8 MiB",
+        fix: "Shrink the document, or split a batch into several runs.",
+    },
+    ReasonInfo {
+        reason: "TOO_MANY_ITEMS",
+        meaning: "a batch is over 10000 items",
+        fix: "Split the batch into several runs, each under the limit.",
+    },
 ];
 
 /// The reasons registered under each `<SUBJECT>_INCOMPLETE` code that stops after an earlier step made its effects (spec 8.3.2, 7.6): a
@@ -333,9 +376,21 @@ const DIVERGENCE_INCOMPLETE_REASONS: &[ReasonInfo] = &[
 ];
 
 const BRIEF_APPROVAL_INCOMPLETE_REASONS: &[ReasonInfo] = &[
-    ReasonInfo { reason: "BRIEF_INVALID", meaning: "the named brief could not take an approval line", fix: "Correct the brief before retrying the approval." },
-    ReasonInfo { reason: "BRIEF_WRITE_FAILED", meaning: "the named brief could not be written", fix: "Make the brief writable before retrying the approval." },
-    ReasonInfo { reason: "POLICY_APPROVAL_FAILED", meaning: "the policy approval could not be recorded", fix: "Fix the policy write failure before retrying the approval." },
+    ReasonInfo {
+        reason: "BRIEF_INVALID",
+        meaning: "the named brief could not take an approval line",
+        fix: "Correct the brief before retrying the approval.",
+    },
+    ReasonInfo {
+        reason: "BRIEF_WRITE_FAILED",
+        meaning: "the named brief could not be written",
+        fix: "Make the brief writable before retrying the approval.",
+    },
+    ReasonInfo {
+        reason: "POLICY_APPROVAL_FAILED",
+        meaning: "the policy approval could not be recorded",
+        fix: "Fix the policy write failure before retrying the approval.",
+    },
 ];
 
 const EVIDENCE_INCOMPLETE_REASONS: &[ReasonInfo] = &[
@@ -379,9 +434,11 @@ const STRATEGY_INCOMPLETE_REASONS: &[ReasonInfo] = &[
     ReasonInfo { reason: "STRATEGY_PROMOTION_INVALID", meaning: "`canon strategies promote` demoted an active strategy because a contradicting trajectory turned it off, and then the promotion gate blocked the promotion, so the strategy stays demoted", fix: "Read what was done (`canon status`, `canon strategies promote <id> --dry-run`), then record the evidence the gate asks for (`canon ingest-records`)." },
 ];
 
-const BRIEF_CHECK_FAILED_REASONS: &[ReasonInfo] = &[
-    ReasonInfo { reason: "BLOCKERS", meaning: "`briefs check` found blocker findings; data.findings names each", fix: "Resolve every blocker finding in data.findings, then run `canon briefs check` again." },
-];
+const BRIEF_CHECK_FAILED_REASONS: &[ReasonInfo] = &[ReasonInfo {
+    reason: "BLOCKERS",
+    meaning: "`briefs check` found blocker findings; data.findings names each",
+    fix: "Resolve every blocker finding in data.findings, then run `canon briefs check` again.",
+}];
 
 const BRIEF_INVALID_REASONS: &[ReasonInfo] = &[
     ReasonInfo { reason: "BLOCKERS", meaning: "the brief has blocker findings, so the human cannot approve it yet", fix: "Resolve every blocker finding (`canon briefs check` lists them), then ask the human to approve again." },
@@ -477,9 +534,11 @@ const SUBJECT_INVALID_REASONS: &[ReasonInfo] = &[
     ReasonInfo { reason: "OPEN_BLOCKER", meaning: "an open `blocker` finding sits on a change the subject adopts, and the review policy blocks the transition on open findings", fix: "Close the blocker finding (`canon findings close`) once it is fixed, then run `canon subjects move` again." },
 ];
 
-const REPORT_CHECK_FAILED_REASONS: &[ReasonInfo] = &[
-    ReasonInfo { reason: "STALE", meaning: "`report check` found the report missing or out of date", fix: "Run `canon report build` or `canon report snapshot` to refresh the report." },
-];
+const REPORT_CHECK_FAILED_REASONS: &[ReasonInfo] = &[ReasonInfo {
+    reason: "STALE",
+    meaning: "`report check` found the report missing or out of date",
+    fix: "Run `canon report build` or `canon report snapshot` to refresh the report.",
+}];
 const CODES: &[CodeInfo] = &[
     CodeInfo::of("ACTOR_DENIED", Condition::Denied, "this leaf records a human's decision (`briefs approve`, `policy approve`, `divergences accept`, `changes defer`, `changes drop`, `changes reopen`, a `migrate --commit` that re-binds `Approved:` lines), so an agent role (planner, implementer, reviewer, orchestrator declared with --as or CANON_ROLE) is refused unless it relays the human's explicit answer with --relayed-via, and a repo whose canon.yaml says `approval: { relay: deny }` refuses that too", "Show the human what they approve (`canon briefs get <change> --body` for a brief), ask with the harness question tool, and only on their explicit approval run the call again with --relayed-via <tool>, --actor, --approver and --note (a brief also takes --digest <change>=<shown digest>; `changes defer`, `changes drop` and `changes reopen` take --reason, the human's words, in place of --note). Where canon.yaml says `approval: { relay: deny }`, the human runs the call in their own shell (or on the dashboard for a brief). Never remove your role (`env -u CANON_ROLE`, dropping --as) to run it yourself.", &[]),
     CodeInfo::of("ADAPTER_AUTHORIZATION_FAILED", Condition::Failed, "`adapter-authorize` read the response and its answer is that execution is not authorized: the check's negative answer, its result in data", "Have the adapter return a response that authorizes execution, or do not run the command through this adapter.", &[]).verdict(),
@@ -813,16 +872,31 @@ mod fix_tests {
     fn every_code_has_a_clean_fix() {
         for info in all_codes() {
             assert!(!info.fix.is_empty(), "{} has an empty fix", info.code);
-            assert_eq!(info.fix, info.fix.trim_end(), "{} fix ends in whitespace", info.code);
-            assert!(!info.fix.contains("...") && !info.fix.contains('\u{2026}'), "{} fix has an ellipsis", info.code);
+            assert_eq!(
+                info.fix,
+                info.fix.trim_end(),
+                "{} fix ends in whitespace",
+                info.code
+            );
+            assert!(
+                !info.fix.contains("...") && !info.fix.contains('\u{2026}'),
+                "{} fix has an ellipsis",
+                info.code
+            );
         }
     }
 
     #[test]
     fn the_registry_is_sorted_by_code_without_repeats_and_only_a_failure_is_a_verdict() {
         let codes = all_codes();
-        assert!(codes.windows(2).all(|pair| pair[0].code < pair[1].code), "the registry must be sorted by code, each once");
-        assert!(codes.iter().all(|info| !(info.verdict && info.refused)), "a verdict is a failure after the work ran (ATIP-0002 5.1)");
+        assert!(
+            codes.windows(2).all(|pair| pair[0].code < pair[1].code),
+            "the registry must be sorted by code, each once"
+        );
+        assert!(
+            codes.iter().all(|info| !(info.verdict && info.refused)),
+            "a verdict is a failure after the work ran (ATIP-0002 5.1)"
+        );
     }
 }
 
@@ -831,23 +905,46 @@ mod fix_tests {
 /// stays a probe whatever canon registers.
 #[cfg(test)]
 mod incomplete_probe {
-    use atip::{count_refusals, find_code, refusal_reasons, with_row, CodeInfo, Condition, ReasonInfo};
+    use atip::{
+        count_refusals, find_code, refusal_reasons, with_row, CodeInfo, Condition, ReasonInfo,
+    };
 
     use super::CODES;
 
     const REASONS: [ReasonInfo; count_refusals(CODES)] = refusal_reasons(CODES);
-    const PROBE: CodeInfo = CodeInfo::of("RUN_PROBE_INCOMPLETE", Condition::Incomplete, "probe", "probe", &REASONS);
+    const PROBE: CodeInfo = CodeInfo::of(
+        "RUN_PROBE_INCOMPLETE",
+        Condition::Incomplete,
+        "probe",
+        "probe",
+        &REASONS,
+    );
     static WITH_PROBE: [CodeInfo; CODES.len() + 1] = with_row(CODES, PROBE);
 
     #[test]
     fn atip_crate12_16_canons_code_table_gives_a_probe_row_every_refusal_row_as_a_reason() {
-        let refusals: Vec<&str> = CODES.iter().filter(|row| row.refused).map(|row| row.code).collect();
+        let refusals: Vec<&str> = CODES
+            .iter()
+            .filter(|row| row.refused)
+            .map(|row| row.code)
+            .collect();
         assert!(refusals.len() > 10, "canon has refusal rows");
         let reasons: Vec<&str> = REASONS.iter().map(|reason| reason.reason).collect();
-        assert_eq!(reasons, refusals, "the reasons are the refusal codes, in the table's sort order");
+        assert_eq!(
+            reasons, refusals,
+            "the reasons are the refusal codes, in the table's sort order"
+        );
         for row in CODES.iter().filter(|row| row.refused) {
-            let reason = REASONS.iter().find(|reason| reason.reason == row.code).expect("a reason");
-            assert_eq!((reason.meaning, reason.fix), (row.meaning, row.fix), "{}: the meaning and the fix are the row's", row.code);
+            let reason = REASONS
+                .iter()
+                .find(|reason| reason.reason == row.code)
+                .expect("a reason");
+            assert_eq!(
+                (reason.meaning, reason.fix),
+                (row.meaning, row.fix),
+                "{}: the meaning and the fix are the row's",
+                row.code
+            );
         }
         // The order of the table does not matter: the same rows reversed make the same reasons.
         let mut reversed = CODES.to_vec();
@@ -855,7 +952,9 @@ mod incomplete_probe {
         let from_reversed: [ReasonInfo; count_refusals(CODES)] = refusal_reasons(&reversed);
         assert_eq!(from_reversed, REASONS);
         // The probe row sits in the table in its place, so the table stays sorted by code.
-        assert!(WITH_PROBE.windows(2).all(|pair| pair[0].code < pair[1].code));
+        assert!(WITH_PROBE
+            .windows(2)
+            .all(|pair| pair[0].code < pair[1].code));
         let probe = find_code(&WITH_PROBE, "RUN_PROBE_INCOMPLETE").expect("the probe row");
         assert_eq!(probe.reasons.len(), refusals.len());
         assert_eq!(WITH_PROBE.len(), CODES.len() + 1);
@@ -868,8 +967,14 @@ mod incomplete_probe {
         // A code the table holds makes its reason: the code's name, and the row's own meaning and fix.
         let row = find_code(CODES, "PLAN_STALE").expect("canon registers PLAN_STALE");
         let reason = ReasonInfo::from_code(row);
-        assert_eq!((reason.reason, reason.meaning, reason.fix), (row.code, row.meaning, row.fix));
+        assert_eq!(
+            (reason.reason, reason.meaning, reason.fix),
+            (row.code, row.meaning, row.fix)
+        );
         // A length other than the number of refusal rows stops it, so a table that gained a row without its reasons does not build.
-        assert!(catch_unwind(|| refusal_reasons::<1>(CODES)).is_err(), "a reasons list of the wrong length");
+        assert!(
+            catch_unwind(|| refusal_reasons::<1>(CODES)).is_err(),
+            "a reasons list of the wrong length"
+        );
     }
 }

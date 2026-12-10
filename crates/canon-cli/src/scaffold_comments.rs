@@ -115,7 +115,8 @@ pub struct Rewrite {
 
 /// `line` without its line ending (`\n` or `\r\n`).
 fn content(line: &str) -> &str {
-    line.strip_suffix('\n').map_or(line, |line| line.strip_suffix('\r').unwrap_or(line))
+    line.strip_suffix('\n')
+        .map_or(line, |line| line.strip_suffix('\r').unwrap_or(line))
 }
 
 /// `text` with every old spelling of [`ROWS`] replaced by the current lines, each keeping its line ending, and the lines it
@@ -126,9 +127,16 @@ pub fn rewrite(text: &str) -> (String, Vec<Rewrite>) {
     let mut changes = Vec::new();
     let mut at = 0;
     while at < lines.len() {
-        let found = ROWS.iter().flat_map(|row| row.old.iter().map(move |old| (row, old))).find(|(_, old)| {
-            lines.get(at..at + old.lines.len()).is_some_and(|here| here.iter().zip(old.lines).all(|(line, old)| content(line) == *old))
-        });
+        let found = ROWS
+            .iter()
+            .flat_map(|row| row.old.iter().map(move |old| (row, old)))
+            .find(|(_, old)| {
+                lines.get(at..at + old.lines.len()).is_some_and(|here| {
+                    here.iter()
+                        .zip(old.lines)
+                        .all(|(line, old)| content(line) == *old)
+                })
+            });
         let Some((row, old)) = found else {
             out.push(lines[at].to_string());
             at += 1;
@@ -137,7 +145,11 @@ pub fn rewrite(text: &str) -> (String, Vec<Rewrite>) {
         for (offset, (was, now)) in old.lines.iter().zip(row.current).enumerate() {
             let line = lines[at + offset];
             out.push(format!("{now}{}", &line[content(line).len()..]));
-            changes.push(Rewrite { line: at + offset + 1, old: was, new: now });
+            changes.push(Rewrite {
+                line: at + offset + 1,
+                old: was,
+                new: now,
+            });
         }
         at += old.lines.len();
     }
@@ -154,7 +166,11 @@ mod tests {
     #[test]
     fn every_old_spelling_has_as_many_lines_as_its_row_and_no_line_ends_in_a_space() {
         for row in ROWS {
-            for line in row.current.iter().chain(row.old.iter().flat_map(|old| old.lines.iter())) {
+            for line in row
+                .current
+                .iter()
+                .chain(row.old.iter().flat_map(|old| old.lines.iter()))
+            {
                 assert_eq!(line.trim_end(), *line, "{line:?}");
             }
             for old in row.old {

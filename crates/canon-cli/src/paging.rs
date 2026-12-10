@@ -41,8 +41,19 @@ pub struct PageFlags {
 
 impl PageFlags {
     pub fn page(&self) -> Page {
-        let limit = if self.all { None } else { Some(self.limit.map_or(DEFAULT_LIMIT, |n| usize::try_from(n).unwrap_or(usize::MAX))) };
-        Page { limit, cursor: self.cursor.clone(), arguments: crate::call::get().map_or_default(|call| call.arguments.clone()) }
+        let limit = if self.all {
+            None
+        } else {
+            Some(
+                self.limit
+                    .map_or(DEFAULT_LIMIT, |n| usize::try_from(n).unwrap_or(usize::MAX)),
+            )
+        };
+        Page {
+            limit,
+            cursor: self.cursor.clone(),
+            arguments: crate::call::get().map_or_default(|call| call.arguments.clone()),
+        }
     }
 }
 
@@ -57,7 +68,11 @@ pub struct Page {
 
 impl Page {
     pub fn first_page() -> Self {
-        Page { limit: Some(DEFAULT_LIMIT), cursor: None, arguments: Map::new() }
+        Page {
+            limit: Some(DEFAULT_LIMIT),
+            cursor: None,
+            arguments: Map::new(),
+        }
     }
 }
 
@@ -87,7 +102,10 @@ impl PageMeta {
     /// The last line of a human listing, when more records remain.
     pub fn human_line(&self) -> Option<String> {
         let cursor = self.next_cursor.as_ref()?;
-        Some(format!("{} of {} shown; next cursor: {cursor}  (rerun with --cursor {cursor}, or --all)", self.returned, self.total))
+        Some(format!(
+            "{} of {} shown; next cursor: {cursor}  (rerun with --cursor {cursor}, or --all)",
+            self.returned, self.total
+        ))
     }
 }
 
@@ -95,14 +113,23 @@ impl PageMeta {
 /// carries and `cursor`. `None` before `main` recorded a request (a test that runs a handler directly).
 pub fn next_page_step(cursor: &str) -> Option<atip::Step> {
     let call = crate::call::get()?;
-    Some(atip::cursor::next_page(&call.operation, &call.carried, cursor))
+    Some(atip::cursor::next_page(
+        &call.operation,
+        &call.carried,
+        cursor,
+    ))
 }
 
 /// Cuts one page out of `items`, which must already be in their final, deterministic order. `key` names one record
 /// uniquely (equal keys are told apart by their order of appearance). `scope` is the command (`findings list`), so a cursor
 /// of another operation is refused; `page.arguments` are the request's, so a cursor of this operation issued for other
 /// arguments is refused.
-pub fn paginate<T>(scope: &str, items: Vec<T>, key: impl Fn(&T) -> String, page: &Page) -> Result<(Vec<T>, PageMeta), CliError> {
+pub fn paginate<T>(
+    scope: &str,
+    items: Vec<T>,
+    key: impl Fn(&T) -> String,
+    page: &Page,
+) -> Result<(Vec<T>, PageMeta), CliError> {
     let operation = crate::spec::op_id(scope);
     let context = crate::json_out::context_map();
     let total = items.len();
@@ -135,15 +162,27 @@ pub fn paginate<T>(scope: &str, items: Vec<T>, key: impl Fn(&T) -> String, page:
         }
     };
 
-    let end = page.limit.map_or(total, |limit| start.saturating_add(limit).min(total));
+    let end = page
+        .limit
+        .map_or(total, |limit| start.saturating_add(limit).min(total));
     let next_cursor = if end < total {
         extend_to(end, &mut keys);
-        Some(atip::cursor::issue(&operation, &page.arguments, &context, None, &keys[end - 1])?)
+        Some(atip::cursor::issue(
+            &operation,
+            &page.arguments,
+            &context,
+            None,
+            &keys[end - 1],
+        )?)
     } else {
         None
     };
     let slice: Vec<T> = items.into_iter().skip(start).take(end - start).collect();
-    let meta = PageMeta { returned: slice.len(), total, next_cursor };
+    let meta = PageMeta {
+        returned: slice.len(),
+        total,
+        next_cursor,
+    };
     Ok((slice, meta))
 }
 
@@ -152,7 +191,11 @@ mod tests {
     use super::*;
 
     fn page(limit: Option<usize>, cursor: Option<String>) -> Page {
-        Page { limit, cursor, arguments: Map::from_iter([("kind".to_string(), json!("a"))]) }
+        Page {
+            limit,
+            cursor,
+            arguments: Map::from_iter([("kind".to_string(), json!("a"))]),
+        }
     }
 
     #[test]
@@ -163,12 +206,27 @@ mod tests {
             #[command(flatten)]
             page: PageFlags,
         }
-        let matches = Probe::command().try_get_matches_from(["probe"]).expect("no argument parses");
+        let matches = Probe::command()
+            .try_get_matches_from(["probe"])
+            .expect("no argument parses");
         let probe = Probe::from_arg_matches(&matches).expect("the flags read");
         assert_eq!(probe.page.page().limit, Some(DEFAULT_LIMIT));
-        assert_eq!(probe.page.limit, Some(DEFAULT_LIMIT as u64), "clap itself holds the default, so help and the schema print it");
-        let all = Probe::command().try_get_matches_from(["probe", "--all"]).expect("--all alone parses: a default does not conflict with it");
-        assert_eq!(Probe::from_arg_matches(&all).expect("the flags read").page.page().limit, None);
+        assert_eq!(
+            probe.page.limit,
+            Some(DEFAULT_LIMIT as u64),
+            "clap itself holds the default, so help and the schema print it"
+        );
+        let all = Probe::command()
+            .try_get_matches_from(["probe", "--all"])
+            .expect("--all alone parses: a default does not conflict with it");
+        assert_eq!(
+            Probe::from_arg_matches(&all)
+                .expect("the flags read")
+                .page
+                .page()
+                .limit,
+            None
+        );
     }
 
     #[test]
@@ -177,7 +235,13 @@ mod tests {
         let mut cursor = None;
         let mut got = Vec::new();
         loop {
-            let (rows, meta) = paginate("query", items.clone(), std::string::ToString::to_string, &page(Some(2), cursor.clone())).unwrap();
+            let (rows, meta) = paginate(
+                "query",
+                items.clone(),
+                std::string::ToString::to_string,
+                &page(Some(2), cursor.clone()),
+            )
+            .unwrap();
             got.extend(rows);
             match meta.next_cursor {
                 Some(next) => cursor = Some(next),
@@ -190,35 +254,97 @@ mod tests {
     #[test]
     fn a_cursor_of_another_operation_or_garbage_is_foreign() {
         let items = vec!["a", "b", "c"];
-        let (_, meta) = paginate("query", items.clone(), std::string::ToString::to_string, &page(Some(1), None)).unwrap();
+        let (_, meta) = paginate(
+            "query",
+            items.clone(),
+            std::string::ToString::to_string,
+            &page(Some(1), None),
+        )
+        .unwrap();
         let cursor = meta.next_cursor.unwrap();
         for bad in [cursor, "zz".to_string(), String::new()] {
-            let err = paginate("export", items.clone(), std::string::ToString::to_string, &page(Some(1), Some(bad))).unwrap_err();
-            assert_eq!((err.code(), err.reason_name()), ("CURSOR_INVALID", Some("FOREIGN")));
+            let err = paginate(
+                "export",
+                items.clone(),
+                std::string::ToString::to_string,
+                &page(Some(1), Some(bad)),
+            )
+            .unwrap_err();
+            assert_eq!(
+                (err.code(), err.reason_name()),
+                ("CURSOR_INVALID", Some("FOREIGN"))
+            );
             assert_eq!(err.field_pointer(), Some("/cursor"));
         }
     }
 
     #[test]
-    fn a_cursor_of_this_operation_with_other_arguments_is_arguments_changed_and_the_page_size_is_free() {
+    fn a_cursor_of_this_operation_with_other_arguments_is_arguments_changed_and_the_page_size_is_free(
+    ) {
         let items = vec!["a", "b", "c", "d"];
-        let (_, meta) = paginate("query", items.clone(), std::string::ToString::to_string, &page(Some(1), None)).unwrap();
+        let (_, meta) = paginate(
+            "query",
+            items.clone(),
+            std::string::ToString::to_string,
+            &page(Some(1), None),
+        )
+        .unwrap();
         let cursor = meta.next_cursor.unwrap();
-        let changed = Page { limit: Some(1), cursor: Some(cursor.clone()), arguments: Map::from_iter([("kind".to_string(), json!("b"))]) };
-        let err = paginate("query", items.clone(), std::string::ToString::to_string, &changed).unwrap_err();
-        assert_eq!((err.code(), err.reason_name()), ("CURSOR_INVALID", Some("ARGUMENTS_CHANGED")));
-        let (rows, _) = paginate("query", items.clone(), std::string::ToString::to_string, &page(Some(2), Some(cursor.clone()))).unwrap();
+        let changed = Page {
+            limit: Some(1),
+            cursor: Some(cursor.clone()),
+            arguments: Map::from_iter([("kind".to_string(), json!("b"))]),
+        };
+        let err = paginate(
+            "query",
+            items.clone(),
+            std::string::ToString::to_string,
+            &changed,
+        )
+        .unwrap_err();
+        assert_eq!(
+            (err.code(), err.reason_name()),
+            ("CURSOR_INVALID", Some("ARGUMENTS_CHANGED"))
+        );
+        let (rows, _) = paginate(
+            "query",
+            items.clone(),
+            std::string::ToString::to_string,
+            &page(Some(2), Some(cursor.clone())),
+        )
+        .unwrap();
         assert_eq!(rows, ["b", "c"], "--limit does not bind the cursor");
-        let (rest, meta) = paginate("query", items, std::string::ToString::to_string, &page(None, Some(cursor))).unwrap();
+        let (rest, meta) = paginate(
+            "query",
+            items,
+            std::string::ToString::to_string,
+            &page(None, Some(cursor)),
+        )
+        .unwrap();
         assert_eq!(rest, ["b", "c", "d"], "--all does not bind it either");
         assert!(meta.next_cursor.is_none());
     }
 
     #[test]
     fn a_cursor_whose_record_is_gone_is_expired() {
-        let (_, meta) = paginate("query", vec!["a", "b", "c"], std::string::ToString::to_string, &page(Some(2), None)).unwrap();
+        let (_, meta) = paginate(
+            "query",
+            vec!["a", "b", "c"],
+            std::string::ToString::to_string,
+            &page(Some(2), None),
+        )
+        .unwrap();
         let cursor = meta.next_cursor.unwrap();
-        let err = paginate("query", vec!["a", "c"], std::string::ToString::to_string, &page(Some(2), Some(cursor))).unwrap_err();
-        assert_eq!((err.code(), err.reason_name()), ("CURSOR_INVALID", Some("EXPIRED")));
+        let err = paginate(
+            "query",
+            vec!["a", "c"],
+            std::string::ToString::to_string,
+            &page(Some(2), Some(cursor)),
+        )
+        .unwrap_err();
+        assert_eq!(
+            (err.code(), err.reason_name()),
+            ("CURSOR_INVALID", Some("EXPIRED"))
+        );
     }
 }

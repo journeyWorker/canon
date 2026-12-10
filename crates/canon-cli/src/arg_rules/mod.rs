@@ -44,8 +44,20 @@ pub struct Rule {
 }
 
 impl Rule {
-    const fn of(kind: RuleKind, names: &'static [&'static str], when: Option<When>, then: &'static [&'static str]) -> Rule {
-        Rule { kind, names, when, then, code: None, help: None }
+    const fn of(
+        kind: RuleKind,
+        names: &'static [&'static str],
+        when: Option<When>,
+        then: &'static [&'static str],
+    ) -> Rule {
+        Rule {
+            kind,
+            names,
+            when,
+            then,
+            code: None,
+            help: None,
+        }
     }
 
     /// At least one of `names` is given.
@@ -65,21 +77,39 @@ impl Rule {
 
     /// When `name` is given, every name in `then` is given.
     pub const fn requires(name: &'static str, then: &'static [&'static str]) -> Rule {
-        Rule::of(RuleKind::Requires, &[], Some(When { name, values: &[] }), then)
+        Rule::of(
+            RuleKind::Requires,
+            &[],
+            Some(When { name, values: &[] }),
+            then,
+        )
     }
 
     /// When `name` is given with one of `values`, every name in `then` is given.
-    pub const fn requires_in(name: &'static str, values: &'static [&'static str], then: &'static [&'static str]) -> Rule {
+    pub const fn requires_in(
+        name: &'static str,
+        values: &'static [&'static str],
+        then: &'static [&'static str],
+    ) -> Rule {
         Rule::of(RuleKind::Requires, &[], Some(When { name, values }), then)
     }
 
     /// When `name` is given, no name in `then` is given.
     pub const fn forbids(name: &'static str, then: &'static [&'static str]) -> Rule {
-        Rule::of(RuleKind::Forbids, &[], Some(When { name, values: &[] }), then)
+        Rule::of(
+            RuleKind::Forbids,
+            &[],
+            Some(When { name, values: &[] }),
+            then,
+        )
     }
 
     /// When `name` is given with one of `values`, no name in `then` is given.
-    pub const fn forbids_in(name: &'static str, values: &'static [&'static str], then: &'static [&'static str]) -> Rule {
+    pub const fn forbids_in(
+        name: &'static str,
+        values: &'static [&'static str],
+        then: &'static [&'static str],
+    ) -> Rule {
         Rule::of(RuleKind::Forbids, &[], Some(When { name, values }), then)
     }
 
@@ -110,7 +140,9 @@ pub fn name_of(arg: &Arg) -> String {
     arg.get_long().map_or_else(
         || {
             let id = arg.get_id().as_str().to_lowercase().replace('_', "-");
-            id.strip_suffix("-ids").or_else(|| id.strip_suffix("-id")).map_or_else(|| id.clone(), str::to_string)
+            id.strip_suffix("-ids")
+                .or_else(|| id.strip_suffix("-id"))
+                .map_or_else(|| id.clone(), str::to_string)
         },
         str::to_string,
     )
@@ -118,7 +150,9 @@ pub fn name_of(arg: &Arg) -> String {
 
 /// The placeholder `arg` shows in help: its first value name, else its id in upper case.
 pub fn value_name(arg: &Arg) -> String {
-    arg.get_value_names().and_then(<[clap::builder::Str]>::first).map_or_else(|| arg.get_id().as_str().to_uppercase(), ToString::to_string)
+    arg.get_value_names()
+        .and_then(<[clap::builder::Str]>::first)
+        .map_or_else(|| arg.get_id().as_str().to_uppercase(), ToString::to_string)
 }
 
 /// Where a domain applies.
@@ -146,7 +180,12 @@ pub struct DomainRow {
 
 impl DomainRow {
     pub const fn new(scope: Scope, domain: Domain) -> DomainRow {
-        DomainRow { scope, domain, inside: &[], outside: &[] }
+        DomainRow {
+            scope,
+            domain,
+            inside: &[],
+            outside: &[],
+        }
     }
 
     pub const fn inside(mut self, inside: &'static [&'static str]) -> DomainRow {
@@ -169,20 +208,47 @@ pub(crate) struct Tables {
 
 /// Every group's tables, and the rows shared by all.
 pub(crate) fn groups() -> [&'static Tables; 5] {
-    [&SHARED, &evidence::TABLES, &authoring::TABLES, &reads::TABLES, &values::TABLES]
+    [
+        &SHARED,
+        &evidence::TABLES,
+        &authoring::TABLES,
+        &reads::TABLES,
+        &values::TABLES,
+    ]
 }
 
 /// The rules of the command `path` that its tables state themselves, in the order the tables list them.
 pub fn rules_for(path: &str) -> Vec<Rule> {
-    groups().iter().flat_map(|tables| tables.rules.iter().filter(|(command, _)| *command == path).flat_map(|(_, rules)| rules.iter().copied())).collect()
+    groups()
+        .iter()
+        .flat_map(|tables| {
+            tables
+                .rules
+                .iter()
+                .filter(|(command, _)| *command == path)
+                .flat_map(|(_, rules)| rules.iter().copied())
+        })
+        .collect()
 }
 
 /// The relations that used to be clap's own (`conflicts_with`, `ArgGroup`), in the order the command documents list them.
 const PORTED: &[(&str, &[Rule])] = &[
-    ("init", &[Rule::at_most_one(&["policy", "no-policy"]), Rule::at_most_one(&["harness", "no-harness"])]),
+    (
+        "init",
+        &[
+            Rule::at_most_one(&["policy", "no-policy"]),
+            Rule::at_most_one(&["harness", "no-harness"]),
+        ],
+    ),
     ("query", &[Rule::at_most_one(&["plugin", "history"])]),
-    ("reviews change", &[Rule::exactly_one(&["upstream-ref", "original-spec-ref"])]),
-    ("reviews scenario", &[Rule::exactly_one(&["upstream-ref", "original-spec-ref"])]),
+    (
+        "reviews change",
+        &[Rule::exactly_one(&["upstream-ref", "original-spec-ref"])],
+    ),
+    (
+        "reviews scenario",
+        &[Rule::exactly_one(&["upstream-ref", "original-spec-ref"])],
+    ),
 ];
 
 /// The pairs of options a flattened group of arguments gives every command that has it: `--promote` and `--no-promote` of
@@ -192,8 +258,16 @@ const SHARED_PAIRS: &[[&str; 2]] = &[["promote", "no-promote"], ["limit", "all"]
 /// Every rule of the command `node`, whose path is `path`, in the order its document lists them (spec 10.8.1): its own relations,
 /// the pair each flattened group of arguments gives it, then the rest of the tables. Constraints are checked in this order.
 pub fn rules_of(node: &clap::Command, path: &str) -> Vec<Rule> {
-    let has = |name: &str| node.get_arguments().any(|arg| arg.get_long() == Some(name) || (arg.is_positional() && name_of(arg) == name));
-    let mut rules: Vec<Rule> = PORTED.iter().filter(|(command, _)| *command == path).flat_map(|(_, rules)| rules.iter().copied()).collect();
+    let has = |name: &str| {
+        node.get_arguments().any(|arg| {
+            arg.get_long() == Some(name) || (arg.is_positional() && name_of(arg) == name)
+        })
+    };
+    let mut rules: Vec<Rule> = PORTED
+        .iter()
+        .filter(|(command, _)| *command == path)
+        .flat_map(|(_, rules)| rules.iter().copied())
+        .collect();
     for pair in SHARED_PAIRS {
         if pair.iter().all(|name| has(name)) {
             rules.push(match pair {
@@ -208,25 +282,48 @@ pub fn rules_of(node: &clap::Command, path: &str) -> Vec<Rule> {
 
 /// The validators of the command `path`, in the order the tables list them.
 pub fn validators_for(path: &str) -> Vec<Validator> {
-    groups().iter().flat_map(|tables| tables.validators.iter().filter(|(command, _)| *command == path).flat_map(|(_, validators)| validators.iter().copied())).collect()
+    groups()
+        .iter()
+        .flat_map(|tables| {
+            tables
+                .validators
+                .iter()
+                .filter(|(command, _)| *command == path)
+                .flat_map(|(_, validators)| validators.iter().copied())
+        })
+        .collect()
 }
 
 /// The domain row of the argument `argument` of the command `path`, whose value name is `value_name`: a row of that
 /// argument first, else the one of its value name.
-pub fn domain_for(path: &str, argument: &str, value_name: Option<&str>) -> Option<&'static DomainRow> {
-    let rows = || groups().into_iter().flat_map(|tables| tables.domains.iter());
+pub fn domain_for(
+    path: &str,
+    argument: &str,
+    value_name: Option<&str>,
+) -> Option<&'static DomainRow> {
+    let rows = || {
+        groups()
+            .into_iter()
+            .flat_map(|tables| tables.domains.iter())
+    };
     rows()
         .find(|row| match row.scope {
             Scope::Arguments(commands, name) => name == argument && commands.contains(&path),
             Scope::Everywhere(name) => name == argument,
             Scope::ValueName(_) => false,
         })
-        .or_else(|| rows().find(|row| matches!(row.scope, Scope::ValueName(name) if Some(name) == value_name)))
+        .or_else(|| {
+            rows()
+                .find(|row| matches!(row.scope, Scope::ValueName(name) if Some(name) == value_name))
+        })
 }
 
 /// Every domain row of every group, for the tests that hold each to the parser.
 pub fn domain_rows() -> Vec<&'static DomainRow> {
-    groups().into_iter().flat_map(|tables| tables.domains.iter()).collect()
+    groups()
+        .into_iter()
+        .flat_map(|tables| tables.domains.iter())
+        .collect()
 }
 
 /// The codes the tables name for `path`: what a command's `errors` must list besides what its sources construct. A value
@@ -275,11 +372,11 @@ macro_rules! any_char {
     };
 }
 
-pub mod relaxed;
-pub mod semantic;
 mod authoring;
 mod evidence;
 mod reads;
+pub mod relaxed;
+pub mod semantic;
 mod values;
 
 /// A kebab-case slug: `[a-z0-9]+(-[a-z0-9]+)*` (change, subject and role ids, a domain, a lane).
@@ -291,7 +388,13 @@ pub const TASK_ID: &str = "^[a-z0-9]+(-[a-z0-9]+)*#[0-9]+(\\.[0-9]+)*$";
 /// A ULID: 26 characters of Crockford base32, either case.
 pub const ULID: &str = "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$";
 /// A session id: not empty, no leading or trailing white space, no control character.
-pub const SESSION_ID: &str = concat!("^[^\\p{Cc}", white_space!(), "]([^\\p{Cc}]*[^\\p{Cc}", white_space!(), "])?$");
+pub const SESSION_ID: &str = concat!(
+    "^[^\\p{Cc}",
+    white_space!(),
+    "]([^\\p{Cc}]*[^\\p{Cc}",
+    white_space!(),
+    "])?$"
+);
 /// A time as a time option reads it (`--expiry`, `--as-of`, `--before`, `--after`, `--since`): an RFC 3339 full-date (`2030-01-01`, that day's UTC
 /// midnight) or date-time (`2030-01-01T10:00:00Z`): four digits of year, two of month and day and of each field of the time, `T` and `Z` in either
 /// case, an optional fraction and `Z` or `+HH:MM` / `-HH:MM`; no sign on the year, no white space and no other separator (the shape only; that the
@@ -307,11 +410,35 @@ pub const ONE_LINE: &str = concat!("^", line_char!(), "*$");
 /// with the white space around it (the parser trims it, and a value that is nothing but white space is refused), with no control
 /// character, line separator or paragraph separator inside it. The inner class is `[^\p{Cc}\p{Zl}\p{Zp}]` (a space and a no-break space are
 /// in it, a tab, an escape and a line break are not); the first and the last character are not white space.
-pub const LINE_TEXT: &str = concat!("^", white_space!(), "*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}", white_space!(), "])", white_space!(), "*$");
+pub const LINE_TEXT: &str = concat!(
+    "^",
+    white_space!(),
+    "*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}",
+    white_space!(),
+    "])",
+    white_space!(),
+    "*$"
+);
 /// A regime key: four `/` separated segments, the first three without white space, the last 6 to 64 lowercase hex digits (`retrieve --regime`, `runs create --regime`).
-pub const REGIME_KEY: &str = concat!("^[^/", white_space!(), "]+/[^/", white_space!(), "]+/[^/", white_space!(), "]+/[0-9a-f]{6,64}$");
+pub const REGIME_KEY: &str = concat!(
+    "^[^/",
+    white_space!(),
+    "]+/[^/",
+    white_space!(),
+    "]+/[^/",
+    white_space!(),
+    "]+/[0-9a-f]{6,64}$"
+);
 /// One line that neither starts nor ends with white space, and is not empty.
-pub const TRIMMED_ONE_LINE: &str = concat!("^", not_white_space!(), "(", line_char!(), "*", not_white_space!(), ")?$");
+pub const TRIMMED_ONE_LINE: &str = concat!(
+    "^",
+    not_white_space!(),
+    "(",
+    line_char!(),
+    "*",
+    not_white_space!(),
+    ")?$"
+);
 /// A lowercase hex sha-256: 64 digits.
 pub const SHA256_HEX: &str = "^[0-9a-f]{64}$";
 
@@ -331,25 +458,121 @@ static SHARED: Tables = Tables {
     ],
     validators: &[],
     domains: &[
-        DomainRow::new(Scope::ValueName("CHANGE_ID"), Domain::matching(KEBAB)).inside(&["add-login", "a", "a1-b2"]).outside(&["Add-login", "add_login", "-a", "a-", "a--b", ""]),
-        DomainRow::new(Scope::ValueName("SUBJECT_ID"), Domain::matching(KEBAB)).inside(&["demo", "a-1"]).outside(&["Demo", "de mo", "a--b"]),
-        DomainRow::new(Scope::ValueName("ROLE"), Domain::matching(KEBAB)).inside(&["reviewer", "x-y"]).outside(&["Reviewer", "x_y", "-x"]),
-        DomainRow::new(Scope::ValueName("PROJECT_ID"), Domain::matching(KEBAB)).inside(&["root", "a-1"]).outside(&["-a", "Root", "a_b", "a-", "a--b"]),
-        DomainRow::new(Scope::ValueName("SCENARIO_ID"), Domain::matching(SCENARIO_ID)).inside(&["auth.login.01", "a-.-b.123"]).outside(&["auth.login.1", "Auth.login.01", "auth.login", "a.b.c.01"]),
-        DomainRow::new(Scope::ValueName("TASK_ID"), Domain::matching(TASK_ID)).inside(&["add-login#1", "add-login#1.2.3", "a#007"]).outside(&["Add#1", "add-login", "add-login#", "add-login#1.", "add-login#a"]),
-        DomainRow::new(Scope::ValueName("RUN_ID"), Domain::matching(ULID)).inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV", "01arz3ndektsv4rrffq69g5fav"]).outside(&["01ARZ3NDEKTSV4RRFFQ69G5FA", "01ARZ3NDEKTSV4RRFFQ69G5FAI", "01ARZ3NDEKTSV4RRFFQ69G5FAVV"]),
-        DomainRow::new(Scope::ValueName("REVIEW_ID"), Domain::matching(ULID)).inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV"]).outside(&["not-a-ulid", "01ARZ3NDEKTSV4RRFFQ69G5FAL"]),
-        DomainRow::new(Scope::ValueName("SESSION_ID"), Domain::matching(SESSION_ID)).inside(&["s-1", "a b", "a\u{a0}b", "a\u{feff}"]).outside(&[" s", "s ", "a\tb", "\u{a0}s", "s\u{3000}", "\u{2003}s"]),
+        DomainRow::new(Scope::ValueName("CHANGE_ID"), Domain::matching(KEBAB))
+            .inside(&["add-login", "a", "a1-b2"])
+            .outside(&["Add-login", "add_login", "-a", "a-", "a--b", ""]),
+        DomainRow::new(Scope::ValueName("SUBJECT_ID"), Domain::matching(KEBAB))
+            .inside(&["demo", "a-1"])
+            .outside(&["Demo", "de mo", "a--b"]),
+        DomainRow::new(Scope::ValueName("ROLE"), Domain::matching(KEBAB))
+            .inside(&["reviewer", "x-y"])
+            .outside(&["Reviewer", "x_y", "-x"]),
+        DomainRow::new(Scope::ValueName("PROJECT_ID"), Domain::matching(KEBAB))
+            .inside(&["root", "a-1"])
+            .outside(&["-a", "Root", "a_b", "a-", "a--b"]),
+        DomainRow::new(
+            Scope::ValueName("SCENARIO_ID"),
+            Domain::matching(SCENARIO_ID),
+        )
+        .inside(&["auth.login.01", "a-.-b.123"])
+        .outside(&["auth.login.1", "Auth.login.01", "auth.login", "a.b.c.01"]),
+        DomainRow::new(Scope::ValueName("TASK_ID"), Domain::matching(TASK_ID))
+            .inside(&["add-login#1", "add-login#1.2.3", "a#007"])
+            .outside(&[
+                "Add#1",
+                "add-login",
+                "add-login#",
+                "add-login#1.",
+                "add-login#a",
+            ]),
+        DomainRow::new(Scope::ValueName("RUN_ID"), Domain::matching(ULID))
+            .inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV", "01arz3ndektsv4rrffq69g5fav"])
+            .outside(&[
+                "01ARZ3NDEKTSV4RRFFQ69G5FA",
+                "01ARZ3NDEKTSV4RRFFQ69G5FAI",
+                "01ARZ3NDEKTSV4RRFFQ69G5FAVV",
+            ]),
+        DomainRow::new(Scope::ValueName("REVIEW_ID"), Domain::matching(ULID))
+            .inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV"])
+            .outside(&["not-a-ulid", "01ARZ3NDEKTSV4RRFFQ69G5FAL"]),
+        DomainRow::new(Scope::ValueName("SESSION_ID"), Domain::matching(SESSION_ID))
+            .inside(&["s-1", "a b", "a\u{a0}b", "a\u{feff}"])
+            .outside(&[" s", "s ", "a\tb", "\u{a0}s", "s\u{3000}", "\u{2003}s"]),
         DomainRow::new(Scope::ValueName("TIMESTAMP"), Domain::matching(TIMESTAMP))
-            .inside(&["2030-01-01", "2030-01-01T00:00:00Z", "2030-01-01t10:00:00z", "2030-01-01T10:00:00.5+09:00", "2030-01-01T10:00:00-02:00"])
-            .outside(&["tomorrow", "2030-1-1", "2030-1-01", "2030-01-1", " 2030-01-01", "2030-01-01 ", "+2030-01-01", "20300-01-01", "2030- 01-01", "2030-01-01 10:00:00Z", "2030-01-01T10:00", "2030-01-01T10:00:00", "2030-01-01T10:00:00+0200", "2030-01-01T10:00:00\u{2212}02:00", "01/02/2030"]),
+            .inside(&[
+                "2030-01-01",
+                "2030-01-01T00:00:00Z",
+                "2030-01-01t10:00:00z",
+                "2030-01-01T10:00:00.5+09:00",
+                "2030-01-01T10:00:00-02:00",
+            ])
+            .outside(&[
+                "tomorrow",
+                "2030-1-1",
+                "2030-1-01",
+                "2030-01-1",
+                " 2030-01-01",
+                "2030-01-01 ",
+                "+2030-01-01",
+                "20300-01-01",
+                "2030- 01-01",
+                "2030-01-01 10:00:00Z",
+                "2030-01-01T10:00",
+                "2030-01-01T10:00:00",
+                "2030-01-01T10:00:00+0200",
+                "2030-01-01T10:00:00\u{2212}02:00",
+                "01/02/2030",
+            ]),
         // `--approval-at` is signed into the payload: a date-time, which a date alone is not.
-        DomainRow::new(Scope::Arguments(&["evidence add", "evidence approval-payload", "strategies approval-payload", "strategies rollback"], "approval-at"), Domain::matching(DATE_TIME))
-            .inside(&["2030-01-01T00:00:00Z", "2030-01-01t10:00:00z", "2030-01-01T10:00:00.123456789+09:00", "2030-01-01T10:00:00-02:00"])
-            .outside(&["tomorrow", "2030-01-01", "2030-1-1T10:00:00Z", " 2030-01-01T10:00:00Z", "2030-01-01T10:00:00Z ", "+2030-01-01T10:00:00Z", "2030-01-01 10:00:00Z", "2030-01-01T10:00", "2030-01-01T10:00:00", "2030-01-01T10:00:00+0200", "2030-01-01T10:00:00\u{2212}02:00"]),
+        DomainRow::new(
+            Scope::Arguments(
+                &[
+                    "evidence add",
+                    "evidence approval-payload",
+                    "strategies approval-payload",
+                    "strategies rollback",
+                ],
+                "approval-at",
+            ),
+            Domain::matching(DATE_TIME),
+        )
+        .inside(&[
+            "2030-01-01T00:00:00Z",
+            "2030-01-01t10:00:00z",
+            "2030-01-01T10:00:00.123456789+09:00",
+            "2030-01-01T10:00:00-02:00",
+        ])
+        .outside(&[
+            "tomorrow",
+            "2030-01-01",
+            "2030-1-1T10:00:00Z",
+            " 2030-01-01T10:00:00Z",
+            "2030-01-01T10:00:00Z ",
+            "+2030-01-01T10:00:00Z",
+            "2030-01-01 10:00:00Z",
+            "2030-01-01T10:00",
+            "2030-01-01T10:00:00",
+            "2030-01-01T10:00:00+0200",
+            "2030-01-01T10:00:00\u{2212}02:00",
+        ]),
         // The most records or hits per page, and the size limit of a bound file: at least 1 (clap's `range(1..)`).
-        DomainRow::new(Scope::Arguments(&["query", "export", "findings list", "divergences list", "artifacts prune"], "limit"), Domain::at_least(1)),
-        DomainRow::new(Scope::Arguments(&["search", "retrieve"], "top"), Domain::at_least(1)),
+        DomainRow::new(
+            Scope::Arguments(
+                &[
+                    "query",
+                    "export",
+                    "findings list",
+                    "divergences list",
+                    "artifacts prune",
+                ],
+                "limit",
+            ),
+            Domain::at_least(1),
+        ),
+        DomainRow::new(
+            Scope::Arguments(&["search", "retrieve"], "top"),
+            Domain::at_least(1),
+        ),
         DomainRow::new(Scope::Everywhere("max-artifact-mib"), Domain::at_least(1)),
         DomainRow::new(Scope::Everywhere("keep-days"), Domain::at_least(1)),
     ],
@@ -370,7 +593,10 @@ pub const VIA_DESCRIPTION: &str = "`--relayed-via` names the tool the human was 
 pub const ANSWER_RELAYED: &str = "A relayed approval carries the human's own name and answer word for word: with `--relayed-via`, `--approver` and `--note` are not blank.";
 
 /// `--commit` and `--plan-digest` go together (0.28 D6): the bare run is the preview.
-const SAFETY: &[Rule] = &[Rule::requires("commit", &["plan-digest"]), Rule::requires("plan-digest", &["commit"])];
+const SAFETY: &[Rule] = &[
+    Rule::requires("commit", &["plan-digest"]),
+    Rule::requires("plan-digest", &["commit"]),
+];
 
 // ---------------------------------------------------------- naming the argument at fault
 
@@ -379,7 +605,9 @@ const SAFETY: &[Rule] = &[Rule::requires("commit", &["plan-digest"]), Rule::requ
 pub fn pointer_of(node: &clap::Command, raw: &str) -> Option<String> {
     let bare = raw.trim_matches(|c| matches!(c, '[' | ']' | '<' | '>' | '.'));
     let arg = match raw.strip_prefix("--") {
-        Some(long) => node.get_arguments().find(|arg| arg.get_long() == Some(long.split('=').next().unwrap_or(long))),
+        Some(long) => node
+            .get_arguments()
+            .find(|arg| arg.get_long() == Some(long.split('=').next().unwrap_or(long))),
         None => node.get_positionals().find(|arg| value_name(arg) == bare),
     }?;
     Some(atip::pointer([atip::id::clap_argument_name(arg).as_str()]))

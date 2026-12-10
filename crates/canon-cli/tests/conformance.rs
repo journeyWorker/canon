@@ -182,7 +182,10 @@ fn replace_inputs_digest(text: &str) -> String {
     while let Some(at) = rest.find(OPEN) {
         let (head, tail) = rest.split_at(at + OPEN.len());
         out.push_str(head);
-        let hex = tail.bytes().take_while(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')).count();
+        let hex = tail
+            .bytes()
+            .take_while(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            .count();
         if hex == 64 {
             out.push_str("<inputs>");
             rest = &tail[hex..];
@@ -281,7 +284,9 @@ fn replace_rfc3339(text: &str) -> String {
 
 /// Crockford base32 as ULIDs print it: uppercase, no I/L/O/U.
 fn is_crockford(b: u8) -> bool {
-    b.is_ascii_digit() || ((b.is_ascii_uppercase() || b.is_ascii_lowercase()) && !matches!(b.to_ascii_uppercase(), b'I' | b'L' | b'O' | b'U'))
+    b.is_ascii_digit()
+        || ((b.is_ascii_uppercase() || b.is_ascii_lowercase())
+            && !matches!(b.to_ascii_uppercase(), b'I' | b'L' | b'O' | b'U'))
 }
 
 /// A ULID (a run id is written lowercase in a ledger name, 0.30) is exactly 26 Crockford characters whose first is `0`–`7` (the
@@ -337,9 +342,13 @@ fn replace_ledger_digests(text: &str) -> String {
     let mut copied = 0;
     while i + SUFFIX <= bytes.len() {
         if bytes[i..].starts_with(b"_")
-            && bytes[i + 1..i + 1 + HEX].iter().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+            && bytes[i + 1..i + 1 + HEX]
+                .iter()
+                .all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
             && &bytes[i + 1 + HEX..i + SUFFIX] == b".json"
-            && bytes.get(i + SUFFIX).is_none_or(|&c| !continues_filename(c))
+            && bytes
+                .get(i + SUFFIX)
+                .is_none_or(|&c| !continues_filename(c))
             && in_ledger_record_path(bytes, i)
         {
             out.push_str(&text[copied..i]);
@@ -365,7 +374,10 @@ fn is_component_byte(b: u8) -> bool {
 
 /// Start of the run of component bytes ending at `end` (exclusive).
 fn component_start(bytes: &[u8], end: usize) -> usize {
-    bytes[..end].iter().rposition(|&b| !is_component_byte(b)).map_or(0, |p| p + 1)
+    bytes[..end]
+        .iter()
+        .rposition(|&b| !is_component_byte(b))
+        .map_or(0, |p| p + 1)
 }
 
 /// Whether the `_<8 hex>.json` suffix at `suffix` ends a
@@ -382,7 +394,9 @@ fn in_ledger_record_path(bytes: &[u8], suffix: usize) -> bool {
         return false;
     };
     !kind.is_empty()
-        && kind.iter().all(|c| matches!(c, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'))
+        && kind
+            .iter()
+            .all(|c| matches!(c, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'))
         && (dir == 0 || bytes[dir - 1] != b'\\')
 }
 
@@ -502,11 +516,27 @@ fn run_case(case: &Case, bless: bool) -> Result<(), String> {
     ] {
         commit_env.insert(key.to_string(), value.to_string());
     }
-    let commit_steps: &[&[&str]] = if case.spec.commit { &[&["add", "-A"], &["commit", "-q", "--allow-empty", "-m", "fixture"]] } else { &[] };
+    let commit_steps: &[&[&str]] = if case.spec.commit {
+        &[
+            &["add", "-A"],
+            &["commit", "-q", "--allow-empty", "-m", "fixture"],
+        ]
+    } else {
+        &[]
+    };
     for args in commit_steps.iter().copied() {
-        let out = Command::new("git").args(args).current_dir(&repo).env_clear().envs(&commit_env).output().map_err(|e| format!("spawn git {args:?}: {e}"))?;
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(&repo)
+            .env_clear()
+            .envs(&commit_env)
+            .output()
+            .map_err(|e| format!("spawn git {args:?}: {e}"))?;
         if !out.status.success() {
-            return Err(format!("git {args:?} failed: {}", String::from_utf8_lossy(&out.stderr)));
+            return Err(format!(
+                "git {args:?} failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            ));
         }
     }
 
@@ -529,10 +559,16 @@ fn run_case(case: &Case, bless: bool) -> Result<(), String> {
             .envs(&env)
             .output()
             .map_err(|e| format!("step {n}: spawn canon: {e}"))?;
-        #[expect(clippy::map_err_ignore, reason = "the case failure names the step and the stream; the UTF-8 error only adds a byte offset")]
+        #[expect(
+            clippy::map_err_ignore,
+            reason = "the case failure names the step and the stream; the UTF-8 error only adds a byte offset"
+        )]
         let stdout = String::from_utf8(output.stdout)
             .map_err(|_| format!("step {n}: stdout is not UTF-8"))?;
-        #[expect(clippy::map_err_ignore, reason = "the case failure names the step and the stream; the UTF-8 error only adds a byte offset")]
+        #[expect(
+            clippy::map_err_ignore,
+            reason = "the case failure names the step and the stream; the UTF-8 error only adds a byte offset"
+        )]
         let stderr = String::from_utf8(output.stderr)
             .map_err(|_| format!("step {n}: stderr is not UTF-8"))?;
         let stdout = normalize(&stdout, &repo_paths);
@@ -740,5 +776,9 @@ fn the_inputs_digest_rule_rewrites_that_digest_and_no_other() {
     let got = normalize(&text, &[]);
     assert_eq!(got, format!("{{\"inputs\":{{\"digest\":\"sha256:<inputs>\",\"files\":[]}},\"planDigest\":\"sha256:{digest}\"}}"));
     let short = "{\"inputs\":{\"digest\":\"sha256:0123\"}}";
-    assert_eq!(normalize(short, &[]), short, "a value that is not 64 hex characters is kept");
+    assert_eq!(
+        normalize(short, &[]),
+        short,
+        "a value that is not 64 hex characters is kept"
+    );
 }

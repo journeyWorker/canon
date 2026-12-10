@@ -70,12 +70,23 @@ impl LegacyPins {
     /// What `review`'s pin holds for its scenario; `None` when it was not
     /// resolved.
     pub fn get(&self, review: &Review) -> Option<&PinnedScenario> {
-        self.at_pin.get(&(review.pin.clone(), review.project_id.clone(), review.scenario_id.clone()?))
+        self.at_pin.get(&(
+            review.pin.clone(),
+            review.project_id.clone(),
+            review.scenario_id.clone()?,
+        ))
     }
 
     /// Record what `pin` holds for `(project_id, scenario_id)`.
-    pub fn insert(&mut self, pin: impl Into<String>, project_id: ProjectId, scenario_id: ScenarioId, pinned: PinnedScenario) {
-        self.at_pin.insert((pin.into(), project_id, scenario_id), pinned);
+    pub fn insert(
+        &mut self,
+        pin: impl Into<String>,
+        project_id: ProjectId,
+        scenario_id: ScenarioId,
+        pinned: PinnedScenario,
+    ) {
+        self.at_pin
+            .insert((pin.into(), project_id, scenario_id), pinned);
     }
 }
 
@@ -96,11 +107,19 @@ pub struct SpecSources {
 /// scenario is live, once per `(pin, file)` (module doc). `sources` is
 /// called only when there is such a review.
 pub fn resolve(ctx: &GateContext, sources: impl FnOnce() -> SpecSources) -> LegacyPins {
-    let live: BTreeSet<(&ProjectId, &ScenarioId)> = latest_scenarios(ctx).into_iter().map(|s| (&s.project_id, &s.scenario_id)).collect();
+    let live: BTreeSet<(&ProjectId, &ScenarioId)> = latest_scenarios(ctx)
+        .into_iter()
+        .map(|s| (&s.project_id, &s.scenario_id))
+        .collect();
     let targets: BTreeSet<(&str, &ProjectId, &ScenarioId)> = in_effect_reviews(ctx)
         .into_iter()
         .filter(|r| r.pins.is_none())
-        .filter_map(|r| r.scenario_id.as_ref().filter(|id| live.contains(&(&r.project_id, id))).map(|id| (r.pin.as_str(), &r.project_id, id)))
+        .filter_map(|r| {
+            r.scenario_id
+                .as_ref()
+                .filter(|id| live.contains(&(&r.project_id, id)))
+                .map(|id| (r.pin.as_str(), &r.project_id, id))
+        })
         .collect();
     let mut resolved = LegacyPins::default();
     if targets.is_empty() {
@@ -126,15 +145,30 @@ struct PinReader {
 
 impl PinReader {
     fn new(repo: &Path) -> Self {
-        Self { repo: repo.to_path_buf(), batch: CatFile::spawn(repo), commits: BTreeMap::new(), files: BTreeMap::new(), trees: BTreeMap::new() }
+        Self {
+            repo: repo.to_path_buf(),
+            batch: CatFile::spawn(repo),
+            commits: BTreeMap::new(),
+            files: BTreeMap::new(),
+            trees: BTreeMap::new(),
+        }
     }
 
-    fn scenario_at(&mut self, pin: &str, project_id: &ProjectId, scenario_id: &ScenarioId, sources: &SpecSources) -> PinnedScenario {
+    fn scenario_at(
+        &mut self,
+        pin: &str,
+        project_id: &ProjectId,
+        scenario_id: &ScenarioId,
+        sources: &SpecSources,
+    ) -> PinnedScenario {
         if !self.has_commit(pin) {
             return PinnedScenario::CommitMissing;
         }
         let id = scenario_id.as_str();
-        let current = sources.files.get(&(project_id.clone(), scenario_id.clone())).and_then(|path| git_path(path));
+        let current = sources
+            .files
+            .get(&(project_id.clone(), scenario_id.clone()))
+            .and_then(|path| git_path(path));
         if let Some(file) = &current {
             if let Some(digest) = self.digests(pin, file).and_then(|d| d.get(id)).cloned() {
                 return PinnedScenario::Digest(digest);
@@ -143,7 +177,10 @@ impl PinReader {
         let Some(dirs) = sources.roots.get(project_id) else {
             return PinnedScenario::ScenarioMissing;
         };
-        let dirs: Vec<String> = dirs.iter().filter_map(|dir| git_path(dir).or_else(|| is_repo_root(dir).then(|| ".".to_string()))).collect();
+        let dirs: Vec<String> = dirs
+            .iter()
+            .filter_map(|dir| git_path(dir).or_else(|| is_repo_root(dir).then(|| ".".to_string())))
+            .collect();
         for dir in dirs {
             for file in self.feature_files(pin, &dir) {
                 if Some(&file) == current.as_ref() {
@@ -164,7 +201,12 @@ impl PinReader {
             return *known;
         }
         let is_oid = (4..=64).contains(&pin.len()) && pin.bytes().all(|b| b.is_ascii_hexdigit());
-        let present = is_oid && self.batch.as_mut().and_then(|batch| batch.read(&format!("{pin}^{{commit}}"))).is_some_and(|(kind, _)| kind == "commit");
+        let present = is_oid
+            && self
+                .batch
+                .as_mut()
+                .and_then(|batch| batch.read(&format!("{pin}^{{commit}}")))
+                .is_some_and(|(kind, _)| kind == "commit");
         self.commits.insert(pin.to_string(), present);
         present
     }
@@ -173,7 +215,10 @@ impl PinReader {
     fn digests(&mut self, pin: &str, file: &str) -> Option<&BTreeMap<String, SpecDigest>> {
         let key = (pin.to_string(), file.to_string());
         if !self.files.contains_key(&key) {
-            let read = self.batch.as_mut().and_then(|batch| batch.read(&format!("{pin}:./{file}")));
+            let read = self
+                .batch
+                .as_mut()
+                .and_then(|batch| batch.read(&format!("{pin}:./{file}")));
             let digests = read
                 .filter(|(kind, _)| kind == "blob")
                 .and_then(|(_, bytes)| String::from_utf8(bytes).ok())
@@ -189,9 +234,20 @@ impl PinReader {
         if let Some(files) = self.trees.get(&key) {
             return files.clone();
         }
-        let listed = GitCall::new(&self.repo).args(["ls-tree", "-r", "--name-only", "-z", pin, "--", root]).no_lazy_fetch().tree_listing().run().ok();
-        let files: Vec<String> = listed
-            .map_or_default(|out| out.stdout.split(|b| *b == 0).filter_map(|p| std::str::from_utf8(p).ok()).filter(|p| p.ends_with(".feature")).map(str::to_string).collect());
+        let listed = GitCall::new(&self.repo)
+            .args(["ls-tree", "-r", "--name-only", "-z", pin, "--", root])
+            .no_lazy_fetch()
+            .tree_listing()
+            .run()
+            .ok();
+        let files: Vec<String> = listed.map_or_default(|out| {
+            out.stdout
+                .split(|b| *b == 0)
+                .filter_map(|p| std::str::from_utf8(p).ok())
+                .filter(|p| p.ends_with(".feature"))
+                .map(str::to_string)
+                .collect()
+        });
         self.trees.insert(key, files.clone());
         files
     }
@@ -214,7 +270,8 @@ fn git_path(path: &Path) -> Option<String> {
 
 /// Whether `path` names the repo root itself (an empty or `.` path).
 fn is_repo_root(path: &Path) -> bool {
-    path.components().all(|component| component == Component::CurDir)
+    path.components()
+        .all(|component| component == Component::CurDir)
 }
 
 /// One `git cat-file --batch` process: a request line in, a header and
@@ -227,10 +284,22 @@ struct CatFile {
 
 impl CatFile {
     fn spawn(repo: &Path) -> Option<Self> {
-        let mut child = GitCall::new(repo).args(["cat-file", "--batch"]).no_lazy_fetch().command().stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+        let mut child = GitCall::new(repo)
+            .args(["cat-file", "--batch"])
+            .no_lazy_fetch()
+            .command()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
         let stdin = child.stdin.take()?;
         let stdout = BufReader::new(child.stdout.take()?);
-        Some(Self { child, stdin, stdout })
+        Some(Self {
+            child,
+            stdin,
+            stdout,
+        })
     }
 
     /// The object `spec` names, as `(type, bytes)`; `None` when git has
@@ -244,7 +313,9 @@ impl CatFile {
         let mut header = String::new();
         self.stdout.read_line(&mut header).ok()?;
         let fields: Vec<&str> = header.split_whitespace().collect();
-        let [_, kind, size] = fields.as_slice() else { return None };
+        let [_, kind, size] = fields.as_slice() else {
+            return None;
+        };
         let size: usize = size.parse().ok()?;
         let mut bytes = vec![0; size + 1];
         self.stdout.read_exact(&mut bytes).ok()?;

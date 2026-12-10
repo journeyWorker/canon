@@ -43,7 +43,9 @@ pub struct Language {
 impl Language {
     /// The default for a `canon.yaml` with no `language:`.
     pub fn unset() -> Self {
-        Language { tag: "en".to_string() }
+        Language {
+            tag: "en".to_string(),
+        }
     }
 
     /// Parses a tag: an ASCII language subtag of two or three letters,
@@ -53,8 +55,10 @@ impl Language {
         let tag = raw.trim().to_ascii_lowercase();
         let mut parts = tag.split('-');
         let primary = parts.next().unwrap_or("");
-        let primary_ok = (2..=3).contains(&primary.len()) && primary.bytes().all(|b| b.is_ascii_lowercase());
-        let rest_ok = parts.all(|p| (1..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()));
+        let primary_ok =
+            (2..=3).contains(&primary.len()) && primary.bytes().all(|b| b.is_ascii_lowercase());
+        let rest_ok = parts
+            .all(|p| (1..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()));
         if primary_ok && rest_ok {
             Ok(Language { tag })
         } else {
@@ -130,7 +134,9 @@ pub fn declared_from_yaml(text: &str) -> Result<Option<Language>, LanguageError>
     let doc: serde_yaml::Value = serde_yaml::from_str(text).map_err(LanguageError::Parse)?;
     match doc.get("language") {
         None | Some(serde_yaml::Value::Null) => Ok(None),
-        Some(serde_yaml::Value::String(tag)) => Language::parse(tag).map(Some).map_err(LanguageError::Tag),
+        Some(serde_yaml::Value::String(tag)) => {
+            Language::parse(tag).map(Some).map_err(LanguageError::Tag)
+        }
         Some(_) => Err(LanguageError::NotAString),
     }
 }
@@ -251,7 +257,11 @@ fn is_code_token(token: &str) -> bool {
         return false;
     }
     let bytes = token.as_bytes();
-    token.contains(['/', '_', '@']) || token.contains("::") || bytes.windows(3).any(|w| w[1] == b'.' && w[0].is_ascii_alphanumeric() && w[2].is_ascii_alphanumeric())
+    token.contains(['/', '_', '@'])
+        || token.contains("::")
+        || bytes
+            .windows(3)
+            .any(|w| w[1] == b'.' && w[0].is_ascii_alphanumeric() && w[2].is_ascii_alphanumeric())
 }
 
 impl Tally {
@@ -280,7 +290,9 @@ impl Tally {
             }
             for c in token.chars() {
                 match c {
-                    '\u{AC00}'..='\u{D7A3}' | '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' => self.hangul += 1,
+                    '\u{AC00}'..='\u{D7A3}' | '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' => {
+                        self.hangul += 1
+                    }
                     '\u{3040}'..='\u{30FF}' => self.kana += 1,
                     '\u{4E00}'..='\u{9FFF}' | '\u{3400}'..='\u{4DBF}' => self.han += 1,
                     c if c.is_ascii_alphabetic() => self.latin += 1,
@@ -332,12 +344,24 @@ pub fn resolve(declared: Option<&Language>, brief: &Tally) -> Resolved {
     let detected = brief.script();
     match declared {
         Some(language) => {
-            let note = detected.filter(|script| *script != script_of(language)).map(|script| format!("the text reads as {}", script.tag()));
-            Resolved { language: language.clone(), source: Source::Configured, note }
+            let note = detected
+                .filter(|script| *script != script_of(language))
+                .map(|script| format!("the text reads as {}", script.tag()));
+            Resolved {
+                language: language.clone(),
+                source: Source::Configured,
+                note,
+            }
         }
         None => {
-            let language = detected.map_or_else(Language::unset, |script| Language { tag: script.tag().to_string() });
-            Resolved { language, source: Source::Detected, note: None }
+            let language = detected.map_or_else(Language::unset, |script| Language {
+                tag: script.tag().to_string(),
+            });
+            Resolved {
+                language,
+                source: Source::Detected,
+                note: None,
+            }
         }
     }
 }
@@ -350,13 +374,21 @@ pub fn section_language(brief: &Resolved, section: &Tally) -> Language {
     if brief.source == Source::Configured {
         return brief.language.clone();
     }
-    section.script().map_or_else(|| brief.language.clone(), |script| Language { tag: script.tag().to_string() })
+    section.script().map_or_else(
+        || brief.language.clone(),
+        |script| Language {
+            tag: script.tag().to_string(),
+        },
+    )
 }
 
 /// The language `text`, the brief of a repo at `repo`, is judged in: the
 /// one resolution (module doc). `Err` is [`declared`]'s.
 pub fn for_brief(repo: &Path, text: &str) -> Result<Resolved, LanguageError> {
-    Ok(resolve(declared(repo)?.as_ref(), &crate::brief_check::prose_tally(text)))
+    Ok(resolve(
+        declared(repo)?.as_ref(),
+        &crate::brief_check::prose_tally(text),
+    ))
 }
 
 #[cfg(test)]
@@ -379,7 +411,10 @@ mod tests {
     #[test]
     fn tags_route_to_shipped_languages_by_primary_subtag() {
         assert_eq!(Language::parse("ko").unwrap().shipped(), Some(Shipped::Ko));
-        assert_eq!(Language::parse("en-US").unwrap().shipped(), Some(Shipped::En));
+        assert_eq!(
+            Language::parse("en-US").unwrap().shipped(),
+            Some(Shipped::En)
+        );
         let french = Language::parse("fr").unwrap();
         assert_eq!(french.shipped(), None);
         assert_eq!(french.template(), Shipped::En);
@@ -394,7 +429,10 @@ mod tests {
         assert_eq!(from_yaml("tiers: {}\n").unwrap(), Language::unset());
         assert_eq!(from_yaml("language: ko\n").unwrap().tag, "ko");
         assert_eq!(declared_from_yaml("tiers: {}\n").unwrap(), None);
-        assert_eq!(declared_from_yaml("language: ko\n").unwrap(), Some(Language::parse("ko").unwrap()));
+        assert_eq!(
+            declared_from_yaml("language: ko\n").unwrap(),
+            Some(Language::parse("ko").unwrap())
+        );
     }
 
     fn tally(text: &str) -> Tally {
@@ -408,14 +446,29 @@ mod tests {
     #[test]
     fn the_script_of_the_prose_letters_names_the_language() {
         let script = |text: &str| tally(text).script().map(Script::tag);
-        assert_eq!(script("방문자가 로그인하면 저장된 장바구니가 보인다."), Some("ko"));
-        assert_eq!(script("A visitor who signs in sees the saved cart."), Some("en"));
-        assert_eq!(script("訪問者がログインすると保存したカートが表示される。"), Some("ja"));
+        assert_eq!(
+            script("방문자가 로그인하면 저장된 장바구니가 보인다."),
+            Some("ko")
+        );
+        assert_eq!(
+            script("A visitor who signs in sees the saved cart."),
+            Some("en")
+        );
+        assert_eq!(
+            script("訪問者がログインすると保存したカートが表示される。"),
+            Some("ja")
+        );
         assert_eq!(script("访客登录后可以看到已保存的购物车内容。"), Some("zh"));
         assert_eq!(script("Add login"), None);
         // An English sentence quoting one Korean UI string stays English; a Korean sentence naming an English product stays Korean.
-        assert_eq!(script("The button reads 저장 and the page reloads after the save completes."), Some("en"));
-        assert_eq!(script("Checkout 화면에서 사용자가 Apple Pay 버튼을 누르면 결제가 시작된다."), Some("ko"));
+        assert_eq!(
+            script("The button reads 저장 and the page reloads after the save completes."),
+            Some("en")
+        );
+        assert_eq!(
+            script("Checkout 화면에서 사용자가 Apple Pay 버튼을 누르면 결제가 시작된다."),
+            Some("ko")
+        );
     }
 
     #[test]
@@ -430,18 +483,38 @@ mod tests {
         let en = Language::parse("en").unwrap();
         let ko = Language::parse("ko").unwrap();
         let over = resolve(Some(&en), &ko_text);
-        assert_eq!((over.language.tag.as_str(), over.source, over.note.as_deref()), ("en", Source::Configured, Some("the text reads as ko")));
+        assert_eq!(
+            (
+                over.language.tag.as_str(),
+                over.source,
+                over.note.as_deref()
+            ),
+            ("en", Source::Configured, Some("the text reads as ko"))
+        );
         assert_eq!(over.describe(), "en (configured; the text reads as ko)");
         assert_eq!(resolve(Some(&ko), &ko_text).note, None);
         let detected = resolve(None, &ko_text);
-        assert_eq!((detected.language.tag.as_str(), detected.describe().as_str()), ("ko", "ko (detected)"));
+        assert_eq!(
+            (detected.language.tag.as_str(), detected.describe().as_str()),
+            ("ko", "ko (detected)")
+        );
         // A configured Latin-script tag the text agrees with by script gets no note.
-        assert_eq!(resolve(Some(&Language::parse("fr").unwrap()), &tally("Le visiteur voit le panier enregistré.")).note, None);
+        assert_eq!(
+            resolve(
+                Some(&Language::parse("fr").unwrap()),
+                &tally("Le visiteur voit le panier enregistré.")
+            )
+            .note,
+            None
+        );
     }
 
     #[test]
     fn a_section_with_a_script_of_its_own_is_judged_in_it() {
-        let brief = resolve(None, &tally("A visitor who signs in sees the saved cart and the order history."));
+        let brief = resolve(
+            None,
+            &tally("A visitor who signs in sees the saved cart and the order history."),
+        );
         let ko = tally("방문자가 로그인하면 저장된 장바구니가 보인다.");
         assert_eq!(section_language(&brief, &ko).tag, "ko");
         assert_eq!(section_language(&brief, &tally("None.")).tag, "en");

@@ -15,7 +15,10 @@ fn graph(lock: &str) -> BTreeMap<String, Vec<String>> {
         if line == "[[package]]" {
             current = None;
             in_dependencies = false;
-        } else if let Some(name) = line.strip_prefix("name = \"").and_then(|rest| rest.strip_suffix('"')) {
+        } else if let Some(name) = line
+            .strip_prefix("name = \"")
+            .and_then(|rest| rest.strip_suffix('"'))
+        {
             graph.entry(name.to_string()).or_default();
             current = Some(name.to_string());
         } else if line == "dependencies = [" {
@@ -24,7 +27,12 @@ fn graph(lock: &str) -> BTreeMap<String, Vec<String>> {
             in_dependencies = false;
         } else if in_dependencies {
             // `"name"` or `"name version"` or `"name version (source)"`
-            let dependency = line.trim_matches(|c| c == '"' || c == ',').split(' ').next().unwrap_or_default().to_string();
+            let dependency = line
+                .trim_matches(|c| c == '"' || c == ',')
+                .split(' ')
+                .next()
+                .unwrap_or_default()
+                .to_string();
             if let Some(package) = &current {
                 graph.entry(package.clone()).or_default().push(dependency);
             }
@@ -48,12 +56,23 @@ fn reachable(graph: &BTreeMap<String, Vec<String>>, from: &str) -> BTreeSet<Stri
 
 #[test]
 fn remote_release051_05_the_server_reaches_none_of_canon_store_canon_gate_or_canon_cli() {
-    let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock")).expect("read Cargo.lock");
+    let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock"))
+        .expect("read Cargo.lock");
     let graph = graph(&lock);
     let reached = reachable(&graph, "canon-server");
-    assert!(reached.contains("canon-model") && reached.contains("atip"), "the lock file was read: {reached:?}");
-    let forbidden: Vec<&str> = FORBIDDEN.iter().copied().filter(|name| reached.contains(*name)).collect();
-    assert!(forbidden.is_empty(), "canon-server depends on {forbidden:?}");
+    assert!(
+        reached.contains("canon-model") && reached.contains("atip"),
+        "the lock file was read: {reached:?}"
+    );
+    let forbidden: Vec<&str> = FORBIDDEN
+        .iter()
+        .copied()
+        .filter(|name| reached.contains(*name))
+        .collect();
+    assert!(
+        forbidden.is_empty(),
+        "canon-server depends on {forbidden:?}"
+    );
 }
 
 #[test]

@@ -36,14 +36,26 @@ impl Coverage {
 
     /// A spec root the check examined, with how many units (files, scenarios)
     /// of it the check looked at.
-    pub fn root(&mut self, id: impl Into<String>, path: impl Into<String>, examined: usize) -> &mut Self {
-        self.roots.push(RootSeen { id: id.into(), path: path.into(), examined });
+    pub fn root(
+        &mut self,
+        id: impl Into<String>,
+        path: impl Into<String>,
+        examined: usize,
+    ) -> &mut Self {
+        self.roots.push(RootSeen {
+            id: id.into(),
+            path: path.into(),
+            examined,
+        });
         self
     }
 
     /// A spec root the check skipped, with the reason.
     pub fn skip(&mut self, path: impl Into<String>, reason: impl Into<String>) -> &mut Self {
-        self.skipped.push(RootSkipped { path: path.into(), reason: reason.into() });
+        self.skipped.push(RootSkipped {
+            path: path.into(),
+            reason: reason.into(),
+        });
         self
     }
 
@@ -63,12 +75,28 @@ impl Coverage {
     pub fn to_json(&self) -> Value {
         let mut out = Map::new();
         if !self.roots.is_empty() {
-            out.insert("specRoots".into(), Value::Array(self.roots.iter().map(|r| json!({ "id": r.id, "path": r.path, "examined": r.examined })).collect()));
+            out.insert(
+                "specRoots".into(),
+                Value::Array(
+                    self.roots
+                        .iter()
+                        .map(|r| json!({ "id": r.id, "path": r.path, "examined": r.examined }))
+                        .collect(),
+                ),
+            );
         }
         for (what, n) in &self.counts {
             out.insert((*what).to_string(), json!(n));
         }
-        out.insert("skipped".into(), Value::Array(self.skipped.iter().map(|s| json!({ "path": s.path, "reason": s.reason })).collect()));
+        out.insert(
+            "skipped".into(),
+            Value::Array(
+                self.skipped
+                    .iter()
+                    .map(|s| json!({ "path": s.path, "reason": s.reason }))
+                    .collect(),
+            ),
+        );
         Value::Object(out)
     }
 
@@ -88,6 +116,14 @@ pub fn mark_unverifiable(data: &mut Value) {
 }
 
 /// The refusal-shaped failure every unverifiable check returns.
-pub fn unverifiable_error(command: &str, what: &str, hint: impl Into<String>) -> crate::cli_error::CliError {
-    crate::cli_error::failed("UNVERIFIABLE", format!("`{command}` examined {what}, so it cannot report clean")).hint(atip::Hint::text(hint))
+pub fn unverifiable_error(
+    command: &str,
+    what: &str,
+    hint: impl Into<String>,
+) -> crate::cli_error::CliError {
+    crate::cli_error::failed(
+        "UNVERIFIABLE",
+        format!("`{command}` examined {what}, so it cannot report clean"),
+    )
+    .hint(atip::Hint::text(hint))
 }

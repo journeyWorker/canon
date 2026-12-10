@@ -51,11 +51,17 @@ impl FileLock {
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            let file = OpenOptions::new().create(true).truncate(false).write(true).open(path)?;
+            let file = OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(path)?;
             loop {
                 match file.try_lock() {
                     Ok(()) => break,
-                    Err(TryLockError::WouldBlock) if Instant::now() < deadline => std::thread::sleep(POLL),
+                    Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                        std::thread::sleep(POLL)
+                    }
                     Err(TryLockError::WouldBlock) => return Err(FileLockError::Busy(wait)),
                     Err(TryLockError::Error(e)) => return Err(e.into()),
                 }
@@ -95,7 +101,10 @@ mod tests {
         let path = dir.path().join("nested/dir/writer.lock");
         let first = FileLock::acquire(&path, Duration::ZERO).unwrap();
         assert!(path.is_file(), "the lock file and its parents are created");
-        assert!(matches!(FileLock::acquire(&path, Duration::from_millis(120)), Err(FileLockError::Busy(_))));
+        assert!(matches!(
+            FileLock::acquire(&path, Duration::from_millis(120)),
+            Err(FileLockError::Busy(_))
+        ));
         drop(first);
         // A test that forks a child in parallel briefly holds a copy of the
         // fd until the child execs, so the release is not instant: retry
@@ -112,12 +121,17 @@ mod tests {
         let first = FileLock::acquire(&path, Duration::ZERO).unwrap();
         let waiting = {
             let path = path.clone();
-            std::thread::spawn(move || FileLock::acquire(&path, Duration::from_secs(10)).map(|lock| (lock, path.is_file())))
+            std::thread::spawn(move || {
+                FileLock::acquire(&path, Duration::from_secs(10)).map(|lock| (lock, path.is_file()))
+            })
         };
         std::thread::sleep(Duration::from_millis(200));
         std::fs::remove_file(&path).unwrap();
         drop(first);
         let (_lock, named) = waiting.join().unwrap().unwrap();
-        assert!(named, "the waiter holds the lock of the file the path names, not of the unlinked one");
+        assert!(
+            named,
+            "the waiter holds the lock of the file the path names, not of the unlinked one"
+        );
     }
 }

@@ -16,26 +16,36 @@ use serde_json::Value;
 
 /// `data` of an `ingest plans --json` document (`{ "data", "meta" }`; a failed pass adds `error`).
 fn data_of(stdout: &str) -> Value {
-    let body: Value = serde_json::from_str(stdout).unwrap_or_else(|e| panic!("invalid JSON: {e}\nstdout: {stdout}"));
+    let body: Value = serde_json::from_str(stdout)
+        .unwrap_or_else(|e| panic!("invalid JSON: {e}\nstdout: {stdout}"));
     assert_eq!(body["meta"]["operation"], "ingest-plans", "{body}");
     body["data"].clone()
 }
 
 /// `data` of a `canon query --json` document.
 fn query_data(stdout: &str) -> Value {
-    let body: Value = serde_json::from_str(stdout).unwrap_or_else(|e| panic!("invalid JSON: {e}\nstdout: {stdout}"));
+    let body: Value = serde_json::from_str(stdout)
+        .unwrap_or_else(|e| panic!("invalid JSON: {e}\nstdout: {stdout}"));
     assert_eq!(body["ok"], true, "{body}");
     body["data"].clone()
 }
 
 /// `meta.warnings` of a `--json` document.
 fn warnings_of(output: &Output) -> Vec<Value> {
-    let body: Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("invalid JSON: {e}\nstdout: {}", stdout(output)));
-    body["meta"]["warnings"].as_array().cloned().unwrap_or_default()
+    let body: Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|e| panic!("invalid JSON: {e}\nstdout: {}", stdout(output)));
+    body["meta"]["warnings"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
 }
 
 fn run_canon(args: &[&str], cwd: &Path) -> Output {
-    hermetic::canon().args(args).current_dir(cwd).output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .current_dir(cwd)
+        .output()
+        .expect("spawn canon binary")
 }
 
 fn stdout(output: &Output) -> String {
@@ -57,7 +67,11 @@ fn write_canon_yaml(root: &Path, body: &str) {
 fn write_change_dir(openspec_root: &Path, change_id: &str, why: &str, rows: &[&str]) {
     let dir = openspec_root.join("openspec/changes").join(change_id);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("proposal.md"), format!("## Why\n\n{why}\n\n## What Changes\n\n- does the thing\n")).unwrap();
+    std::fs::write(
+        dir.join("proposal.md"),
+        format!("## Why\n\n{why}\n\n## What Changes\n\n- does the thing\n"),
+    )
+    .unwrap();
     let mut tasks = String::from("## 1. Work\n\n");
     for row in rows {
         tasks.push_str(row);
@@ -73,7 +87,12 @@ fn write_change_dir(openspec_root: &Path, change_id: &str, why: &str, rows: &[&s
 /// skill's `**Step N:**` bolding is deliberately omitted from these
 /// rows -- D1 pins it as NOT load-bearing, so a plain `- [ ]`/`- [x]`
 /// row must still count.
-fn write_plan_doc(plans_root: &Path, filename: &str, goal: &str, task_sections: &[(&str, &[&str])]) {
+fn write_plan_doc(
+    plans_root: &Path,
+    filename: &str,
+    goal: &str,
+    task_sections: &[(&str, &[&str])],
+) {
     std::fs::create_dir_all(plans_root).unwrap();
     let mut body = String::from("# Demo Feature Implementation Plan\n\n");
     body.push_str(&format!("**Goal:** {goal}\n\n"));
@@ -92,7 +111,12 @@ fn ingest_json(dir: &Path, args: &[&str]) -> Value {
     let mut full = vec!["ingest-plans", "--json"];
     full.extend_from_slice(args);
     let output = run_canon(&full, dir);
-    assert!(output.status.success(), "canon ingest-plans --json failed: stderr={} stdout={}", stderr(&output), stdout(&output));
+    assert!(
+        output.status.success(),
+        "canon ingest-plans --json failed: stderr={} stdout={}",
+        stderr(&output),
+        stdout(&output)
+    );
     data_of(&stdout(&output))
 }
 
@@ -107,18 +131,31 @@ fn absent_plans_section_is_a_clean_noop() {
     assert!(output.status.success(), "stderr: {}", stderr(&output));
 
     let json = ingest_json(dir.path(), &[]);
-    assert_eq!(json["sources"].as_array().unwrap().len(), 0, "no `plans:` section -> zero sources, never a hardcoded default root: {json}");
+    assert_eq!(
+        json["sources"].as_array().unwrap().len(),
+        0,
+        "no `plans:` section -> zero sources, never a hardcoded default root: {json}"
+    );
 }
 
 #[test]
 fn a_typod_plans_key_fails_loud() {
     let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\nplans:\n  source: []\n");
+    write_canon_yaml(
+        dir.path(),
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  source: []\n",
+    );
 
     let output = run_canon(&["ingest-plans"], dir.path());
-    assert!(!output.status.success(), "a typo'd `plans:` key must fail loud, never silently scan zero sources");
+    assert!(
+        !output.status.success(),
+        "a typo'd `plans:` key must fail loud, never silently scan zero sources"
+    );
     let err = stderr(&output);
-    assert!(err.contains("plans"), "error should name the malformed section: {err}");
+    assert!(
+        err.contains("plans"),
+        "error should name the malformed section: {err}"
+    );
 }
 
 #[test]
@@ -130,10 +167,19 @@ fn an_unregistered_dialect_in_config_fails_loud_naming_registered_ids() {
     );
 
     let output = run_canon(&["ingest-plans"], dir.path());
-    assert!(!output.status.success(), "an unregistered dialect id must fail loud, never a silent zero-source pass");
+    assert!(
+        !output.status.success(),
+        "an unregistered dialect id must fail loud, never a silent zero-source pass"
+    );
     let err = stderr(&output);
-    assert!(err.contains("no-such-dialect"), "error should name the unknown id: {err}");
-    assert!(err.contains("openspec"), "error should name the registered ids: {err}");
+    assert!(
+        err.contains("no-such-dialect"),
+        "error should name the unknown id: {err}"
+    );
+    assert!(
+        err.contains("openspec"),
+        "error should name the registered ids: {err}"
+    );
 }
 
 #[test]
@@ -145,9 +191,15 @@ fn a_nonexistent_configured_source_root_fails_loud_naming_the_source() {
     );
 
     let output = run_canon(&["ingest-plans"], dir.path());
-    assert!(!output.status.success(), "a nonexistent source root must fail loud before any scan");
+    assert!(
+        !output.status.success(),
+        "a nonexistent source root must fail loud before any scan"
+    );
     let err = stderr(&output);
-    assert!(err.contains("does-not-exist"), "error should name the missing root: {err}");
+    assert!(
+        err.contains("does-not-exist"),
+        "error should name the missing root: {err}"
+    );
 }
 
 // ── task 3.3: one-shot `--dialect`/`--source` override ──
@@ -159,10 +211,21 @@ fn one_shot_override_requires_both_flags_dialect_alone_fails() {
 
     let before = std::fs::read_dir(dir.path()).unwrap().count();
     let output = run_canon(&["ingest-plans", "--dialect", "openspec"], dir.path());
-    assert_eq!(output.status.code(), Some(2), "`--dialect` without `--plan-source` is a usage error");
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "`--dialect` without `--plan-source` is a usage error"
+    );
     let err = stderr(&output);
-    assert!(err.contains("/planSource"), "the error names the missing half: {err}");
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), before, "nothing was written (no ledger, no .canon)");
+    assert!(
+        err.contains("/planSource"),
+        "the error names the missing half: {err}"
+    );
+    assert_eq!(
+        std::fs::read_dir(dir.path()).unwrap().count(),
+        before,
+        "nothing was written (no ledger, no .canon)"
+    );
 }
 
 #[test]
@@ -171,8 +234,16 @@ fn one_shot_override_requires_both_flags_source_alone_fails() {
     write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
 
     let output = run_canon(&["ingest-plans", "--plan-source", "."], dir.path());
-    assert_eq!(output.status.code(), Some(2), "`--plan-source` without `--dialect` is a usage error");
-    assert!(stderr(&output).contains("/dialect"), "the error names the missing half: {}", stderr(&output));
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "`--plan-source` without `--dialect` is a usage error"
+    );
+    assert!(
+        stderr(&output).contains("/dialect"),
+        "the error names the missing half: {}",
+        stderr(&output)
+    );
 }
 
 #[test]
@@ -180,17 +251,34 @@ fn one_shot_override_with_an_unknown_dialect_fails_loud() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
 
-    let output = run_canon(&["ingest-plans", "--dialect", "no-such-dialect", "--plan-source", "."], dir.path());
+    let output = run_canon(
+        &[
+            "ingest-plans",
+            "--dialect",
+            "no-such-dialect",
+            "--plan-source",
+            ".",
+        ],
+        dir.path(),
+    );
     assert!(!output.status.success());
     let err = stderr(&output);
-    assert!(err.contains("no-such-dialect") && err.contains("openspec"), "stderr: {err}");
+    assert!(
+        err.contains("no-such-dialect") && err.contains("openspec"),
+        "stderr: {err}"
+    );
 }
 
 #[test]
 fn one_shot_override_bypasses_config_and_imports_the_given_source() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
-    write_change_dir(dir.path(), "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"]);
+    write_change_dir(
+        dir.path(),
+        "add-widget",
+        "Adds a widget.",
+        &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"],
+    );
 
     let json = ingest_json(dir.path(), &["--dialect", "openspec", "--plan-source", "."]);
     assert_eq!(json["changesPersisted"], 1, "{json}");
@@ -208,7 +296,12 @@ fn an_unchanged_source_rerun_writes_zero_records() {
     );
     let src = dir.path().join("openspec-src");
     std::fs::create_dir_all(&src).unwrap();
-    write_change_dir(&src, "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"]);
+    write_change_dir(
+        &src,
+        "add-widget",
+        "Adds a widget.",
+        &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"],
+    );
 
     let first = ingest_json(dir.path(), &[]);
     assert_eq!(first["changesPersisted"], 1, "{first}");
@@ -216,16 +309,27 @@ fn an_unchanged_source_rerun_writes_zero_records() {
     assert_eq!(first["sources"][0]["cursorAdvanced"], true, "{first}");
 
     let second = ingest_json(dir.path(), &[]);
-    assert_eq!(second["changesPersisted"], 0, "an unchanged source must write zero new records: {second}");
+    assert_eq!(
+        second["changesPersisted"], 0,
+        "an unchanged source must write zero new records: {second}"
+    );
     assert_eq!(second["tasksPersisted"], 0, "{second}");
     assert_eq!(second["sources"][0]["skippedUnchanged"], true, "{second}");
 
     // mtime churn without byte churn (a `touch`/`git checkout`-alike):
     // re-write byte-IDENTICAL content — the digest-only gate must still
     // skip wholesale.
-    write_change_dir(&src, "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"]);
+    write_change_dir(
+        &src,
+        "add-widget",
+        "Adds a widget.",
+        &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"],
+    );
     let third = ingest_json(dir.path(), &[]);
-    assert_eq!(third["changesPersisted"], 0, "byte-identical mtime churn must still be skipped: {third}");
+    assert_eq!(
+        third["changesPersisted"], 0,
+        "byte-identical mtime churn must still be skipped: {third}"
+    );
     assert_eq!(third["tasksPersisted"], 0, "{third}");
     assert_eq!(third["sources"][0]["skippedUnchanged"], true, "{third}");
 }
@@ -239,16 +343,29 @@ fn a_checkbox_flip_appends_refreshed_records() {
     );
     let src = dir.path().join("openspec-src");
     std::fs::create_dir_all(&src).unwrap();
-    write_change_dir(&src, "add-widget", "Adds a widget.", &["- [ ] 1.1 wire it", "- [ ] 1.2 ship it"]);
+    write_change_dir(
+        &src,
+        "add-widget",
+        "Adds a widget.",
+        &["- [ ] 1.1 wire it", "- [ ] 1.2 ship it"],
+    );
 
     let first = ingest_json(dir.path(), &[]);
     assert_eq!(first["tasksPersisted"], 2, "{first}");
 
     // Flip one checkbox -- tasks.md's bytes (and mtime) change.
-    write_change_dir(&src, "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"]);
+    write_change_dir(
+        &src,
+        "add-widget",
+        "Adds a widget.",
+        &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"],
+    );
     let second = ingest_json(dir.path(), &[]);
     assert_eq!(second["sources"][0]["skippedUnchanged"], false, "{second}");
-    assert!(second["tasksPersisted"].as_u64().unwrap() > 0, "the refreshed tasks must be appended, never silently skipped: {second}");
+    assert!(
+        second["tasksPersisted"].as_u64().unwrap() > 0,
+        "the refreshed tasks must be appended, never silently skipped: {second}"
+    );
     assert_eq!(second["sources"][0]["cursorAdvanced"], true, "{second}");
 }
 
@@ -262,7 +379,12 @@ fn one_shot_source_dot_at_repo_root_excludes_its_own_ledger_and_cursor_output_fr
     // digest before `source_unchanged` ever sees a match.
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
-    write_change_dir(dir.path(), "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"]);
+    write_change_dir(
+        dir.path(),
+        "add-widget",
+        "Adds a widget.",
+        &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"],
+    );
 
     let first = ingest_json(dir.path(), &["--dialect", "openspec", "--plan-source", "."]);
     assert_eq!(first["changesPersisted"], 1, "{first}");
@@ -293,13 +415,22 @@ fn a_repository_root_source_ignores_trees_outside_openspec_changes() {
         repo,
         "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n",
     );
-    write_change_dir(repo, "add-widget", "Adds a widget.", &["- [ ] 1.1 wire it", "- [ ] 1.2 ship it"]);
+    write_change_dir(
+        repo,
+        "add-widget",
+        "Adds a widget.",
+        &["- [ ] 1.1 wire it", "- [ ] 1.2 ship it"],
+    );
     for pkg in 0..50 {
         let lib = repo.join(format!("node_modules/pkg-{pkg}/lib/deep"));
         std::fs::create_dir_all(&lib).unwrap();
         std::fs::write(lib.join("index.js"), "module.exports = 1;\n").unwrap();
     }
-    std::fs::write(repo.join("node_modules/pkg-0/tasks.md"), "- [ ] 1 not a task\n").unwrap();
+    std::fs::write(
+        repo.join("node_modules/pkg-0/tasks.md"),
+        "- [ ] 1 not a task\n",
+    )
+    .unwrap();
     std::fs::create_dir_all(repo.join("src")).unwrap();
     std::fs::write(repo.join("src/main.ts"), "export {}\n").unwrap();
 
@@ -308,25 +439,57 @@ fn a_repository_root_source_ignores_trees_outside_openspec_changes() {
     assert_eq!(first["tasksPersisted"], 2, "{first}");
     assert_eq!(first["sources"][0]["cursorAdvanced"], true, "{first}");
     let cursor_dir = repo.join(".canon/ingest/cursors");
-    let cursor = std::fs::read_dir(&cursor_dir).unwrap().map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap()).collect::<String>();
-    assert!(cursor.contains("add-widget/tasks.md"), "the cursor records the plan files: {cursor}");
-    assert!(!cursor.contains("node_modules") && !cursor.contains("src/main.ts"), "the cursor never records a file outside openspec/changes: {cursor}");
+    let cursor = std::fs::read_dir(&cursor_dir)
+        .unwrap()
+        .map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap())
+        .collect::<String>();
+    assert!(
+        cursor.contains("add-widget/tasks.md"),
+        "the cursor records the plan files: {cursor}"
+    );
+    assert!(
+        !cursor.contains("node_modules") && !cursor.contains("src/main.ts"),
+        "the cursor never records a file outside openspec/changes: {cursor}"
+    );
 
-    std::fs::write(repo.join("node_modules/pkg-1/lib/deep/index.js"), "module.exports = 2;\n").unwrap();
-    std::fs::write(repo.join("node_modules/pkg-0/tasks.md"), "- [x] 1 still not a task\n").unwrap();
+    std::fs::write(
+        repo.join("node_modules/pkg-1/lib/deep/index.js"),
+        "module.exports = 2;\n",
+    )
+    .unwrap();
+    std::fs::write(
+        repo.join("node_modules/pkg-0/tasks.md"),
+        "- [x] 1 still not a task\n",
+    )
+    .unwrap();
     std::fs::write(repo.join("node_modules/pkg-2/new.js"), "x\n").unwrap();
     std::fs::write(repo.join("src/main.ts"), "export const x = 1\n").unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(repo.join("node_modules/pkg-3/lib/deep/index.js"), std::fs::Permissions::from_mode(0o000)).unwrap();
+        std::fs::set_permissions(
+            repo.join("node_modules/pkg-3/lib/deep/index.js"),
+            std::fs::Permissions::from_mode(0o000),
+        )
+        .unwrap();
     };
     let second = ingest_json(repo, &[]);
-    assert_eq!(second["sources"][0]["skippedUnchanged"], true, "nothing the dialect reads changed: {second}");
+    assert_eq!(
+        second["sources"][0]["skippedUnchanged"], true,
+        "nothing the dialect reads changed: {second}"
+    );
 
-    write_change_dir(repo, "add-widget", "Adds a widget.", &["- [x] 1.1 wire it", "- [ ] 1.2 ship it"]);
+    write_change_dir(
+        repo,
+        "add-widget",
+        "Adds a widget.",
+        &["- [x] 1.1 wire it", "- [ ] 1.2 ship it"],
+    );
     let third = ingest_json(repo, &[]);
-    assert_eq!(third["sources"][0]["skippedUnchanged"], false, "a plan edit still re-imports: {third}");
+    assert_eq!(
+        third["sources"][0]["skippedUnchanged"], false,
+        "a plan edit still re-imports: {third}"
+    );
     assert_eq!(third["sources"][0]["cursorAdvanced"], true, "{third}");
 }
 
@@ -343,23 +506,56 @@ fn cross_source_change_id_collision_first_configured_source_wins() {
     let src_b = dir.path().join("source-b");
     std::fs::create_dir_all(&src_a).unwrap();
     std::fs::create_dir_all(&src_b).unwrap();
-    write_change_dir(&src_a, "add-widget", "Source A's widget proposal.", &["- [x] 1.1 wire it — ✅ done"]);
-    write_change_dir(&src_b, "add-widget", "Source B's widget proposal.", &["- [ ] 1.1 wire it", "- [ ] 1.2 ship it"]);
+    write_change_dir(
+        &src_a,
+        "add-widget",
+        "Source A's widget proposal.",
+        &["- [x] 1.1 wire it — ✅ done"],
+    );
+    write_change_dir(
+        &src_b,
+        "add-widget",
+        "Source B's widget proposal.",
+        &["- [ ] 1.1 wire it", "- [ ] 1.2 ship it"],
+    );
 
     let json = ingest_json(dir.path(), &[]);
-    assert_eq!(json["changesPersisted"], 1, "only the FIRST-configured source's `add-widget` Change is ever imported: {json}");
-    assert_eq!(json["tasksPersisted"], 1, "only source A's single task, never source B's two: {json}");
+    assert_eq!(
+        json["changesPersisted"], 1,
+        "only the FIRST-configured source's `add-widget` Change is ever imported: {json}"
+    );
+    assert_eq!(
+        json["tasksPersisted"], 1,
+        "only source A's single task, never source B's two: {json}"
+    );
     assert_eq!(json["duplicateChangeId"], 1, "{json}");
-    assert_eq!(json["sources"][0]["duplicateChangeId"], 0, "the FIRST-configured source never loses a collision: {json}");
-    assert_eq!(json["sources"][1]["duplicateChangeId"], 1, "the SECOND-configured source's `add-widget` is the one skipped: {json}");
+    assert_eq!(
+        json["sources"][0]["duplicateChangeId"], 0,
+        "the FIRST-configured source never loses a collision: {json}"
+    );
+    assert_eq!(
+        json["sources"][1]["duplicateChangeId"], 1,
+        "the SECOND-configured source's `add-widget` is the one skipped: {json}"
+    );
 
     // Only ONE `Change` record actually landed in the git tier, and it
     // carries source A's content -- never two competing histories from
     // one pass.
     let ledger_root = dir.path().join(".canon/ledger");
-    let read = GitTier::new(&ledger_root).read(&TierQuery::kind(RecordKind::Change)).expect("read the git tier");
-    assert_eq!(read.records.len(), 1, "exactly one Change record, never two competing add-widget histories: {:?}", read.records);
-    assert_eq!(read.records[0].0["summary"], "Source A's widget proposal.", "the FIRST-configured source's content is the one that landed: {:?}", read.records[0]);
+    let read = GitTier::new(&ledger_root)
+        .read(&TierQuery::kind(RecordKind::Change))
+        .expect("read the git tier");
+    assert_eq!(
+        read.records.len(),
+        1,
+        "exactly one Change record, never two competing add-widget histories: {:?}",
+        read.records
+    );
+    assert_eq!(
+        read.records[0].0["summary"], "Source A's widget proposal.",
+        "the FIRST-configured source's content is the one that landed: {:?}",
+        read.records[0]
+    );
 }
 
 #[test]
@@ -373,19 +569,50 @@ fn cross_source_change_id_collision_is_visible_in_the_default_human_summary() {
     let src_b = dir.path().join("source-b");
     std::fs::create_dir_all(&src_a).unwrap();
     std::fs::create_dir_all(&src_b).unwrap();
-    write_change_dir(&src_a, "add-widget", "Source A's widget proposal.", &["- [x] 1.1 wire it — ✅ done"]);
-    write_change_dir(&src_b, "add-widget", "Source B's widget proposal.", &["- [ ] 1.1 wire it", "- [ ] 1.2 ship it"]);
+    write_change_dir(
+        &src_a,
+        "add-widget",
+        "Source A's widget proposal.",
+        &["- [x] 1.1 wire it — ✅ done"],
+    );
+    write_change_dir(
+        &src_b,
+        "add-widget",
+        "Source B's widget proposal.",
+        &["- [ ] 1.1 wire it", "- [ ] 1.2 ship it"],
+    );
 
     let json = ingest_json(dir.path(), &[]);
-    assert_eq!((json["changesPersisted"].as_u64(), json["tasksPersisted"].as_u64(), json["duplicateChangeId"].as_u64()), (Some(1), Some(1), Some(1)), "{json}");
+    assert_eq!(
+        (
+            json["changesPersisted"].as_u64(),
+            json["tasksPersisted"].as_u64(),
+            json["duplicateChangeId"].as_u64()
+        ),
+        (Some(1), Some(1), Some(1)),
+        "{json}"
+    );
 }
 
 // ── design R1: plan import is never an authority ──
 
 fn write_evidence(ledger_root: &Path, task_id: &str) {
-    let envelope = Envelope::new(1, RecordKind::Evidence, chrono::Utc::now(), Actor::new("it-agent", RoleId::parse("implementer").unwrap()));
-    let record = EvidenceRecord::new(envelope, Some(TaskId::parse(task_id).unwrap()), None, None, EvidenceVerdict::Faithful);
-    GitTier::new(ledger_root).write(&record).expect("write evidence record");
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Evidence,
+        chrono::Utc::now(),
+        Actor::new("it-agent", RoleId::parse("implementer").unwrap()),
+    );
+    let record = EvidenceRecord::new(
+        envelope,
+        Some(TaskId::parse(task_id).unwrap()),
+        None,
+        None,
+        EvidenceVerdict::Faithful,
+    );
+    GitTier::new(ledger_root)
+        .write(&record)
+        .expect("write evidence record");
 }
 
 #[test]
@@ -399,7 +626,12 @@ fn canon_gate_check_verdicts_are_byte_identical_with_and_without_a_prior_plan_im
 
     let src = dir.path().join("openspec-src");
     std::fs::create_dir_all(&src).unwrap();
-    write_change_dir(&src, "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"]);
+    write_change_dir(
+        &src,
+        "add-widget",
+        "Adds a widget.",
+        &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"],
+    );
 
     let before = run_canon(&["gate", "check", "--repo", "."], dir.path());
     assert!(before.status.success(), "stderr: {}", stderr(&before));
@@ -443,7 +675,12 @@ fn root_pointed_one_level_above_openspec_changes_exits_non_zero_with_named_diagn
     // `openspec`'s own immediate children instead, finding only the
     // `changes` directory itself (no proposal.md at THAT level) -- the
     // exact SYNTHESIS-reproduced near-miss.
-    write_change_dir(dir.path(), "widget-feature", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
+    write_change_dir(
+        dir.path(),
+        "widget-feature",
+        "Adds a widget.",
+        &["- [x] 1.1 wire it — ✅ done"],
+    );
 
     // s23 durable-import-diagnostics: a malformed-only pass must stay
     // loud on EVERY run against the same unfixed config, not just run
@@ -454,17 +691,40 @@ fn root_pointed_one_level_above_openspec_changes_exits_non_zero_with_named_diagn
         let output = run_canon(&["ingest-plans", "--json"], dir.path());
         assert!(!output.status.success(), "run #{run_number}: the near-miss must exit non-zero, never the silent 0 the SYNTHESIS reproduces");
 
-        let failure: Value = serde_json::from_slice(&output.stdout).expect("--json failure prints one JSON document");
+        let failure: Value = serde_json::from_slice(&output.stdout)
+            .expect("--json failure prints one JSON document");
         assert_eq!(failure["ok"], false, "run #{run_number}: {failure}");
-        assert_eq!(failure["error"]["code"], "INGEST_SOURCE_INVALID", "run #{run_number}: {failure}");
-        assert_eq!(stderr(&output), "", "run #{run_number}: --json writes nothing to stderr");
+        assert_eq!(
+            failure["error"]["code"], "INGEST_SOURCE_INVALID",
+            "run #{run_number}: {failure}"
+        );
+        assert_eq!(
+            stderr(&output),
+            "",
+            "run #{run_number}: --json writes nothing to stderr"
+        );
 
-        assert!(failure.get("data").is_none(), "run #{run_number}: a refusal carries no data: {failure}");
-        assert_eq!(output.status.code(), Some(2), "run #{run_number}: {failure}");
-        let message = failure["error"]["message"].as_str().expect("the refusal names the malformed construct");
-        assert!(message.contains("missing-proposal-md") && message.contains("changes"), "run #{run_number}: the flagged source and construct are named: {message}");
+        assert!(
+            failure.get("data").is_none(),
+            "run #{run_number}: a refusal carries no data: {failure}"
+        );
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "run #{run_number}: {failure}"
+        );
+        let message = failure["error"]["message"]
+            .as_str()
+            .expect("the refusal names the malformed construct");
+        assert!(
+            message.contains("missing-proposal-md") && message.contains("changes"),
+            "run #{run_number}: the flagged source and construct are named: {message}"
+        );
         assert!(message.contains("root:"), "run #{run_number}: the `changes`-basename near-miss must carry the root hint: {message}");
-        assert!(failure["error"].get("details").is_none(), "run #{run_number}: one cause is the error itself, no details: {failure}");
+        assert!(
+            failure["error"].get("details").is_none(),
+            "run #{run_number}: one cause is the error itself, no details: {failure}"
+        );
         assert!(!dir.path().join(".canon/ledger/kind=change").exists(), "run #{run_number}: nothing was persisted, so a malformed-only source is never skipped and no cursor advanced");
     }
 }
@@ -476,25 +736,48 @@ fn a_malformed_only_source_becomes_quiet_once_the_config_is_fixed() {
         dir.path(),
         "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n",
     );
-    write_change_dir(dir.path(), "widget-feature", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
+    write_change_dir(
+        dir.path(),
+        "widget-feature",
+        "Adds a widget.",
+        &["- [x] 1.1 wire it — ✅ done"],
+    );
 
     // Run #1: `root: openspec` (one level too high) -- malformed-only,
     // zero-persisted, loud, no cursor written (s23).
     let first = run_canon(&["ingest-plans", "--json"], dir.path());
-    assert!(!first.status.success(), "run #1 must fail loud: stdout={}", stdout(&first));
+    assert!(
+        !first.status.success(),
+        "run #1 must fail loud: stdout={}",
+        stdout(&first)
+    );
     assert_eq!(first.status.code(), Some(2), "run #1: {}", stdout(&first));
     let first_json: Value = serde_json::from_slice(&first.stdout).unwrap();
-    assert_eq!(first_json["error"]["code"], "INGEST_SOURCE_INVALID", "{first_json}");
+    assert_eq!(
+        first_json["error"]["code"], "INGEST_SOURCE_INVALID",
+        "{first_json}"
+    );
     assert!(first_json.get("data").is_none(), "{first_json}");
-    assert!(!dir.path().join(".canon/ledger/kind=change").exists(), "run #1 persists nothing and writes no cursor");
+    assert!(
+        !dir.path().join(".canon/ledger/kind=change").exists(),
+        "run #1 persists nothing and writes no cursor"
+    );
 
     // Fix: give `openspec/changes/` (root's own immediate child, the
     // exact dir the near-miss flagged) a real proposal.md/tasks.md of
     // its own -- `root:` stays UNCHANGED, so this exercises the SAME
     // source/cursor id run #1's withheld cursor never wrote to.
     let changes_dir = dir.path().join("openspec/changes");
-    std::fs::write(changes_dir.join("proposal.md"), "## Why\n\nFixed at last.\n\n## What Changes\n\n- does the thing\n").unwrap();
-    std::fs::write(changes_dir.join("tasks.md"), "## 1. Work\n\n- [x] 1.1 wire it — ✅ done\n").unwrap();
+    std::fs::write(
+        changes_dir.join("proposal.md"),
+        "## Why\n\nFixed at last.\n\n## What Changes\n\n- does the thing\n",
+    )
+    .unwrap();
+    std::fs::write(
+        changes_dir.join("tasks.md"),
+        "## 1. Work\n\n- [x] 1.1 wire it — ✅ done\n",
+    )
+    .unwrap();
 
     // Run #2: a normal fully-durable pass -- real records persist, a
     // cursor is finally earned, no manual reset step needed.
@@ -502,12 +785,23 @@ fn a_malformed_only_source_becomes_quiet_once_the_config_is_fixed() {
     assert_eq!(second["changesPersisted"], 1, "{second}");
     assert_eq!(second["tasksPersisted"], 1, "{second}");
     assert_eq!(second["sources"][0]["skippedUnchanged"], false, "{second}");
-    assert_eq!(second["sources"][0]["cursorAdvanced"], true, "a clean pass must finally earn a cursor: {second}");
+    assert_eq!(
+        second["sources"][0]["cursorAdvanced"], true,
+        "a clean pass must finally earn a cursor: {second}"
+    );
 
     // Run #3: the fixed config is now unchanged -- quiet, exit 0.
     let third_output = run_canon(&["ingest-plans", "--json"], dir.path());
-    assert!(third_output.status.success(), "run #3 must be a quiet no-op once fixed: stderr={}", stderr(&third_output));
-    assert!(warnings_of(&third_output).is_empty(), "a clean pass carries no meta.warnings: {}", stdout(&third_output));
+    assert!(
+        third_output.status.success(),
+        "run #3 must be a quiet no-op once fixed: stderr={}",
+        stderr(&third_output)
+    );
+    assert!(
+        warnings_of(&third_output).is_empty(),
+        "a clean pass carries no meta.warnings: {}",
+        stdout(&third_output)
+    );
     let third = data_of(&stdout(&third_output));
     assert_eq!(third["sources"][0]["skippedUnchanged"], true, "{third}");
     assert_eq!(third["changesPersisted"], 0, "{third}");
@@ -525,8 +819,16 @@ fn a_legitimately_empty_source_stays_a_clean_silent_no_op() {
     std::fs::create_dir_all(dir.path().join("openspec/changes")).unwrap();
 
     let first_output = run_canon(&["ingest-plans", "--json"], dir.path());
-    assert!(first_output.status.success(), "a legitimately empty source must stay a clean 0-exit no-op: stderr={}", stderr(&first_output));
-    assert!(warnings_of(&first_output).is_empty(), "a clean pass carries no meta.warnings: {}", stdout(&first_output));
+    assert!(
+        first_output.status.success(),
+        "a legitimately empty source must stay a clean 0-exit no-op: stderr={}",
+        stderr(&first_output)
+    );
+    assert!(
+        warnings_of(&first_output).is_empty(),
+        "a clean pass carries no meta.warnings: {}",
+        stdout(&first_output)
+    );
     let first = data_of(&stdout(&first_output));
     assert_eq!(
         first["sources"][0]["cursorAdvanced"], true,
@@ -537,8 +839,16 @@ fn a_legitimately_empty_source_stays_a_clean_silent_no_op() {
     // a re-scan on every run (s23's exclusion is scoped to `malformed
     // > 0`, never a bare empty source).
     let second_output = run_canon(&["ingest-plans", "--json"], dir.path());
-    assert!(second_output.status.success(), "run #2 must stay a clean 0-exit no-op: stderr={}", stderr(&second_output));
-    assert!(warnings_of(&second_output).is_empty(), "a clean pass carries no meta.warnings: {}", stdout(&second_output));
+    assert!(
+        second_output.status.success(),
+        "run #2 must stay a clean 0-exit no-op: stderr={}",
+        stderr(&second_output)
+    );
+    assert!(
+        warnings_of(&second_output).is_empty(),
+        "a clean pass carries no meta.warnings: {}",
+        stdout(&second_output)
+    );
     let second = data_of(&stdout(&second_output));
     assert_eq!(second["sources"][0]["skippedUnchanged"], true, "{second}");
 }
@@ -550,16 +860,29 @@ fn a_source_with_some_malformed_dirs_but_at_least_one_persisted_record_stays_cle
         dir.path(),
         "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n",
     );
-    write_change_dir(dir.path(), "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
+    write_change_dir(
+        dir.path(),
+        "add-widget",
+        "Adds a widget.",
+        &["- [x] 1.1 wire it — ✅ done"],
+    );
     // A sibling malformed dir (basename fails ChangeId's grammar) sits
     // alongside the well-formed one -- a partial success, not the
     // targeted near-miss.
     std::fs::create_dir_all(dir.path().join("openspec/changes/Bad_Slug!")).unwrap();
-    std::fs::write(dir.path().join("openspec/changes/Bad_Slug!/proposal.md"), "## Why\n\nirrelevant\n").unwrap();
+    std::fs::write(
+        dir.path().join("openspec/changes/Bad_Slug!/proposal.md"),
+        "## Why\n\nirrelevant\n",
+    )
+    .unwrap();
 
     let first_output = run_canon(&["ingest-plans", "--json"], dir.path());
     assert!(first_output.status.success(), "a source with SOME malformed dirs but at least one persisted record must stay clean: stderr={}", stderr(&first_output));
-    assert!(warnings_of(&first_output).is_empty(), "a clean pass carries no meta.warnings: {}", stdout(&first_output));
+    assert!(
+        warnings_of(&first_output).is_empty(),
+        "a clean pass carries no meta.warnings: {}",
+        stdout(&first_output)
+    );
     let first = data_of(&stdout(&first_output));
     assert_eq!(
         first["sources"][0]["cursorAdvanced"], true,
@@ -570,8 +893,16 @@ fn a_source_with_some_malformed_dirs_but_at_least_one_persisted_record_stays_cle
     // NOT widen to "any malformed entry blocks the cursor" -- the
     // cursor written on run #1 gates the whole re-scan away.
     let second_output = run_canon(&["ingest-plans", "--json"], dir.path());
-    assert!(second_output.status.success(), "run #2 must stay a clean, silent no-op: stderr={}", stderr(&second_output));
-    assert!(warnings_of(&second_output).is_empty(), "a clean pass carries no meta.warnings: {}", stdout(&second_output));
+    assert!(
+        second_output.status.success(),
+        "run #2 must stay a clean, silent no-op: stderr={}",
+        stderr(&second_output)
+    );
+    assert!(
+        warnings_of(&second_output).is_empty(),
+        "a clean pass carries no meta.warnings: {}",
+        stdout(&second_output)
+    );
     let second = data_of(&stdout(&second_output));
     assert_eq!(second["sources"][0]["skippedUnchanged"], true, "{second}");
     assert_eq!(second["changesPersisted"], 0, "{second}");
@@ -586,19 +917,44 @@ fn one_flagged_source_among_several_makes_the_whole_pass_non_zero() {
         dir.path(),
         "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: good\n    - dialect: openspec\n      root: bad/openspec\n",
     );
-    write_change_dir(&dir.path().join("good"), "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
-    write_change_dir(&dir.path().join("bad"), "widget-feature", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
+    write_change_dir(
+        &dir.path().join("good"),
+        "add-widget",
+        "Adds a widget.",
+        &["- [x] 1.1 wire it — ✅ done"],
+    );
+    write_change_dir(
+        &dir.path().join("bad"),
+        "widget-feature",
+        "Adds a widget.",
+        &["- [x] 1.1 wire it — ✅ done"],
+    );
 
     let output = run_canon(&["ingest-plans", "--json"], dir.path());
-    assert!(!output.status.success(), "one flagged source among several must make the whole pass non-zero");
+    assert!(
+        !output.status.success(),
+        "one flagged source among several must make the whole pass non-zero"
+    );
 
     assert_eq!(output.status.code(), Some(2), "{}", stdout(&output));
     let doc: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(doc["error"]["code"], "INGEST_SOURCE_INVALID", "{doc}");
     assert!(doc.get("data").is_none(), "{doc}");
-    assert!(doc["error"]["message"].as_str().unwrap().contains("bad/openspec"), "the flagged source is named: {doc}");
-    assert!(!dir.path().join(".canon/ledger/kind=change").exists(), "the well-formed source's records are not persisted either: the run writes nothing");
-    assert!(!dir.path().join(".canon/ledger/kind=task").exists(), "{doc}");
+    assert!(
+        doc["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("bad/openspec"),
+        "the flagged source is named: {doc}"
+    );
+    assert!(
+        !dir.path().join(".canon/ledger/kind=change").exists(),
+        "the well-formed source's records are not persisted either: the run writes nothing"
+    );
+    assert!(
+        !dir.path().join(".canon/ledger/kind=task").exists(),
+        "{doc}"
+    );
 }
 
 // ── s30 plan-dialect-superpowers task 2.1: the `superpowers` dialect ──
@@ -616,24 +972,41 @@ fn superpowers_dialect_end_to_end_import_via_one_shot_override() {
         &dir.path().join("plans"),
         "2026-07-14-demo-feature.md",
         "Demo goal.",
-        &[("Task 1: Adapter", &["- [x] step one", "- [x] step two"]), ("Task 2: Docs", &["- [x] step one", "- [ ] step two"])],
+        &[
+            ("Task 1: Adapter", &["- [x] step one", "- [x] step two"]),
+            ("Task 2: Docs", &["- [x] step one", "- [ ] step two"]),
+        ],
     );
 
-    let json = ingest_json(dir.path(), &["--dialect", "superpowers", "--plan-source", "plans"]);
+    let json = ingest_json(
+        dir.path(),
+        &["--dialect", "superpowers", "--plan-source", "plans"],
+    );
     assert_eq!(json["changesPersisted"], 1, "{json}");
     assert_eq!(json["tasksPersisted"], 2, "{json}");
 
     let change_output = run_canon(&["query", "--kind", "change", "--json"], dir.path());
-    assert!(change_output.status.success(), "stderr: {}", stderr(&change_output));
+    assert!(
+        change_output.status.success(),
+        "stderr: {}",
+        stderr(&change_output)
+    );
     let change_payload = query_data(&stdout(&change_output));
     let change_records = change_payload["records"].as_array().unwrap();
     assert_eq!(change_records.len(), 1, "{change_records:?}");
     assert_eq!(change_records[0]["change_id"], "2026-07-14-demo-feature");
     assert_eq!(change_records[0]["summary"], "Demo goal.");
-    assert_eq!(change_records[0]["status"], "in_progress", "one done + one open task -> in_progress: {change_records:?}");
+    assert_eq!(
+        change_records[0]["status"], "in_progress",
+        "one done + one open task -> in_progress: {change_records:?}"
+    );
 
     let task_output = run_canon(&["query", "--kind", "task", "--json"], dir.path());
-    assert!(task_output.status.success(), "stderr: {}", stderr(&task_output));
+    assert!(
+        task_output.status.success(),
+        "stderr: {}",
+        stderr(&task_output)
+    );
     let task_payload = query_data(&stdout(&task_output));
     let mut task_records: Vec<Value> = task_payload["records"].as_array().unwrap().clone();
     task_records.sort_by(|a, b| a["task_id"].as_str().cmp(&b["task_id"].as_str()));
@@ -658,21 +1031,37 @@ fn superpowers_dialect_resolves_through_the_canon_yaml_plans_config_path() {
         dir.path(),
         "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: superpowers\n      root: plans\n",
     );
-    write_plan_doc(&dir.path().join("plans"), "2026-07-14-config-path.md", "Config-path goal.", &[("Task 1: Only", &["- [x] step one"])]);
+    write_plan_doc(
+        &dir.path().join("plans"),
+        "2026-07-14-config-path.md",
+        "Config-path goal.",
+        &[("Task 1: Only", &["- [x] step one"])],
+    );
 
     let output = run_canon(&["ingest-plans"], dir.path());
     assert!(output.status.success(), "stderr: {}", stderr(&output));
 
     let change_output = run_canon(&["query", "--kind", "change", "--json"], dir.path());
-    assert!(change_output.status.success(), "stderr: {}", stderr(&change_output));
+    assert!(
+        change_output.status.success(),
+        "stderr: {}",
+        stderr(&change_output)
+    );
     let change_payload = query_data(&stdout(&change_output));
     let change_records = change_payload["records"].as_array().unwrap();
     assert_eq!(change_records.len(), 1, "{change_records:?}");
     assert_eq!(change_records[0]["change_id"], "2026-07-14-config-path");
-    assert_eq!(change_records[0]["status"], "completed", "the lone task is done -> completed: {change_records:?}");
+    assert_eq!(
+        change_records[0]["status"], "completed",
+        "the lone task is done -> completed: {change_records:?}"
+    );
 
     let task_output = run_canon(&["query", "--kind", "task", "--json"], dir.path());
-    assert!(task_output.status.success(), "stderr: {}", stderr(&task_output));
+    assert!(
+        task_output.status.success(),
+        "stderr: {}",
+        stderr(&task_output)
+    );
     let task_payload = query_data(&stdout(&task_output));
     let task_records = task_payload["records"].as_array().unwrap();
     assert_eq!(task_records.len(), 1, "{task_records:?}");
@@ -695,24 +1084,55 @@ fn ingest_plans_11_canon_changes_are_read_first_with_no_plans_entry() {
     std::fs::write(own.join("tasks.md"), "- [ ] 1 Own task\n").unwrap();
     let pointer = dir.path().join(".canon/changes/ext-only");
     std::fs::create_dir_all(&pointer).unwrap();
-    std::fs::write(pointer.join("brief.md"), "Source: openspec/changes/ext-only/proposal.md\n\nApproved: ana 2026-10-12 — \"go\"\n").unwrap();
-    write_change_dir(dir.path(), "shared", "The external copy.", &["- [ ] 1 External task"]);
-    write_change_dir(dir.path(), "ext-only", "External only.", &["- [ ] 1 Ext task"]);
+    std::fs::write(
+        pointer.join("brief.md"),
+        "Source: openspec/changes/ext-only/proposal.md\n\nApproved: ana 2026-10-12 — \"go\"\n",
+    )
+    .unwrap();
+    write_change_dir(
+        dir.path(),
+        "shared",
+        "The external copy.",
+        &["- [ ] 1 External task"],
+    );
+    write_change_dir(
+        dir.path(),
+        "ext-only",
+        "External only.",
+        &["- [ ] 1 Ext task"],
+    );
 
     let payload = ingest_json(dir.path(), &[]);
     let sources = payload["sources"].as_array().unwrap();
     assert_eq!(sources[0]["dialect"], "canon", "{payload}");
-    assert_eq!(sources[0]["changesParsed"], 1, "the pointer brief is not a change: {payload}");
+    assert_eq!(
+        sources[0]["changesParsed"], 1,
+        "the pointer brief is not a change: {payload}"
+    );
     assert_eq!(sources[1]["dialect"], "openspec");
-    assert_eq!(sources[1]["duplicateChangeId"], 1, "canon's own source owns `shared`: {payload}");
+    assert_eq!(
+        sources[1]["duplicateChangeId"], 1,
+        "canon's own source owns `shared`: {payload}"
+    );
 
     let out = run_canon(&["query", "--kind", "change", "--json"], dir.path());
     let records = query_data(&stdout(&out));
     let records = records["records"].as_array().unwrap();
-    let find = |id: &str| records.iter().find(|c| c["change_id"] == id).unwrap_or_else(|| panic!("{id} missing: {records:?}"));
+    let find = |id: &str| {
+        records
+            .iter()
+            .find(|c| c["change_id"] == id)
+            .unwrap_or_else(|| panic!("{id} missing: {records:?}"))
+    };
     assert_eq!(find("shared")["summary"], "Canon's own.");
-    assert_eq!(find("shared")["actor"]["agent_id"], "canon-plan-import-canon");
-    assert_eq!(find("ext-only")["actor"]["agent_id"], "canon-plan-import-openspec");
+    assert_eq!(
+        find("shared")["actor"]["agent_id"],
+        "canon-plan-import-canon"
+    );
+    assert_eq!(
+        find("ext-only")["actor"]["agent_id"],
+        "canon-plan-import-openspec"
+    );
 }
 
 /// ingest.plans.12 (0.17 D2): `plans.sources` lists only external plans;
@@ -721,30 +1141,50 @@ fn ingest_plans_11_canon_changes_are_read_first_with_no_plans_entry() {
 #[test]
 fn ingest_plans_12_a_plans_source_naming_canon_is_refused() {
     let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(dir.path(), "plans:\n  sources:\n    - { dialect: canon, root: .canon/changes }\n");
+    write_canon_yaml(
+        dir.path(),
+        "plans:\n  sources:\n    - { dialect: canon, root: .canon/changes }\n",
+    );
     let out = run_canon(&["ingest-plans"], dir.path());
     assert!(!out.status.success());
     assert!(stderr(&out).contains(".canon/changes"), "{}", stderr(&out));
-    assert!(!dir.path().join(".canon/ledger").exists(), "nothing is imported");
+    assert!(
+        !dir.path().join(".canon/ledger").exists(),
+        "nothing is imported"
+    );
 }
 
 /// ingest.removal.15 (F2 failure path): a plans source that holds no readable change (its root one level above `changes/`) is refused as in 0.38: exit 2,
 /// `INGEST_SOURCE_INVALID`, no data, no record and no plan cursor file.
 #[test]
-fn ingest_removal_15_a_source_with_no_readable_change_is_refused_and_writes_no_record_and_no_cursor_file() {
+fn ingest_removal_15_a_source_with_no_readable_change_is_refused_and_writes_no_record_and_no_cursor_file(
+) {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
         "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n",
     );
-    write_change_dir(dir.path(), "widget-feature", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
+    write_change_dir(
+        dir.path(),
+        "widget-feature",
+        "Adds a widget.",
+        &["- [x] 1.1 wire it — ✅ done"],
+    );
     let out = run_canon(&["ingest-plans", "--json"], dir.path());
     assert_eq!(out.status.code(), Some(2), "{}", stdout(&out));
     let body: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(body["error"]["code"], "INGEST_SOURCE_INVALID", "{body}");
     assert!(body.get("data").is_none(), "{body}");
-    assert!(!dir.path().join(".canon/ledger/kind=change").exists() && !dir.path().join(".canon/ledger/kind=task").exists(), "no record is written");
+    assert!(
+        !dir.path().join(".canon/ledger/kind=change").exists()
+            && !dir.path().join(".canon/ledger/kind=task").exists(),
+        "no record is written"
+    );
     let cursors = dir.path().join(".canon/ingest/cursors");
-    let plan_cursors = std::fs::read_dir(&cursors).map_or(0, |rd| rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("plan-")).count());
+    let plan_cursors = std::fs::read_dir(&cursors).map_or(0, |rd| {
+        rd.flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("plan-"))
+            .count()
+    });
     assert_eq!(plan_cursors, 0, "no plan cursor file exists");
 }

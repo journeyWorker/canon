@@ -130,7 +130,11 @@ impl PromotionRoleConfig {
     /// simulator most roles don't have (design D3: "the n-occurrence
     /// fallback is the permanent answer for non-replayable domains").
     pub fn default_occurrence() -> Self {
-        Self { mode: PromotionMode::Occurrence, n_min: DEFAULT_N_MIN, window_days: DEFAULT_WINDOW_DAYS }
+        Self {
+            mode: PromotionMode::Occurrence,
+            n_min: DEFAULT_N_MIN,
+            window_days: DEFAULT_WINDOW_DAYS,
+        }
     }
 }
 
@@ -192,20 +196,28 @@ impl LearnConfig {
     /// A `roles:` entry, or a `promotion:` key, that is not a valid
     /// kebab-slug `RoleId` fails loud (never silently dropped).
     pub fn from_manifest(canon_yaml: &str) -> Result<Self, LearnError> {
-        let manifest: LearnManifest = serde_yaml::from_str(canon_yaml).map_err(|e| LearnError::Config(e.to_string()))?;
+        let manifest: LearnManifest =
+            serde_yaml::from_str(canon_yaml).map_err(|e| LearnError::Config(e.to_string()))?;
         let Some(section) = manifest.learn else {
             return Ok(Self::default());
         };
-        let root = section.root.unwrap_or_else(|| PathBuf::from(DEFAULT_LEARN_ROOT));
-        let extra_roles =
-            section.roles.into_iter().map(|s| RoleId::parse(s).map_err(LearnError::from)).collect::<Result<Vec<_>, _>>()?;
+        let root = section
+            .root
+            .unwrap_or_else(|| PathBuf::from(DEFAULT_LEARN_ROOT));
+        let extra_roles = section
+            .roles
+            .into_iter()
+            .map(|s| RoleId::parse(s).map_err(LearnError::from))
+            .collect::<Result<Vec<_>, _>>()?;
         let promotion = section
             .promotion
             .into_iter()
             .map(|(role, raw)| {
                 let role = RoleId::parse(role).map_err(LearnError::from)?;
                 if raw.n_min == 0 {
-                    return Err(LearnError::Config(format!("promotion.{role}.n_min must be positive, got 0")));
+                    return Err(LearnError::Config(format!(
+                        "promotion.{role}.n_min must be positive, got 0"
+                    )));
                 }
                 if raw.window_days <= 0 {
                     return Err(LearnError::Config(format!(
@@ -213,12 +225,30 @@ impl LearnConfig {
                         raw.window_days
                     )));
                 }
-                Ok((role, PromotionRoleConfig { mode: raw.mode, n_min: raw.n_min, window_days: raw.window_days }))
+                Ok((
+                    role,
+                    PromotionRoleConfig {
+                        mode: raw.mode,
+                        n_min: raw.n_min,
+                        window_days: raw.window_days,
+                    },
+                ))
             })
             .collect::<Result<BTreeMap<_, _>, LearnError>>()?;
-        let strategies_root = section.demotion.strategies_root.unwrap_or_else(|| PathBuf::from(DEFAULT_STRATEGIES_ROOT));
-        let demotion = DemotionConfig { hard_delete: section.demotion.hard_delete };
-        Ok(Self { root, extra_roles, strategies_root, promotion, demotion })
+        let strategies_root = section
+            .demotion
+            .strategies_root
+            .unwrap_or_else(|| PathBuf::from(DEFAULT_STRATEGIES_ROOT));
+        let demotion = DemotionConfig {
+            hard_delete: section.demotion.hard_delete,
+        };
+        Ok(Self {
+            root,
+            extra_roles,
+            strategies_root,
+            promotion,
+            demotion,
+        })
     }
 
     /// A role's effective promotion-gate config: its explicit
@@ -227,7 +257,10 @@ impl LearnConfig {
     /// a missing-config error, mirroring [`crate::role::RoleRegistry`]'s
     /// own "a repo works with zero config" ethos applied to promotion.
     pub fn promotion_config_for(&self, role: &RoleId) -> PromotionRoleConfig {
-        self.promotion.get(role).copied().unwrap_or_else(PromotionRoleConfig::default_occurrence)
+        self.promotion
+            .get(role)
+            .copied()
+            .unwrap_or_else(PromotionRoleConfig::default_occurrence)
     }
 }
 
@@ -240,7 +273,10 @@ mod tests {
         let config = LearnConfig::from_manifest("").unwrap();
         assert_eq!(config.root, PathBuf::from(DEFAULT_LEARN_ROOT));
         assert!(config.extra_roles.is_empty());
-        assert_eq!(config.strategies_root, PathBuf::from(DEFAULT_STRATEGIES_ROOT));
+        assert_eq!(
+            config.strategies_root,
+            PathBuf::from(DEFAULT_STRATEGIES_ROOT)
+        );
         assert!(config.promotion.is_empty());
         assert_eq!(config.demotion, DemotionConfig::default());
         assert!(!config.demotion.hard_delete);
@@ -258,7 +294,13 @@ mod tests {
         let yaml = "learn:\n  root: .canon/learn-custom\n  roles:\n    - triage\n    - ops\n";
         let config = LearnConfig::from_manifest(yaml).unwrap();
         assert_eq!(config.root, PathBuf::from(".canon/learn-custom"));
-        assert_eq!(config.extra_roles, vec![RoleId::parse("triage").unwrap(), RoleId::parse("ops").unwrap()]);
+        assert_eq!(
+            config.extra_roles,
+            vec![
+                RoleId::parse("triage").unwrap(),
+                RoleId::parse("ops").unwrap()
+            ]
+        );
     }
 
     #[test]
@@ -268,13 +310,23 @@ mod tests {
     }
 
     #[test]
-    fn learn_promotion_07_a_role_with_no_promotion_entry_gets_the_conservative_occurrence_default() {
+    fn learn_promotion_07_a_role_with_no_promotion_entry_gets_the_conservative_occurrence_default()
+    {
         let config = LearnConfig::from_manifest("").unwrap();
         let dev = RoleId::parse("dev").unwrap();
-        assert_eq!(config.promotion_config_for(&dev), PromotionRoleConfig::default_occurrence());
-        assert_eq!(config.promotion_config_for(&dev).mode, PromotionMode::Occurrence);
+        assert_eq!(
+            config.promotion_config_for(&dev),
+            PromotionRoleConfig::default_occurrence()
+        );
+        assert_eq!(
+            config.promotion_config_for(&dev).mode,
+            PromotionMode::Occurrence
+        );
         assert_eq!(config.promotion_config_for(&dev).n_min, DEFAULT_N_MIN);
-        assert_eq!(config.promotion_config_for(&dev).window_days, DEFAULT_WINDOW_DAYS);
+        assert_eq!(
+            config.promotion_config_for(&dev).window_days,
+            DEFAULT_WINDOW_DAYS
+        );
     }
 
     #[test]
@@ -283,7 +335,14 @@ mod tests {
         let config = LearnConfig::from_manifest(yaml).unwrap();
         let dev = RoleId::parse("dev").unwrap();
         let sim = RoleId::parse("sim").unwrap();
-        assert_eq!(config.promotion_config_for(&dev), PromotionRoleConfig { mode: PromotionMode::Occurrence, n_min: 8, window_days: 14 });
+        assert_eq!(
+            config.promotion_config_for(&dev),
+            PromotionRoleConfig {
+                mode: PromotionMode::Occurrence,
+                n_min: 8,
+                window_days: 14
+            }
+        );
         // A `crn` role's `n_min`/`window_days` fall back to the
         // conservative defaults when omitted (unused by the CRN gate,
         // but still a well-formed value, never left uninitialized).
@@ -313,9 +372,16 @@ mod tests {
         // the webhook timer's own config already rejects a nonpositive
         // window — this closes that inconsistency.
         let yaml = "learn:\n  promotion:\n    dev:\n      mode: occurrence\n      window_days: 0\n";
-        assert!(matches!(LearnConfig::from_manifest(yaml).unwrap_err(), LearnError::Config(_)));
-        let negative = "learn:\n  promotion:\n    dev:\n      mode: occurrence\n      window_days: -1\n";
-        assert!(matches!(LearnConfig::from_manifest(negative).unwrap_err(), LearnError::Config(_)));
+        assert!(matches!(
+            LearnConfig::from_manifest(yaml).unwrap_err(),
+            LearnError::Config(_)
+        ));
+        let negative =
+            "learn:\n  promotion:\n    dev:\n      mode: occurrence\n      window_days: -1\n";
+        assert!(matches!(
+            LearnConfig::from_manifest(negative).unwrap_err(),
+            LearnError::Config(_)
+        ));
     }
 
     #[test]
@@ -323,7 +389,14 @@ mod tests {
         let yaml = "learn:\n  promotion:\n    dev:\n      mode: occurrence\n      n_min: 3\n      window_days: 7\n";
         let config = LearnConfig::from_manifest(yaml).unwrap();
         let dev = RoleId::parse("dev").unwrap();
-        assert_eq!(config.promotion_config_for(&dev), PromotionRoleConfig { mode: PromotionMode::Occurrence, n_min: 3, window_days: 7 });
+        assert_eq!(
+            config.promotion_config_for(&dev),
+            PromotionRoleConfig {
+                mode: PromotionMode::Occurrence,
+                n_min: 3,
+                window_days: 7
+            }
+        );
     }
 
     #[test]
@@ -331,6 +404,9 @@ mod tests {
         let yaml = "learn:\n  demotion:\n    hard_delete: true\n    strategies_root: .canon/strategies-custom\n";
         let config = LearnConfig::from_manifest(yaml).unwrap();
         assert!(config.demotion.hard_delete);
-        assert_eq!(config.strategies_root, PathBuf::from(".canon/strategies-custom"));
+        assert_eq!(
+            config.strategies_root,
+            PathBuf::from(".canon/strategies-custom")
+        );
     }
 }

@@ -96,7 +96,11 @@ pub struct EvidenceViolation {
 
 impl EvidenceViolation {
     pub fn new(class: FailureClass, subject: impl Into<String>, detail: impl Into<String>) -> Self {
-        Self { class, subject: subject.into(), detail: detail.into() }
+        Self {
+            class,
+            subject: subject.into(),
+            detail: detail.into(),
+        }
     }
 }
 
@@ -132,7 +136,11 @@ impl From<serde_json::Value> for RawRecord {
 /// violation" discipline.
 pub fn validate_envelope_shape(candidate: &RawRecord) -> Result<(), EvidenceViolation> {
     let malformed = |subject: &str, detail: &str| {
-        Err(EvidenceViolation::new(FailureClass::Malformed, subject, detail))
+        Err(EvidenceViolation::new(
+            FailureClass::Malformed,
+            subject,
+            detail,
+        ))
     };
 
     let Some(obj) = candidate.0.as_object() else {
@@ -147,15 +155,23 @@ pub fn validate_envelope_shape(candidate: &RawRecord) -> Result<(), EvidenceViol
     }
     match obj.get("at") {
         Some(serde_json::Value::String(s)) if chrono::DateTime::parse_from_rfc3339(s).is_ok() => {}
-        Some(serde_json::Value::String(_)) => return malformed("at", "`at` is not a valid RFC3339 timestamp"),
+        Some(serde_json::Value::String(_)) => {
+            return malformed("at", "`at` is not a valid RFC3339 timestamp")
+        }
         _ => return malformed("at", "missing or non-string `at` field"),
     }
 
     let Some(actor) = obj.get("actor").and_then(|v| v.as_object()) else {
         return malformed("actor", "missing or non-object `actor` field");
     };
-    if !actor.get("agent_id").is_some_and(serde_json::Value::is_string) {
-        return malformed("actor.agent_id", "missing or non-string `actor.agent_id` field");
+    if !actor
+        .get("agent_id")
+        .is_some_and(serde_json::Value::is_string)
+    {
+        return malformed(
+            "actor.agent_id",
+            "missing or non-string `actor.agent_id` field",
+        );
     }
     if actor.get("role").is_some_and(|v| !v.is_string()) {
         return malformed("actor.role", "`actor.role` present but non-string");
@@ -169,9 +185,15 @@ pub fn validate_envelope_shape(candidate: &RawRecord) -> Result<(), EvidenceViol
 /// every evidence kind carries a `scenario_id`) — only a *present but
 /// malformed* value is.
 fn check_optional_scenario_id(candidate: &RawRecord, field: &str) -> Result<(), EvidenceViolation> {
-    let Some(value) = candidate.0.get(field) else { return Ok(()) };
+    let Some(value) = candidate.0.get(field) else {
+        return Ok(());
+    };
     let Some(s) = value.as_str() else {
-        return Err(EvidenceViolation::new(FailureClass::InvalidJoinKey, field, "not a string"));
+        return Err(EvidenceViolation::new(
+            FailureClass::InvalidJoinKey,
+            field,
+            "not a string",
+        ));
     };
     ScenarioId::parse(s)
         .map(|_| ())
@@ -198,7 +220,9 @@ fn parse_evidence(candidate: &RawRecord) -> Result<EvidenceRecord, EvidenceViola
     validate_envelope_shape(candidate)?;
     check_optional_scenario_id(candidate, "scenario_id")?;
 
-    let record = EvidenceRecord::deserialize(&candidate.0).map_err(|e| EvidenceViolation::new(FailureClass::Malformed, "<candidate>", e.to_string()))?;
+    let record = EvidenceRecord::deserialize(&candidate.0).map_err(|e| {
+        EvidenceViolation::new(FailureClass::Malformed, "<candidate>", e.to_string())
+    })?;
     // F5: a record that names no task, scenario or run has no name in any
     // store, so the model refuses it for every writer.
     if record.task_id.is_none() && record.scenario_id.is_none() && record.run_id.is_none() {
@@ -212,7 +236,9 @@ fn parse_evidence(candidate: &RawRecord) -> Result<EvidenceRecord, EvidenceViola
 /// record is reported and skipped, never aborting the batch (task 4.3's
 /// "a batch of five records with one malformed entry processes the
 /// other four without aborting").
-pub fn validate_evidence_batch(candidates: &[RawRecord]) -> (Vec<EvidenceRecord>, Vec<EvidenceViolation>) {
+pub fn validate_evidence_batch(
+    candidates: &[RawRecord],
+) -> (Vec<EvidenceRecord>, Vec<EvidenceViolation>) {
     let mut accepted = Vec::new();
     let mut violations = Vec::new();
     for candidate in candidates {
@@ -281,7 +307,9 @@ mod tests {
     #[test]
     fn invalid_scenario_id_grammar_is_reported_as_invalid_join_key() {
         let mut json = well_formed_evidence_json();
-        json.as_object_mut().unwrap().insert("scenario_id".into(), serde_json::json!("Not Valid!!"));
+        json.as_object_mut()
+            .unwrap()
+            .insert("scenario_id".into(), serde_json::json!("Not Valid!!"));
         let candidate = RawRecord(json);
         let violation = validate_evidence(&candidate).unwrap_err();
         assert_eq!(violation.class, FailureClass::InvalidJoinKey);

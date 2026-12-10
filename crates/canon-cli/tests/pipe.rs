@@ -24,8 +24,16 @@ fn atip_l0_21_a_closed_stdout_ends_canon_by_sigpipe_not_a_panic() {
         .output()
         .expect("spawn canon binary");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(!stderr.contains("panicked"), "canon panicked on a closed stdout: {stderr}");
-    assert_eq!(out.status.signal(), Some(libc_sigpipe()), "expected death by SIGPIPE, got {:?}", out.status);
+    assert!(
+        !stderr.contains("panicked"),
+        "canon panicked on a closed stdout: {stderr}"
+    );
+    assert_eq!(
+        out.status.signal(),
+        Some(libc_sigpipe()),
+        "expected death by SIGPIPE, got {:?}",
+        out.status
+    );
 }
 
 /// SIGPIPE is 13 on every unix canon builds for (macOS, Linux).

@@ -76,13 +76,16 @@ use std::path::PathBuf;
 use canon_model::family::inventory::InventoryFile;
 use canon_model::ids::ScenarioId;
 use canon_model::{Actor, RawRecord};
-use canon_plugin::{OverlayDecl, OverlayEnvelope, OverlayWriteError, check_overlay, compose_overlay_body, resolve_plugin_snapshot, write_overlay};
+use canon_plugin::{
+    check_overlay, compose_overlay_body, resolve_plugin_snapshot, write_overlay, OverlayDecl,
+    OverlayEnvelope, OverlayWriteError,
+};
 use canon_store::git_tier::GitTier;
 use chrono::DateTime;
 use serde_json::json;
 
-use crate::inventory::{InventoryError, SpecRoot, SyncCtx, scan_feature_corpus};
 use crate::context::resolve_repo_root;
+use crate::inventory::{scan_feature_corpus, InventoryError, SpecRoot, SyncCtx};
 
 /// [`PortingOverlaySource`]'s own unattributed actor -- a fixed
 /// `agent_id`, never a per-run/per-session value, so an unchanged
@@ -111,7 +114,11 @@ pub trait OverlaySource {
     /// source derives from `spec_root` for the RESOLVED `decl` —
     /// handed the snapshot's own [`OverlayDecl`], never one this
     /// source constructs independently (module doc).
-    fn overlay_candidates(&self, spec_root: &SpecRoot, decl: &OverlayDecl) -> Result<Vec<RawRecord>, OverlaySourceError>;
+    fn overlay_candidates(
+        &self,
+        spec_root: &SpecRoot,
+        decl: &OverlayDecl,
+    ) -> Result<Vec<RawRecord>, OverlaySourceError>;
 }
 
 /// Everything an [`OverlaySource`] impl can fail with while deriving
@@ -146,11 +153,18 @@ impl OverlaySource for PortingOverlaySource {
         "porting"
     }
 
-    fn overlay_candidates(&self, spec_root: &SpecRoot, decl: &OverlayDecl) -> Result<Vec<RawRecord>, OverlaySourceError> {
+    fn overlay_candidates(
+        &self,
+        spec_root: &SpecRoot,
+        decl: &OverlayDecl,
+    ) -> Result<Vec<RawRecord>, OverlaySourceError> {
         // The (project_id, scenario_id) universe -- the EXACT scan
         // `canon inventory sync` performs over this SAME root, reused
         // rather than re-derived (module doc).
-        let scenario_ids: BTreeSet<ScenarioId> = scan_feature_corpus(&spec_root.root).into_iter().map(|(id, _, _)| id).collect();
+        let scenario_ids: BTreeSet<ScenarioId> = scan_feature_corpus(&spec_root.root)
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect();
 
         // Invert every inventory-entry's `covered_by` list into a
         // per-scenario surface_ref set (module doc's "covered_by
@@ -171,22 +185,34 @@ impl OverlaySource for PortingOverlaySource {
             if path.file_name().and_then(|f| f.to_str()) == Some("assets.lock.yaml") {
                 continue;
             }
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
-            let Ok(file) = serde_yaml::from_str::<InventoryFile>(&text) else { continue };
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(file) = serde_yaml::from_str::<InventoryFile>(&text) else {
+                continue;
+            };
             source_at = source_at.max(file.envelope.at);
             for (entry_key, entry) in &file.entries {
                 for scenario_id in &entry.covered_by {
-                    surface_refs.entry(scenario_id.clone()).or_default().insert(entry_key.clone());
+                    surface_refs
+                        .entry(scenario_id.clone())
+                        .or_default()
+                        .insert(entry_key.clone());
                 }
             }
         }
 
         let mut candidates = Vec::with_capacity(scenario_ids.len());
         for scenario_id in scenario_ids {
-            let refs: Vec<String> = surface_refs.remove(&scenario_id).unwrap_or_default().into_iter().collect();
+            let refs: Vec<String> = surface_refs
+                .remove(&scenario_id)
+                .unwrap_or_default()
+                .into_iter()
+                .collect();
             let covered = !refs.is_empty();
 
-            let envelope = OverlayEnvelope::new(1, decl.identity.as_str(), source_at, source_actor());
+            let envelope =
+                OverlayEnvelope::new(1, decl.identity.as_str(), source_at, source_actor());
             let mut fields = serde_json::Map::new();
             fields.insert("project_id".to_string(), json!(spec_root.id.as_str()));
             fields.insert("scenario_id".to_string(), json!(scenario_id.as_str()));
@@ -265,18 +291,33 @@ impl PluginSyncOutcome {
 /// tasks.md 4.3: "Reuse `canon inventory sync`'s root/tier
 /// resolution"), so a `canon plugins sync porting` run writes into the
 /// SAME git tier `canon query --plugin porting` reads.
-pub fn run_sync(repo: &std::path::Path, plugin_id: &str, spec_root_override: Option<&std::path::Path>, dry_run: bool) -> Result<PluginSyncOutcome, PluginSyncError> {
+pub fn run_sync(
+    repo: &std::path::Path,
+    plugin_id: &str,
+    spec_root_override: Option<&std::path::Path>,
+    dry_run: bool,
+) -> Result<PluginSyncOutcome, PluginSyncError> {
     let repo = resolve_repo_root(repo);
     let ctx = SyncCtx::from_repo(&repo)?;
     let spec_roots = ctx.spec_roots(spec_root_override)?;
 
     let (snapshot, _diags) = resolve_plugin_snapshot(&ctx.repo);
-    let resolved = snapshot.plugins.get(plugin_id).ok_or_else(|| PluginSyncError::UnresolvedPlugin(plugin_id.to_string()))?;
+    let resolved = snapshot
+        .plugins
+        .get(plugin_id)
+        .ok_or_else(|| PluginSyncError::UnresolvedPlugin(plugin_id.to_string()))?;
 
     let sources = registry();
-    let source = sources.iter().find(|s| s.plugin_id() == plugin_id).ok_or_else(|| PluginSyncError::UnknownSource(plugin_id.to_string()))?;
+    let source = sources
+        .iter()
+        .find(|s| s.plugin_id() == plugin_id)
+        .ok_or_else(|| PluginSyncError::UnknownSource(plugin_id.to_string()))?;
 
-    let mut owned_overlays: Vec<&OverlayDecl> = resolved.overlays.iter().filter_map(|id| snapshot.overlays.get(id)).collect();
+    let mut owned_overlays: Vec<&OverlayDecl> = resolved
+        .overlays
+        .iter()
+        .filter_map(|id| snapshot.overlays.get(id))
+        .collect();
     owned_overlays.sort_by(|a, b| a.identity.cmp(&b.identity));
     if owned_overlays.is_empty() {
         return Err(PluginSyncError::NoOverlay(plugin_id.to_string()));
@@ -287,22 +328,44 @@ pub fn run_sync(repo: &std::path::Path, plugin_id: &str, spec_root_override: Opt
     let mut roots = Vec::new();
     for spec_root in &spec_roots {
         for decl in &owned_overlays {
-            let mut outcome =
-                RootOverlaySyncOutcome { root_id: spec_root.id.as_str().to_string(), root: spec_root.root.clone(), overlay: decl.identity.clone(), ..Default::default() };
+            let mut outcome = RootOverlaySyncOutcome {
+                root_id: spec_root.id.as_str().to_string(),
+                root: spec_root.root.clone(),
+                overlay: decl.identity.clone(),
+                ..Default::default()
+            };
             match source.overlay_candidates(spec_root, decl) {
                 Ok(candidates) => {
                     outcome.candidates = candidates.len();
                     // Overlay records are about to be written into the ledger: refused before the first one, nothing changed.
                     if !dry_run && !candidates.is_empty() {
-                        crate::write_mode::check_writable(&ctx.ledger_root).map_err(|cause| PluginSyncError::Unavailable(crate::write_mode::unwritable(&ctx.ledger_root, &cause)))?;
+                        crate::write_mode::check_writable(&ctx.ledger_root).map_err(|cause| {
+                            PluginSyncError::Unavailable(crate::write_mode::unwritable(
+                                &ctx.ledger_root,
+                                &cause,
+                            ))
+                        })?;
                     }
                     for (index, body) in candidates.into_iter().enumerate() {
                         // `plugin-second-candidate` and `plugin-every-candidate` (a debug build's test seams, `incomplete::injected_stop`): the write of the second candidate, or the write or check of each, fails.
-                        if let Some(stop) = crate::incomplete::injected_stop("plugin-every-candidate").or_else(|| (!dry_run && index == 1).then(|| crate::incomplete::injected_stop("plugin-second-candidate")).flatten()) {
+                        if let Some(stop) = crate::incomplete::injected_stop(
+                            "plugin-every-candidate",
+                        )
+                        .or_else(|| {
+                            (!dry_run && index == 1)
+                                .then(|| {
+                                    crate::incomplete::injected_stop("plugin-second-candidate")
+                                })
+                                .flatten()
+                        }) {
                             outcome.errors.push(stop.to_string());
                             continue;
                         }
-                        let receipt = if dry_run { check_overlay(&git, decl, &body) } else { write_overlay(&git, decl, body) };
+                        let receipt = if dry_run {
+                            check_overlay(&git, decl, &body)
+                        } else {
+                            write_overlay(&git, decl, body)
+                        };
                         match receipt {
                             Ok(receipt) if receipt.deduped => outcome.deduped += 1,
                             Ok(_) => outcome.written += 1,
@@ -316,7 +379,11 @@ pub fn run_sync(repo: &std::path::Path, plugin_id: &str, spec_root_override: Opt
         }
     }
 
-    let outcome = PluginSyncOutcome { plugin_id: plugin_id.to_string(), roots, dry_run };
+    let outcome = PluginSyncOutcome {
+        plugin_id: plugin_id.to_string(),
+        roots,
+        dry_run,
+    };
     if outcome.is_clean() && outcome.total_written() == 0 {
         crate::json_out::mark_unchanged();
     }
@@ -331,8 +398,18 @@ fn overlay_write_error_to_string(err: &OverlayWriteError) -> String {
 /// `(root, overlay)` pair.
 pub fn format_human(outcome: &PluginSyncOutcome) -> String {
     let total_candidates: usize = outcome.roots.iter().map(|r| r.candidates).sum();
-    let verb = if outcome.dry_run { "would be written" } else { "written" };
-    let mut out = format!("plugin {} — {} candidate(s), {} {verb}, {} deduped\n", outcome.plugin_id, total_candidates, outcome.total_written(), outcome.total_deduped());
+    let verb = if outcome.dry_run {
+        "would be written"
+    } else {
+        "written"
+    };
+    let mut out = format!(
+        "plugin {} — {} candidate(s), {} {verb}, {} deduped\n",
+        outcome.plugin_id,
+        total_candidates,
+        outcome.total_written(),
+        outcome.total_deduped()
+    );
     for root in &outcome.roots {
         out.push_str(&format!(
             "  root {} ({}) overlay {}: {} candidate(s), {} {verb}, {} deduped\n",
@@ -393,7 +470,14 @@ pub fn format_json(outcome: &PluginSyncOutcome) -> PluginSyncReport<'_> {
             errors: &root.errors,
         })
         .collect();
-    PluginSyncReport { plugin_id: &outcome.plugin_id, dry_run: outcome.dry_run, clean: outcome.is_clean(), written: outcome.total_written(), deduped: outcome.total_deduped(), roots }
+    PluginSyncReport {
+        plugin_id: &outcome.plugin_id,
+        dry_run: outcome.dry_run,
+        clean: outcome.is_clean(),
+        written: outcome.total_written(),
+        deduped: outcome.total_deduped(),
+        roots,
+    }
 }
 
 #[cfg(test)]
@@ -426,29 +510,46 @@ mod tests {
     #[test]
     fn a_covered_scenario_projects_covered_true_with_its_surface_ref() {
         let dir = tempfile::tempdir().unwrap();
-        write(dir.path(), "kind=feature/f.feature", &feature("idolive.hub.01", "Opening the hub"));
+        write(
+            dir.path(),
+            "kind=feature/f.feature",
+            &feature("idolive.hub.01", "Opening the hub"),
+        );
         write(
             dir.path(),
             "inventory/kind=inventory/area=idolive/surface=hub/hub.yaml",
             "schema: 1\nkind: inventory\nat: \"2026-07-10T00:00:00Z\"\nactor:\n  agent_id: test\nidolive.hub.hub-header:\n  upstream:\n    pin: a\n    file: f.tsx\n    symbol: S\n    lines: \"1-2\"\n  covered_by: [idolive.hub.01]\n",
         );
 
-        let spec_root = SpecRoot { id: ProjectId::parse("root").unwrap(), root: dir.path().to_path_buf() };
+        let spec_root = SpecRoot {
+            id: ProjectId::parse("root").unwrap(),
+            root: dir.path().to_path_buf(),
+        };
         let source = PortingOverlaySource::new();
         let candidates = source.overlay_candidates(&spec_root, &decl()).unwrap();
         assert_eq!(candidates.len(), 1);
         let body = &candidates[0].0;
         assert_eq!(body["scenario_id"], "idolive.hub.01");
         assert_eq!(body["covered"], true);
-        assert_eq!(body["surface_ref"], serde_json::json!(["idolive.hub.hub-header"]));
+        assert_eq!(
+            body["surface_ref"],
+            serde_json::json!(["idolive.hub.hub-header"])
+        );
     }
 
     #[test]
     fn an_uncovered_scenario_projects_covered_false_with_an_empty_surface_ref() {
         let dir = tempfile::tempdir().unwrap();
-        write(dir.path(), "kind=feature/f.feature", &feature("world.hotdeal.99", "Never covered"));
+        write(
+            dir.path(),
+            "kind=feature/f.feature",
+            &feature("world.hotdeal.99", "Never covered"),
+        );
 
-        let spec_root = SpecRoot { id: ProjectId::parse("root").unwrap(), root: dir.path().to_path_buf() };
+        let spec_root = SpecRoot {
+            id: ProjectId::parse("root").unwrap(),
+            root: dir.path().to_path_buf(),
+        };
         let source = PortingOverlaySource::new();
         let candidates = source.overlay_candidates(&spec_root, &decl()).unwrap();
         assert_eq!(candidates.len(), 1);
@@ -461,7 +562,11 @@ mod tests {
     #[test]
     fn a_scenario_covered_by_multiple_entries_collects_every_surface_ref() {
         let dir = tempfile::tempdir().unwrap();
-        write(dir.path(), "kind=feature/f.feature", &feature("world.map.01", "Loading the map"));
+        write(
+            dir.path(),
+            "kind=feature/f.feature",
+            &feature("world.map.01", "Loading the map"),
+        );
         write(
             dir.path(),
             "inventory/kind=inventory/area=world/surface=map/a.yaml",
@@ -473,7 +578,10 @@ mod tests {
             "schema: 1\nkind: inventory\nat: \"2026-07-10T00:00:00Z\"\nactor:\n  agent_id: test\nworld.map.legend:\n  upstream:\n    pin: a\n    file: b.tsx\n    symbol: S\n    lines: \"1-2\"\n  covered_by: [world.map.01]\n",
         );
 
-        let spec_root = SpecRoot { id: ProjectId::parse("root").unwrap(), root: dir.path().to_path_buf() };
+        let spec_root = SpecRoot {
+            id: ProjectId::parse("root").unwrap(),
+            root: dir.path().to_path_buf(),
+        };
         let source = PortingOverlaySource::new();
         let candidates = source.overlay_candidates(&spec_root, &decl()).unwrap();
         assert_eq!(candidates.len(), 1);
@@ -486,14 +594,21 @@ mod tests {
     #[test]
     fn two_calls_over_an_unchanged_root_produce_byte_identical_candidates() {
         let dir = tempfile::tempdir().unwrap();
-        write(dir.path(), "kind=feature/f.feature", &feature("idolive.hub.01", "Opening the hub"));
+        write(
+            dir.path(),
+            "kind=feature/f.feature",
+            &feature("idolive.hub.01", "Opening the hub"),
+        );
         write(
             dir.path(),
             "inventory/kind=inventory/area=idolive/surface=hub/hub.yaml",
             "schema: 1\nkind: inventory\nat: \"2026-07-10T00:00:00Z\"\nactor:\n  agent_id: test\nidolive.hub.hub-header:\n  upstream:\n    pin: a\n    file: f.tsx\n    symbol: S\n    lines: \"1-2\"\n  covered_by: [idolive.hub.01]\n",
         );
 
-        let spec_root = SpecRoot { id: ProjectId::parse("root").unwrap(), root: dir.path().to_path_buf() };
+        let spec_root = SpecRoot {
+            id: ProjectId::parse("root").unwrap(),
+            root: dir.path().to_path_buf(),
+        };
         let source = PortingOverlaySource::new();
         let first = source.overlay_candidates(&spec_root, &decl()).unwrap();
         let second = source.overlay_candidates(&spec_root, &decl()).unwrap();
@@ -506,7 +621,10 @@ mod tests {
         let combined = feature("a.b.01", "One") + &feature("a.b.02", "Two");
         write(dir.path(), "kind=feature/f.feature", &combined);
         let scanned = scan_feature_corpus(dir.path());
-        let ids: Vec<String> = scanned.iter().map(|(id, _, _): &(ScenarioId, String, SpecDigest)| id.as_str().to_string()).collect();
+        let ids: Vec<String> = scanned
+            .iter()
+            .map(|(id, _, _): &(ScenarioId, String, SpecDigest)| id.as_str().to_string())
+            .collect();
         assert_eq!(ids, vec!["a.b.01".to_string(), "a.b.02".to_string()]);
     }
 }

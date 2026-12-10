@@ -137,13 +137,19 @@ mod tests {
         report.push(violation(FailureClass::UncoveredCell));
         assert!(!report.is_clean());
         assert_eq!(report.exit_code(), 1);
-        assert_eq!(report.lines(), vec!["uncovered-cell subject — detail".to_string()]);
+        assert_eq!(
+            report.lines(),
+            vec!["uncovered-cell subject — detail".to_string()]
+        );
     }
 
     #[test]
     fn extend_folds_every_checks_violations_into_one_flat_report() {
         let mut report = GateReport::new();
-        report.extend(vec![violation(FailureClass::UncoveredCell), violation(FailureClass::StaleEvidence)]);
+        report.extend(vec![
+            violation(FailureClass::UncoveredCell),
+            violation(FailureClass::StaleEvidence),
+        ]);
         report.extend(vec![violation(FailureClass::MalformedEvidence)]);
         assert_eq!(report.violations.len(), 3);
         assert_eq!(report.exit_code(), 1);

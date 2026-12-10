@@ -35,7 +35,9 @@ use serde::{Deserialize, Serialize};
 /// declaration order (`Agent < Human`), mirroring `TRUST_RANK`'s
 /// `{"agent": 1, "human": 2}` so a release check can compare an
 /// achieved level against a required one with a plain `<`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "kebab-case")]
 pub enum TrustLevel {
     Agent,
@@ -142,7 +144,10 @@ pub struct TrustLadderState {
 
 impl TrustLadderState {
     pub fn new(lifecycle: TrustLifecycle) -> Self {
-        Self { lifecycle, flagged: FlaggedOverlay::clear() }
+        Self {
+            lifecycle,
+            flagged: FlaggedOverlay::clear(),
+        }
     }
 
     /// [`TrustRung::classify`] applied to this state — `has_review_record`
@@ -158,8 +163,14 @@ mod tests {
 
     #[test]
     fn draft_is_never_green() {
-        assert_eq!(TrustRung::classify(TrustLifecycle::Draft, true, false).green(), None);
-        assert_eq!(TrustRung::classify(TrustLifecycle::Draft, false, false).green(), None);
+        assert_eq!(
+            TrustRung::classify(TrustLifecycle::Draft, true, false).green(),
+            None
+        );
+        assert_eq!(
+            TrustRung::classify(TrustLifecycle::Draft, false, false).green(),
+            None
+        );
     }
 
     #[test]

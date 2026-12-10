@@ -26,14 +26,21 @@ pub struct StepsError(pub String);
 
 /// The steps of every scenario in `text` that carries a scenario-id tag, by id.
 pub fn scenario_steps(text: &str) -> Result<BTreeMap<String, Vec<ScenarioStep>>, StepsError> {
-    let feature = Feature::parse(text, GherkinEnv::default()).map_err(|e| StepsError(e.to_string()))?;
+    let feature =
+        Feature::parse(text, GherkinEnv::default()).map_err(|e| StepsError(e.to_string()))?;
     let mut steps = BTreeMap::new();
-    let feature_background = feature.background.as_ref().map_or(&[][..], |background| background.steps.as_slice());
+    let feature_background = feature
+        .background
+        .as_ref()
+        .map_or(&[][..], |background| background.steps.as_slice());
     for scenario in &feature.scenarios {
         index(&mut steps, scenario, feature_background, &[]);
     }
     for rule in &feature.rules {
-        let rule_background = rule.background.as_ref().map_or(&[][..], |background| background.steps.as_slice());
+        let rule_background = rule
+            .background
+            .as_ref()
+            .map_or(&[][..], |background| background.steps.as_slice());
         for scenario in &rule.scenarios {
             index(&mut steps, scenario, feature_background, rule_background);
         }
@@ -41,11 +48,20 @@ pub fn scenario_steps(text: &str) -> Result<BTreeMap<String, Vec<ScenarioStep>>,
     Ok(steps)
 }
 
-fn index(steps: &mut BTreeMap<String, Vec<ScenarioStep>>, scenario: &Scenario, feature_background: &[Step], rule_background: &[Step]) {
+fn index(
+    steps: &mut BTreeMap<String, Vec<ScenarioStep>>,
+    scenario: &Scenario,
+    feature_background: &[Step],
+    rule_background: &[Step],
+) {
     let own: Vec<ScenarioStep> = feature_background
         .iter()
         .map(|step| step_of(step, Some(StepOrigin::Background)))
-        .chain(rule_background.iter().map(|step| step_of(step, Some(StepOrigin::Rule))))
+        .chain(
+            rule_background
+                .iter()
+                .map(|step| step_of(step, Some(StepOrigin::Rule))),
+        )
         .chain(scenario.steps.iter().map(|step| step_of(step, None)))
         .collect();
     for tag in &scenario.tags {
@@ -57,7 +73,11 @@ fn index(steps: &mut BTreeMap<String, Vec<ScenarioStep>>, scenario: &Scenario, f
 }
 
 fn step_of(step: &Step, inherited: Option<StepOrigin>) -> ScenarioStep {
-    ScenarioStep { keyword: step.keyword.trim().to_string(), text: step.value.trim().to_string(), inherited }
+    ScenarioStep {
+        keyword: step.keyword.trim().to_string(),
+        text: step.value.trim().to_string(),
+        inherited,
+    }
 }
 
 #[cfg(test)]
@@ -69,7 +89,11 @@ mod tests {
     #[test]
     fn steps_come_in_source_order_with_inherited_ones_first_and_marked() {
         let steps = scenario_steps(FEATURE).unwrap();
-        let plain = |keyword: &str, text: &str, inherited| ScenarioStep { keyword: keyword.into(), text: text.into(), inherited };
+        let plain = |keyword: &str, text: &str, inherited| ScenarioStep {
+            keyword: keyword.into(),
+            text: text.into(),
+            inherited,
+        };
         assert_eq!(
             steps["cart.add.01"],
             vec![
@@ -90,7 +114,11 @@ mod tests {
                 plain("Then", "the add is refused", None),
             ]
         );
-        assert_eq!(steps.len(), 2, "only scenarios with a scenario-id tag are indexed");
+        assert_eq!(
+            steps.len(),
+            2,
+            "only scenarios with a scenario-id tag are indexed"
+        );
     }
 
     #[test]

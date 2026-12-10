@@ -12,9 +12,9 @@
 //! Always on: the recorder works, and the allowlist names real outputs with reasons.
 //! `#[ignore]`d (needs the witness of a whole suite run): the coverage check.
 
+mod harness;
 #[path = "support/hermetic.rs"]
 mod hermetic;
-mod harness;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -46,8 +46,13 @@ fn recorded(dir: &PathBuf) -> Vec<(String, bool, String)> {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|e| e == "ndjson") {
             for line in std::fs::read_to_string(&path).unwrap().lines() {
-                let v: Value = serde_json::from_str(line).unwrap_or_else(|e| panic!("{}: {e}: {line}", path.display()));
-                lines.push((v["command"].as_str().unwrap_or_default().to_string(), v["ok"] == true, v["type"].as_str().unwrap_or_default().to_string()));
+                let v: Value = serde_json::from_str(line)
+                    .unwrap_or_else(|e| panic!("{}: {e}: {line}", path.display()));
+                lines.push((
+                    v["command"].as_str().unwrap_or_default().to_string(),
+                    v["ok"] == true,
+                    v["type"].as_str().unwrap_or_default().to_string(),
+                ));
             }
         }
     }
@@ -63,10 +68,19 @@ fn missing(lines: &[(String, bool, String)]) -> Vec<(String, String)> {
             if output == "failure" {
                 return !lines.iter().any(|(command, ok, _)| command == leaf && !ok);
             }
-            let row = rows.iter().find(|r| r.command == leaf && &r.name == output).unwrap_or_else(|| panic!("`{leaf}` declares {output}, which has no report_schemas() row"));
+            let row = rows
+                .iter()
+                .find(|r| r.command == leaf && &r.name == output)
+                .unwrap_or_else(|| {
+                    panic!("`{leaf}` declares {output}, which has no report_schemas() row")
+                });
             // A batch report is built from untyped elements, so the witness names `BatchReport<Value>` for every leaf.
             let batch = output.starts_with("Batch");
-            !lines.iter().any(|(command, _, kind)| command == leaf && (kind == row.type_name || batch && kind.starts_with("canon_cli::input::BatchReport<")))
+            !lines.iter().any(|(command, _, kind)| {
+                command == leaf
+                    && (kind == row.type_name
+                        || batch && kind.starts_with("canon_cli::input::BatchReport<"))
+            })
         })
         .collect()
 }
@@ -81,17 +95,39 @@ fn a_debug_build_records_each_document_it_prints() {
     let witness = TempDir::new().unwrap();
     let dir = witness.path();
     let envs = [("CANON_WITNESS_DIR", dir.to_str().unwrap())];
-    let success = canon_in(base.path(), home.path(), &strs(&["status", "--json"]), &envs);
+    let success = canon_in(
+        base.path(),
+        home.path(),
+        &strs(&["status", "--json"]),
+        &envs,
+    );
     assert!(success.status.success());
-    let failure = canon_in(base.path(), home.path(), &strs(&["briefs", "get", "no-such-change", "--json"]), &envs);
+    let failure = canon_in(
+        base.path(),
+        home.path(),
+        &strs(&["briefs", "get", "no-such-change", "--json"]),
+        &envs,
+    );
     assert_eq!(failure.status.code(), Some(2));
     // Without the variable nothing is recorded.
     canon_in(base.path(), home.path(), &strs(&["status", "--json"]), &[]);
 
     let lines = recorded(&dir.to_path_buf());
     assert_eq!(lines.len(), 2, "{lines:?}");
-    assert!(lines.contains(&("status".to_string(), true, "canon_cli::status::StatusReport".to_string())), "{lines:?}");
-    assert!(lines.iter().any(|(command, ok, _)| command == "briefs get" && !ok), "{lines:?}");
+    assert!(
+        lines.contains(&(
+            "status".to_string(),
+            true,
+            "canon_cli::status::StatusReport".to_string()
+        )),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|(command, ok, _)| command == "briefs get" && !ok),
+        "{lines:?}"
+    );
     // The check reads those lines: `status` is witnessed, its failure is not.
     let missing = missing(&lines);
     assert!(!missing.contains(&("status".to_string(), "StatusReport".to_string())));
@@ -104,9 +140,18 @@ fn the_allowlist_names_real_outputs_and_says_why() {
     let declared: BTreeSet<(String, String)> = declared().into_iter().collect();
     let mut seen = BTreeSet::new();
     for (leaf, output, reason) in UNWITNESSED {
-        assert!(!reason.trim().is_empty(), "`{leaf}` {output}: an allowlist entry needs its reason");
-        assert!(declared.contains(&(leaf.to_string(), output.to_string())), "UNWITNESSED names `{leaf}` {output}, which the spec does not declare");
-        assert!(seen.insert((leaf, output)), "`{leaf}` {output} is listed twice");
+        assert!(
+            !reason.trim().is_empty(),
+            "`{leaf}` {output}: an allowlist entry needs its reason"
+        );
+        assert!(
+            declared.contains(&(leaf.to_string(), output.to_string())),
+            "UNWITNESSED names `{leaf}` {output}, which the spec does not declare"
+        );
+        assert!(
+            seen.insert((leaf, output)),
+            "`{leaf}` {output} is listed twice"
+        );
     }
 }
 
@@ -114,13 +159,38 @@ fn the_allowlist_names_real_outputs_and_says_why() {
 #[test]
 #[ignore = "needs the witness of a whole suite run; run scripts/check-witness.sh"]
 fn the_suite_emitted_every_declared_output() {
-    let dir = PathBuf::from(std::env::var_os("CANON_WITNESS_DIR").expect("CANON_WITNESS_DIR names the directory the suite recorded into"));
+    let dir = PathBuf::from(
+        std::env::var_os("CANON_WITNESS_DIR")
+            .expect("CANON_WITNESS_DIR names the directory the suite recorded into"),
+    );
     let lines = recorded(&dir);
-    assert!(!lines.is_empty(), "the suite recorded no documents: was it run with CANON_WITNESS_DIR set, on a debug build?");
+    assert!(
+        !lines.is_empty(),
+        "the suite recorded no documents: was it run with CANON_WITNESS_DIR set, on a debug build?"
+    );
     let missing = missing(&lines);
-    let allowed: BTreeSet<(String, String)> = UNWITNESSED.iter().map(|(leaf, output, _)| (leaf.to_string(), output.to_string())).collect();
-    let uncovered: Vec<String> = missing.iter().filter(|m| !allowed.contains(*m)).map(|(leaf, output)| format!("`{leaf}` {output}")).collect();
-    let stale: Vec<String> = allowed.iter().filter(|a| !missing.contains(a)).map(|(leaf, output)| format!("`{leaf}` {output}")).collect();
-    assert!(uncovered.is_empty(), "declared outputs no test emitted (cover them, or allowlist with a reason):\n{}", uncovered.join("\n"));
-    assert!(stale.is_empty(), "now witnessed, so drop them from UNWITNESSED:\n{}", stale.join("\n"));
+    let allowed: BTreeSet<(String, String)> = UNWITNESSED
+        .iter()
+        .map(|(leaf, output, _)| (leaf.to_string(), output.to_string()))
+        .collect();
+    let uncovered: Vec<String> = missing
+        .iter()
+        .filter(|m| !allowed.contains(*m))
+        .map(|(leaf, output)| format!("`{leaf}` {output}"))
+        .collect();
+    let stale: Vec<String> = allowed
+        .iter()
+        .filter(|a| !missing.contains(a))
+        .map(|(leaf, output)| format!("`{leaf}` {output}"))
+        .collect();
+    assert!(
+        uncovered.is_empty(),
+        "declared outputs no test emitted (cover them, or allowlist with a reason):\n{}",
+        uncovered.join("\n")
+    );
+    assert!(
+        stale.is_empty(),
+        "now witnessed, so drop them from UNWITNESSED:\n{}",
+        stale.join("\n")
+    );
 }

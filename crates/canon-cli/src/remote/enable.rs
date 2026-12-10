@@ -102,7 +102,11 @@ fn git_failed(what: &str, error: impl std::fmt::Display) -> CliError {
 }
 
 fn product_text(root: &Path, args: &[&str]) -> Option<String> {
-    GitCall::new(root).args(args).run().ok().map(|output| output.stdout_trimmed())
+    GitCall::new(root)
+        .args(args)
+        .run()
+        .ok()
+        .map(|output| output.stdout_trimmed())
 }
 
 /// The product's default branch, when HEAD is on it, the work tree is clean and HEAD is its remote-tracking branch.
@@ -111,26 +115,47 @@ fn product_text(root: &Path, args: &[&str]) -> Option<String> {
 /// `REMOTE_WORKTREE_CONFLICT` saying which condition fails.
 fn on_clean_default(root: &Path) -> Result<String, CliError> {
     let conflict = |why: String| refused("REMOTE_WORKTREE_CONFLICT", why);
-    let default = super::access::product_default(root).ok_or_else(|| conflict("the product repository has no `origin/HEAD`: run `git remote set-head origin --auto`".into()))?;
+    let default = super::access::product_default(root).ok_or_else(|| {
+        conflict(
+            "the product repository has no `origin/HEAD`: run `git remote set-head origin --auto`"
+                .into(),
+        )
+    })?;
     let branch = super::current_branch(root);
     if branch.as_deref() != Some(default.as_str()) {
-        return Err(conflict(format!("HEAD is on {}, not on the default branch {default}", branch.unwrap_or_else(|| "a detached commit".into()))));
+        return Err(conflict(format!(
+            "HEAD is on {}, not on the default branch {default}",
+            branch.unwrap_or_else(|| "a detached commit".into())
+        )));
     }
-    let status = product_text(root, &["status", "--porcelain=v1", "--untracked-files=normal"]).unwrap_or_default();
+    let status = product_text(
+        root,
+        &["status", "--porcelain=v1", "--untracked-files=normal"],
+    )
+    .unwrap_or_default();
     if !status.is_empty() {
-        return Err(conflict(format!("the work tree has changes: {}", status.lines().take(5).collect::<Vec<_>>().join("; "))));
+        return Err(conflict(format!(
+            "the work tree has changes: {}",
+            status.lines().take(5).collect::<Vec<_>>().join("; ")
+        )));
     }
     let head = super::product_rev(root, "HEAD");
     let tracking = super::product_rev(root, &format!("refs/remotes/origin/{default}"));
     if head != tracking {
-        return Err(conflict(format!("HEAD is not origin/{default}: push or pull first")));
+        return Err(conflict(format!(
+            "HEAD is not origin/{default}: push or pull first"
+        )));
     }
     Ok(default)
 }
 
 /// `.gitignore` with every line that starts with `.canon/` (or `/.canon/`) replaced by one `.canon/` line.
 pub fn gitignore_for_remote(text: &str) -> String {
-    let mut out: String = text.lines().filter(|line| !(line.starts_with(".canon/") || line.starts_with("/.canon/"))).map(|line| format!("{line}\n")).collect();
+    let mut out: String = text
+        .lines()
+        .filter(|line| !(line.starts_with(".canon/") || line.starts_with("/.canon/")))
+        .map(|line| format!("{line}\n"))
+        .collect();
     out.push_str(".canon/\n");
     out
 }
@@ -174,7 +199,11 @@ pub fn canon_yaml_for(text: &str, mode: &str, url: Option<&str>) -> String {
 
 /// `(path, blob)` of every file under `rev` in the repository at `dir`, without `skip` at its top.
 fn listing(dir: &Path, rev: &str, skip: &[&str]) -> Vec<(String, String)> {
-    let output = GitCall::new(dir).args(["ls-tree", "-r", "-z", rev]).tree_listing().run().map_or_default(|output| output.stdout);
+    let output = GitCall::new(dir)
+        .args(["ls-tree", "-r", "-z", rev])
+        .tree_listing()
+        .run()
+        .map_or_default(|output| output.stdout);
     let mut out: Vec<(String, String)> = names(&output)
         .into_iter()
         .filter_map(|entry| {
@@ -189,7 +218,12 @@ fn listing(dir: &Path, rev: &str, skip: &[&str]) -> Vec<(String, String)> {
 
 /// The paths where two listings differ.
 fn differ(a: &[(String, String)], b: &[(String, String)]) -> Vec<String> {
-    let mut out: Vec<String> = a.iter().filter(|entry| !b.contains(entry)).chain(b.iter().filter(|entry| !a.contains(entry))).map(|(path, _)| path.clone()).collect();
+    let mut out: Vec<String> = a
+        .iter()
+        .filter(|entry| !b.contains(entry))
+        .chain(b.iter().filter(|entry| !a.contains(entry)))
+        .map(|(path, _)| path.clone())
+        .collect();
     out.sort();
     out.dedup();
     out
@@ -203,12 +237,18 @@ fn workflow_notice(root: &Path) -> Option<String> {
     let mut unprepared = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
-        if !matches!(path.extension().and_then(|ext| ext.to_str()), Some("yml" | "yaml")) {
+        if !matches!(
+            path.extension().and_then(|ext| ext.to_str()),
+            Some("yml" | "yaml")
+        ) {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         if text.contains("canon ") && !text.contains("canon remote exchange") {
-            unprepared.push(path.file_name().map_or_default(|name| name.to_string_lossy().into_owned()));
+            unprepared.push(
+                path.file_name()
+                    .map_or_default(|name| name.to_string_lossy().into_owned()),
+            );
         }
     }
     (!unprepared.is_empty()).then(|| {
@@ -221,7 +261,8 @@ fn workflow_notice(root: &Path) -> Option<String> {
 
 /// The records `.gitignore` of the first commit: the product's `.canon/.gitignore` lines, then the derived files.
 fn records_gitignore(root: &Path, head: &str) -> String {
-    let mut text = product_text(root, &["show", &format!("{head}:.canon/.gitignore")]).map_or_default(|text| format!("{text}\n"));
+    let mut text = product_text(root, &["show", &format!("{head}:.canon/.gitignore")])
+        .map_or_default(|text| format!("{text}\n"));
     for line in remote::RECORDS_GITIGNORE {
         if !text.lines().any(|held| held == *line) {
             text.push_str(line);
@@ -235,53 +276,129 @@ fn records_gitignore(root: &Path, head: &str) -> String {
 ///
 /// # Errors
 /// The refusals of the brief's F2; `REMOTE_VERIFY_FAILED` after the push.
-pub fn enable(root: &Path, url: &str, safety: &SafetyArgs, json: bool) -> Result<Option<RemoteEnableReport>, CliError> {
+pub fn enable(
+    root: &Path,
+    url: &str,
+    safety: &SafetyArgs,
+    json: bool,
+) -> Result<Option<RemoteEnableReport>, CliError> {
     let url = credentials::server_url(url)?;
     if super::settings(root)?.is_some() {
-        return Err(refused("REMOTE_WORKTREE_CONFLICT", "this repository is in remote mode already"));
+        return Err(refused(
+            "REMOTE_WORKTREE_CONFLICT",
+            "this repository is in remote mode already",
+        ));
     }
     if let Some(refusal) = super::progress_db_refusal(root) {
         return Err(refusal);
     }
     let product = super::product(root, None)?;
     let default = on_clean_default(root)?;
-    let head = super::product_rev(root, "HEAD").ok_or_else(|| refused("REMOTE_WORKTREE_CONFLICT", "the product repository has no commit"))?;
+    let head = super::product_rev(root, "HEAD").ok_or_else(|| {
+        refused(
+            "REMOTE_WORKTREE_CONFLICT",
+            "the product repository has no commit",
+        )
+    })?;
     let tracked = super::tracked_canon_files(root);
-    let bytes: u64 = tracked.iter().filter_map(|path| std::fs::metadata(root.join(path)).ok()).map(|meta| meta.len()).sum();
-    let changes = vec![".gitignore".to_string(), "canon.yaml".to_string(), format!(".canon/ ({} file(s) leave the index)", tracked.len())];
-    let effects = vec![
-        Effect::path("upload", ".canon/").detail(format!("{} tracked file(s), {bytes} bytes, to {url} as {}", tracked.len(), product.path())),
-        Effect::path("rewrite", ".gitignore").detail("the lines that start with .canon/ become one .canon/ line"),
-        Effect::path("rewrite", "canon.yaml").detail(format!("storage.mode: remote, remote.url: {url}")),
-        Effect::new("branch").detail(format!("{} with one commit: .canon/ leaves the index", remote::ENABLE_BRANCH)),
+    let bytes: u64 = tracked
+        .iter()
+        .filter_map(|path| std::fs::metadata(root.join(path)).ok())
+        .map(|meta| meta.len())
+        .sum();
+    let changes = vec![
+        ".gitignore".to_string(),
+        "canon.yaml".to_string(),
+        format!(".canon/ ({} file(s) leave the index)", tracked.len()),
     ];
-    let reads = Reads::new().digest("head", head.clone()).set("tracked", &tracked).path(root, ".gitignore").path(root, "canon.yaml");
+    let effects = vec![
+        Effect::path("upload", ".canon/").detail(format!(
+            "{} tracked file(s), {bytes} bytes, to {url} as {}",
+            tracked.len(),
+            product.path()
+        )),
+        Effect::path("rewrite", ".gitignore")
+            .detail("the lines that start with .canon/ become one .canon/ line"),
+        Effect::path("rewrite", "canon.yaml")
+            .detail(format!("storage.mode: remote, remote.url: {url}")),
+        Effect::new("branch").detail(format!(
+            "{} with one commit: .canon/ leaves the index",
+            remote::ENABLE_BRANCH
+        )),
+    ];
+    let reads = Reads::new()
+        .digest("head", head.clone())
+        .set("tracked", &tracked)
+        .path(root, ".gitignore")
+        .path(root, "canon.yaml");
     let plan = Plan::new("remote enable", effects, reads)?;
-    let mut report = RemoteEnableReport { repository: product.path(), url: url.clone(), files: tracked.len(), bytes, default_branch: default.clone(), head: head.clone(), changes, branch: remote::ENABLE_BRANCH, commit: None, notice: workflow_notice(root), plan: plan.preview() };
+    let mut report = RemoteEnableReport {
+        repository: product.path(),
+        url: url.clone(),
+        files: tracked.len(),
+        bytes,
+        default_branch: default.clone(),
+        head: head.clone(),
+        changes,
+        branch: remote::ENABLE_BRANCH,
+        commit: None,
+        notice: workflow_notice(root),
+        plan: plan.preview(),
+    };
     if !plan.gate(&safety.mode())? {
         if let Some(notice) = &report.notice {
             crate::say_err!(json, "notice: {notice}");
         }
-        plan.finish_preview("remote enable", "the plan only lists the move; making it takes its planDigest", json, &report);
+        plan.finish_preview(
+            "remote enable",
+            "the plan only lists the move; making it takes its planDigest",
+            json,
+            &report,
+        );
         return Ok(None);
     }
     let admin = credentials::require(&url)?;
     let server = Server::new(&url, Duration::from_secs(60));
     server.info()?;
     let token = server.token(&product.id(), Some(&default), Auth::Forgejo(&admin.token))?;
-    let land = Entry { kind: "ci".into(), token: token["token"].as_str().unwrap_or_default().to_string(), account: token["account"].as_str().map(str::to_string), repository: Some(product.id()), expires_at: token["expiresAt"].as_str().map(str::to_string) };
-    let git_url = super::access::git_url(&canon_store::storage::RemoteConfig { url: url.clone(), git: None, product: None }, &product, &admin)?;
+    let land = Entry {
+        kind: "ci".into(),
+        token: token["token"].as_str().unwrap_or_default().to_string(),
+        account: token["account"].as_str().map(str::to_string),
+        repository: Some(product.id()),
+        expires_at: token["expiresAt"].as_str().map(str::to_string),
+    };
+    let git_url = super::access::git_url(
+        &canon_store::storage::RemoteConfig {
+            url: url.clone(),
+            git: None,
+            product: None,
+        },
+        &product,
+        &admin,
+    )?;
     let _ = std::fs::remove_dir_all(super::copy_dir(root).join(".git"));
     let copy = Copy::make(root, &git_url, Some(&land))?;
     let moved = (|| -> Result<String, CliError> {
         let records = push_enable(&copy, root, &product, &default, &head)?;
         verify_enable(&copy, root, &default, &head)?;
         // the copy in place: the files are the records' already, and the two the records add are written out
-        let point = |args: &[&str]| copy.git().args(args).run().map_err(|e| git_failed("cannot make .canon/ the copy", e));
+        let point = |args: &[&str]| {
+            copy.git()
+                .args(args)
+                .run()
+                .map_err(|e| git_failed("cannot make .canon/ the copy", e))
+        };
         point(&["update-ref", &format!("refs/heads/{default}"), &records])?;
         point(&["symbolic-ref", "HEAD", &format!("refs/heads/{default}")])?;
         point(&["read-tree", &records])?;
-        point(&["checkout-index", "-f", "--", remote::LAYOUT_FILE, ".gitignore"])?;
+        point(&[
+            "checkout-index",
+            "-f",
+            "--",
+            remote::LAYOUT_FILE,
+            ".gitignore",
+        ])?;
         enable_branch(root, &url)
     })();
     // a move that stopped leaves the product in local mode without a copy: `.canon/` is the product's again
@@ -290,7 +407,9 @@ pub fn enable(root: &Path, url: &str, safety: &SafetyArgs, json: bool) -> Result
         let _ = std::fs::remove_file(copy.dir.join(remote::LAYOUT_FILE));
         // the records' `.gitignore` goes too; the product's own, when it tracks one, comes back with the checkout
         let _ = std::fs::remove_file(copy.dir.join(".gitignore"));
-        let _ = GitCall::new(root).args(["checkout", "-q", "--", ".canon"]).run();
+        let _ = GitCall::new(root)
+            .args(["checkout", "-q", "--", ".canon"])
+            .run();
     })?;
     report.commit = Some(commit);
     report.plan = plan.committed();
@@ -298,11 +417,47 @@ pub fn enable(root: &Path, url: &str, safety: &SafetyArgs, json: bool) -> Result
 }
 
 /// The enable commit on the records default branch: pushed, or found from an earlier run of the same move.
-fn push_enable(copy: &Copy, root: &Path, product: &Product, default: &str, head: &str) -> Result<String, CliError> {
-    let tip = copy.remote_tip(default).ok_or_else(|| refused("REPOSITORY_CONFLICT", format!("the records repository {} has no branch {default}", product.path())))?;
-    copy.git().args(["fetch", "--quiet", "--no-tags", &super::fetch_source(root), head]).run().map_err(|e| git_failed("cannot read the product commit into the copy", e))?;
-    let canon = copy.text(&["rev-parse", "--verify", "--quiet", &format!("{head}:.canon")]).unwrap_or_default();
-    let index = ScratchIndex::new(copy.dir.join(".git").join(format!("canon-index-{}", std::process::id())), copy.dir.join(".git/objects"), std::ffi::OsString::new());
+fn push_enable(
+    copy: &Copy,
+    root: &Path,
+    product: &Product,
+    default: &str,
+    head: &str,
+) -> Result<String, CliError> {
+    let tip = copy.remote_tip(default).ok_or_else(|| {
+        refused(
+            "REPOSITORY_CONFLICT",
+            format!(
+                "the records repository {} has no branch {default}",
+                product.path()
+            ),
+        )
+    })?;
+    copy.git()
+        .args([
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            &super::fetch_source(root),
+            head,
+        ])
+        .run()
+        .map_err(|e| git_failed("cannot read the product commit into the copy", e))?;
+    let canon = copy
+        .text(&[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{head}:.canon"),
+        ])
+        .unwrap_or_default();
+    let index = ScratchIndex::new(
+        copy.dir
+            .join(".git")
+            .join(format!("canon-index-{}", std::process::id())),
+        copy.dir.join(".git/objects"),
+        std::ffi::OsString::new(),
+    );
     let built = (|| -> Result<String, CliError> {
         let run = |args: &[&str], stdin: Option<&[u8]>| {
             let call = copy.git().scratch(&index).args(args);
@@ -318,30 +473,68 @@ fn push_enable(copy: &Copy, root: &Path, product: &Product, default: &str, head:
         } else {
             run(&["read-tree", &canon], None)?;
         }
-        let gitignore = run(&["hash-object", "-w", "--stdin"], Some(records_gitignore(root, head).as_bytes()))?;
-        let layout = run(&["rev-parse", &format!("{tip}:{}", remote::LAYOUT_FILE)], None)?;
-        run(&["update-index", "--add", "--cacheinfo", &format!("100644,{gitignore},.gitignore")], None)?;
-        run(&["update-index", "--add", "--cacheinfo", &format!("100644,{layout},{}", remote::LAYOUT_FILE)], None)?;
+        let gitignore = run(
+            &["hash-object", "-w", "--stdin"],
+            Some(records_gitignore(root, head).as_bytes()),
+        )?;
+        let layout = run(
+            &["rev-parse", &format!("{tip}:{}", remote::LAYOUT_FILE)],
+            None,
+        )?;
+        run(
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                &format!("100644,{gitignore},.gitignore"),
+            ],
+            None,
+        )?;
+        run(
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                &format!("100644,{layout},{}", remote::LAYOUT_FILE),
+            ],
+            None,
+        )?;
         run(&["write-tree"], None)
     })();
     let _ = std::fs::remove_file(index.index_file());
     let tree = built?;
-    let log = copy.text(&["log", "-1", "--format=%B", &tip]).unwrap_or_default();
+    let log = copy
+        .text(&["log", "-1", "--format=%B", &tip])
+        .unwrap_or_default();
     if let Some(trailers) = Trailers::parse(&log).filter(|trailers| trailers.op == Op::Enable) {
         // a run that pushed and stopped: the same move goes on without pushing; another is someone else's records
-        return if trailers.product_rev == head && copy.tree(&tip).as_deref() == Some(tree.as_str()) {
+        return if trailers.product_rev == head && copy.tree(&tip).as_deref() == Some(tree.as_str())
+        {
             Ok(tip)
         } else {
             Err(refused("REPOSITORY_CONFLICT", format!("the records repository {} holds the enable commit of another product commit ({})", product.path(), trailers.product_rev)))
         };
     }
-    let trailers = Trailers { product_rev: head.to_string(), product_branch: default.to_string(), op: Op::Enable, land: None, layout: LAYOUT };
-    let commit = copy.git().args(["commit-tree", &tree, "-p", &tip, "-F", "-"]).stdin(trailers.message("canon remote enable").as_bytes()).run().map(|output| output.stdout_trimmed()).map_err(|e| git_failed("cannot write the first records commit", e))?;
+    let trailers = Trailers {
+        product_rev: head.to_string(),
+        product_branch: default.to_string(),
+        op: Op::Enable,
+        land: None,
+        layout: LAYOUT,
+    };
+    let commit = copy
+        .git()
+        .args(["commit-tree", &tree, "-p", &tip, "-F", "-"])
+        .stdin(trailers.message("canon remote enable").as_bytes())
+        .run()
+        .map(|output| output.stdout_trimmed())
+        .map_err(|e| git_failed("cannot write the first records commit", e))?;
     match push(copy, &commit, default) {
         Pushed::Landed => {}
         other => return Err(push_error(&other, default)),
     }
-    copy.fetch(None).map_err(|failure| failure.error(&copy.origin().unwrap_or_default()))?;
+    copy.fetch(None)
+        .map_err(|failure| failure.error(&copy.origin().unwrap_or_default()))?;
     Ok(commit)
 }
 
@@ -362,25 +555,55 @@ fn verify_enable(copy: &Copy, root: &Path, default: &str, head: &str) -> Result<
 fn enable_branch(root: &Path, url: &str) -> Result<String, CliError> {
     // the product's own hooks do not judge canon's commit: a commit-msg or pre-commit hook would refuse or rewrite it after the push
     let git = || GitCall::new(root).args(["-c", "core.hooksPath=/dev/null"]);
-    let run = |args: &[&str]| git().args(args).run().map(|output| output.stdout_trimmed()).map_err(|e| git_failed("cannot make the enable branch", e));
+    let run = |args: &[&str]| {
+        git()
+            .args(args)
+            .run()
+            .map(|output| output.stdout_trimmed())
+            .map_err(|e| git_failed("cannot make the enable branch", e))
+    };
     let start = run(&["symbolic-ref", "--quiet", "--short", "HEAD"])?;
     // a branch of that name the user already has stops the move here, before anything this run would undo
     run(&["checkout", "-q", "-b", remote::ENABLE_BRANCH])?;
     let made = (|| {
-        run(&["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ".canon"])?;
+        run(&[
+            "rm",
+            "-r",
+            "-q",
+            "--cached",
+            "--ignore-unmatch",
+            "--",
+            ".canon",
+        ])?;
         let gitignore = std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default();
-        std::fs::write(root.join(".gitignore"), gitignore_for_remote(&gitignore)).map_err(|e| git_failed("cannot write .gitignore", e))?;
+        std::fs::write(root.join(".gitignore"), gitignore_for_remote(&gitignore))
+            .map_err(|e| git_failed("cannot write .gitignore", e))?;
         let yaml = std::fs::read_to_string(root.join("canon.yaml")).unwrap_or_default();
-        std::fs::write(root.join("canon.yaml"), canon_yaml_for(&yaml, "remote", Some(url))).map_err(|e| git_failed("cannot write canon.yaml", e))?;
+        std::fs::write(
+            root.join("canon.yaml"),
+            canon_yaml_for(&yaml, "remote", Some(url)),
+        )
+        .map_err(|e| git_failed("cannot write canon.yaml", e))?;
         run(&["add", "--", ".gitignore", "canon.yaml"])?;
-        let message = format!("canon: move the records to {url}\n\n{}: {}\n{}: {LAYOUT}\n", remote::trailer::OP, Op::Enable.as_str(), remote::trailer::LAYOUT);
-        git().args(["commit", "-q", "--no-verify", "-F", "-"]).stdin(message.as_bytes()).run().map_err(|e| git_failed("cannot commit the enable branch", e))?;
+        let message = format!(
+            "canon: move the records to {url}\n\n{}: {}\n{}: {LAYOUT}\n",
+            remote::trailer::OP,
+            Op::Enable.as_str(),
+            remote::trailer::LAYOUT
+        );
+        git()
+            .args(["commit", "-q", "--no-verify", "-F", "-"])
+            .stdin(message.as_bytes())
+            .run()
+            .map_err(|e| git_failed("cannot commit the enable branch", e))?;
         run(&["rev-parse", "HEAD"])
     })();
     if made.is_err() {
         // back on the branch the move started from, its tree as it was (it was clean), and not the branch this run made
         let _ = git().args(["checkout", "-q", "-f", &start]).run();
-        let _ = git().args(["branch", "-q", "-D", remote::ENABLE_BRANCH]).run();
+        let _ = git()
+            .args(["branch", "-q", "-D", remote::ENABLE_BRANCH])
+            .run();
     }
     made
 }
@@ -389,43 +612,107 @@ fn enable_branch(root: &Path, url: &str) -> Result<String, CliError> {
 ///
 /// # Errors
 /// The refusals of the brief's F7; `REMOTE_VERIFY_FAILED` (the branch deleted).
-pub fn disable(root: &Path, safety: &SafetyArgs, json: bool) -> Result<Option<RemoteDisableReport>, CliError> {
+pub fn disable(
+    root: &Path,
+    safety: &SafetyArgs,
+    json: bool,
+) -> Result<Option<RemoteDisableReport>, CliError> {
     let settings = super::require(root)?;
     let product = super::product(root, settings.product.as_deref())?;
     let default = on_clean_default(root)?;
     let credential = credentials::require(&settings.url)?;
     if !Copy::exists(root) {
-        return Err(refused("REMOTE_COPY_STALE", "this work folder has no copy of the records yet: run `canon remote sync` first"));
+        return Err(refused(
+            "REMOTE_COPY_STALE",
+            "this work folder has no copy of the records yet: run `canon remote sync` first",
+        ));
     }
     let copy = Copy::new(root, Some(&credential));
     // the merge of the move deleted the copy's files in this folder: they are no drafts
     copy.restore_deleted();
     // the copy goes when the move back is made: no fetch time is noted, and the preview writes nothing
-    copy.fetch_unnoted(None).map_err(|failure| failure.error(&settings.url))?;
+    copy.fetch_unnoted(None)
+        .map_err(|failure| failure.error(&settings.url))?;
     let drafts: Vec<String> = copy.drafts()?.into_iter().map(|draft| draft.path).collect();
     if !drafts.is_empty() {
         return Err(super::copy::draft_conflict(&drafts));
     }
-    let tip = copy.remote_tip(&default).ok_or_else(|| refused("REMOTE_COPY_STALE", format!("the records repository has no branch {default}")))?;
-    let ahead: Vec<String> = copy.remote_branches().into_iter().filter(|(name, sha)| *name != default && copy.git().args(["merge-base", "--is-ancestor", sha, &tip]).run().is_err()).map(|(name, _)| name).collect();
+    let tip = copy.remote_tip(&default).ok_or_else(|| {
+        refused(
+            "REMOTE_COPY_STALE",
+            format!("the records repository has no branch {default}"),
+        )
+    })?;
+    let ahead: Vec<String> = copy
+        .remote_branches()
+        .into_iter()
+        .filter(|(name, sha)| {
+            *name != default
+                && copy
+                    .git()
+                    .args(["merge-base", "--is-ancestor", sha, &tip])
+                    .run()
+                    .is_err()
+        })
+        .map(|(name, _)| name)
+        .collect();
     if !ahead.is_empty() {
-        return Err(refused("REMOTE_RECORDS_CONFLICT", format!("{} records branch(es) hold records the default branch does not: {}", ahead.len(), ahead.join(", "))));
+        return Err(refused(
+            "REMOTE_RECORDS_CONFLICT",
+            format!(
+                "{} records branch(es) hold records the default branch does not: {}",
+                ahead.len(),
+                ahead.join(", ")
+            ),
+        ));
     }
     if copy.head().as_deref() != Some(tip.as_str()) {
-        return Err(refused("REMOTE_COPY_STALE", format!("the copy is at {} and the records branch {default} at {tip}", copy.head().unwrap_or_default())).hint(atip::Hint::text("run `canon remote sync` on the default branch, then `canon remote disable` again")));
+        return Err(refused(
+            "REMOTE_COPY_STALE",
+            format!(
+                "the copy is at {} and the records branch {default} at {tip}",
+                copy.head().unwrap_or_default()
+            ),
+        )
+        .hint(atip::Hint::text(
+            "run `canon remote sync` on the default branch, then `canon remote disable` again",
+        )));
     }
     let files = listing(&copy.dir, &tip, &[remote::LAYOUT_FILE, ".gitignore"]);
     let effects = vec![
-        Effect::new("branch").detail(format!("{} with one commit: {} file(s) under .canon/", remote::DISABLE_BRANCH, files.len())),
-        Effect::path("rewrite", ".gitignore").detail("the enable commit's .gitignore change undone"),
+        Effect::new("branch").detail(format!(
+            "{} with one commit: {} file(s) under .canon/",
+            remote::DISABLE_BRANCH,
+            files.len()
+        )),
+        Effect::path("rewrite", ".gitignore")
+            .detail("the enable commit's .gitignore change undone"),
         Effect::path("rewrite", "canon.yaml").detail("storage.mode: local, without remote:"),
-        Effect::path("delete", ".canon/.git").detail("the copy's git directory, after the comparison"),
+        Effect::path("delete", ".canon/.git")
+            .detail("the copy's git directory, after the comparison"),
     ];
-    let reads = Reads::new().digest("records", tip.clone()).digest("head", super::product_rev(root, "HEAD").unwrap_or_default()).path(root, ".gitignore").path(root, "canon.yaml");
+    let reads = Reads::new()
+        .digest("records", tip.clone())
+        .digest("head", super::product_rev(root, "HEAD").unwrap_or_default())
+        .path(root, ".gitignore")
+        .path(root, "canon.yaml");
     let plan = Plan::new("remote disable", effects, reads)?;
-    let mut report = RemoteDisableReport { repository: product.path(), files: files.len(), default_branch: default.clone(), records_head: tip.clone(), branch: remote::DISABLE_BRANCH, commit: None, plan: plan.preview() };
+    let mut report = RemoteDisableReport {
+        repository: product.path(),
+        files: files.len(),
+        default_branch: default.clone(),
+        records_head: tip.clone(),
+        branch: remote::DISABLE_BRANCH,
+        commit: None,
+        plan: plan.preview(),
+    };
     if !plan.gate(&safety.mode())? {
-        plan.finish_preview("remote disable", "the plan only lists the move back; making it takes its planDigest", json, &report);
+        plan.finish_preview(
+            "remote disable",
+            "the plan only lists the move back; making it takes its planDigest",
+            json,
+            &report,
+        );
         return Ok(None);
     }
     let commit = disable_commit(root, &copy, &default, &tip)?;
@@ -435,13 +722,23 @@ pub fn disable(root: &Path, safety: &SafetyArgs, json: bool) -> Result<Option<Re
     if !wrong.is_empty() {
         return Err(failed("REMOTE_VERIFY_FAILED", format!("the disable commit's .canon/ and the records differ in {} file(s): {}; no branch was made and the copy is unchanged", wrong.len(), wrong.iter().take(10).cloned().collect::<Vec<_>>().join(", "))));
     }
-    let run = |args: &[&str]| GitCall::new(root).args(args).run().map_err(|e| git_failed("cannot make the disable branch", e));
+    let run = |args: &[&str]| {
+        GitCall::new(root)
+            .args(args)
+            .run()
+            .map_err(|e| git_failed("cannot make the disable branch", e))
+    };
     run(&["branch", "-q", remote::DISABLE_BRANCH, &commit])?;
     run(&["checkout", "-q", remote::DISABLE_BRANCH])?;
-    std::fs::remove_dir_all(copy.dir.join(".git")).map_err(|e| git_failed("cannot remove .canon/.git", e))?;
+    std::fs::remove_dir_all(copy.dir.join(".git"))
+        .map_err(|e| git_failed("cannot remove .canon/.git", e))?;
     // the two files only the records repository has: the marker, and its `.gitignore` unless the product tracks one
     let _ = std::fs::remove_file(copy.dir.join(remote::LAYOUT_FILE));
-    if GitCall::new(root).args(["ls-files", "--error-unmatch", "--", ".canon/.gitignore"]).run().is_err() {
+    if GitCall::new(root)
+        .args(["ls-files", "--error-unmatch", "--", ".canon/.gitignore"])
+        .run()
+        .is_err()
+    {
         let _ = std::fs::remove_file(copy.dir.join(".gitignore"));
     }
     report.commit = Some(commit);
@@ -452,22 +749,69 @@ pub fn disable(root: &Path, safety: &SafetyArgs, json: bool) -> Result<Option<Re
 /// The product commit for `canon/disable-remote`: the records' files under `.canon/` (the product's own `.canon/.gitignore`
 /// from before the move, if it had one), `.gitignore` and canon.yaml back.
 fn disable_commit(root: &Path, copy: &Copy, default: &str, tip: &str) -> Result<String, CliError> {
-    let run = |args: &[&str]| GitCall::new(root).args(args).run().map(|output| output.stdout_trimmed()).map_err(|e| git_failed("cannot make the disable branch", e));
-    let enabled = run(&["log", "-1", "--format=%H", &format!("--grep=^{}: {}$", remote::trailer::OP, Op::Enable.as_str()), default])?;
-    run(&["fetch", "--quiet", "--no-tags", &super::fetch_source(&copy.dir), tip])?;
+    let run = |args: &[&str]| {
+        GitCall::new(root)
+            .args(args)
+            .run()
+            .map(|output| output.stdout_trimmed())
+            .map_err(|e| git_failed("cannot make the disable branch", e))
+    };
+    let enabled = run(&[
+        "log",
+        "-1",
+        "--format=%H",
+        &format!("--grep=^{}: {}$", remote::trailer::OP, Op::Enable.as_str()),
+        default,
+    ])?;
+    run(&[
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        &super::fetch_source(&copy.dir),
+        tip,
+    ])?;
     let gitignore = std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default();
     let restored = if enabled.is_empty() {
-        gitignore.lines().filter(|line| *line != ".canon/").map(|line| format!("{line}\n")).collect::<String>()
+        gitignore
+            .lines()
+            .filter(|line| *line != ".canon/")
+            .map(|line| format!("{line}\n"))
+            .collect::<String>()
     } else {
-        let patch = GitCall::new(root).args(["diff", "--no-color", &format!("{enabled}^"), &enabled, "--", ".gitignore"]).run().map_or_default(|output| output.stdout);
-        GitCall::new(root).args(["apply", "-R", "--cached", "--check", "-"]).stdin(&patch).run().map_err(|e| git_failed("cannot undo the enable commit's .gitignore change", e))?;
-        GitCall::new(root).args(["apply", "-R", "-"]).stdin(&patch).run().map_err(|e| git_failed("cannot undo the enable commit's .gitignore change", e))?;
+        let patch = GitCall::new(root)
+            .args([
+                "diff",
+                "--no-color",
+                &format!("{enabled}^"),
+                &enabled,
+                "--",
+                ".gitignore",
+            ])
+            .run()
+            .map_or_default(|output| output.stdout);
+        GitCall::new(root)
+            .args(["apply", "-R", "--cached", "--check", "-"])
+            .stdin(&patch)
+            .run()
+            .map_err(|e| git_failed("cannot undo the enable commit's .gitignore change", e))?;
+        GitCall::new(root)
+            .args(["apply", "-R", "-"])
+            .stdin(&patch)
+            .run()
+            .map_err(|e| git_failed("cannot undo the enable commit's .gitignore change", e))?;
         std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default()
     };
     let yaml = std::fs::read_to_string(root.join("canon.yaml")).unwrap_or_default();
     // git names the paths, absolute: `.git` of a `git worktree` folder is a file, and the calls run in the work folder
-    let git_path = |name: &str| run(&["rev-parse", "--path-format=absolute", "--git-path", name]).map(std::path::PathBuf::from);
-    let index = ScratchIndex::new(git_path(&format!("canon-index-{}", std::process::id()))?, git_path("objects")?, std::ffi::OsString::new());
+    let git_path = |name: &str| {
+        run(&["rev-parse", "--path-format=absolute", "--git-path", name])
+            .map(std::path::PathBuf::from)
+    };
+    let index = ScratchIndex::new(
+        git_path(&format!("canon-index-{}", std::process::id()))?,
+        git_path("objects")?,
+        std::ffi::OsString::new(),
+    );
     let built = (|| -> Result<String, CliError> {
         let call = |args: &[&str], stdin: Option<&[u8]>| {
             let call = GitCall::new(root).scratch(&index).args(args);
@@ -479,54 +823,169 @@ fn disable_commit(root: &Path, copy: &Copy, default: &str, tip: &str) -> Result<
             .map_err(|e| git_failed("cannot build the disable commit", e))
         };
         call(&["read-tree", "HEAD"], None)?;
-        call(&["read-tree", "--prefix=.canon/", &format!("{tip}^{{tree}}")], None)?;
-        call(&["update-index", "--force-remove", "--", &format!(".canon/{}", remote::LAYOUT_FILE), ".canon/.gitignore"], None)?;
+        call(
+            &["read-tree", "--prefix=.canon/", &format!("{tip}^{{tree}}")],
+            None,
+        )?;
+        call(
+            &[
+                "update-index",
+                "--force-remove",
+                "--",
+                &format!(".canon/{}", remote::LAYOUT_FILE),
+                ".canon/.gitignore",
+            ],
+            None,
+        )?;
         if !enabled.is_empty() {
-            let own = GitCall::new(root).args(["rev-parse", "--verify", "--quiet", &format!("{enabled}^:.canon/.gitignore")]).run().map(|output| output.stdout_trimmed()).ok().filter(|blob| !blob.is_empty());
+            let own = GitCall::new(root)
+                .args([
+                    "rev-parse",
+                    "--verify",
+                    "--quiet",
+                    &format!("{enabled}^:.canon/.gitignore"),
+                ])
+                .run()
+                .map(|output| output.stdout_trimmed())
+                .ok()
+                .filter(|blob| !blob.is_empty());
             if let Some(blob) = own {
-                call(&["update-index", "--add", "--cacheinfo", &format!("100644,{blob},.canon/.gitignore")], None)?;
+                call(
+                    &[
+                        "update-index",
+                        "--add",
+                        "--cacheinfo",
+                        &format!("100644,{blob},.canon/.gitignore"),
+                    ],
+                    None,
+                )?;
             }
         }
         let gitignore_blob = call(&["hash-object", "-w", "--stdin"], Some(restored.as_bytes()))?;
-        let yaml_blob = call(&["hash-object", "-w", "--stdin"], Some(canon_yaml_for(&yaml, "local", None).as_bytes()))?;
-        call(&["update-index", "--add", "--cacheinfo", &format!("100644,{gitignore_blob},.gitignore")], None)?;
-        call(&["update-index", "--add", "--cacheinfo", &format!("100644,{yaml_blob},canon.yaml")], None)?;
+        let yaml_blob = call(
+            &["hash-object", "-w", "--stdin"],
+            Some(canon_yaml_for(&yaml, "local", None).as_bytes()),
+        )?;
+        call(
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                &format!("100644,{gitignore_blob},.gitignore"),
+            ],
+            None,
+        )?;
+        call(
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                &format!("100644,{yaml_blob},canon.yaml"),
+            ],
+            None,
+        )?;
         call(&["write-tree"], None)
     })();
     let _ = std::fs::remove_file(index.index_file());
-    let _ = GitCall::new(root).args(["checkout", "-q", "--", ".gitignore"]).run();
+    let _ = GitCall::new(root)
+        .args(["checkout", "-q", "--", ".gitignore"])
+        .run();
     let tree = built?;
-    let message = format!("canon: move the records back from the canon server\n\n{}: {}\n{}: {LAYOUT}\n", remote::trailer::OP, Op::Disable.as_str(), remote::trailer::LAYOUT);
-    GitCall::new(root).args(["commit-tree", &tree, "-p", "HEAD", "-F", "-"]).stdin(message.as_bytes()).run().map(|output| output.stdout_trimmed()).map_err(|e| git_failed("cannot commit the disable branch", e))
+    let message = format!(
+        "canon: move the records back from the canon server\n\n{}: {}\n{}: {LAYOUT}\n",
+        remote::trailer::OP,
+        Op::Disable.as_str(),
+        remote::trailer::LAYOUT
+    );
+    GitCall::new(root)
+        .args(["commit-tree", &tree, "-p", "HEAD", "-F", "-"])
+        .stdin(message.as_bytes())
+        .run()
+        .map(|output| output.stdout_trimmed())
+        .map_err(|e| git_failed("cannot commit the disable branch", e))
 }
 
 /// `canon remote archive --url <server> [--product github.com/<owner>/<name>] [--commit --plan-digest <digest>]`.
 ///
 /// # Errors
 /// `REMOTE_MODE_CONFLICT` while the default branch is in remote mode; the server's refusals.
-pub fn archive(root: &Path, url: &str, product: Option<&str>, safety: &SafetyArgs, json: bool) -> Result<Option<RemoteArchiveReport>, CliError> {
+pub fn archive(
+    root: &Path,
+    url: &str,
+    product: Option<&str>,
+    safety: &SafetyArgs,
+    json: bool,
+) -> Result<Option<RemoteArchiveReport>, CliError> {
     let url = credentials::server_url(url)?;
     let product = super::product(root, product)?;
-    let default = super::access::product_default(root).ok_or_else(|| refused("REMOTE_WORKTREE_CONFLICT", "the product repository has no `origin/HEAD`: run `git remote set-head origin --auto`"))?;
-    GitCall::new(root).args(["fetch", "--quiet", "--no-write-fetch-head", "origin", &default]).run().map_err(|e| refused("REMOTE_UNAVAILABLE", format!("cannot fetch origin/{default} to read its canon.yaml: {e}")))?;
-    let yaml = product_text(root, &["show", &format!("refs/remotes/origin/{default}:canon.yaml")]).unwrap_or_default();
-    let remote_mode = canon_store::storage::StorageConfig::from_yaml(&yaml).is_ok_and(|storage| storage.is_remote());
+    let default = super::access::product_default(root).ok_or_else(|| {
+        refused(
+            "REMOTE_WORKTREE_CONFLICT",
+            "the product repository has no `origin/HEAD`: run `git remote set-head origin --auto`",
+        )
+    })?;
+    GitCall::new(root)
+        .args([
+            "fetch",
+            "--quiet",
+            "--no-write-fetch-head",
+            "origin",
+            &default,
+        ])
+        .run()
+        .map_err(|e| {
+            refused(
+                "REMOTE_UNAVAILABLE",
+                format!("cannot fetch origin/{default} to read its canon.yaml: {e}"),
+            )
+        })?;
+    let yaml = product_text(
+        root,
+        &["show", &format!("refs/remotes/origin/{default}:canon.yaml")],
+    )
+    .unwrap_or_default();
+    let remote_mode = canon_store::storage::StorageConfig::from_yaml(&yaml)
+        .is_ok_and(|storage| storage.is_remote());
     if remote_mode {
-        return Err(refused("REMOTE_MODE_CONFLICT", format!("origin/{default} is still in remote mode: merge the {} pull request first", remote::DISABLE_BRANCH)));
+        return Err(refused(
+            "REMOTE_MODE_CONFLICT",
+            format!(
+                "origin/{default} is still in remote mode: merge the {} pull request first",
+                remote::DISABLE_BRANCH
+            ),
+        ));
     }
-    let effects = vec![Effect::record("archive", product.id()).detail(format!("the records repository on {url} becomes read-only; nothing is deleted"))];
-    let reads = Reads::new().digest("default", super::product_rev(root, &format!("refs/remotes/origin/{default}")).unwrap_or_default());
+    let effects = vec![Effect::record("archive", product.id()).detail(format!(
+        "the records repository on {url} becomes read-only; nothing is deleted"
+    ))];
+    let reads = Reads::new().digest(
+        "default",
+        super::product_rev(root, &format!("refs/remotes/origin/{default}")).unwrap_or_default(),
+    );
     let plan = Plan::new("remote archive", effects, reads)?;
-    let report = RemoteArchiveReport { id: product.id(), archived: false, plan: plan.preview() };
+    let report = RemoteArchiveReport {
+        id: product.id(),
+        archived: false,
+        plan: plan.preview(),
+    };
     if !plan.gate(&safety.mode())? {
-        plan.finish_preview("remote archive", "the plan only names the repository; archiving takes its planDigest", json, &report);
+        plan.finish_preview(
+            "remote archive",
+            "the plan only names the repository; archiving takes its planDigest",
+            json,
+            &report,
+        );
         return Ok(None);
     }
     let credential = credentials::require(&url)?;
     let server = Server::new(&url, Duration::from_secs(30));
     server.info()?;
     server.archive(&product.id(), &credential.token)?;
-    Ok(Some(RemoteArchiveReport { id: product.id(), archived: true, plan: plan.committed() }))
+    Ok(Some(RemoteArchiveReport {
+        id: product.id(),
+        archived: true,
+        plan: plan.committed(),
+    }))
 }
 
 #[cfg(test)]
@@ -536,7 +995,10 @@ mod tests {
     #[test]
     fn only_the_canon_lines_of_gitignore_change() {
         let before = "target/\n.canon/progress.db*\n/.canon/index/\nnode_modules/\n";
-        assert_eq!(gitignore_for_remote(before), "target/\nnode_modules/\n.canon/\n");
+        assert_eq!(
+            gitignore_for_remote(before),
+            "target/\nnode_modules/\n.canon/\n"
+        );
     }
 
     #[test]
@@ -544,6 +1006,9 @@ mod tests {
         let local = "version: 1\nstorage:\n  attachments: git\nspecs:\n  - .canon/specs\n";
         let remote = canon_yaml_for(local, "remote", Some("https://canon.example.com"));
         assert_eq!(remote, "version: 1\nstorage:\n  mode: remote\n  attachments: git\nspecs:\n  - .canon/specs\nremote:\n  url: https://canon.example.com\n");
-        assert_eq!(canon_yaml_for(&remote, "local", None), "version: 1\nstorage:\n  mode: local\n  attachments: git\nspecs:\n  - .canon/specs\n");
+        assert_eq!(
+            canon_yaml_for(&remote, "local", None),
+            "version: 1\nstorage:\n  mode: local\n  attachments: git\nspecs:\n  - .canon/specs\n"
+        );
     }
 }

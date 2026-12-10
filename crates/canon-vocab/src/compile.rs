@@ -34,7 +34,12 @@ use crate::span::Severity;
 const TASK_DIRECTIVE_TAG: &str = "task";
 
 fn compile_diag(code: &str, message: String, subject: &str) -> Diagnostic {
-    Diagnostic { code: code.to_string(), severity: Severity::Error, message, subject: subject.to_string() }
+    Diagnostic {
+        code: code.to_string(),
+        severity: Severity::Error,
+        message,
+        subject: subject.to_string(),
+    }
 }
 
 /// Compile a validated `{id, tag: "task", attrs}` atom to an S1 [`Task`].
@@ -42,9 +47,20 @@ fn compile_diag(code: &str, message: String, subject: &str) -> Diagnostic {
 /// violation produces no `Task`, only its diagnostics (task 4.2's
 /// contract). `envelope` is caller-supplied: an atom carries no
 /// actor/timestamp of its own.
-pub fn compile_task(atom: &AtomRecord, snapshot: &CapabilitySnapshot, envelope: Envelope) -> Result<Task, Vec<Diagnostic>> {
+pub fn compile_task(
+    atom: &AtomRecord,
+    snapshot: &CapabilitySnapshot,
+    envelope: Envelope,
+) -> Result<Task, Vec<Diagnostic>> {
     if atom.tag != TASK_DIRECTIVE_TAG {
-        return Err(vec![compile_diag("E-NOT-A-TASK-ATOM", format!("atom `{}` has tag `::{}`, expected `::task`", atom.id, atom.tag), &atom.id)]);
+        return Err(vec![compile_diag(
+            "E-NOT-A-TASK-ATOM",
+            format!(
+                "atom `{}` has tag `::{}`, expected `::task`",
+                atom.id, atom.tag
+            ),
+            &atom.id,
+        )]);
     }
 
     let diags = check_directive(&atom.tag, &atom.attrs, snapshot, &atom.id);
@@ -52,9 +68,15 @@ pub fn compile_task(atom: &AtomRecord, snapshot: &CapabilitySnapshot, envelope: 
         return Err(diags);
     }
 
-    let task_id = canon_model::TaskId::parse(&atom.id).map_err(|e| vec![compile_diag("E-INVALID-TASK-ID", e.to_string(), &atom.id)])?;
+    let task_id = canon_model::TaskId::parse(&atom.id)
+        .map_err(|e| vec![compile_diag("E-INVALID-TASK-ID", e.to_string(), &atom.id)])?;
 
-    let title = atom.attrs.get("desc").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    let title = atom
+        .attrs
+        .get("desc")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string();
 
     let status = match atom.attrs.get("status").and_then(|v| v.as_str()) {
         Some("done") => TaskStatus::Done,
@@ -63,7 +85,13 @@ pub fn compile_task(atom: &AtomRecord, snapshot: &CapabilitySnapshot, envelope: 
 
     let evidence_note = match serde_json::to_string(&atom.attrs) {
         Ok(json) => Some(json),
-        Err(e) => return Err(vec![compile_diag("E-ATOM-ENCODE", format!("could not encode atom `{}` attrs: {e}", atom.id), &atom.id)]),
+        Err(e) => {
+            return Err(vec![compile_diag(
+                "E-ATOM-ENCODE",
+                format!("could not encode atom `{}` attrs: {e}", atom.id),
+                &atom.id,
+            )])
+        }
     };
 
     debug_assert_eq!(envelope.kind, RecordKind::Task);
@@ -91,12 +119,23 @@ impl std::error::Error for DecompileError {}
 /// guessed/lossy atom.
 pub fn decompile_task(task: &Task) -> Result<AtomRecord, DecompileError> {
     let Some(evidence_note) = &task.evidence_note else {
-        return Err(DecompileError { message: format!("task `{}` has no evidence_note to decompile", task.task_id) });
+        return Err(DecompileError {
+            message: format!("task `{}` has no evidence_note to decompile", task.task_id),
+        });
     };
     let attrs: BTreeMap<String, serde_yaml::Value> =
-        serde_json::from_str(evidence_note).map_err(|e| DecompileError { message: format!("task `{}` evidence_note is not a canon-vocab-compiled atom: {e}", task.task_id) })?;
+        serde_json::from_str(evidence_note).map_err(|e| DecompileError {
+            message: format!(
+                "task `{}` evidence_note is not a canon-vocab-compiled atom: {e}",
+                task.task_id
+            ),
+        })?;
 
-    Ok(AtomRecord { id: task.task_id.to_string(), tag: TASK_DIRECTIVE_TAG.to_string(), attrs })
+    Ok(AtomRecord {
+        id: task.task_id.to_string(),
+        tag: TASK_DIRECTIVE_TAG.to_string(),
+        attrs,
+    })
 }
 
 #[cfg(test)]
@@ -114,36 +153,86 @@ mod tests {
             DirectiveDecl {
                 name: "task".into(),
                 attrs: vec![
-                    AttrDecl { name: "desc".into(), required: true, ty: Type::Str, default: None },
-                    AttrDecl { name: "owner".into(), required: false, ty: Type::Str, default: None },
-                    AttrDecl { name: "status".into(), required: true, ty: Type::Domain("task-status".into()), default: None },
-                    AttrDecl { name: "evidence".into(), required: true, ty: Type::Evidence, default: None },
+                    AttrDecl {
+                        name: "desc".into(),
+                        required: true,
+                        ty: Type::Str,
+                        default: None,
+                    },
+                    AttrDecl {
+                        name: "owner".into(),
+                        required: false,
+                        ty: Type::Str,
+                        default: None,
+                    },
+                    AttrDecl {
+                        name: "status".into(),
+                        required: true,
+                        ty: Type::Domain("task-status".into()),
+                        default: None,
+                    },
+                    AttrDecl {
+                        name: "evidence".into(),
+                        required: true,
+                        ty: Type::Evidence,
+                        default: None,
+                    },
                 ],
             },
         );
-        snap.enums.insert("task-status".to_string(), vec!["open".into(), "done".into()]);
+        snap.enums.insert(
+            "task-status".to_string(),
+            vec!["open".into(), "done".into()],
+        );
         snap.evidence_kinds = vec!["test-run".into()];
         snap
     }
 
     fn envelope() -> Envelope {
-        Envelope::current(RecordKind::Task, Utc::now(), Actor::new("test-agent", RoleId::parse("implementer").unwrap()))
+        Envelope::current(
+            RecordKind::Task,
+            Utc::now(),
+            Actor::new("test-agent", RoleId::parse("implementer").unwrap()),
+        )
     }
 
     fn valid_atom() -> AtomRecord {
         let mut attrs = BTreeMap::new();
-        attrs.insert("desc".to_string(), serde_yaml::Value::String("wire the checker".into()));
-        attrs.insert("owner".to_string(), serde_yaml::Value::String("alice".into()));
-        attrs.insert("status".to_string(), serde_yaml::Value::String("open".into()));
-        attrs.insert("evidence".to_string(), serde_yaml::to_value(BTreeMap::from([("kind", "test-run"), ("ref", "scenario://x")])).unwrap());
-        AtomRecord { id: "s10-typed-authoring-vocabulary#4.2".to_string(), tag: "task".to_string(), attrs }
+        attrs.insert(
+            "desc".to_string(),
+            serde_yaml::Value::String("wire the checker".into()),
+        );
+        attrs.insert(
+            "owner".to_string(),
+            serde_yaml::Value::String("alice".into()),
+        );
+        attrs.insert(
+            "status".to_string(),
+            serde_yaml::Value::String("open".into()),
+        );
+        attrs.insert(
+            "evidence".to_string(),
+            serde_yaml::to_value(BTreeMap::from([
+                ("kind", "test-run"),
+                ("ref", "scenario://x"),
+            ]))
+            .unwrap(),
+        );
+        AtomRecord {
+            id: "s10-typed-authoring-vocabulary#4.2".to_string(),
+            tag: "task".to_string(),
+            attrs,
+        }
     }
 
     #[test]
     fn compiling_a_valid_atom_produces_a_task() {
         let snap = snapshot();
         let task = compile_task(&valid_atom(), &snap, envelope()).expect("compiles");
-        assert_eq!(task.task_id.to_string(), "s10-typed-authoring-vocabulary#4.2");
+        assert_eq!(
+            task.task_id.to_string(),
+            "s10-typed-authoring-vocabulary#4.2"
+        );
         assert_eq!(task.title, "wire the checker");
         assert_eq!(task.status, TaskStatus::Open);
         assert!(task.evidence_note.is_some());
@@ -153,7 +242,10 @@ mod tests {
     fn an_invalid_atom_produces_no_task_only_diagnostics() {
         let snap = snapshot();
         let mut atom = valid_atom();
-        atom.attrs.insert("status".to_string(), serde_yaml::Value::String("closed".into()));
+        atom.attrs.insert(
+            "status".to_string(),
+            serde_yaml::Value::String("closed".into()),
+        );
         let diags = compile_task(&atom, &snap, envelope()).unwrap_err();
         assert!(diags.iter().any(|d| d.code == "E-BAD-ENUM"));
     }
@@ -164,13 +256,21 @@ mod tests {
         let mut atom = valid_atom();
         atom.attrs.insert(
             "evidence".to_string(),
-            serde_yaml::to_value(BTreeMap::from([("kind", "test-run"), ("ref", "scenario://x"), ("unchecked", "y")])).unwrap(),
+            serde_yaml::to_value(BTreeMap::from([
+                ("kind", "test-run"),
+                ("ref", "scenario://x"),
+                ("unchecked", "y"),
+            ]))
+            .unwrap(),
         );
         // The checker blocks the extra key upstream: compile_task never
         // reaches its attrs-map JSON encode, so the unchecked nested field
         // can never leak into `Task.evidence_note`.
         let diags = compile_task(&atom, &snap, envelope()).unwrap_err();
-        assert!(diags.iter().any(|d| d.code == "E-UNKNOWN-ATTR"), "diags: {diags:?}");
+        assert!(
+            diags.iter().any(|d| d.code == "E-UNKNOWN-ATTR"),
+            "diags: {diags:?}"
+        );
     }
 
     #[test]
@@ -183,7 +283,13 @@ mod tests {
         assert_eq!(decompiled.tag, atom.tag);
         assert_eq!(decompiled.attrs, atom.attrs);
         // The decompiled atom itself passes validation (task 4.3's contract).
-        assert!(crate::checker::check_directive(&decompiled.tag, &decompiled.attrs, &snap, &decompiled.id).is_empty());
+        assert!(crate::checker::check_directive(
+            &decompiled.tag,
+            &decompiled.attrs,
+            &snap,
+            &decompiled.id
+        )
+        .is_empty());
 
         let task2 = compile_task(&decompiled, &snap, envelope()).expect("recompiles");
         assert_eq!(task1.task_id, task2.task_id);
@@ -194,7 +300,13 @@ mod tests {
 
     #[test]
     fn a_task_not_compiled_by_canon_vocab_fails_to_decompile_instead_of_guessing() {
-        let task = Task::new(envelope(), canon_model::TaskId::parse("s10-typed-authoring-vocabulary#9.9").unwrap(), "hand-authored", TaskStatus::Open, Some("just a note".to_string()));
+        let task = Task::new(
+            envelope(),
+            canon_model::TaskId::parse("s10-typed-authoring-vocabulary#9.9").unwrap(),
+            "hand-authored",
+            TaskStatus::Open,
+            Some("just a note".to_string()),
+        );
         decompile_task(&task).unwrap_err();
     }
 }

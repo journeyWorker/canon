@@ -88,12 +88,15 @@
 use std::path::{Path, PathBuf};
 
 use canon_gate::{
-    evidence_note_of, gate_task, install_hooks, promote as gate_promote, promote_staged, EvidenceNote, FailureClass, GateContext, GateCtx, GateReport, HookEntry,
-    InstallOutcome, Promoted, PromoteReport, TaskFlipDecision, FAILURE_CLASSES, PRE_COMMIT_SCRIPT, STAGED_KINDS,
+    evidence_note_of, gate_task, install_hooks, promote as gate_promote, promote_staged,
+    EvidenceNote, FailureClass, GateContext, GateCtx, GateReport, HookEntry, InstallOutcome,
+    PromoteReport, Promoted, TaskFlipDecision, FAILURE_CLASSES, PRE_COMMIT_SCRIPT, STAGED_KINDS,
 };
 use canon_ingest::{PlanWriteBack, WriteBackError};
 use canon_model::paths;
-use canon_model::{validate_evidence_batch, Actor, ChangeId, Envelope, RawRecord, RecordKind, TaskId};
+use canon_model::{
+    validate_evidence_batch, Actor, ChangeId, Envelope, RawRecord, RecordKind, TaskId,
+};
 use canon_policy::SchemaRegistry;
 use canon_store::git_tier::GitTier;
 use chrono::Utc;
@@ -143,7 +146,8 @@ impl crate::reports::Report for GateCheckReport<'_> {}
 pub(crate) fn checked_ctx(repo: &Path) -> Result<GateCtx, CliError> {
     let canon_yaml = repo.join("canon.yaml");
     if canon_yaml.exists() {
-        crate::stores::read_storage(&canon_yaml).map_err(|e| crate::read_cause::store_cli_error(&e))?;
+        crate::stores::read_storage(&canon_yaml)
+            .map_err(|e| crate::read_cause::store_cli_error(&e))?;
     }
     Ok(GateCtx::from_repo(repo))
 }
@@ -154,7 +158,13 @@ pub(crate) fn checked_ctx(repo: &Path) -> Result<GateCtx, CliError> {
 /// `--release` is given — `canon_gate::dispatch`'s own module doc: the
 /// dispatcher never drops `TrustLadderCheck` when a release profile is
 /// engaged) and runs it over the resolved repo's `GateContext`.
-pub fn run_check(repo: &Path, release: bool, from_ci: bool, branch: Option<&str>, json: bool) -> u8 {
+pub fn run_check(
+    repo: &Path,
+    release: bool,
+    from_ci: bool,
+    branch: Option<&str>,
+    json: bool,
+) -> u8 {
     let repo = resolve_repo_root(repo);
     crate::legacy::announce(&repo);
     let ctx = match checked_ctx(&repo) {
@@ -185,19 +195,38 @@ pub fn run_check(repo: &Path, release: bool, from_ci: bool, branch: Option<&str>
     let checks = canon_gate::check_set(release);
     // An index the `.feature` edits are not in grades specs that no longer
     // exist (0.16 M6): fail closed, one violation per unrefreshable root.
-    let unrefreshable = crate::inventory::unrefreshable_roots(&repo).into_iter().map(|root| root.violation(""));
+    let unrefreshable = crate::inventory::unrefreshable_roots(&repo)
+        .into_iter()
+        .map(|root| root.violation(""));
     // A chore approved on a subject asks for the suite again (0.22 D2): a
     // subject past `building` with evidenced scenarios and none newer.
     let code_tree = crate::reverify::CodeTreeMemo::known(gate_context.code_tree.clone());
     let reverify = canon_gate::spec_coverage::latest_subjects(&gate_context)
         .into_iter()
-        .filter(|s| matches!(s.status, canon_model::SubjectStatus::Verifying | canon_model::SubjectStatus::Shipped))
+        .filter(|s| {
+            matches!(
+                s.status,
+                canon_model::SubjectStatus::Verifying | canon_model::SubjectStatus::Shipped
+            )
+        })
         .flat_map(|s| crate::reverify::chore_violations(&repo, &gate_context, &code_tree, s))
         .collect::<Vec<_>>();
     // An approval that no longer holds fails closed (0.22 D3); a policy never approved is only an advisory below.
-    let report = GateReport::from_violations(checks.iter().flat_map(|check| check.run(&gate_context)).chain(unrefreshable).chain(reverify).chain(crate::policy_approval::violation(&repo)).collect());
+    let report = GateReport::from_violations(
+        checks
+            .iter()
+            .flat_map(|check| check.run(&gate_context))
+            .chain(unrefreshable)
+            .chain(reverify)
+            .chain(crate::policy_approval::violation(&repo))
+            .collect(),
+    );
     let mut advisories: Vec<GateAdvisory> = Vec::new();
-    let advisory = |kind: &str, message: String, items: Vec<String>| GateAdvisory { kind: kind.to_string(), message, items };
+    let advisory = |kind: &str, message: String, items: Vec<String>| GateAdvisory {
+        kind: kind.to_string(),
+        message,
+        items,
+    };
     let coverage = gate_coverage(&repo, &gate_context);
     let unverifiable = report.is_clean() && coverage.examined_nothing();
     if unverifiable {
@@ -207,9 +236,16 @@ pub fn run_check(repo: &Path, release: bool, from_ci: bool, branch: Option<&str>
     }
     if let Some(count) = canon_gate::spec_coverage::coverage_off_scenarios(&gate_context) {
         crate::say_raw!(json, "{}", format_coverage_off_advisory(count));
-        advisories.push(advisory("spec_coverage_off", format!("{count} scenario(s) are not checked for evidence; see .canon/policy.yaml"), Vec::new()));
+        advisories.push(advisory(
+            "spec_coverage_off",
+            format!("{count} scenario(s) are not checked for evidence; see .canon/policy.yaml"),
+            Vec::new(),
+        ));
     }
-    if let Some(line) = crate::policy_approval::advisory(&repo).map(|warning| warning.message).filter(|_| crate::policy_approval::closed_failure(&repo).is_none()) {
+    if let Some(line) = crate::policy_approval::advisory(&repo)
+        .map(|warning| warning.message)
+        .filter(|_| crate::policy_approval::closed_failure(&repo).is_none())
+    {
         crate::say_raw!(json, "\nadvisory: {line}\n");
         advisories.push(advisory("policy_approval", line, Vec::new()));
     }
@@ -224,46 +260,122 @@ pub fn run_check(repo: &Path, release: bool, from_ci: bool, branch: Option<&str>
         })
         .collect();
     if !exemptions.is_empty() {
-        crate::say_raw!(json, "\nadvisory: {} chore scope exemption(s):\n{}\n", exemptions.len(), exemptions.iter().map(|l| format!("  {l}")).collect::<Vec<_>>().join("\n"));
+        crate::say_raw!(
+            json,
+            "\nadvisory: {} chore scope exemption(s):\n{}\n",
+            exemptions.len(),
+            exemptions
+                .iter()
+                .map(|l| format!("  {l}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
         advisories.push(advisory("chore_code_scopes", format!("{} chore(s) are let off evidence by the policy's code scopes — not failing the gate", exemptions.len()), exemptions));
     }
     let scope_warnings = crate::reverify::scope_warnings(&repo, &gate_context, &code_tree);
     if !scope_warnings.is_empty() {
-        crate::say_raw!(json, "\nadvisory: {} code scope problem(s) in .canon/policy.yaml:\n{}\n", scope_warnings.len(), scope_warnings.iter().map(|l| format!("  {l}")).collect::<Vec<_>>().join("\n"));
-        advisories.push(advisory("code_scopes", format!("{} code scope problem(s) in .canon/policy.yaml — not failing the gate", scope_warnings.len()), scope_warnings));
+        crate::say_raw!(
+            json,
+            "\nadvisory: {} code scope problem(s) in .canon/policy.yaml:\n{}\n",
+            scope_warnings.len(),
+            scope_warnings
+                .iter()
+                .map(|l| format!("  {l}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+        advisories.push(advisory(
+            "code_scopes",
+            format!(
+                "{} code scope problem(s) in .canon/policy.yaml — not failing the gate",
+                scope_warnings.len()
+            ),
+            scope_warnings,
+        ));
     }
     // The cells of passing evidence whose base commit git could not read (0.39): staleness could not be judged for them, and the verdicts above are what they were.
     let unresolvable = gate_context.staleness_unresolvable();
     if !unresolvable.is_empty() {
         let message = unresolvable.message();
         crate::say_raw!(json, "\nadvisory: {message}\n");
-        advisories.push(advisory("staleness_unresolvable", message, unresolvable.items()));
+        advisories.push(advisory(
+            "staleness_unresolvable",
+            message,
+            unresolvable.items(),
+        ));
     }
     if let Some(summary) = canon_gate::binding_summary(&gate_context) {
         crate::say_raw!(json, "{}", format_binding_summary(&summary));
         let gaps = if summary.mode == canon_gate::BindingMode::Warn {
-            summary.gaps.iter().map(|gap| format!("{} — {}", gap.scenario_id.as_str(), gap.detail())).collect()
+            summary
+                .gaps
+                .iter()
+                .map(|gap| format!("{} — {}", gap.scenario_id.as_str(), gap.detail()))
+                .collect()
         } else {
             Vec::new()
         };
-        advisories.push(advisory("evidence_binding", format!("experimental evidence binding, requires {}", summary.required.as_str()), gaps));
+        advisories.push(advisory(
+            "evidence_binding",
+            format!(
+                "experimental evidence binding, requires {}",
+                summary.required.as_str()
+            ),
+            gaps,
+        ));
     }
     let closed_lines = crate::set_aside::lines(&gate_context);
     if !closed_lines.is_empty() {
-        crate::say_raw!(json, "\nadvisory: {} closed change line(s) — not failing the gate:\n{}\n", closed_lines.len(), closed_lines.iter().map(|l| format!("  {l}")).collect::<Vec<_>>().join("\n"));
-        advisories.push(advisory("closed_change", format!("{} closed change line(s) — not failing the gate", closed_lines.len()), closed_lines));
+        crate::say_raw!(
+            json,
+            "\nadvisory: {} closed change line(s) — not failing the gate:\n{}\n",
+            closed_lines.len(),
+            closed_lines
+                .iter()
+                .map(|l| format!("  {l}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+        advisories.push(advisory(
+            "closed_change",
+            format!(
+                "{} closed change line(s) — not failing the gate",
+                closed_lines.len()
+            ),
+            closed_lines,
+        ));
     }
     if let Some(review) = canon_gate::review_advisories(&gate_context) {
         crate::say_raw!(json, "{}", format_review_advisories(&review));
         if !review.is_empty() {
-            advisories.push(advisory("review_waivers", format!("{} waived review gap(s) — not failing the gate", review.len()), review.iter().map(canon_gate::ReviewAdvisory::line).collect()));
+            advisories.push(advisory(
+                "review_waivers",
+                format!(
+                    "{} waived review gap(s) — not failing the gate",
+                    review.len()
+                ),
+                review
+                    .iter()
+                    .map(canon_gate::ReviewAdvisory::line)
+                    .collect(),
+            ));
         }
     }
     let accepted = canon_gate::acceptance::accepted_divergences(&gate_context);
     if !accepted.is_empty() {
-        let lines: Vec<String> = accepted.iter().map(canon_gate::acceptance::Acceptance::line).collect();
+        let lines: Vec<String> = accepted
+            .iter()
+            .map(canon_gate::acceptance::Acceptance::line)
+            .collect();
         crate::say_raw!(json, "{}", format_accepted_divergences(&lines));
-        advisories.push(advisory("accepted_divergence", format!("{} divergent scenario(s) accepted as known gaps — not failing the gate", lines.len()), lines));
+        advisories.push(advisory(
+            "accepted_divergence",
+            format!(
+                "{} divergent scenario(s) accepted as known gaps — not failing the gate",
+                lines.len()
+            ),
+            lines,
+        ));
     }
     if let Some(note) = canon_gate::review_gate::unmigrated_review_note(&gate_context) {
         crate::say_raw!(json, "\nadvisory: {}\n", note);
@@ -286,17 +398,38 @@ pub fn run_check(repo: &Path, release: bool, from_ci: bool, branch: Option<&str>
     // remote mode's three checks (0.51), fixed in the gate: the copy is fetched already (`remote::write::begin_for_call`)
     let remote = remote_failures(&repo, from_ci, branch);
     for failure in &remote {
-        crate::say_raw!(json, "{} {} — {}\n", failure.class, failure.check, failure.detail);
+        crate::say_raw!(
+            json,
+            "{} {} — {}\n",
+            failure.class,
+            failure.check,
+            failure.detail
+        );
     }
     let clean = report.is_clean() && remote.is_empty();
     let violations: Vec<GateViolation> = report
         .violations
         .iter()
-        .map(|v| GateViolation { class: v.class.as_str(), subject: &v.subject, message: &v.detail, line: v.line() })
-        .chain(remote.iter().map(|failure| GateViolation { class: failure.class, subject: failure.check, message: &failure.detail, line: format!("{} {} — {}", failure.class, failure.check, failure.detail) }))
+        .map(|v| GateViolation {
+            class: v.class.as_str(),
+            subject: &v.subject,
+            message: &v.detail,
+            line: v.line(),
+        })
+        .chain(remote.iter().map(|failure| GateViolation {
+            class: failure.class,
+            subject: failure.check,
+            message: &failure.detail,
+            line: format!("{} {} — {}", failure.class, failure.check, failure.detail),
+        }))
         .collect();
     let count = violations.len();
-    let mut data = GateCheckReport { clean, unverifiable: None, violations, advisories };
+    let mut data = GateCheckReport {
+        clean,
+        unverifiable: None,
+        violations,
+        advisories,
+    };
     if unverifiable {
         // Nothing was examined: a vacuous pass must not read as clean (D3).
         data.clean = false;
@@ -310,19 +443,29 @@ pub fn run_check(repo: &Path, release: bool, from_ci: bool, branch: Option<&str>
         }
         return 0;
     }
-    crate::cli_error::failed("GATE_CHECK_FAILED", format!("{count} violation(s)")).hint(atip::Hint::text("fix each violation named in data.violations, then run `canon gate check` again"))
+    crate::cli_error::failed("GATE_CHECK_FAILED", format!("{count} violation(s)"))
+        .hint(atip::Hint::text(
+            "fix each violation named in data.violations, then run `canon gate check` again",
+        ))
         .emit_with_data_and_meta("canon gate check", json, &data, coverage.meta())
 }
 
 /// The failed remote-mode checks of the repository at `repo` (none in local mode). `--from-ci` on the default branch adds
 /// `remote_land`.
-fn remote_failures(repo: &Path, from_ci: bool, branch: Option<&str>) -> Vec<crate::remote::checks::Failure> {
+fn remote_failures(
+    repo: &Path,
+    from_ci: bool,
+    branch: Option<&str>,
+) -> Vec<crate::remote::checks::Failure> {
     if !matches!(crate::remote::settings(repo), Ok(Some(_))) {
         return Vec::new();
     }
     let copy = crate::remote::copy::Copy::new(repo, None);
-    let Some(default) = copy.default_branch() else { return Vec::new() };
-    let on_default = crate::remote::product_branch(repo, branch, from_ci).is_ok_and(|branch| branch == default);
+    let Some(default) = copy.default_branch() else {
+        return Vec::new();
+    };
+    let on_default =
+        crate::remote::product_branch(repo, branch, from_ci).is_ok_and(|branch| branch == default);
     crate::remote::checks::failures(repo, &default, from_ci && on_default)
 }
 
@@ -333,8 +476,20 @@ fn gate_coverage(repo: &Path, gate: &canon_gate::GateContext) -> crate::coverage
     match crate::inventory::load_spec_roots(&repo.join("canon.yaml")) {
         Ok(roots) => {
             for root in roots {
-                let scenarios = gate.scenarios.iter().filter(|s| s.project_id == root.id).count();
-                coverage.root(root.id.as_str(), root.root.strip_prefix(repo).unwrap_or(&root.root).display().to_string(), scenarios);
+                let scenarios = gate
+                    .scenarios
+                    .iter()
+                    .filter(|s| s.project_id == root.id)
+                    .count();
+                coverage.root(
+                    root.id.as_str(),
+                    root.root
+                        .strip_prefix(repo)
+                        .unwrap_or(&root.root)
+                        .display()
+                        .to_string(),
+                    scenarios,
+                );
             }
         }
         Err(err) => {
@@ -397,7 +552,10 @@ fn format_review_advisories(advisories: &[canon_gate::ReviewAdvisory]) -> String
     if advisories.is_empty() {
         return String::new();
     }
-    let mut out = format!("\nreview waivers: {} advisory(ies) — not failing the gate:\n", advisories.len());
+    let mut out = format!(
+        "\nreview waivers: {} advisory(ies) — not failing the gate:\n",
+        advisories.len()
+    );
     for advisory in advisories {
         out.push_str(&format!("  waived {}\n", advisory.line()));
     }
@@ -411,7 +569,10 @@ fn format_accepted_divergences(lines: &[String]) -> String {
     if lines.is_empty() {
         return String::new();
     }
-    let mut out = format!("\naccepted divergences: {} known gap(s) — not failing the gate:\n", lines.len());
+    let mut out = format!(
+        "\naccepted divergences: {} known gap(s) — not failing the gate:\n",
+        lines.len()
+    );
     for line in lines {
         out.push_str(&format!("  {line}\n"));
     }
@@ -438,9 +599,16 @@ fn format_binding_summary(summary: &canon_gate::BindingSummary) -> String {
         count(BindingStrength::Attested)
     );
     if summary.mode == BindingMode::Warn && !summary.gaps.is_empty() {
-        out.push_str(&format!("  {} advisory(ies) — not failing the gate:\n", summary.gaps.len()));
+        out.push_str(&format!(
+            "  {} advisory(ies) — not failing the gate:\n",
+            summary.gaps.len()
+        ));
         for gap in &summary.gaps {
-            out.push_str(&format!("  warn {} — {}\n", gap.scenario_id.as_str(), gap.detail()));
+            out.push_str(&format!(
+                "  warn {} — {}\n",
+                gap.scenario_id.as_str(),
+                gap.detail()
+            ));
         }
     }
     out
@@ -450,10 +618,17 @@ fn format_gate_report(report: &GateReport) -> String {
     if report.is_clean() {
         return "canon gate check: clean (0 violations)\n".to_string();
     }
-    let mut out = format!("canon gate check: {} violation(s)\n", report.violations.len());
+    let mut out = format!(
+        "canon gate check: {} violation(s)\n",
+        report.violations.len()
+    );
     for class_str in FAILURE_CLASSES {
-        let class = FailureClass::from_str_exact(class_str).expect("FAILURE_CLASSES round-trips to FailureClass");
-        let lines: Vec<String> = report.by_class(class).map(canon_gate::Violation::line).collect();
+        let class = FailureClass::from_str_exact(class_str)
+            .expect("FAILURE_CLASSES round-trips to FailureClass");
+        let lines: Vec<String> = report
+            .by_class(class)
+            .map(canon_gate::Violation::line)
+            .collect();
         if lines.is_empty() {
             continue;
         }
@@ -496,10 +671,11 @@ pub(crate) struct LocatedTask {
 /// location failure is a usage failure (exit `2`) for the flip, so the
 /// caller needs no further discrimination between them.
 fn locate_task(repo: &Path, task_id: &TaskId) -> Result<LocatedTask, LocateFailure> {
-    let sources = crate::plans::load_plan_sources_from_config(&repo.join("canon.yaml"), repo).map_err(|plans_err| match plans_err.cli_error() {
-        Some(error) => LocateFailure::Corpus(error),
-        None => LocateFailure::NotFound(plans_err.to_string()),
-    })?;
+    let sources = crate::plans::load_plan_sources_from_config(&repo.join("canon.yaml"), repo)
+        .map_err(|plans_err| match plans_err.cli_error() {
+            Some(error) => LocateFailure::Corpus(error),
+            None => LocateFailure::NotFound(plans_err.to_string()),
+        })?;
     if sources.is_empty() {
         // Distinct from "consulted N sources, none held it": this repo
         // has no `.canon/changes/` and names no external plan in
@@ -515,7 +691,10 @@ fn locate_task(repo: &Path, task_id: &TaskId) -> Result<LocatedTask, LocateFailu
     for src in &sources {
         consulted.push(format!("{} @ {}", src.dialect(), src.root().display()));
         let Some(entry) = src.entry() else {
-            return Err(LocateFailure::NotFound(format!("`{}` is not a registered plan dialect", src.dialect())));
+            return Err(LocateFailure::NotFound(format!(
+                "`{}` is not a registered plan dialect",
+                src.dialect()
+            )));
         };
         // A dialect that registered no write-back capability at all
         // cannot own a flip — skip it for location (a later source may
@@ -525,10 +704,17 @@ fn locate_task(repo: &Path, task_id: &TaskId) -> Result<LocatedTask, LocateFailu
             continue;
         };
         if let Some(location) = write_back.locate_task(src.root(), task_id) {
-            return Ok(LocatedTask { write_back, document_path: location.document_path, source_root: src.root().to_path_buf() });
+            return Ok(LocatedTask {
+                write_back,
+                document_path: location.document_path,
+                source_root: src.root().to_path_buf(),
+            });
         }
     }
-    Err(LocateFailure::NotFound(format!("no plan source locates {task_id} (consulted: {})", consulted.join("; "))))
+    Err(LocateFailure::NotFound(format!(
+        "no plan source locates {task_id} (consulted: {})",
+        consulted.join("; ")
+    )))
 }
 
 /// Why [`locate_task`] found no task: the plan corpus could not be read (canon.yaml, answered with its own refusal: `PLAN_CORPUS_UNAVAILABLE`,
@@ -555,10 +741,16 @@ impl crate::reports::Report for TaskDoneReport<'_> {}
 /// The clap parser of `tasks done <n> --parent <change>`: the task's number in its plan, digits with `.` between levels (`3`, `3.1`); the change is
 /// `--parent`, so a `<change>#<n>` id is refused here.
 pub fn parse_task_number(s: &str) -> Result<String, String> {
-    if !s.is_empty() && s.split('.').all(|level| !level.is_empty() && level.bytes().all(|b| b.is_ascii_digit())) {
+    if !s.is_empty()
+        && s.split('.')
+            .all(|level| !level.is_empty() && level.bytes().all(|b| b.is_ascii_digit()))
+    {
         Ok(s.to_string())
     } else {
-        Err("not a task number (`3`, `3.1`): give the number as the id and the change as --parent".to_string())
+        Err(
+            "not a task number (`3`, `3.1`): give the number as the id and the change as --parent"
+                .to_string(),
+        )
     }
 }
 
@@ -579,7 +771,16 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     let task_id = match TaskId::parse(task_id_str) {
         Ok(t) => t,
         Err(e) => {
-            return crate::cli_error::refused("INPUT_INVALID", format!("the task does not match the grammar `{}`", e.grammar)).reason("INVALID_VALUE").hint(atip::Hint::text("`canon schema tasks.done` lists the accepted arguments and their forms")).field("/id").emit("canon tasks done", json);
+            return crate::cli_error::refused(
+                "INPUT_INVALID",
+                format!("the task does not match the grammar `{}`", e.grammar),
+            )
+            .reason("INVALID_VALUE")
+            .hint(atip::Hint::text(
+                "`canon schema tasks.done` lists the accepted arguments and their forms",
+            ))
+            .field("/id")
+            .emit("canon tasks done", json);
         }
     };
 
@@ -588,7 +789,11 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     // carries the winning dialect's write-back, its document path, and
     // that source's root (the typed-atoms file is resolved from the
     // SAME source).
-    let LocatedTask { write_back, document_path, source_root } = match locate_task(&repo, &task_id) {
+    let LocatedTask {
+        write_back,
+        document_path,
+        source_root,
+    } = match locate_task(&repo, &task_id) {
         Ok(located) => located,
         Err(LocateFailure::Corpus(error)) => return error.emit("canon tasks done", json),
         Err(LocateFailure::NotFound(e)) => {
@@ -600,7 +805,14 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
         Ok(d) => d,
         Err(e) => {
             let code = crate::read_cause::plan_corpus_code(&e);
-            return crate::cli_error::refused(code, format!("cannot read {}: {e}", document_path.display())).hint(atip::Hint::text("make the plan document a readable text file, then run the command again")).emit("canon tasks done", json);
+            return crate::cli_error::refused(
+                code,
+                format!("cannot read {}: {e}", document_path.display()),
+            )
+            .hint(atip::Hint::text(
+                "make the plan document a readable text file, then run the command again",
+            ))
+            .emit("canon tasks done", json);
         }
     };
 
@@ -625,7 +837,9 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     // The row counts every record bound to the task and scans every note
     // it carries, so this is a history read: the ledger's records and the
     // archive's (`canon_gate::history`).
-    let raw_records = match GitTier::new(gate_context.ctx.ledger_root.clone()).read_history(RecordKind::Evidence) {
+    let raw_records = match GitTier::new(gate_context.ctx.ledger_root.clone())
+        .read_history(RecordKind::Evidence)
+    {
         Ok(read) => read.records,
         Err(e) => {
             return crate::read_cause::repo_error(e.to_string()).emit("canon tasks done", json);
@@ -649,14 +863,19 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
             }
         },
         Ok(None) => {
-            let same_task_id = raw_records.iter().filter(|raw| raw.0.get("task_id").and_then(|v| v.as_str()) == Some(task_id.as_str()));
+            let same_task_id = raw_records.iter().filter(|raw| {
+                raw.0.get("task_id").and_then(|v| v.as_str()) == Some(task_id.as_str())
+            });
             let notes = match notes_of(same_task_id, &task_id) {
                 Ok(n) => n,
                 Err(e) => {
                     return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e.clone()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon tasks done", json);
                 }
             };
-            (canon_gate::history::evidence_history(&gate_context).to_vec(), notes)
+            (
+                canon_gate::history::evidence_history(&gate_context).to_vec(),
+                notes,
+            )
         }
         Err(e) => {
             return crate::cli_error::refused("TYPED_ATOMS_INVALID", e.clone()).hint(atip::Hint::text("fix the typed evidence atom in the plan task (the message names it), then run the command again")).emit("canon tasks done", json);
@@ -675,7 +894,11 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     // row-presence/state so a missing/already-done row is reported
     // correctly regardless of the evidence verdict — its mutated
     // document is DISCARDED in the Blocked branch below, never written.
-    let flip = match write_back.flip_task(&document, &task_id, approved_note.as_deref().unwrap_or("")) {
+    let flip = match write_back.flip_task(
+        &document,
+        &task_id,
+        approved_note.as_deref().unwrap_or(""),
+    ) {
         Ok(o) => o,
         Err(e @ WriteBackError::RowNotFound(_)) => {
             return crate::cli_error::failed("PLAN_DOCUMENT_INVALID", e.to_string()).hint(atip::Hint::text("check that the task number exists in the plan document; `canon ingest-plans` re-reads the plans")).emit("canon tasks done", json);
@@ -700,10 +923,20 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
         // Row already `[x]` — idempotent no-op, regardless of the
         // evidence decision (fail-open only for an ALREADY-satisfied
         // row, never a fresh flip).
-        crate::say!(json, "canon tasks done: {task_id} already done (unchanged; nothing written)");
+        crate::say!(
+            json,
+            "canon tasks done: {task_id} already done (unchanged; nothing written)"
+        );
         crate::json_out::mark_unchanged();
         if json {
-            crate::json_out::data("tasks done", &TaskDoneReport { task_id: task_id.as_str(), flipped: false, document: None });
+            crate::json_out::data(
+                "tasks done",
+                &TaskDoneReport {
+                    task_id: task_id.as_str(),
+                    flipped: false,
+                    document: None,
+                },
+            );
         }
         return 0;
     }
@@ -740,13 +973,25 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
 /// tasks done is what belongs bound. Read from the raw records, where
 /// `evidence.ref` and `attachments` live.
 fn canon_command_proof_warning(task_id: &TaskId, raw_records: &[RawRecord]) -> Option<String> {
-    let task_records: Vec<&serde_json::Value> =
-        raw_records.iter().map(|raw| &raw.0).filter(|body| body.get("task_id").and_then(|v| v.as_str()) == Some(task_id.as_str())).collect();
-    let binds_a_file = task_records.iter().any(|body| body.get("attachments").and_then(|v| v.as_array()).is_some_and(|files| !files.is_empty()));
+    let task_records: Vec<&serde_json::Value> = raw_records
+        .iter()
+        .map(|raw| &raw.0)
+        .filter(|body| body.get("task_id").and_then(|v| v.as_str()) == Some(task_id.as_str()))
+        .collect();
+    let binds_a_file = task_records.iter().any(|body| {
+        body.get("attachments")
+            .and_then(|v| v.as_array())
+            .is_some_and(|files| !files.is_empty())
+    });
     if binds_a_file {
         return None;
     }
-    let canon_ref = task_records.iter().find_map(|body| body.get("evidence").and_then(|e| e.get("ref")).and_then(|r| r.as_str()).filter(|r| r.starts_with("canon ")))?;
+    let canon_ref = task_records.iter().find_map(|body| {
+        body.get("evidence")
+            .and_then(|e| e.get("ref"))
+            .and_then(|r| r.as_str())
+            .filter(|r| r.starts_with("canon "))
+    })?;
     Some(format!(
         "canon tasks done: warning — {task_id}'s evidence binds no file, and its --ref is a canon command (`{canon_ref}`), which reports on canon's own records rather than proving the task; bind the artifact or report that proves it: canon evidence add --task {task_id} --artifact <path> (or --report <format>:<path>)"
     ))
@@ -784,12 +1029,19 @@ fn refresh_task_status(repo: &Path, change_id: &ChangeId) {
 /// Returned oldest first by each record's own `at` (0.14 D5): `gate_task`
 /// reads the LAST note as the task's latest summary, and a tier read is
 /// in path order, not time order.
-fn notes_of<'a>(records: impl IntoIterator<Item = &'a RawRecord>, task_id: &TaskId) -> Result<Vec<EvidenceNote>, String> {
+fn notes_of<'a>(
+    records: impl IntoIterator<Item = &'a RawRecord>,
+    task_id: &TaskId,
+) -> Result<Vec<EvidenceNote>, String> {
     let mut notes = Vec::new();
     for raw in records {
         match evidence_note_of(&raw.0, task_id) {
             Some(Ok(note)) => {
-                let at = raw.0.get("at").and_then(|v| v.as_str()).and_then(|s| s.parse::<chrono::DateTime<Utc>>().ok());
+                let at = raw
+                    .0
+                    .get("at")
+                    .and_then(|v| v.as_str())
+                    .and_then(|s| s.parse::<chrono::DateTime<Utc>>().ok());
                 notes.push((at, note));
             }
             Some(Err(e)) => {
@@ -811,14 +1063,18 @@ fn notes_of<'a>(records: impl IntoIterator<Item = &'a RawRecord>, task_id: &Task
 /// identically (module doc). `Err` is reserved for a PRESENT file that
 /// fails to PARSE — a real authoring mistake, reported as a usage/infra
 /// failure (exit `2`), never silently treated as "no typed atom".
-fn typed_atom_for_task(path: Option<&Path>, task_id: &TaskId) -> Result<Option<canon_vocab::AtomRecord>, String> {
+fn typed_atom_for_task(
+    path: Option<&Path>,
+    task_id: &TaskId,
+) -> Result<Option<canon_vocab::AtomRecord>, String> {
     let Some(path) = path else {
         return Ok(None);
     };
     let Ok(text) = std::fs::read_to_string(path) else {
         return Ok(None);
     };
-    let atoms = canon_vocab::atom::parse_atoms_file(&text).map_err(|e| format!("{} is not a valid typed-atoms file: {e}", path.display()))?;
+    let atoms = canon_vocab::atom::parse_atoms_file(&text)
+        .map_err(|e| format!("{} is not a valid typed-atoms file: {e}", path.display()))?;
     Ok(atoms.into_iter().find(|a| a.id == task_id.as_str()))
 }
 
@@ -877,7 +1133,10 @@ impl TypedContractError {
 /// `attrs`: the compile is what VALIDATES the declared kind against the
 /// policy-derived domain, so a reader that skipped it would happily
 /// pre-approve a record against an atom the gate itself rejects.
-fn typed_evidence_contract(repo: &Path, atom: &canon_vocab::AtomRecord) -> Result<TypedEvidenceContract, String> {
+fn typed_evidence_contract(
+    repo: &Path,
+    atom: &canon_vocab::AtomRecord,
+) -> Result<TypedEvidenceContract, String> {
     let (snapshot, _resolve_diags) = canon_vocab::resolve_snapshot(repo, None);
     // A record canon itself originates on the fly, purely to extract the
     // atom's own validated `evidence.kind`/`ref` — never an agent-authored
@@ -886,14 +1145,28 @@ fn typed_evidence_contract(repo: &Path, atom: &canon_vocab::AtomRecord) -> Resul
     // throwaway envelope's `at`; it is NOT the gate clock (that is the single
     // dispatch-boundary `now` threaded on `GateContext`) and never enters a
     // verdict — `compile_task` reads the atom's evidence, not this `at`.
-    let envelope = Envelope::current(RecordKind::Task, Utc::now(), Actor::new_unattributed("canon-gate"));
+    let envelope = Envelope::current(
+        RecordKind::Task,
+        Utc::now(),
+        Actor::new_unattributed("canon-gate"),
+    );
     let task = canon_vocab::compile_task(atom, &snapshot, envelope).map_err(|diags| {
-        let rendered = diags.iter().map(|d| format!("{}: {} ({})", d.code, d.message, d.subject)).collect::<Vec<_>>().join("; ");
-        format!("typed task atom `{}` failed vocabulary validation: {rendered}", atom.id)
+        let rendered = diags
+            .iter()
+            .map(|d| format!("{}: {} ({})", d.code, d.message, d.subject))
+            .collect::<Vec<_>>()
+            .join("; ");
+        format!(
+            "typed task atom `{}` failed vocabulary validation: {rendered}",
+            atom.id
+        )
     })?;
 
     let Some((kind, evidence_ref)) = task_evidence_kind_ref(&task) else {
-        return Err(format!("typed task atom `{}` compiled with no `evidence.kind`/`ref` to gate against", atom.id));
+        return Err(format!(
+            "typed task atom `{}` compiled with no `evidence.kind`/`ref` to gate against",
+            atom.id
+        ));
     };
     Ok(TypedEvidenceContract { kind, evidence_ref })
 }
@@ -919,15 +1192,24 @@ fn typed_evidence_contract(repo: &Path, atom: &canon_vocab::AtomRecord) -> Resul
 /// configured corpus both parses and carries the task — what remains is
 /// a dialect whose write-back cannot locate a document, and such a
 /// dialect has no typed-atoms file to declare a contract in either.
-pub(crate) fn typed_evidence_contract_for_task(repo: &Path, task_id: &TaskId) -> Result<Option<TypedEvidenceContract>, TypedContractError> {
+pub(crate) fn typed_evidence_contract_for_task(
+    repo: &Path,
+    task_id: &TaskId,
+) -> Result<Option<TypedEvidenceContract>, TypedContractError> {
     let Ok(located) = locate_task(repo, task_id) else {
         return Ok(None);
     };
-    let atoms_path = located.write_back.typed_atoms_path(&located.source_root, &task_id.change_id());
-    let Some(atom) = typed_atom_for_task(atoms_path.as_deref(), task_id).map_err(TypedContractError::Corpus)? else {
+    let atoms_path = located
+        .write_back
+        .typed_atoms_path(&located.source_root, &task_id.change_id());
+    let Some(atom) =
+        typed_atom_for_task(atoms_path.as_deref(), task_id).map_err(TypedContractError::Corpus)?
+    else {
         return Ok(None);
     };
-    typed_evidence_contract(repo, &atom).map(Some).map_err(TypedContractError::Invalid)
+    typed_evidence_contract(repo, &atom)
+        .map(Some)
+        .map_err(TypedContractError::Invalid)
 }
 
 /// D4's typed-evidence path proper: read the atom's declared
@@ -974,7 +1256,10 @@ fn typed_path_evidence(
 fn task_evidence_kind_ref(task: &canon_model::Task) -> Option<(String, String)> {
     let attrs: serde_json::Value = serde_json::from_str(task.evidence_note.as_deref()?).ok()?;
     let evidence = attrs.get("evidence")?;
-    Some((evidence.get("kind")?.as_str()?.to_string(), evidence.get("ref")?.as_str()?.to_string()))
+    Some((
+        evidence.get("kind")?.as_str()?.to_string(),
+        evidence.get("ref")?.as_str()?.to_string(),
+    ))
 }
 
 /// D4's companion convention: an `EvidenceRecord` authored for the typed
@@ -987,7 +1272,10 @@ fn task_evidence_kind_ref(task: &canon_model::Task) -> Option<(String, String)> 
 /// (module doc).
 fn raw_evidence_kind_ref(raw: &serde_json::Value) -> Option<(String, String)> {
     let evidence = raw.get("evidence")?;
-    Some((evidence.get("kind")?.as_str()?.to_string(), evidence.get("ref")?.as_str()?.to_string()))
+    Some((
+        evidence.get("kind")?.as_str()?.to_string(),
+        evidence.get("ref")?.as_str()?.to_string(),
+    ))
 }
 
 /// The staging [`GitTier`] root `canon evidence add` writes to and
@@ -1039,7 +1327,15 @@ impl crate::reports::Report for GatePromoteReport {}
 
 /// Whether `dir` holds a file at any depth (an absent directory holds none).
 fn holds_a_file(dir: &Path) -> bool {
-    std::fs::read_dir(dir).is_ok_and(|entries| entries.flatten().any(|entry| if entry.path().is_dir() { holds_a_file(&entry.path()) } else { true }))
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            if entry.path().is_dir() {
+                holds_a_file(&entry.path())
+            } else {
+                true
+            }
+        })
+    })
 }
 
 /// `canon gate promote [--repo] [--dry-run]` (task 2.2/2.3's CLI wiring;
@@ -1062,7 +1358,11 @@ pub fn run_promote(repo: &Path, kind: Option<RecordKind>, dry_run: bool, json: b
     // Something staged is about to move into the ledger: both directories must take it before the first record moves. An empty staging area writes nothing and is not refused.
     let staging_dir = evidence_staging_dir(&ctx.ledger_root);
     if !dry_run && holds_a_file(&staging_dir) {
-        if let Some(code) = crate::write_mode::refuse_unwritable(&[staging_dir.as_path(), ctx.ledger_root.as_path()], "canon gate promote", json) {
+        if let Some(code) = crate::write_mode::refuse_unwritable(
+            &[staging_dir.as_path(), ctx.ledger_root.as_path()],
+            "canon gate promote",
+            json,
+        ) {
             return code;
         }
     }
@@ -1114,10 +1414,18 @@ pub fn run_promote(repo: &Path, kind: Option<RecordKind>, dry_run: bool, json: b
 pub(crate) fn refused_promotion(refused: &[canon_gate::promote::Refused]) -> CliError {
     let mut causes: Vec<crate::gate_refusal::Cause> = refused
         .iter()
-        .map(|r| crate::gate_refusal::Cause::new(crate::gate_refusal::PROMOTION_CODE, format!("{}: {}", r.violation.subject, r.violation.detail)))
+        .map(|r| {
+            crate::gate_refusal::Cause::new(
+                crate::gate_refusal::PROMOTION_CODE,
+                format!("{}: {}", r.violation.subject, r.violation.detail),
+            )
+        })
         .collect();
     if causes.is_empty() {
-        causes.push(crate::gate_refusal::Cause::new("PROMOTION_INVALID", "promotion landed nothing".to_string()));
+        causes.push(crate::gate_refusal::Cause::new(
+            "PROMOTION_INVALID",
+            "promotion landed nothing".to_string(),
+        ));
     }
     crate::gate_refusal::refusal(causes, "the records stay staged: fix each one the error names (or re-add it), then run `canon gate promote` again")
 }
@@ -1125,13 +1433,27 @@ pub(crate) fn refused_promotion(refused: &[canon_gate::promote::Refused]) -> Cli
 /// The `--json` data for one [`PromoteReport`].
 pub(crate) fn promote_report(report: &PromoteReport, dry_run: bool) -> GatePromoteReport {
     let landed = |list: &[Promoted]| -> Vec<PromotedEntry> {
-        list.iter().map(|p| PromotedEntry { kind: p.kind.as_str(), label: p.label(), target: p.target.display().to_string() }).collect()
+        list.iter()
+            .map(|p| PromotedEntry {
+                kind: p.kind.as_str(),
+                label: p.label(),
+                target: p.target.display().to_string(),
+            })
+            .collect()
     };
     GatePromoteReport {
         dry_run,
         promoted: landed(&report.promoted),
         recovered: landed(&report.recovered),
-        refused: report.refused.iter().map(|r| RefusedEntry { class: r.violation.class.as_str(), subject: r.violation.subject.clone(), message: r.violation.detail.clone() }).collect(),
+        refused: report
+            .refused
+            .iter()
+            .map(|r| RefusedEntry {
+                class: r.violation.class.as_str(),
+                subject: r.violation.subject.clone(),
+                message: r.violation.detail.clone(),
+            })
+            .collect(),
     }
 }
 
@@ -1176,7 +1498,10 @@ impl StagedOutcome {
             Self::Promoted { target } => Some(target.clone()),
             Self::Staged | Self::Refused => None,
         };
-        crate::retry::Landing { staged: Some(staged.to_string()), committed }
+        crate::retry::Landing {
+            staged: Some(staged.to_string()),
+            committed,
+        }
     }
 
     /// The exit code: a refused promotion is refused-by-policy.
@@ -1198,14 +1523,24 @@ impl StagedOutcome {
 /// one success line names the committed path; refused means it is
 /// still staged, and the refusal lines are printed here. A refusal after the staging is `incomplete` (the `<SUBJECT>_INCOMPLETE`
 /// code of the record's subject) with the gate's code as its reason.
-pub(crate) fn promote_after_stage(command: &str, incomplete: &'static str, ledger_root: &Path, location: &str, promote: bool, json: bool) -> StagedOutcome {
+pub(crate) fn promote_after_stage(
+    command: &str,
+    incomplete: &'static str,
+    ledger_root: &Path,
+    location: &str,
+    promote: bool,
+    json: bool,
+) -> StagedOutcome {
     if !promote {
         return StagedOutcome::Staged;
     }
     // `promote-staged-corrupt` (a debug build's test seam, `incomplete::injected_stop`): another process damages the staged file between the staging and
     // the promotion, so the gate refuses the record it was just given and the record stays staged.
     if let Some(stop) = crate::incomplete::injected_stop("promote-staged-corrupt") {
-        let _ = std::fs::write(evidence_staging_dir(ledger_root).join(location), format!("{{ {stop}"));
+        let _ = std::fs::write(
+            evidence_staging_dir(ledger_root).join(location),
+            format!("{{ {stop}"),
+        );
     }
     match try_promote(ledger_root, location) {
         Ok(target) => StagedOutcome::Promoted { target },
@@ -1214,12 +1549,19 @@ pub(crate) fn promote_after_stage(command: &str, incomplete: &'static str, ledge
             // The record was staged before the gate refused it, so it stays staged: the command stopped after an effect (spec 8.3.2),
             // and the refusal is the reason. A promotion that failed for another cause (`PROMOTION_FAILED`) keeps its own code.
             let error = if refusal.data.is_some() {
-                crate::incomplete::read_first("canon gate promote --dry-run --json", "read what is staged and why the gate refuses it before running anything again");
+                crate::incomplete::read_first(
+                    "canon gate promote --dry-run --json",
+                    "read what is staged and why the gate refuses it before running anything again",
+                );
                 // The causes the gate named stay: each is an entry of `details` with its own code, the first being the error itself.
                 let details = refusal.error.detail_errors().to_vec();
                 let stopped = crate::cli_error::failed(incomplete, format!("the record is staged, but promotion refused it, so it stays staged: {}", refusal.error.message()))
                     .reason(refusal.error.code()).hint(atip::Hint::text("fix the record the message names and run `canon gate promote` (the refused record is still staged); do not add it again"));
-                if details.len() > 1 { stopped.details(details) } else { stopped }
+                if details.len() > 1 {
+                    stopped.details(details)
+                } else {
+                    stopped
+                }
             } else {
                 refusal.error
             };
@@ -1240,17 +1582,29 @@ pub(crate) struct PromoteRefusal {
 
 /// [`promote_after_stage`]'s promotion, without its reporting: the committed
 /// path (relative to the ledger root), or why not.
-pub(crate) fn try_promote(ledger_root: &Path, location: &str) -> Result<String, Box<PromoteRefusal>> {
-    promotion_outcome(promote_staged(&GitTier::new(evidence_staging_dir(ledger_root)), &GitTier::new(ledger_root), Path::new(location)))
+pub(crate) fn try_promote(
+    ledger_root: &Path,
+    location: &str,
+) -> Result<String, Box<PromoteRefusal>> {
+    promotion_outcome(promote_staged(
+        &GitTier::new(evidence_staging_dir(ledger_root)),
+        &GitTier::new(ledger_root),
+        Path::new(location),
+    ))
 }
 
 /// [`try_promote`] for one record of a batch, promoted through the batch's
 /// own `EvidencePromoter` (one committed-history read for the batch).
-pub(crate) fn try_promote_in(promoter: &mut canon_gate::promote::EvidencePromoter<'_>, location: &str) -> Result<String, Box<PromoteRefusal>> {
+pub(crate) fn try_promote_in(
+    promoter: &mut canon_gate::promote::EvidencePromoter<'_>,
+    location: &str,
+) -> Result<String, Box<PromoteRefusal>> {
     promotion_outcome(promoter.promote(Path::new(location)))
 }
 
-fn promotion_outcome(promoted: Result<PromoteReport, canon_store::tier::StoreError>) -> Result<String, Box<PromoteRefusal>> {
+fn promotion_outcome(
+    promoted: Result<PromoteReport, canon_store::tier::StoreError>,
+) -> Result<String, Box<PromoteRefusal>> {
     match promoted {
         // The report carries exactly this one candidate: committed or
         // recovered, or refused.
@@ -1291,7 +1645,10 @@ fn format_promote_report(report: &PromoteReport, dry_run: bool) -> String {
         return out;
     }
 
-    out.push_str(&format!("canon gate promote: {verb} {}", kind_tally(&report.promoted)));
+    out.push_str(&format!(
+        "canon gate promote: {verb} {}",
+        kind_tally(&report.promoted)
+    ));
     if !report.recovered.is_empty() {
         out.push_str(&format!("; {drain_verb} {}", kind_tally(&report.recovered)));
     }
@@ -1332,13 +1689,23 @@ fn format_candidate_lines(report: &PromoteReport, dry_run: bool) -> String {
 fn kind_tally(landed: &[Promoted]) -> String {
     STAGED_KINDS
         .iter()
-        .map(|staged| format!("{}={}", staged.kind.as_str(), landed.iter().filter(|p| p.kind == staged.kind).count()))
+        .map(|staged| {
+            format!(
+                "{}={}",
+                staged.kind.as_str(),
+                landed.iter().filter(|p| p.kind == staged.kind).count()
+            )
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }
 
 fn promotable_kinds() -> String {
-    STAGED_KINDS.iter().map(|staged| staged.kind.as_str()).collect::<Vec<_>>().join(", ")
+    STAGED_KINDS
+        .iter()
+        .map(|staged| staged.kind.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// `canon gate install-hooks`: whether the hooks changed.
@@ -1366,10 +1733,22 @@ impl crate::reports::Report for GateInstallHooksReport {}
 /// `canon-gate-pre-commit.sh` (`PRE_COMMIT_SCRIPT`, task 4.2) into
 /// `<repo>/.canon/scripts/`, matching spec.md's "a non-donor repo gets a generic
 /// pre-commit script" scenario.
-pub fn run_install_hooks(repo: &Path, event: &str, matcher: Option<&str>, command: &str, timeout: u32, dry_run: bool, json: bool) -> u8 {
+pub fn run_install_hooks(
+    repo: &Path,
+    event: &str,
+    matcher: Option<&str>,
+    command: &str,
+    timeout: u32,
+    dry_run: bool,
+    json: bool,
+) -> u8 {
     let repo = resolve_repo_root(repo);
     if !repo.is_dir() {
-        let what = if repo.exists() { "is not a directory" } else { "does not exist" };
+        let what = if repo.exists() {
+            "is not a directory"
+        } else {
+            "does not exist"
+        };
         return crate::cli_error::refused("HOOKS_REPO_INVALID", format!("`{}` {what}", repo.display())).hint(atip::Hint::text("pass --repo <dir> naming an existing directory (a git checkout whose hooks you want installed), then run `canon gate install-hooks` again")).emit("canon gate install-hooks", json);
     }
     let entry = HookEntry::new(event, matcher.map(str::to_string), command, timeout);
@@ -1377,7 +1756,9 @@ pub fn run_install_hooks(repo: &Path, event: &str, matcher: Option<&str>, comman
     let claude_path = repo.join(".claude").join("settings.json");
     let codex_path = repo.join(".codex").join("hooks.json");
 
-    let already_has_canon_gate_command = any_canon_gate_command(&read_json_or_default(&claude_path)) || any_canon_gate_command(&read_json_or_default(&codex_path));
+    let already_has_canon_gate_command =
+        any_canon_gate_command(&read_json_or_default(&claude_path))
+            || any_canon_gate_command(&read_json_or_default(&codex_path));
     let script_path = repo.join(paths::PRE_COMMIT_SCRIPT);
     let writes_script = !already_has_canon_gate_command && !script_path.exists();
 
@@ -1386,7 +1767,8 @@ pub fn run_install_hooks(repo: &Path, event: &str, matcher: Option<&str>, comman
         match install_into(path, &entry, true) {
             Ok(InstallOutcome::Installed) => {
                 if let Err(e) = crate::write_mode::check_writable(path) {
-                    return crate::write_mode::unwritable(path, &e).emit("canon gate install-hooks", json);
+                    return crate::write_mode::unwritable(path, &e)
+                        .emit("canon gate install-hooks", json);
                 }
             }
             Ok(_) => {}
@@ -1397,8 +1779,11 @@ pub fn run_install_hooks(repo: &Path, event: &str, matcher: Option<&str>, comman
         }
     }
     if writes_script {
-        if let Err(e) = crate::write_mode::check_creatable(&script_path, true).and_then(|()| crate::write_mode::check_writable(&script_path)) {
-            return crate::write_mode::unwritable(&script_path, &e).emit("canon gate install-hooks", json);
+        if let Err(e) = crate::write_mode::check_creatable(&script_path, true)
+            .and_then(|()| crate::write_mode::check_writable(&script_path))
+        {
+            return crate::write_mode::unwritable(&script_path, &e)
+                .emit("canon gate install-hooks", json);
         }
     }
 
@@ -1417,7 +1802,11 @@ pub fn run_install_hooks(repo: &Path, event: &str, matcher: Option<&str>, comman
     let codex_outcome = match codex_result {
         Ok(o) => o,
         Err(e) if !dry_run && matches!(claude_outcome, InstallOutcome::Installed) => {
-            crate::incomplete::read_status(&format!("read what the install wrote before it stopped: {} is installed, {} is not", claude_path.display(), codex_path.display()));
+            crate::incomplete::read_status(&format!(
+                "read what the install wrote before it stopped: {} is installed, {} is not",
+                claude_path.display(),
+                codex_path.display()
+            ));
             return crate::cli_error::failed("HOOKS_INSTALL_INCOMPLETE", format!("installed the hook in {}, but could not write {}: {e}", claude_path.display(), codex_path.display()))
                 .reason("WRITE_FAILED").hint(atip::Hint::text("the first hook file stays installed; check that the other hook file and its directory are writable, then run `canon gate install-hooks` again"))
                 .emit("canon gate install-hooks", json);
@@ -1438,7 +1827,9 @@ pub fn run_install_hooks(repo: &Path, event: &str, matcher: Option<&str>, comman
             if let Err(e) = written {
                 let message = format!("failed to write {}: {e}", script_path.display());
                 // Both hook files were written (or were already there): a script that fails now stops the install part-way.
-                if matches!(claude_outcome, InstallOutcome::Installed) || matches!(codex_outcome, InstallOutcome::Installed) {
+                if matches!(claude_outcome, InstallOutcome::Installed)
+                    || matches!(codex_outcome, InstallOutcome::Installed)
+                {
                     crate::incomplete::read_status("read what the install wrote before it stopped: the hook files are installed, the pre-commit script is not");
                     return crate::cli_error::failed("HOOKS_INSTALL_INCOMPLETE", message)
                         .reason("WRITE_FAILED").hint(atip::Hint::text("the hook files stay installed; check that the path of the script is writable and the disk has room, then run `canon gate install-hooks` again"))
@@ -1450,15 +1841,34 @@ pub fn run_install_hooks(repo: &Path, event: &str, matcher: Option<&str>, comman
         script_written = true;
     }
 
-    let changed = !matches!((claude_outcome, codex_outcome), (InstallOutcome::Unchanged, InstallOutcome::Unchanged));
+    let changed = !matches!(
+        (claude_outcome, codex_outcome),
+        (InstallOutcome::Unchanged, InstallOutcome::Unchanged)
+    );
     let hook_files = format!("{} and {}", claude_path.display(), codex_path.display());
     if changed {
-        crate::say!(json, "canon gate install-hooks: {} the agent hook in {hook_files}", if dry_run { "would install" } else { "installed" });
+        crate::say!(
+            json,
+            "canon gate install-hooks: {} the agent hook in {hook_files}",
+            if dry_run {
+                "would install"
+            } else {
+                "installed"
+            }
+        );
     } else {
-        crate::say!(json, "canon gate install-hooks: no diff, nothing written to {hook_files}");
+        crate::say!(
+            json,
+            "canon gate install-hooks: no diff, nothing written to {hook_files}"
+        );
     }
     if script_written {
-        crate::say!(json, "canon gate install-hooks: {} the pre-commit script {}", if dry_run { "would write" } else { "wrote" }, script_path.display());
+        crate::say!(
+            json,
+            "canon gate install-hooks: {} the pre-commit script {}",
+            if dry_run { "would write" } else { "wrote" },
+            script_path.display()
+        );
     } else {
         crate::say!(json, "canon gate install-hooks: the pre-commit script {} is not written here (a canon gate hook or the script already exists)", script_path.display());
     }
@@ -1467,22 +1877,41 @@ pub fn run_install_hooks(repo: &Path, event: &str, matcher: Option<&str>, comman
         crate::json_out::mark_unchanged();
     }
     if json {
-        crate::json_out::data("gate install-hooks", &GateInstallHooksReport { dry_run, installed: changed, pre_commit_script_written: script_written });
+        crate::json_out::data(
+            "gate install-hooks",
+            &GateInstallHooksReport {
+                dry_run,
+                installed: changed,
+                pre_commit_script_written: script_written,
+            },
+        );
     }
     0
 }
 
 fn read_json_or_default(path: &Path) -> serde_json::Value {
-    std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| serde_json::json!({}))
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| serde_json::json!({}))
 }
 
 fn any_canon_gate_command(settings: &serde_json::Value) -> bool {
     let Some(events) = settings.get("hooks").and_then(serde_json::Value::as_object) else {
         return false;
     };
-    events.values().filter_map(serde_json::Value::as_array).flatten().filter_map(|group| group.get("hooks")).filter_map(serde_json::Value::as_array).flatten().any(|hook| {
-        hook.get("command").and_then(serde_json::Value::as_str).is_some_and(|c| c.starts_with("canon gate"))
-    })
+    events
+        .values()
+        .filter_map(serde_json::Value::as_array)
+        .flatten()
+        .filter_map(|group| group.get("hooks"))
+        .filter_map(serde_json::Value::as_array)
+        .flatten()
+        .any(|hook| {
+            hook.get("command")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|c| c.starts_with("canon gate"))
+        })
 }
 
 /// The settings of an existing hook file, `{}` when there is none (or its text is not JSON, which the install replaces); a file the system will not
@@ -1505,7 +1934,13 @@ fn install_into(path: &Path, entry: &HookEntry, dry_run: bool) -> std::io::Resul
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(path, format!("{}\n", serde_json::to_string_pretty(&settings).expect("hook settings always serialize")))?;
+        std::fs::write(
+            path,
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&settings).expect("hook settings always serialize")
+            ),
+        )?;
     }
     Ok(outcome)
 }
@@ -1543,7 +1978,10 @@ mod tests {
             EvidenceVerdict::Faithful,
         );
         let body = serde_json::to_value(&record).unwrap();
-        GitTier::new(evidence_staging_dir(ledger_root)).write(&RawWrite(RawRecord(body))).unwrap().location
+        GitTier::new(evidence_staging_dir(ledger_root))
+            .write(&RawWrite(RawRecord(body)))
+            .unwrap()
+            .location
     }
 
     #[test]
@@ -1553,32 +1991,92 @@ mod tests {
 
         // Another author's well-formed record, staged and not promoted:
         // no promote on write may commit it.
-        let bystander = stage(&ledger_root, Actor::new("other", RoleId::parse("reviewer").unwrap()));
+        let bystander = stage(
+            &ledger_root,
+            Actor::new("other", RoleId::parse("reviewer").unwrap()),
+        );
 
-        let kept = stage(&ledger_root, Actor::new("impl", RoleId::parse("implementer").unwrap()));
-        assert_eq!(promote_after_stage("t", "EVIDENCE_INCOMPLETE", &ledger_root, &kept, false, false), StagedOutcome::Staged);
-        assert!(evidence_staging_dir(&ledger_root).join(&kept).exists(), "not asked to promote: nothing moves");
+        let kept = stage(
+            &ledger_root,
+            Actor::new("impl", RoleId::parse("implementer").unwrap()),
+        );
+        assert_eq!(
+            promote_after_stage(
+                "t",
+                "EVIDENCE_INCOMPLETE",
+                &ledger_root,
+                &kept,
+                false,
+                false
+            ),
+            StagedOutcome::Staged
+        );
+        assert!(
+            evidence_staging_dir(&ledger_root).join(&kept).exists(),
+            "not asked to promote: nothing moves"
+        );
 
-        let promoted = promote_after_stage("t", "EVIDENCE_INCOMPLETE", &ledger_root, &kept, true, false);
-        let StagedOutcome::Promoted { target } = &promoted else { panic!("promoted: {promoted:?}") };
-        assert!(ledger_root.join(target).is_file(), "the outcome names the committed record: {target}");
-        assert_ne!(target, &kept, "promotion assigns the committed record its own name");
-        assert_eq!(promoted.landed(&kept), format!("wrote {target}"), "the success line names one path, the committed one");
-        assert_eq!(StagedOutcome::Staged.landed(&kept), format!("staged {kept}"));
+        let promoted =
+            promote_after_stage("t", "EVIDENCE_INCOMPLETE", &ledger_root, &kept, true, false);
+        let StagedOutcome::Promoted { target } = &promoted else {
+            panic!("promoted: {promoted:?}")
+        };
+        assert!(
+            ledger_root.join(target).is_file(),
+            "the outcome names the committed record: {target}"
+        );
+        assert_ne!(
+            target, &kept,
+            "promotion assigns the committed record its own name"
+        );
+        assert_eq!(
+            promoted.landed(&kept),
+            format!("wrote {target}"),
+            "the success line names one path, the committed one"
+        );
+        assert_eq!(
+            StagedOutcome::Staged.landed(&kept),
+            format!("staged {kept}")
+        );
         assert!(!evidence_staging_dir(&ledger_root).join(&kept).exists());
-        assert!(evidence_staging_dir(&ledger_root).join(&bystander).exists(), "promoting this record leaves another author's staged");
+        assert!(
+            evidence_staging_dir(&ledger_root).join(&bystander).exists(),
+            "promoting this record leaves another author's staged"
+        );
 
         // The command's OWN record has no `actor.role`: promotion cannot
         // assign a run_seq and refuses it — while the well-formed
         // bystander beside it stays untouched rather than being promoted
         // in its place.
         let refused = stage(&ledger_root, Actor::new_unattributed("legacy-writer"));
-        let outcome = promote_after_stage("t", "EVIDENCE_INCOMPLETE", &ledger_root, &refused, true, false);
-        assert_eq!((outcome.exit_code(), outcome.suffix()), (1, crate::write_mode::STAGED_FOR_GATE_PROMOTE));
+        let outcome = promote_after_stage(
+            "t",
+            "EVIDENCE_INCOMPLETE",
+            &ledger_root,
+            &refused,
+            true,
+            false,
+        );
+        assert_eq!(
+            (outcome.exit_code(), outcome.suffix()),
+            (1, crate::write_mode::STAGED_FOR_GATE_PROMOTE)
+        );
         assert_eq!(outcome, StagedOutcome::Refused);
-        assert!(evidence_staging_dir(&ledger_root).join(&refused).exists(), "a refused record stays staged");
-        assert!(evidence_staging_dir(&ledger_root).join(&bystander).exists(), "a refusal promotes nothing else either");
-        let committed = GitTier::new(&ledger_root).read(&TierQuery::kind(RecordKind::Evidence)).unwrap();
-        assert_eq!(committed.records.len(), 1, "only the command's own promoted record is committed");
+        assert!(
+            evidence_staging_dir(&ledger_root).join(&refused).exists(),
+            "a refused record stays staged"
+        );
+        assert!(
+            evidence_staging_dir(&ledger_root).join(&bystander).exists(),
+            "a refusal promotes nothing else either"
+        );
+        let committed = GitTier::new(&ledger_root)
+            .read(&TierQuery::kind(RecordKind::Evidence))
+            .unwrap();
+        assert_eq!(
+            committed.records.len(),
+            1,
+            "only the command's own promoted record is committed"
+        );
     }
 }

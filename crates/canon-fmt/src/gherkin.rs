@@ -128,11 +128,17 @@ pub fn scan(text: &str) -> FeatureScan {
                     leading_at.get_or_insert(provenance.at);
                 }
             }
-            let trailing_at = trailing_provenance.and_then(|j| FeatureProvenance::parse_comment_line(lines[j])).map(|p| p.at);
+            let trailing_at = trailing_provenance
+                .and_then(|j| FeatureProvenance::parse_comment_line(lines[j]))
+                .map(|p| p.at);
             let header_at = leading_at.or(trailing_at);
             let has_provenance = trailing_provenance.is_some() || leading_provenance;
             claimed_trailing = trailing_provenance;
-            result.headers.push(HeaderScan { line_no: i + 1, label: label.clone(), has_provenance });
+            result.headers.push(HeaderScan {
+                line_no: i + 1,
+                label: label.clone(),
+                has_provenance,
+            });
             if is_scenario_header(trimmed) {
                 for scenario_id in pending_scenario_ids.drain(..) {
                     if let Some(at) = header_at {
@@ -175,7 +181,9 @@ pub fn scan(text: &str) -> FeatureScan {
             } else if let Some((namespace, _value)) = candidate.split_once(':') {
                 if !namespace.is_empty()
                     && namespace.as_bytes()[0].is_ascii_lowercase()
-                    && namespace.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                    && namespace
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
                 {
                     pending_unknown_namespace_tags.push(namespace.to_string());
                 }
@@ -211,7 +219,11 @@ fn is_scenario_header(trimmed: &str) -> bool {
 pub(crate) fn looks_like_scenario_id(s: &str) -> bool {
     let parts: Vec<&str> = s.split('.').collect();
     parts.len() == 3
-        && parts.iter().take(2).all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
+        && parts.iter().take(2).all(|p| {
+            !p.is_empty()
+                && p.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        })
         && parts[2].len() >= 2
         && parts[2].chars().all(|c| c.is_ascii_digit())
 }
@@ -306,10 +318,26 @@ fn walk_scenarios(text: &str) -> DigestWalk {
             continue;
         }
         if line.starts_with('@') {
-            walk.pending_tags.extend(line.split_whitespace().take_while(|t| !t.starts_with('#')).filter(|t| t.starts_with('@')).map(str::to_string));
+            walk.pending_tags.extend(
+                line.split_whitespace()
+                    .take_while(|t| !t.starts_with('#'))
+                    .filter(|t| t.starts_with('@'))
+                    .map(str::to_string),
+            );
             continue;
         }
-        match ["Feature:", "Rule:", "Background:", "Scenario Outline:", "Scenario Template:", "Scenario:", "Example:"].into_iter().find(|k| line.starts_with(k)) {
+        match [
+            "Feature:",
+            "Rule:",
+            "Background:",
+            "Scenario Outline:",
+            "Scenario Template:",
+            "Scenario:",
+            "Example:",
+        ]
+        .into_iter()
+        .find(|k| line.starts_with(k))
+        {
             Some("Feature:") => walk.feature(),
             Some("Rule:") => walk.rule(line),
             Some("Background:") => walk.background(line),
@@ -326,7 +354,10 @@ fn walk_scenarios(text: &str) -> DigestWalk {
                 }
                 for delimiter in ["\"\"\"", "```"] {
                     if line.starts_with(delimiter) {
-                        doc_string = Some((delimiter, raw.chars().take_while(|c| c.is_whitespace()).count()));
+                        doc_string = Some((
+                            delimiter,
+                            raw.chars().take_while(|c| c.is_whitespace()).count(),
+                        ));
                     }
                 }
                 walk.content(line);
@@ -341,7 +372,12 @@ fn walk_scenarios(text: &str) -> DigestWalk {
 /// leading whitespace characters removed (the opening delimiter's
 /// indentation), an escaped delimiter unescaped, everything else kept.
 fn doc_string_line(raw: &str, delimiter: &str, indent: usize) -> String {
-    let leading = raw.chars().take(indent).take_while(|c| c.is_whitespace()).map(char::len_utf8).sum::<usize>();
+    let leading = raw
+        .chars()
+        .take(indent)
+        .take_while(|c| c.is_whitespace())
+        .map(char::len_utf8)
+        .sum::<usize>();
     let escaped: String = delimiter.chars().flat_map(|c| ['\\', c]).collect();
     raw[leading..].replace(&escaped, delimiter)
 }
@@ -437,7 +473,11 @@ impl DigestWalk {
     fn background(&mut self, line: &str) {
         self.close();
         let tags: Vec<String> = self.take_tags().into_iter().collect();
-        let (target, block) = if self.rule.is_empty() { (&mut self.feature_background, Block::FeatureBackground) } else { (&mut self.rule_background, Block::RuleBackground) };
+        let (target, block) = if self.rule.is_empty() {
+            (&mut self.feature_background, Block::FeatureBackground)
+        } else {
+            (&mut self.rule_background, Block::RuleBackground)
+        };
         *target = tags;
         target.push(line.to_string());
         self.block = block;
@@ -445,7 +485,13 @@ impl DigestWalk {
 
     fn scenario(&mut self, line: &str) {
         self.close();
-        self.scenario_ids = self.pending_tags.iter().filter_map(|t| t.strip_prefix('@')).filter(|t| looks_like_scenario_id(t)).map(str::to_string).collect();
+        self.scenario_ids = self
+            .pending_tags
+            .iter()
+            .filter_map(|t| t.strip_prefix('@'))
+            .filter(|t| looks_like_scenario_id(t))
+            .map(str::to_string)
+            .collect();
         self.scenario_lines = self.take_tags().into_iter().collect();
         self.scenario_lines.push(line.to_string());
         self.block = Block::Scenario;
@@ -485,8 +531,26 @@ impl DigestWalk {
         }
         let digest = SpecDigest::of(input.as_bytes());
         let body = ScenarioBody {
-            title: lines.iter().find_map(|line| SCENARIO_HEADERS.iter().find_map(|header| line.strip_prefix(header))).map_or_default(|label| label.trim().to_string()),
-            text: [&self.feature_tags, &self.feature_background, &self.rule, &self.rule_background, &lines].into_iter().flatten().map(|line| shown(line)).collect::<Vec<_>>().join("\n"),
+            title: lines
+                .iter()
+                .find_map(|line| {
+                    SCENARIO_HEADERS
+                        .iter()
+                        .find_map(|header| line.strip_prefix(header))
+                })
+                .map_or_default(|label| label.trim().to_string()),
+            text: [
+                &self.feature_tags,
+                &self.feature_background,
+                &self.rule,
+                &self.rule_background,
+                &lines,
+            ]
+            .into_iter()
+            .flatten()
+            .map(|line| shown(line))
+            .collect::<Vec<_>>()
+            .join("\n"),
         };
         for id in std::mem::take(&mut self.scenario_ids) {
             self.digests.insert(id.clone(), digest.clone());
@@ -496,17 +560,30 @@ impl DigestWalk {
 }
 
 /// The headers that open a scenario in [`scenario_digests`]'s walk.
-const SCENARIO_HEADERS: [&str; 4] = ["Scenario Outline:", "Scenario Template:", "Scenario:", "Example:"];
+const SCENARIO_HEADERS: [&str; 4] = [
+    "Scenario Outline:",
+    "Scenario Template:",
+    "Scenario:",
+    "Example:",
+];
 
 /// A canonical line as a reader shows it: a table row (`|` and each cell as `<byte length>:<cell>`,
 /// [`table_row`]) is its cells joined by ` | `; any other line, and a line that only looks like a row, is itself.
 fn shown(line: &str) -> String {
-    let Some(mut rest) = line.strip_prefix('|') else { return line.to_string() };
+    let Some(mut rest) = line.strip_prefix('|') else {
+        return line.to_string();
+    };
     let mut cells: Vec<&str> = Vec::new();
     while !rest.is_empty() {
-        let Some((length, after)) = rest.split_once(':') else { return line.to_string() };
-        let Ok(length) = length.parse::<usize>() else { return line.to_string() };
-        let Some(cell) = after.get(..length) else { return line.to_string() };
+        let Some((length, after)) = rest.split_once(':') else {
+            return line.to_string();
+        };
+        let Ok(length) = length.parse::<usize>() else {
+            return line.to_string();
+        };
+        let Some(cell) = after.get(..length) else {
+            return line.to_string();
+        };
         cells.push(cell);
         rest = &after[length..];
     }
@@ -531,7 +608,10 @@ mod tests {
     #[test]
     fn collects_scenario_id_shaped_tags_only() {
         let scan = scan(SAMPLE);
-        assert_eq!(scan.scenario_ids, vec!["idolive.replay-detail.01".to_string()]);
+        assert_eq!(
+            scan.scenario_ids,
+            vec!["idolive.replay-detail.01".to_string()]
+        );
     }
 
     #[test]
@@ -552,7 +632,8 @@ mod tests {
 
     #[test]
     fn blank_line_between_leading_comment_and_header_breaks_provenance() {
-        let text = format!("Feature: X\n{PROV}\n\n{PROV}\n\n  @a.b.01\n  Scenario: One\n    Given a\n");
+        let text =
+            format!("Feature: X\n{PROV}\n\n{PROV}\n\n  @a.b.01\n  Scenario: One\n    Given a\n");
         let scan = scan(&text);
         assert!(!scan.headers[1].has_provenance);
     }
@@ -570,7 +651,9 @@ mod tests {
 
     #[test]
     fn provenance_in_both_positions_counts_as_one_present_state() {
-        let text = format!("Feature: X\n{PROV}\n\n{PROV}\n  @a.b.01\n  Scenario: One\n{PROV}\n    Given a\n");
+        let text = format!(
+            "Feature: X\n{PROV}\n\n{PROV}\n  @a.b.01\n  Scenario: One\n{PROV}\n    Given a\n"
+        );
         let scan = scan(&text);
         assert_eq!(scan.headers.len(), 2);
         assert_eq!(scan.missing_provenance_count(), 0);
@@ -582,13 +665,28 @@ mod tests {
         let scan = scan(text);
         assert_eq!(scan.scenarios[0].lane_tags, vec!["design"]);
         assert_eq!(scan.scenarios[0].case_tags, vec!["failure"]);
-        assert_eq!(scan.scenarios[0].unknown_namespace_tags, vec!["foo"], "`case` is a recognized axis, never counted as unknown");
+        assert_eq!(
+            scan.scenarios[0].unknown_namespace_tags,
+            vec!["foo"],
+            "`case` is a recognized axis, never counted as unknown"
+        );
     }
 
     #[test]
     fn scenario_tag_pairs_with_its_following_header_as_title() {
         let scan = scan(SAMPLE);
-        assert_eq!(scan.scenarios, vec![ScenarioScan { scenario_id: "idolive.replay-detail.01".to_string(), title: "Opening a replay loads its detail".to_string(), subject_tags: vec![], lane_tags: vec![], case_tags: vec![], flow_tags: vec![], unknown_namespace_tags: vec![] }]);
+        assert_eq!(
+            scan.scenarios,
+            vec![ScenarioScan {
+                scenario_id: "idolive.replay-detail.01".to_string(),
+                title: "Opening a replay loads its detail".to_string(),
+                subject_tags: vec![],
+                lane_tags: vec![],
+                case_tags: vec![],
+                flow_tags: vec![],
+                unknown_namespace_tags: vec![]
+            }]
+        );
     }
 
     #[test]
@@ -598,7 +696,11 @@ mod tests {
         // to begin with -- confirms the `Feature:` header doesn't
         // wrongly inherit or leak a pairing either.
         let scan = scan(SAMPLE);
-        assert_eq!(scan.scenarios.len(), 1, "only the real scenario tag pairs, not the feature-level one");
+        assert_eq!(
+            scan.scenarios.len(),
+            1,
+            "only the real scenario tag pairs, not the feature-level one"
+        );
     }
 
     #[test]
@@ -632,19 +734,44 @@ mod tests {
         assert_eq!(
             scan.scenarios,
             vec![
-                ScenarioScan { scenario_id: "a.b.01".to_string(), title: "First one".to_string(), subject_tags: vec![], lane_tags: vec![], case_tags: vec![], flow_tags: vec![], unknown_namespace_tags: vec![] },
-                ScenarioScan { scenario_id: "a.b.02".to_string(), title: "Second one".to_string(), subject_tags: vec![], lane_tags: vec![], case_tags: vec![], flow_tags: vec![], unknown_namespace_tags: vec![] },
+                ScenarioScan {
+                    scenario_id: "a.b.01".to_string(),
+                    title: "First one".to_string(),
+                    subject_tags: vec![],
+                    lane_tags: vec![],
+                    case_tags: vec![],
+                    flow_tags: vec![],
+                    unknown_namespace_tags: vec![]
+                },
+                ScenarioScan {
+                    scenario_id: "a.b.02".to_string(),
+                    title: "Second one".to_string(),
+                    subject_tags: vec![],
+                    lane_tags: vec![],
+                    case_tags: vec![],
+                    flow_tags: vec![],
+                    unknown_namespace_tags: vec![]
+                },
             ]
         );
     }
 
     #[test]
     fn a_subject_tag_pairs_with_its_scenario_as_a_raw_value() {
-        let text = "Feature: Tagged\n\n  @a.b.01 @subject:payments-core\n  Scenario: One\n    Given a\n";
+        let text =
+            "Feature: Tagged\n\n  @a.b.01 @subject:payments-core\n  Scenario: One\n    Given a\n";
         let scan = scan(text);
         assert_eq!(
             scan.scenarios,
-        vec![ScenarioScan { scenario_id: "a.b.01".to_string(), title: "One".to_string(), subject_tags: vec!["payments-core".to_string()], lane_tags: vec![], case_tags: vec![], flow_tags: vec![], unknown_namespace_tags: vec![] }],
+            vec![ScenarioScan {
+                scenario_id: "a.b.01".to_string(),
+                title: "One".to_string(),
+                subject_tags: vec!["payments-core".to_string()],
+                lane_tags: vec![],
+                case_tags: vec![],
+                flow_tags: vec![],
+                unknown_namespace_tags: vec![]
+            }],
             "the raw @subject: value is paired with its scenario, unvalidated"
         );
     }
@@ -653,7 +780,11 @@ mod tests {
     /// after its header); a scenario with no readable provenance time has none, and one scenario's time never goes to another.
     #[test]
     fn a_scenarios_creation_time_is_the_at_of_its_own_provenance_line() {
-        let prov = |at: &str| format!("# canon: {{\"schema\":1,\"at\":\"{at}\",\"actor\":{{\"agent_id\":\"canon\"}}}}");
+        let prov = |at: &str| {
+            format!(
+                "# canon: {{\"schema\":1,\"at\":\"{at}\",\"actor\":{{\"agent_id\":\"canon\"}}}}"
+            )
+        };
         let text = format!(
             "Feature: X\n  {f}\n\n  {a}\n  @a.b.01\n  Scenario: One\n    Given a\n\n  @a.b.02\n  Scenario: Two\n  {b}\n    Given a\n\n  # canon: {{not json\n  @a.b.03\n  Scenario: Three\n    Given a\n",
             f = prov("2026-01-01T00:00:00Z"),
@@ -664,14 +795,21 @@ mod tests {
         let at = |id: &str| scan.created_at.get(id).map(chrono::DateTime::to_rfc3339);
         assert_eq!(at("a.b.01").as_deref(), Some("2026-02-01T00:00:00+00:00"));
         assert_eq!(at("a.b.02").as_deref(), Some("2026-03-01T00:00:00+00:00"));
-        assert_eq!(at("a.b.03"), None, "an unreadable provenance line gives no time");
+        assert_eq!(
+            at("a.b.03"),
+            None,
+            "an unreadable provenance line gives no time"
+        );
     }
 
     #[test]
     fn flow_tags_are_collected_and_are_not_an_unknown_namespace() {
         let text = "Feature: Tagged\n\n  @a.b.01 @flow:add-login.F1 @flow:add-login.F2 @case:failure\n  Scenario: One\n    Given a\n";
         let scan = scan(text);
-        assert_eq!(scan.scenarios[0].flow_tags, vec!["add-login.F1".to_string(), "add-login.F2".to_string()]);
+        assert_eq!(
+            scan.scenarios[0].flow_tags,
+            vec!["add-login.F1".to_string(), "add-login.F2".to_string()]
+        );
         assert!(scan.scenarios[0].unknown_namespace_tags.is_empty());
     }
 
@@ -682,14 +820,20 @@ mod tests {
         // sync`'s, not this module's.
         let text = "Feature: Tagged\n\n  @a.b.01 @subject:first @subject:second\n  Scenario: One\n    Given a\n";
         let scan = scan(text);
-        assert_eq!(scan.scenarios[0].subject_tags, vec!["first".to_string(), "second".to_string()]);
+        assert_eq!(
+            scan.scenarios[0].subject_tags,
+            vec!["first".to_string(), "second".to_string()]
+        );
     }
 
     #[test]
     fn a_subject_tag_before_feature_never_leaks_to_a_later_scenario() {
         let text = "@subject:leaked\nFeature: Tagged\n\n  @a.b.01\n  Scenario: One\n    Given a\n";
         let scan = scan(text);
-        assert!(scan.scenarios[0].subject_tags.is_empty(), "a pre-Feature subject tag is drained, never paired");
+        assert!(
+            scan.scenarios[0].subject_tags.is_empty(),
+            "a pre-Feature subject tag is drained, never paired"
+        );
     }
 
     #[test]
@@ -697,22 +841,36 @@ mod tests {
         let bytes = SAMPLE.as_bytes();
         let first = source_digest(bytes);
         let second = source_digest(bytes);
-        assert_eq!(first, second, "the same unmodified bytes must digest identically every time");
-        assert_eq!(first, SpecDigest::of(bytes), "source_digest is exactly SpecDigest::of over the raw bytes");
+        assert_eq!(
+            first, second,
+            "the same unmodified bytes must digest identically every time"
+        );
+        assert_eq!(
+            first,
+            SpecDigest::of(bytes),
+            "source_digest is exactly SpecDigest::of over the raw bytes"
+        );
     }
 
     #[test]
     fn source_digest_changes_when_file_bytes_change() {
         let unchanged = source_digest(SAMPLE.as_bytes());
         let changed = source_digest(format!("{SAMPLE}\n  # an added line\n").as_bytes());
-        assert_ne!(unchanged, changed, "any byte-level edit must change the digest");
+        assert_ne!(
+            unchanged, changed,
+            "any byte-level edit must change the digest"
+        );
     }
 
     const RULED: &str = "@feature-tag\nFeature: Cart\n  Some description.\n\n  Background:\n    Given an empty cart\n\n  # canon: {\"schema\":1}\n  @a.b.01 @case:happy\n  Scenario: One\n    Given a\n    \"\"\"\n    # kept inside a doc string\n\n    \"\"\"\n\n  @a.b.02\n  Scenario Outline: Two\n    Given <n>\n    @examples-tag\n    Examples:\n      | n |\n      | 1 |\n\n  @rule-tag\n  Rule: Within a rule\n    Background:\n      Given a rule background\n\n    @a.b.03\n    Example: Three\n      Given c\n";
 
     fn digests_of(text: &str) -> BTreeMap<String, SpecDigest> {
         let digests = scenario_digests(text);
-        assert_eq!(digests.keys().map(String::as_str).collect::<Vec<_>>(), ["a.b.01", "a.b.02", "a.b.03"], "{digests:?}");
+        assert_eq!(
+            digests.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["a.b.01", "a.b.02", "a.b.03"],
+            "{digests:?}"
+        );
         digests
     }
 
@@ -722,13 +880,32 @@ mod tests {
     #[test]
     fn a_scenario_digest_ignores_siblings_and_formatting() {
         let base = digests_of(RULED);
-        let appended = scenario_digests(&format!("{RULED}\n    @a.b.04\n    Scenario: Four\n      Given d\n"));
+        let appended = scenario_digests(&format!(
+            "{RULED}\n    @a.b.04\n    Scenario: Four\n      Given d\n"
+        ));
         assert_eq!(appended["a.b.01"], base["a.b.01"]);
-        assert_eq!(appended["a.b.03"], base["a.b.03"], "a scenario appended to the same Rule leaves its sibling alone");
+        assert_eq!(
+            appended["a.b.03"], base["a.b.03"],
+            "a scenario appended to the same Rule leaves its sibling alone"
+        );
         let sibling = digests_of(&RULED.replace("Given <n>", "Given <n> items"));
-        assert_eq!((sibling["a.b.01"].clone(), sibling["a.b.03"].clone()), (base["a.b.01"].clone(), base["a.b.03"].clone()));
+        assert_eq!(
+            (sibling["a.b.01"].clone(), sibling["a.b.03"].clone()),
+            (base["a.b.01"].clone(), base["a.b.03"].clone())
+        );
         assert_ne!(sibling["a.b.02"], base["a.b.02"]);
-        let reformatted = digests_of(&RULED.replace("Feature: Cart\n  Some description.", "Feature: Shopping cart\n  Another description.").replace("# canon: {\"schema\":1}", "# canon: {\"schema\":1,\"at\":\"x\"}").replace("    Given a\n", "        Given a   \n\n"));
+        let reformatted = digests_of(
+            &RULED
+                .replace(
+                    "Feature: Cart\n  Some description.",
+                    "Feature: Shopping cart\n  Another description.",
+                )
+                .replace(
+                    "# canon: {\"schema\":1}",
+                    "# canon: {\"schema\":1,\"at\":\"x\"}",
+                )
+                .replace("    Given a\n", "        Given a   \n\n"),
+        );
         assert_eq!(reformatted, base);
     }
 
@@ -740,7 +917,11 @@ mod tests {
         for (from, to, moved) in [
             ("    Given a\n", "    Given b\n", "a.b.01"),
             ("@a.b.01 @case:happy", "@a.b.01 @case:failure", "a.b.01"),
-            ("# kept inside a doc string", "# changed inside a doc string", "a.b.01"),
+            (
+                "# kept inside a doc string",
+                "# changed inside a doc string",
+                "a.b.01",
+            ),
             ("| 1 |", "| 2 |", "a.b.02"),
             ("@examples-tag", "@other-examples-tag", "a.b.02"),
             ("Given c", "Given cc", "a.b.03"),
@@ -759,15 +940,35 @@ mod tests {
     fn a_scenario_digest_covers_the_context_it_inherits() {
         let base = digests_of(RULED);
         for (from, to, moved) in [
-            ("Given an empty cart", "Given a full cart", &["a.b.01", "a.b.02", "a.b.03"][..]),
-            ("@feature-tag", "@other-feature-tag", &["a.b.01", "a.b.02", "a.b.03"][..]),
-            ("Given a rule background", "Given another rule background", &["a.b.03"][..]),
-            ("Rule: Within a rule", "Rule: Within another rule", &["a.b.03"][..]),
+            (
+                "Given an empty cart",
+                "Given a full cart",
+                &["a.b.01", "a.b.02", "a.b.03"][..],
+            ),
+            (
+                "@feature-tag",
+                "@other-feature-tag",
+                &["a.b.01", "a.b.02", "a.b.03"][..],
+            ),
+            (
+                "Given a rule background",
+                "Given another rule background",
+                &["a.b.03"][..],
+            ),
+            (
+                "Rule: Within a rule",
+                "Rule: Within another rule",
+                &["a.b.03"][..],
+            ),
             ("@rule-tag", "@other-rule-tag", &["a.b.03"][..]),
         ] {
             let edited = digests_of(&RULED.replace(from, to));
             for id in ["a.b.01", "a.b.02", "a.b.03"] {
-                assert_eq!(edited[id] != base[id], moved.contains(&id), "{from} → {to}: {id}");
+                assert_eq!(
+                    edited[id] != base[id],
+                    moved.contains(&id),
+                    "{from} → {to}: {id}"
+                );
             }
         }
     }
@@ -780,8 +981,14 @@ mod tests {
         for (from, to) in [
             ("      | n |\n      | 1 |", "      |n|\n  |   1    |"),
             ("@a.b.01 @case:happy", "@case:happy   @a.b.01"),
-            ("@a.b.01 @case:happy", "@case:happy\n  @a.b.01 @case:happy # a trailing comment"),
-            ("    \"\"\"\n    # kept inside a doc string\n\n    \"\"\"", "        \"\"\"\n        # kept inside a doc string\n\n        \"\"\""),
+            (
+                "@a.b.01 @case:happy",
+                "@case:happy\n  @a.b.01 @case:happy # a trailing comment",
+            ),
+            (
+                "    \"\"\"\n    # kept inside a doc string\n\n    \"\"\"",
+                "        \"\"\"\n        # kept inside a doc string\n\n        \"\"\"",
+            ),
         ] {
             assert!(RULED.contains(from), "{from}");
             assert_eq!(digests_of(&RULED.replace(from, to)), base, "{from} → {to}");
@@ -798,8 +1005,16 @@ mod tests {
             ("| 1 |", "| 1 | 2 |", "a.b.02"),
             ("| 1 |", "| 1\\|2 |", "a.b.02"),
             ("@examples-tag", "@examples-tag @more", "a.b.02"),
-            ("    # kept inside a doc string", "      # kept inside a doc string", "a.b.01"),
-            ("    # kept inside a doc string", "    # kept inside a doc string  ", "a.b.01"),
+            (
+                "    # kept inside a doc string",
+                "      # kept inside a doc string",
+                "a.b.01",
+            ),
+            (
+                "    # kept inside a doc string",
+                "    # kept inside a doc string  ",
+                "a.b.01",
+            ),
         ] {
             assert!(RULED.contains(from), "{from}");
             let edited = digests_of(&RULED.replace(from, to));
@@ -807,8 +1022,16 @@ mod tests {
                 assert_eq!(edited[id] != base[id], id == moved, "{from} → {to}: {id}");
             }
         }
-        assert_ne!(table_row("| a\\|b |"), table_row("| a | b |"), "an escaped pipe is part of one cell");
-        assert_eq!(table_row("|  a  |b\\\\|"), "|1:a2:b\\", "cells are trimmed and unescaped");
+        assert_ne!(
+            table_row("| a\\|b |"),
+            table_row("| a | b |"),
+            "an escaped pipe is part of one cell"
+        );
+        assert_eq!(
+            table_row("|  a  |b\\\\|"),
+            "|1:a2:b\\",
+            "cells are trimmed and unescaped"
+        );
     }
 
     /// A body holds what the digest covers, with a table row as its cells: the inherited Feature tags and
@@ -816,13 +1039,20 @@ mod tests {
     #[test]
     fn a_scenario_body_holds_what_its_digest_covers() {
         let bodies = scenario_bodies(RULED);
-        assert_eq!(bodies.keys().map(String::as_str).collect::<Vec<_>>(), ["a.b.01", "a.b.02", "a.b.03"]);
+        assert_eq!(
+            bodies.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["a.b.01", "a.b.02", "a.b.03"]
+        );
         assert_eq!(bodies["a.b.01"].title, "One");
         assert_eq!(bodies["a.b.03"].title, "Three");
         assert_eq!(bodies["a.b.01"].text, "@feature-tag\nBackground:\nGiven an empty cart\n@a.b.01 @case:happy\nScenario: One\nGiven a\n\"\"\"\n# kept inside a doc string\n\n\"\"\"");
         assert_eq!(bodies["a.b.02"].text, "@feature-tag\nBackground:\nGiven an empty cart\n@a.b.02\nScenario Outline: Two\nGiven <n>\n@examples-tag\nExamples:\n| n |\n| 1 |");
         assert_eq!(bodies["a.b.03"].text, "@feature-tag\nBackground:\nGiven an empty cart\n@rule-tag\nRule: Within a rule\nBackground:\nGiven a rule background\n@a.b.03\nExample: Three\nGiven c");
         assert_eq!(shown("|1:a2:bc"), "| a | bc |");
-        assert_eq!(shown("|9:a"), "|9:a", "a line that only looks like a row is itself");
+        assert_eq!(
+            shown("|9:a"),
+            "|9:a",
+            "a line that only looks like a row is itself"
+        );
     }
 }
