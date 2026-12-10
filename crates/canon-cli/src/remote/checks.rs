@@ -27,33 +27,84 @@ pub struct Failure {
 
 /// The newest land commit of `default`'s first-parent history whose product commit is an ancestor of `head`.
 fn newest_land(copy: &Copy, root: &Path, default: &str, head: &str) -> Option<(String, Trailers)> {
-    let log = copy.git().args(["log", "--first-parent", "--format=%H%x00%B%x1e", &format!("refs/remotes/origin/{default}")]).tree_listing().run().ok()?;
+    let log = copy
+        .git()
+        .args([
+            "log",
+            "--first-parent",
+            "--format=%H%x00%B%x1e",
+            &format!("refs/remotes/origin/{default}"),
+        ])
+        .tree_listing()
+        .run()
+        .ok()?;
     let text = String::from_utf8_lossy(&log.stdout).into_owned();
-    text.split('\x1e').filter_map(|entry| entry.trim_start_matches('\n').split_once('\0')).find_map(|(sha, message)| {
-        let trailers = Trailers::parse(message).filter(|trailers| trailers.op == Op::Land)?;
-        GitCall::new(root).args(["merge-base", "--is-ancestor", &trailers.product_rev, head]).run().is_ok().then(|| (sha.to_string(), trailers))
-    })
+    text.split('\x1e')
+        .filter_map(|entry| entry.trim_start_matches('\n').split_once('\0'))
+        .find_map(|(sha, message)| {
+            let trailers = Trailers::parse(message).filter(|trailers| trailers.op == Op::Land)?;
+            GitCall::new(root)
+                .args(["merge-base", "--is-ancestor", &trailers.product_rev, head])
+                .run()
+                .is_ok()
+                .then(|| (sha.to_string(), trailers))
+        })
 }
 
 /// What is wrong with the land commit `commit`, `None` when its tree is what its shape gives.
 fn integrity(copy: &Copy, root: &Path, default: &str, commit: &str, head: &str) -> Option<String> {
-    let message = copy.text(&["log", "-1", "--format=%B", commit]).unwrap_or_default();
-    let Some(trailers) = Trailers::parse(&message).filter(|trailers| trailers.op == Op::Land) else {
-        return Some(format!("land commit {commit} lacks a trailer of a land commit"));
+    let message = copy
+        .text(&["log", "-1", "--format=%B", commit])
+        .unwrap_or_default();
+    let Some(trailers) = Trailers::parse(&message).filter(|trailers| trailers.op == Op::Land)
+    else {
+        return Some(format!(
+            "land commit {commit} lacks a trailer of a land commit"
+        ));
     };
-    if GitCall::new(root).args(["merge-base", "--is-ancestor", &trailers.product_rev, head]).run().is_err() {
-        return Some(format!("land commit {commit} names product commit {} which is not an ancestor of HEAD", trailers.product_rev));
+    if GitCall::new(root)
+        .args(["merge-base", "--is-ancestor", &trailers.product_rev, head])
+        .run()
+        .is_err()
+    {
+        return Some(format!(
+            "land commit {commit} names product commit {} which is not an ancestor of HEAD",
+            trailers.product_rev
+        ));
     }
-    let parents: Vec<String> = copy.text(&["log", "-1", "--format=%P", commit]).unwrap_or_default().split_whitespace().map(str::to_string).collect();
+    let parents: Vec<String> = copy
+        .text(&["log", "-1", "--format=%P", commit])
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
     let tree = copy.tree(commit).unwrap_or_default();
     let shape = trailers.land.unwrap_or(LandShape::Empty);
     let expected = match (shape, parents.as_slice()) {
-        (LandShape::Merge, [ours, theirs]) => merge_trees(copy, None, ours, theirs).ok().and_then(Result::ok),
+        (LandShape::Merge, [ours, theirs]) => merge_trees(copy, None, ours, theirs)
+            .ok()
+            .and_then(Result::ok),
         (LandShape::Empty, [parent]) => copy.tree(parent),
-        (LandShape::Import, [parent]) => enable_rev(copy, default).and_then(|enabled| import_tree(copy, root, &enabled, &trailers.product_rev, parent).ok()).and_then(Result::ok),
-        _ => return Some(format!("land commit {commit} has {} parent(s), which a `{}` land commit does not", parents.len(), shape.as_str())),
+        (LandShape::Import, [parent]) => enable_rev(copy, default)
+            .and_then(|enabled| {
+                import_tree(copy, root, &enabled, &trailers.product_rev, parent).ok()
+            })
+            .and_then(Result::ok),
+        _ => {
+            return Some(format!(
+                "land commit {commit} has {} parent(s), which a `{}` land commit does not",
+                parents.len(),
+                shape.as_str()
+            ))
+        }
     };
-    (expected.as_deref() != Some(tree.as_str())).then(|| format!("land commit {commit} (`{}`) has tree {tree}, and its shape gives {}", shape.as_str(), expected.unwrap_or_else(|| "no tree".into())))
+    (expected.as_deref() != Some(tree.as_str())).then(|| {
+        format!(
+            "land commit {commit} (`{}`) has tree {tree}, and its shape gives {}",
+            shape.as_str(),
+            expected.unwrap_or_else(|| "no tree".into())
+        )
+    })
 }
 
 /// The failed checks of the remote-mode repository at `root`, whose copy is fetched and on `default`'s records. `ci_default`:
@@ -61,9 +112,15 @@ fn integrity(copy: &Copy, root: &Path, default: &str, commit: &str, head: &str) 
 pub fn failures(root: &Path, default: &str, ci_default: bool) -> Vec<Failure> {
     let mut out = Vec::new();
     if let Some(refusal) = super::tree_refusal(root) {
-        out.push(Failure { class: "remote-tree", check: "remote_tree", detail: refusal.message().to_string() });
+        out.push(Failure {
+            class: "remote-tree",
+            check: "remote_tree",
+            detail: refusal.message().to_string(),
+        });
     }
-    let Some(head) = super::product_rev(root, "HEAD") else { return out };
+    let Some(head) = super::product_rev(root, "HEAD") else {
+        return out;
+    };
     let copy = Copy::new(root, None);
     let land = if ci_default {
         let found = land_commit_of(&copy, default, &head);
@@ -76,7 +133,11 @@ pub fn failures(root: &Path, default: &str, ci_default: bool) -> Vec<Failure> {
     };
     if let Some((commit, _)) = land {
         if let Some(detail) = integrity(&copy, root, default, &commit, &head) {
-            out.push(Failure { class: "remote-land-integrity", check: "remote_land_integrity", detail });
+            out.push(Failure {
+                class: "remote-land-integrity",
+                check: "remote_land_integrity",
+                detail,
+            });
         }
     }
     out

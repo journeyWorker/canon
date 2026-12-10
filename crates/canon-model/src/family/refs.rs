@@ -39,8 +39,16 @@ pub struct Ref {
 }
 
 impl Ref {
-    pub fn new(file: impl Into<String>, symbol: impl Into<String>, lines: Option<LineRange>) -> Self {
-        Self { file: file.into(), symbol: symbol.into(), lines }
+    pub fn new(
+        file: impl Into<String>,
+        symbol: impl Into<String>,
+        lines: Option<LineRange>,
+    ) -> Self {
+        Self {
+            file: file.into(),
+            symbol: symbol.into(),
+            lines,
+        }
     }
 }
 

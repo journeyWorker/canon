@@ -35,8 +35,11 @@ use canon_gate::freshness::{current_checks, current_pins, scenario_evidence};
 use canon_gate::review_gate::in_effect_reviews;
 use canon_gate::spec_coverage::{latest_by_key, latest_scenarios};
 use canon_gate::{GateContext, GateCtx};
-use canon_model::{Divergence, DivergenceStatus, EvidencePin, PinnedSpec, ProjectId, RecordKind, Review, Scenario, ScenarioId};
 use canon_model::EvidenceViolation;
+use canon_model::{
+    Divergence, DivergenceStatus, EvidencePin, PinnedSpec, ProjectId, RecordKind, Review, Scenario,
+    ScenarioId,
+};
 use canon_policy::SchemaRegistry;
 use canon_store::git_tier::GitTier;
 use canon_store::partition::expected_relative_path;
@@ -116,10 +119,16 @@ impl Report {
             ));
         }
         if self.gone > 0 {
-            lines.push(format!("canon migrate: left {} review(s) of scenarios no .feature file declares any more", self.gone));
+            lines.push(format!(
+                "canon migrate: left {} review(s) of scenarios no .feature file declares any more",
+                self.gone
+            ));
         }
         if self.acceptances > 0 {
-            lines.push(format!("canon migrate: {verb} {} accepted divergence(s) to what their evidence says", self.acceptances));
+            lines.push(format!(
+                "canon migrate: {verb} {} accepted divergence(s) to what their evidence says",
+                self.acceptances
+            ));
         }
         if self.acceptances_stale > 0 {
             lines.push(format!("canon migrate: left {} stale accepted divergence(s) as they are; each needs `canon divergences accept` again", self.acceptances_stale));
@@ -179,7 +188,12 @@ pub fn run(repo: &Path, apply: bool) -> Result<Report, MigratePinsError> {
 
 /// [`run`] over `ledger_root` instead of the repo's own (a preview of a ledger the renaming has not moved yet),
 /// judging the file digests legacy pins hold against `old`, the 0.29 record of the evidence files.
-pub fn run_in(repo: &Path, ledger_root: Option<&Path>, old: &OldWorld, apply: bool) -> Result<Report, MigratePinsError> {
+pub fn run_in(
+    repo: &Path,
+    ledger_root: Option<&Path>,
+    old: &OldWorld,
+    apply: bool,
+) -> Result<Report, MigratePinsError> {
     let mut ctx = GateCtx::from_repo(repo);
     if let Some(root) = ledger_root {
         ctx.ledger_root = root.to_path_buf();
@@ -189,16 +203,28 @@ pub fn run_in(repo: &Path, ledger_root: Option<&Path>, old: &OldWorld, apply: bo
         // A preview judges the reviews against the scenario index the migration rebuilds first, in memory, so it names the records the commit rewrites.
         crate::inventory::overlay_stale_index(&mut ctx);
     }
-    let prefix = GateCtx::from_repo(repo).ledger_root.strip_prefix(repo).unwrap_or(&ctx.ctx.ledger_root).to_path_buf();
-    let live: BTreeMap<(&ProjectId, &ScenarioId), &Scenario> = latest_scenarios(&ctx).into_iter().map(|s| ((&s.project_id, &s.scenario_id), s)).collect();
+    let prefix = GateCtx::from_repo(repo)
+        .ledger_root
+        .strip_prefix(repo)
+        .unwrap_or(&ctx.ctx.ledger_root)
+        .to_path_buf();
+    let live: BTreeMap<(&ProjectId, &ScenarioId), &Scenario> = latest_scenarios(&ctx)
+        .into_iter()
+        .map(|s| ((&s.project_id, &s.scenario_id), s))
+        .collect();
     let tier = GitTier::new(&ctx.ctx.ledger_root);
     let file_digests = evidence_file_digests(old);
     let legacy = migrate_legacy_pins::resolve(&ctx, || crate::inventory::spec_sources(repo));
     let mut report = Report::default();
 
     let on_disk = records_of::<Review>(&tier, RecordKind::Review)?;
-    for review in in_effect_reviews(&ctx).into_iter().filter(|r| r.pins.as_ref().is_none_or(|p| p.checks.is_none())) {
-        let Some(scenario_id) = &review.scenario_id else { continue };
+    for review in in_effect_reviews(&ctx)
+        .into_iter()
+        .filter(|r| r.pins.as_ref().is_none_or(|p| p.checks.is_none()))
+    {
+        let Some(scenario_id) = &review.scenario_id else {
+            continue;
+        };
         let Some(scenario) = live.get(&(&review.project_id, scenario_id)).copied() else {
             report.gone += 1;
             continue;
@@ -215,11 +241,24 @@ pub fn run_in(repo: &Path, ledger_root: Option<&Path>, old: &OldWorld, apply: bo
         }
         let mut pinned = review.clone();
         pinned.pins = Some(current_pins(&ctx, scenario));
-        report.rewrites.push(rewrite(&prefix, &on_disk, review, &pinned, RecordKind::Review)?);
+        report.rewrites.push(rewrite(
+            &prefix,
+            &on_disk,
+            review,
+            &pinned,
+            RecordKind::Review,
+        )?);
         if !apply {
             continue;
         }
-        replace(&tier, &ctx.ctx.ledger_root, &on_disk, review, &pinned, RecordKind::Review)?;
+        replace(
+            &tier,
+            &ctx.ctx.ledger_root,
+            &on_disk,
+            review,
+            &pinned,
+            RecordKind::Review,
+        )?;
     }
 
     let on_disk = records_of::<Divergence>(&tier, RecordKind::Divergence)?;
@@ -227,12 +266,26 @@ pub fn run_in(repo: &Path, ledger_root: Option<&Path>, old: &OldWorld, apply: bo
         let Some(latest) = ctx
             .divergences
             .iter()
-            .filter(|d| d.project_id == scenario.project_id && d.scenario_id == scenario.scenario_id && matches!(d.status, DivergenceStatus::Accepted { .. }))
+            .filter(|d| {
+                d.project_id == scenario.project_id
+                    && d.scenario_id == scenario.scenario_id
+                    && matches!(d.status, DivergenceStatus::Accepted { .. })
+            })
             .max_by_key(|d| (d.envelope.at, d.run_seq, d.round))
         else {
             continue;
         };
-        let DivergenceStatus::Accepted { reason, tracking, expiry, checks: None, evidence, relay } = &latest.status else { continue };
+        let DivergenceStatus::Accepted {
+            reason,
+            tracking,
+            expiry,
+            checks: None,
+            evidence,
+            relay,
+        } = &latest.status
+        else {
+            continue;
+        };
         let mut pinned_files = evidence.clone();
         pinned_files.sort();
         if pinned_files != legacy_evidence_pins(&ctx, scenario, &file_digests) {
@@ -241,33 +294,76 @@ pub fn run_in(repo: &Path, ledger_root: Option<&Path>, old: &OldWorld, apply: bo
         }
         report.acceptances += 1;
         let mut pinned = latest.clone();
-        pinned.status = DivergenceStatus::Accepted { reason: reason.clone(), tracking: tracking.clone(), expiry: *expiry, checks: Some(current_checks(&ctx, scenario)), evidence: Vec::new(), relay: relay.clone() };
-        report.rewrites.push(rewrite(&prefix, &on_disk, latest, &pinned, RecordKind::Divergence)?);
+        pinned.status = DivergenceStatus::Accepted {
+            reason: reason.clone(),
+            tracking: tracking.clone(),
+            expiry: *expiry,
+            checks: Some(current_checks(&ctx, scenario)),
+            evidence: Vec::new(),
+            relay: relay.clone(),
+        };
+        report.rewrites.push(rewrite(
+            &prefix,
+            &on_disk,
+            latest,
+            &pinned,
+            RecordKind::Divergence,
+        )?);
         if !apply {
             continue;
         }
-        replace(&tier, &ctx.ctx.ledger_root, &on_disk, latest, &pinned, RecordKind::Divergence)?;
+        replace(
+            &tier,
+            &ctx.ctx.ledger_root,
+            &on_disk,
+            latest,
+            &pinned,
+            RecordKind::Divergence,
+        )?;
     }
     Ok(report)
 }
 
 /// Whether `review` is current under the rule it was written under.
-fn review_currency(ctx: &GateContext, review: &Review, scenario: &Scenario, legacy: &LegacyPins, file_digests: &BTreeMap<String, String>) -> Currency {
-    if let Some(pins) = &review.pins {
-        let spec_current = match pins.scenario_digest_scope {
-            PinnedSpec::File => pins.scenario_digest == scenario.source_digest,
-            PinnedSpec::Scenario => scenario.scenario_digest.as_ref() == Some(&pins.scenario_digest),
-            PinnedSpec::Brief => false,
-        };
-        let mut pinned = pins.evidence.clone();
-        pinned.sort();
-        if spec_current && pinned == legacy_evidence_pins(ctx, scenario, file_digests) { Currency::Current } else { Currency::Stale }
-    } else {
-        let (Some(PinnedScenario::Digest(at_pin)), Some(now)) = (legacy.get(review), scenario.scenario_digest.as_ref()) else {
-            return Currency::Undecidable;
-        };
-        let newer_evidence = scenario_evidence(ctx, scenario).iter().any(|e| e.envelope.at > review.envelope.at);
-        if at_pin != now || newer_evidence { Currency::Stale } else { Currency::Current }
+fn review_currency(
+    ctx: &GateContext,
+    review: &Review,
+    scenario: &Scenario,
+    legacy: &LegacyPins,
+    file_digests: &BTreeMap<String, String>,
+) -> Currency {
+    match &review.pins {
+        Some(pins) => {
+            let spec_current = match pins.scenario_digest_scope {
+                PinnedSpec::File => pins.scenario_digest == scenario.source_digest,
+                PinnedSpec::Scenario => {
+                    scenario.scenario_digest.as_ref() == Some(&pins.scenario_digest)
+                }
+                PinnedSpec::Brief => false,
+            };
+            let mut pinned = pins.evidence.clone();
+            pinned.sort();
+            if spec_current && pinned == legacy_evidence_pins(ctx, scenario, file_digests) {
+                Currency::Current
+            } else {
+                Currency::Stale
+            }
+        }
+        None => {
+            let (Some(PinnedScenario::Digest(at_pin)), Some(now)) =
+                (legacy.get(review), scenario.scenario_digest.as_ref())
+            else {
+                return Currency::Undecidable;
+            };
+            let newer_evidence = scenario_evidence(ctx, scenario)
+                .iter()
+                .any(|e| e.envelope.at > review.envelope.at);
+            if at_pin != now || newer_evidence {
+                Currency::Stale
+            } else {
+                Currency::Current
+            }
+        }
     }
 }
 
@@ -278,18 +374,28 @@ fn review_currency(ctx: &GateContext, review: &Review, scenario: &Scenario, lega
 /// 0.30 rule and carry `kind: "evidence"`, so the 0.29 key, and the 12-hex digest
 /// of the record with its 0.29 kind value, are computed the 0.29 way, and the
 /// file digest comes from the record of the old world.
-fn legacy_evidence_pins(ctx: &GateContext, scenario: &Scenario, file_digests: &BTreeMap<String, String>) -> Vec<EvidencePin> {
+fn legacy_evidence_pins(
+    ctx: &GateContext,
+    scenario: &Scenario,
+    file_digests: &BTreeMap<String, String>,
+) -> Vec<EvidencePin> {
     let evidence = scenario_evidence(ctx, scenario);
-    let mut pins: Vec<EvidencePin> = latest_by_key(&evidence, |e| e.envelope.actor.role.as_ref().map(|r| r.as_str().to_string()))
-        .into_iter()
-        .map(|record| {
-            let body = serde_json::to_value(record).unwrap_or_default();
-            let key = v029::evidence_key(&body);
-            let typed = v029::typed_digest12(record);
-            let digest = file_digests.get(&typed).cloned().unwrap_or(typed);
-            EvidencePin { key, digest }
-        })
-        .collect();
+    let mut pins: Vec<EvidencePin> = latest_by_key(&evidence, |e| {
+        e.envelope
+            .actor
+            .role
+            .as_ref()
+            .map(|r| r.as_str().to_string())
+    })
+    .into_iter()
+    .map(|record| {
+        let body = serde_json::to_value(record).unwrap_or_default();
+        let key = v029::evidence_key(&body);
+        let typed = v029::typed_digest12(record);
+        let digest = file_digests.get(&typed).cloned().unwrap_or(typed);
+        EvidencePin { key, digest }
+    })
+    .collect();
     pins.sort();
     pins
 }
@@ -305,31 +411,81 @@ fn evidence_file_digests(old: &OldWorld) -> BTreeMap<String, String> {
 
 /// Every record of `kind` in the ledger that reads as `T`, with the path it
 /// is filed at (relative to the ledger root).
-fn records_of<T: serde::de::DeserializeOwned>(tier: &GitTier, kind: RecordKind) -> Result<Vec<(T, String)>, MigratePinsError> {
-    let read = tier.read(&TierQuery::kind(kind)).map_err(|source| MigratePinsError::ReadLedger { kind: kind.as_str(), source })?;
+fn records_of<T: serde::de::DeserializeOwned>(
+    tier: &GitTier,
+    kind: RecordKind,
+) -> Result<Vec<(T, String)>, MigratePinsError> {
+    let read =
+        tier.read(&TierQuery::kind(kind))
+            .map_err(|source| MigratePinsError::ReadLedger {
+                kind: kind.as_str(),
+                source,
+            })?;
     Ok(read
         .records
         .iter()
-        .filter_map(|raw| Some((serde_json::from_value::<T>(raw.0.clone()).ok()?, expected_relative_path(kind, &raw.0).ok()?.display().to_string())))
+        .filter_map(|raw| {
+            Some((
+                serde_json::from_value::<T>(raw.0.clone()).ok()?,
+                expected_relative_path(kind, &raw.0)
+                    .ok()?
+                    .display()
+                    .to_string(),
+            ))
+        })
         .collect())
 }
 
 /// The files `old` is read from and `new` is written to, as the effect names them.
-fn rewrite<T: canon_model::CanonRecord + PartialEq + serde::Serialize>(prefix: &Path, on_disk: &[(T, String)], old: &T, new: &T, kind: RecordKind) -> Result<Rewrite, MigratePinsError> {
-    let body = serde_json::to_value(new).map_err(|source| MigratePinsError::Serialize { kind: kind.as_str(), source })?;
-    let to = expected_relative_path(kind, &body).map_err(|source| MigratePinsError::Place { kind: kind.as_str(), source })?;
-    let from = on_disk.iter().find(|(record, _)| record == old).map(|(_, path)| prefix.join(path).display().to_string());
-    Ok(Rewrite { kind, from, to: prefix.join(to).display().to_string() })
+fn rewrite<T: canon_model::CanonRecord + PartialEq + serde::Serialize>(
+    prefix: &Path,
+    on_disk: &[(T, String)],
+    old: &T,
+    new: &T,
+    kind: RecordKind,
+) -> Result<Rewrite, MigratePinsError> {
+    let body = serde_json::to_value(new).map_err(|source| MigratePinsError::Serialize {
+        kind: kind.as_str(),
+        source,
+    })?;
+    let to = expected_relative_path(kind, &body).map_err(|source| MigratePinsError::Place {
+        kind: kind.as_str(),
+        source,
+    })?;
+    let from = on_disk
+        .iter()
+        .find(|(record, _)| record == old)
+        .map(|(_, path)| prefix.join(path).display().to_string());
+    Ok(Rewrite {
+        kind,
+        from,
+        to: prefix.join(to).display().to_string(),
+    })
 }
 
 /// Write `new` and remove the file `old` was read from. Unarchived: the
 /// migrated record keeps `old`'s time, so the archive's latest-version
 /// rule could pick either copy; this replacement removes `old` itself.
-fn replace<T: canon_model::CanonRecord + PartialEq + serde::Serialize>(tier: &GitTier, ledger_root: &Path, on_disk: &[(T, String)], old: &T, new: &T, kind: RecordKind) -> Result<(), MigratePinsError> {
-    let old_path = on_disk.iter().find(|(record, _)| record == old).map(|(_, path)| path.clone());
-    tier.write_unarchived(new).map_err(|source| MigratePinsError::Write { kind: kind.as_str(), source })?;
+fn replace<T: canon_model::CanonRecord + PartialEq + serde::Serialize>(
+    tier: &GitTier,
+    ledger_root: &Path,
+    on_disk: &[(T, String)],
+    old: &T,
+    new: &T,
+    kind: RecordKind,
+) -> Result<(), MigratePinsError> {
+    let old_path = on_disk
+        .iter()
+        .find(|(record, _)| record == old)
+        .map(|(_, path)| path.clone());
+    tier.write_unarchived(new)
+        .map_err(|source| MigratePinsError::Write {
+            kind: kind.as_str(),
+            source,
+        })?;
     if let Some(path) = old_path {
-        std::fs::remove_file(ledger_root.join(&path)).map_err(|source| MigratePinsError::Remove { path, source })?;
+        std::fs::remove_file(ledger_root.join(&path))
+            .map_err(|source| MigratePinsError::Remove { path, source })?;
     }
     Ok(())
 }

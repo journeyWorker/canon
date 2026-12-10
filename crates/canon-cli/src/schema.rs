@@ -41,7 +41,12 @@ pub struct CommandMeta {
 
 /// One row of [`META`].
 const fn row(path: &'static str, effect: Effect, roles: &'static [Role]) -> CommandMeta {
-    CommandMeta { path, effect, effect_note: None, roles }
+    CommandMeta {
+        path,
+        effect,
+        effect_note: None,
+        roles,
+    }
 }
 
 /// What `x-canon.roles` holds for a command the steps of all four roles use (0.38): the string, in place of the four names.
@@ -53,10 +58,18 @@ pub const ROLES_FORM: &str = "x-canon.roles of a command is the string all (ever
 impl CommandMeta {
     /// The value of `x-canon.roles` of the command: `all` when every role's steps use it, else the array of role names.
     pub fn roles_value(&self) -> serde_json::Value {
-        if crate::role::ALL.iter().all(|role| self.roles.contains(role)) {
+        if crate::role::ALL
+            .iter()
+            .all(|role| self.roles.contains(role))
+        {
             serde_json::Value::String(ROLES_ALL.to_string())
         } else {
-            serde_json::Value::Array(self.roles.iter().map(|role| serde_json::Value::String(role.as_str().to_string())).collect())
+            serde_json::Value::Array(
+                self.roles
+                    .iter()
+                    .map(|role| serde_json::Value::String(role.as_str().to_string()))
+                    .collect(),
+            )
         }
     }
 
@@ -171,7 +184,10 @@ pub const META: &[CommandMeta] = &[
 /// The command words of every leaf under `root` but the crate's `schema` and `skills`, sorted.
 pub fn leaf_paths(root: &Command) -> Vec<String> {
     fn walk(cmd: &Command, prefix: &mut Vec<String>, out: &mut Vec<String>) {
-        let subs: Vec<&Command> = cmd.get_subcommands().filter(|c| c.get_name() != "help").collect();
+        let subs: Vec<&Command> = cmd
+            .get_subcommands()
+            .filter(|c| c.get_name() != "help")
+            .collect();
         if subs.is_empty() {
             if !prefix.is_empty() {
                 out.push(prefix.join(" "));
@@ -179,7 +195,10 @@ pub fn leaf_paths(root: &Command) -> Vec<String> {
             return;
         }
         let top = prefix.is_empty();
-        for sub in subs.into_iter().filter(|sub| !(top && matches!(sub.get_name(), "schema" | "skills"))) {
+        for sub in subs
+            .into_iter()
+            .filter(|sub| !(top && matches!(sub.get_name(), "schema" | "skills")))
+        {
             prefix.push(sub.get_name().to_string());
             walk(sub, prefix, out);
             prefix.pop();
@@ -202,7 +221,10 @@ pub fn check_metadata(root: &Command, meta: &[CommandMeta]) -> Vec<String> {
     }
     for m in meta {
         if !leaves.iter().any(|l| l == m.path) {
-            problems.push(format!("metadata row `{}` names no clap leaf command", m.path));
+            problems.push(format!(
+                "metadata row `{}` names no clap leaf command",
+                m.path
+            ));
         }
     }
     let mut seen: Vec<&str> = Vec::new();
@@ -240,7 +262,12 @@ impl crate::json_out::Report for SchemaReport {
 /// `tests/schema_codes.rs`) and, for a leaf that reads or writes the records, what remote mode refuses it with before it
 /// runs ([`crate::remote::write::begin_for_call`]). A path the table does not know has none.
 pub fn error_codes(path: &str) -> Vec<&'static str> {
-    let Some((_, codes)) = crate::schema_codes::ERROR_CODES.iter().find(|(p, _)| *p == path) else { return Vec::new() };
+    let Some((_, codes)) = crate::schema_codes::ERROR_CODES
+        .iter()
+        .find(|(p, _)| *p == path)
+    else {
+        return Vec::new();
+    };
     let mut codes = codes.to_vec();
     codes.extend(crate::remote::write::codes_of(path));
     codes.sort_unstable();
@@ -250,7 +277,10 @@ pub fn error_codes(path: &str) -> Vec<&'static str> {
 
 /// The minimal example invocation of the leaf command `path`.
 pub fn example_for(path: &str) -> Option<&'static str> {
-    crate::schema_examples::EXAMPLES.iter().find(|(p, _)| *p == path).map(|(_, example)| *example)
+    crate::schema_examples::EXAMPLES
+        .iter()
+        .find(|(p, _)| *p == path)
+        .map(|(_, example)| *example)
 }
 
 /// Drift between clap and the example table: empty when every leaf has one
@@ -273,7 +303,9 @@ pub fn check_examples(root: &Command) -> Vec<String> {
         }
         seen.push(path);
         if !example.starts_with(&format!("canon {path}")) {
-            problems.push(format!("example for `{path}` does not start with `canon {path}`: {example}"));
+            problems.push(format!(
+                "example for `{path}` does not start with `canon {path}`: {example}"
+            ));
         }
     }
     problems
@@ -301,7 +333,16 @@ pub fn run(matches: &clap::ArgMatches, as_role: Option<Role>) -> u8 {
         }
     }
     if arguments.contains_key("schemas") && !arguments.contains_key("operation") {
-        return crate::cli_error::refused("INPUT_INVALID", "`--schemas` answers for one operation, and the call names none").reason("CONSTRAINT").field("/schemas").hint(atip::Hint::text("canon schema <OPERATION> --schemas --json")).emit(CMD, json);
+        return crate::cli_error::refused(
+            "INPUT_INVALID",
+            "`--schemas` answers for one operation, and the call names none",
+        )
+        .reason("CONSTRAINT")
+        .field("/schemas")
+        .hint(atip::Hint::text(
+            "canon schema <OPERATION> --schemas --json",
+        ))
+        .emit(CMD, json);
     }
     let catalog = &crate::spec::projection().catalog;
     let data = match catalog.schema_answer(&arguments) {
@@ -310,9 +351,29 @@ pub fn run(matches: &clap::ArgMatches, as_role: Option<Role>) -> u8 {
     };
     let data = match as_role {
         None => data,
-        Some(role) => if let Some(data) = crate::spec::for_role(data, role) { data } else {
-            let field = if arguments.contains_key("collection") { "/collection" } else { "/operation" };
-            return crate::cli_error::refused("OPERATION_NOT_FOUND", format!("the {} holds no operation for the role `{}`", &field[1..], role.as_str())).field(field).hint(atip::Hint::text(format!("canon schema --as {} --json", role.as_str()))).emit(CMD, json);
+        Some(role) => match crate::spec::for_role(data, role) {
+            Some(data) => data,
+            None => {
+                let field = if arguments.contains_key("collection") {
+                    "/collection"
+                } else {
+                    "/operation"
+                };
+                return crate::cli_error::refused(
+                    "OPERATION_NOT_FOUND",
+                    format!(
+                        "the {} holds no operation for the role `{}`",
+                        &field[1..],
+                        role.as_str()
+                    ),
+                )
+                .field(field)
+                .hint(atip::Hint::text(format!(
+                    "canon schema --as {} --json",
+                    role.as_str()
+                )))
+                .emit(CMD, json);
+            }
         },
     };
     if json {
@@ -327,8 +388,32 @@ pub fn run(matches: &clap::ArgMatches, as_role: Option<Role>) -> u8 {
 /// document as its JSON on one line.
 fn print_human(data: &Value) {
     let rows: Vec<(String, String)> = match data["kind"].as_str() {
-        Some("tree" | "collection") => data["operations"].as_array().into_iter().flatten().map(|entry| (entry["operation"].as_str().unwrap_or_default().to_string(), format!("{:<11} {}", entry["effect"].as_str().unwrap_or_default(), entry["summary"].as_str().unwrap_or_default()))).collect(),
-        Some(kind @ ("errors" | "warnings")) => data[kind].as_array().into_iter().flatten().map(|entry| (entry["code"].as_str().unwrap_or_default().to_string(), entry["meaning"].as_str().unwrap_or_default().to_string())).collect(),
+        Some("tree" | "collection") => data["operations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|entry| {
+                (
+                    entry["operation"].as_str().unwrap_or_default().to_string(),
+                    format!(
+                        "{:<11} {}",
+                        entry["effect"].as_str().unwrap_or_default(),
+                        entry["summary"].as_str().unwrap_or_default()
+                    ),
+                )
+            })
+            .collect(),
+        Some(kind @ ("errors" | "warnings")) => data[kind]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|entry| {
+                (
+                    entry["code"].as_str().unwrap_or_default().to_string(),
+                    entry["meaning"].as_str().unwrap_or_default().to_string(),
+                )
+            })
+            .collect(),
         _ => {
             atip::print_line(&atip::line(data));
             return;
@@ -347,8 +432,21 @@ mod tests {
 
     fn tree() -> Command {
         Command::new("canon")
-            .subcommand(Command::new("format").arg(Arg::new("root")).arg(Arg::new("json").long("json").action(ArgAction::SetTrue)))
-            .subcommand(Command::new("evidence").subcommand(Command::new("add").arg(Arg::new("scenario").long("scenario").action(ArgAction::Append).required(true))))
+            .subcommand(
+                Command::new("format")
+                    .arg(Arg::new("root"))
+                    .arg(Arg::new("json").long("json").action(ArgAction::SetTrue)),
+            )
+            .subcommand(
+                Command::new("evidence").subcommand(
+                    Command::new("add").arg(
+                        Arg::new("scenario")
+                            .long("scenario")
+                            .action(ArgAction::Append)
+                            .required(true),
+                    ),
+                ),
+            )
     }
 
     #[test]
@@ -357,6 +455,13 @@ mod tests {
         let problems = check_metadata(&tree(), &meta);
         assert!(problems.iter().any(|p| p.contains("`evidence add`")));
         assert!(problems.iter().any(|p| p.contains("`ghost`")));
-        assert!(check_metadata(&tree(), &[row("format", Read, EVERYONE), row("evidence add", Write, &[I])]).is_empty());
+        assert!(check_metadata(
+            &tree(),
+            &[
+                row("format", Read, EVERYONE),
+                row("evidence add", Write, &[I])
+            ]
+        )
+        .is_empty());
     }
 }

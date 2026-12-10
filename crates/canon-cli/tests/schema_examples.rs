@@ -4,9 +4,9 @@
 //! documents. The examples that cannot exit 0 there are named below with the
 //! state they need, so an example that rots (or starts to work) fails here.
 
+mod harness;
 #[path = "support/hermetic.rs"]
 mod hermetic;
-mod harness;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -50,17 +50,40 @@ const NEEDS_STATE: &[(&str, &str)] = &[
 ];
 
 /// Examples that are not run at all.
-const SKIPPED: &[(&str, &str)] = &[("dashboard", "binds a port and serves until the process is stopped")];
+const SKIPPED: &[(&str, &str)] = &[(
+    "dashboard",
+    "binds a port and serves until the process is stopped",
+)];
 
 fn canon(dir: &Path, home: &Path, args: &[String]) -> Output {
     let mut command = hermetic::canon();
-    command.args(args).current_dir(dir).env("CANON_ACTOR", "schema-examples").env("HOME", home).env("XDG_CONFIG_HOME", home.join(".config")).env("CANON_SKILLS_SOURCE", concat!(env!("CARGO_MANIFEST_DIR"), "/../../canon/skills"));
+    command
+        .args(args)
+        .current_dir(dir)
+        .env("CANON_ACTOR", "schema-examples")
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env(
+            "CANON_SKILLS_SOURCE",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../canon/skills"),
+        );
     harness::output_with_example_stdin(&mut command, args)
 }
 
 fn ok(dir: &Path, home: &Path, args: &[&str]) {
-    let out = canon(dir, home, &args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>());
-    assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = canon(
+        dir,
+        home,
+        &args
+            .iter()
+            .map(std::string::ToString::to_string)
+            .collect::<Vec<_>>(),
+    );
+    assert!(
+        out.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 /// A repo with the story every example tells: subject `demo`, change
@@ -68,17 +91,92 @@ fn ok(dir: &Path, home: &Path, args: &[&str]) {
 fn fixture(home: &Path) -> TempDir {
     let dir = TempDir::new().unwrap();
     let repo = dir.path();
-    for args in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "t"], &["config", "user.email", "t@example.com"], &["commit", "-q", "--allow-empty", "-m", "x"]] {
-        let out = Command::new("git").args(args).current_dir(repo).output().expect("spawn git");
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@example.com"],
+        &["commit", "-q", "--allow-empty", "-m", "x"],
+    ] {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("spawn git");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
     ok(repo, home, &["init", "--no-harness"]);
-    ok(repo, home, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, home, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(repo, home, &["features", "create", "--id", "auth.login", "--title", "Login"]);
-    ok(repo, home, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
+    ok(
+        repo,
+        home,
+        &[
+            "subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo",
+        ],
+    );
+    ok(
+        repo,
+        home,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "add-login",
+            "--subject",
+            "demo",
+            "--title",
+            "Add login",
+        ],
+    );
+    ok(
+        repo,
+        home,
+        &[
+            "features",
+            "create",
+            "--id",
+            "auth.login",
+            "--title",
+            "Login",
+        ],
+    );
+    ok(
+        repo,
+        home,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "auth.login.01",
+            "--title",
+            "Sign in",
+            "--feature",
+            ".canon/specs/kind=feature/area=auth/login.feature",
+        ],
+    );
     ok(repo, home, &["inventory", "sync"]);
-    ok(repo, home, &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit"]);
+    ok(
+        repo,
+        home,
+        &[
+            "findings",
+            "create",
+            "--change",
+            "add-login",
+            "--round",
+            "1",
+            "--seq",
+            "1",
+            "--severity",
+            "note",
+            "--actor",
+            "bob",
+            "--summary",
+            "Naming nit",
+        ],
+    );
     dir
 }
 
@@ -100,7 +198,8 @@ fn schema(dir: &Path, home: &Path, args: &[&str]) -> Value {
     argv.extend(args.iter().map(std::string::ToString::to_string));
     argv.push("--json".into());
     let out = canon(dir, home, &argv);
-    serde_json::from_slice::<Value>(&out.stdout).unwrap_or_else(|e| panic!("{argv:?}: {e}"))["data"].clone()
+    serde_json::from_slice::<Value>(&out.stdout).unwrap_or_else(|e| panic!("{argv:?}: {e}"))["data"]
+        .clone()
 }
 
 #[test]
@@ -108,10 +207,18 @@ fn every_leaf_has_an_example_and_it_runs_in_a_scratch_repo() {
     let home = TempDir::new().unwrap();
     let base = fixture(home.path());
     let listing = schema(base.path(), home.path(), &[]);
-    let leaves: Vec<String> = listing["operations"].as_array().unwrap().iter().map(|c| c["operation"].as_str().unwrap().to_string()).collect();
+    let leaves: Vec<String> = listing["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["operation"].as_str().unwrap().to_string())
+        .collect();
     assert!(leaves.len() > 60, "{leaves:?}");
     for (name, _) in NEEDS_STATE.iter().chain(SKIPPED) {
-        assert!(leaves.iter().any(|l| l == name), "`{name}` is not an operation");
+        assert!(
+            leaves.iter().any(|l| l == name),
+            "`{name}` is not an operation"
+        );
     }
 
     let catalog = &canon_cli::spec::projection().catalog;
@@ -122,7 +229,9 @@ fn every_leaf_has_an_example_and_it_runs_in_a_scratch_repo() {
             problems.push(format!("{leaf}: `canon schema {leaf}` has no example"));
             continue;
         };
-        let example = atip::Step::new(leaf.as_str(), arguments.clone()).to_argv().join(" ");
+        let example = atip::Step::new(leaf.as_str(), arguments.clone())
+            .to_argv()
+            .join(" ");
         if SKIPPED.iter().any(|(name, _)| name == leaf) {
             continue;
         }
@@ -143,36 +252,67 @@ fn every_leaf_has_an_example_and_it_runs_in_a_scratch_repo() {
         match serde_json::from_slice::<Value>(&out.stdout) {
             Ok(document) => {
                 if !document["ok"].is_boolean() {
-                    problems.push(format!("{leaf}: the document has no boolean `ok`: {document}"));
+                    problems.push(format!(
+                        "{leaf}: the document has no boolean `ok`: {document}"
+                    ));
                 }
                 if document["meta"]["operation"].as_str() != Some(leaf.as_str()) {
-                    problems.push(format!("{leaf}: meta.operation is {}", document["meta"]["operation"]));
+                    problems.push(format!(
+                        "{leaf}: meta.operation is {}",
+                        document["meta"]["operation"]
+                    ));
                 }
-                if document["ok"].as_bool() == Some(true) && code != Some(0) || document["ok"].as_bool() == Some(false) && code == Some(0) {
+                if document["ok"].as_bool() == Some(true) && code != Some(0)
+                    || document["ok"].as_bool() == Some(false) && code == Some(0)
+                {
                     problems.push(format!("{leaf}: ok={} but exit {code:?}", document["ok"]));
                 }
             }
-            Err(e) => problems.push(format!("{leaf}: stdout is not one JSON document ({e}): {}", String::from_utf8_lossy(&out.stdout))),
+            Err(e) => problems.push(format!(
+                "{leaf}: stdout is not one JSON document ({e}): {}",
+                String::from_utf8_lossy(&out.stdout)
+            )),
         }
         if !out.stderr.is_empty() {
-            problems.push(format!("{leaf}: stderr is not empty in JSON mode: {}", String::from_utf8_lossy(&out.stderr)));
+            problems.push(format!(
+                "{leaf}: stderr is not empty in JSON mode: {}",
+                String::from_utf8_lossy(&out.stderr)
+            ));
         }
         let needs = NEEDS_STATE.iter().find(|(name, _)| name == leaf);
         match (code, needs) {
             (Some(0), None) => {}
-            (Some(0), Some((_, state))) => problems.push(format!("{leaf}: now exits 0; drop it from NEEDS_STATE ({state})")),
+            (Some(0), Some((_, state))) => problems.push(format!(
+                "{leaf}: now exits 0; drop it from NEEDS_STATE ({state})"
+            )),
             (Some(code), Some(_)) => {
                 let body: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
                 let error = body["error"]["code"].as_str().unwrap_or_default();
                 // The operation's declared codes: the document leaves out the codes every operation has.
-                let declared = catalog.operation(leaf).expect("the catalog has the operation");
-                let codes: Vec<&str> = declared["errors"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect();
-                let exit_of_error = canon_cli::cli_error::all_codes().iter().find(|info| info.code == error).map(|info| i64::from(exit_of(info)));
-                if error == "INPUT_INVALID" || !codes.contains(&error) || exit_of_error != Some(i64::from(code)) {
+                let declared = catalog
+                    .operation(leaf)
+                    .expect("the catalog has the operation");
+                let codes: Vec<&str> = declared["errors"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|c| c.as_str().unwrap())
+                    .collect();
+                let exit_of_error = canon_cli::cli_error::all_codes()
+                    .iter()
+                    .find(|info| info.code == error)
+                    .map(|info| i64::from(exit_of(info)));
+                if error == "INPUT_INVALID"
+                    || !codes.contains(&error)
+                    || exit_of_error != Some(i64::from(code))
+                {
                     problems.push(format!("{leaf}: exit {code} with `{error}` is not a documented refusal (codes {codes:?}): {example}"));
                 }
             }
-            (code, _) => problems.push(format!("{leaf}: `{example}` exited {code:?}: {}", String::from_utf8_lossy(&out.stdout))),
+            (code, _) => problems.push(format!(
+                "{leaf}: `{example}` exited {code:?}: {}",
+                String::from_utf8_lossy(&out.stdout)
+            )),
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));

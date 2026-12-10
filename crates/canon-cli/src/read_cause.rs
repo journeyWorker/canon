@@ -76,8 +76,13 @@ const EIO: i32 = 5;
 /// The cause named by the last `(os error N)` of an error's text; [`Cause::Other`] when the text carries none.
 pub(crate) fn of_text(text: &str) -> Cause {
     const MARK: &str = "(os error ";
-    let Some(at) = text.rfind(MARK) else { return Cause::Other };
-    let digits: String = text[at + MARK.len()..].chars().take_while(char::is_ascii_digit).collect();
+    let Some(at) = text.rfind(MARK) else {
+        return Cause::Other;
+    };
+    let digits: String = text[at + MARK.len()..]
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
     match digits.parse::<i32>() {
         Ok(number) => of_io(&std::io::Error::from_raw_os_error(number)),
         Err(_) => Cause::Other,
@@ -112,12 +117,16 @@ pub(crate) fn repo_error(message: impl Into<String>) -> CliError {
 /// [`config_error`]'s `CANON_YAML`. Nothing is written.
 pub(crate) fn storage_error(error: &StorageError, message: impl Into<String>) -> CliError {
     let message = message.into();
-    let Some(field) = error.field() else { return config_error(message) };
+    let Some(field) = error.field() else {
+        return config_error(message);
+    };
     let hint = match error {
         StorageError::OldKey { .. } => "run `canon migrate` to preview the rewrite, then `canon migrate --commit --plan-digest <digest>`".to_string(),
         _ => format!("fix `{field}` in canon.yaml (`storage: {{ mode: local, attachments: git }}`; `attachments` is `git` or `lfs`), then run the command again"),
     };
-    crate::cli_error::refused("CONFIG_INVALID", message).reason("STORAGE").hint(atip::Hint::text(hint))
+    crate::cli_error::refused("CONFIG_INVALID", message)
+        .reason("STORAGE")
+        .hint(atip::Hint::text(hint))
 }
 
 /// The refusal for a failure of [`crate::stores`]: the `storage:` setting ([`storage_error`]), a canon.yaml the system could not read
@@ -139,9 +148,14 @@ const REPO_UNAVAILABLE_HINT: &str = "the system failed the read in a way a repea
 pub(crate) fn repo_io_error(message: impl Into<String>) -> CliError {
     let message = message.into();
     match of_text(&message) {
-        Cause::Denied => crate::cli_error::refused("REPO_DENIED", message).hint(atip::Hint::text("make the repository readable by this user, or pass --repo <path> for another root")),
-        Cause::Unavailable => crate::cli_error::refused("REPO_UNAVAILABLE", message).hint(atip::Hint::text(REPO_UNAVAILABLE_HINT)),
-        _ => crate::cli_error::refused("REPO_INVALID", message).hint(atip::Hint::text("check that --repo names a directory that holds canon.yaml, then run the command again")),
+        Cause::Denied => crate::cli_error::refused("REPO_DENIED", message).hint(atip::Hint::text(
+            "make the repository readable by this user, or pass --repo <path> for another root",
+        )),
+        Cause::Unavailable => crate::cli_error::refused("REPO_UNAVAILABLE", message)
+            .hint(atip::Hint::text(REPO_UNAVAILABLE_HINT)),
+        _ => crate::cli_error::refused("REPO_INVALID", message).hint(atip::Hint::text(
+            "check that --repo names a directory that holds canon.yaml, then run the command again",
+        )),
     }
 }
 
@@ -150,7 +164,10 @@ pub(crate) fn repo_io_error(message: impl Into<String>) -> CliError {
 /// before it began changes nothing, so it is a refusal (exit 2, retryable) and not a failure (spec 8.3); only a failure after work started is
 /// the command's `_FAILED` or `_INCOMPLETE`.
 pub(crate) fn unavailable_before_work(message: &str) -> Option<CliError> {
-    (of_text(message) == Cause::Unavailable).then(|| crate::cli_error::refused("REPO_UNAVAILABLE", message).hint(atip::Hint::text(REPO_UNAVAILABLE_HINT)))
+    (of_text(message) == Cause::Unavailable).then(|| {
+        crate::cli_error::refused("REPO_UNAVAILABLE", message)
+            .hint(atip::Hint::text(REPO_UNAVAILABLE_HINT))
+    })
 }
 
 /// The codes a subject has for a file it cannot read: the one for each cause of [`Cause`] it tells apart.
@@ -177,8 +194,18 @@ impl FileCodes {
     }
 }
 
-const BRIEF_FILE: FileCodes = FileCodes { denied: "BRIEF_DENIED", invalid: "BRIEF_INVALID", not_found: Some("BRIEF_NOT_FOUND"), unavailable: "BRIEF_UNAVAILABLE" };
-const SIGNATURE_FILE: FileCodes = FileCodes { denied: "STRATEGY_SIGNATURE_DENIED", invalid: "STRATEGY_SIGNATURE_INVALID", not_found: Some("STRATEGY_SIGNATURE_NOT_FOUND"), unavailable: "STRATEGY_SIGNATURE_UNAVAILABLE" };
+const BRIEF_FILE: FileCodes = FileCodes {
+    denied: "BRIEF_DENIED",
+    invalid: "BRIEF_INVALID",
+    not_found: Some("BRIEF_NOT_FOUND"),
+    unavailable: "BRIEF_UNAVAILABLE",
+};
+const SIGNATURE_FILE: FileCodes = FileCodes {
+    denied: "STRATEGY_SIGNATURE_DENIED",
+    invalid: "STRATEGY_SIGNATURE_INVALID",
+    not_found: Some("STRATEGY_SIGNATURE_NOT_FOUND"),
+    unavailable: "STRATEGY_SIGNATURE_UNAVAILABLE",
+};
 
 /// The code of a brief file that cannot be read: `BRIEF_DENIED`, `BRIEF_NOT_FOUND`, `BRIEF_UNAVAILABLE` (the system failed the read in a
 /// way a repeat can pass), or `BRIEF_INVALID` (a directory stands where the file belongs, or it is not UTF-8 text).
@@ -209,8 +236,18 @@ pub(crate) fn signature_code(error: &std::io::Error) -> &'static str {
     SIGNATURE_FILE.of(error)
 }
 
-const PLAN_CORPUS_FILE: FileCodes = FileCodes { denied: "PLAN_CORPUS_DENIED", invalid: "PLAN_CORPUS_INVALID", not_found: None, unavailable: "PLAN_CORPUS_UNAVAILABLE" };
-const HOOKS_FILE: FileCodes = FileCodes { denied: "HOOKS_FILE_DENIED", invalid: "HOOKS_FILE_CONFLICT", not_found: None, unavailable: "HOOKS_FILE_UNAVAILABLE" };
+const PLAN_CORPUS_FILE: FileCodes = FileCodes {
+    denied: "PLAN_CORPUS_DENIED",
+    invalid: "PLAN_CORPUS_INVALID",
+    not_found: None,
+    unavailable: "PLAN_CORPUS_UNAVAILABLE",
+};
+const HOOKS_FILE: FileCodes = FileCodes {
+    denied: "HOOKS_FILE_DENIED",
+    invalid: "HOOKS_FILE_CONFLICT",
+    not_found: None,
+    unavailable: "HOOKS_FILE_UNAVAILABLE",
+};
 
 /// The code of a plan document that cannot be read: `PLAN_CORPUS_DENIED`, `PLAN_CORPUS_UNAVAILABLE` (the system failed the read in a way a
 /// repeat can pass), or `PLAN_CORPUS_INVALID` (not a file, not UTF-8 text, or missing).
@@ -247,7 +284,12 @@ pub(crate) fn hooks_file_code(e: &std::io::Error) -> &'static str {
     HOOKS_FILE.of(e)
 }
 
-const POLICY_FILE: FileCodes = FileCodes { denied: "POLICY_DENIED", invalid: "POLICY_INVALID", not_found: None, unavailable: "POLICY_UNAVAILABLE" };
+const POLICY_FILE: FileCodes = FileCodes {
+    denied: "POLICY_DENIED",
+    invalid: "POLICY_INVALID",
+    not_found: None,
+    unavailable: "POLICY_UNAVAILABLE",
+};
 
 /// The code of the policy file `policy approve` cannot read: `POLICY_DENIED`, `POLICY_UNAVAILABLE` (the system failed the read in a way a
 /// repeat can pass), or `POLICY_INVALID` (a directory where the file belongs, text that is not UTF-8).
@@ -277,7 +319,12 @@ pub(crate) fn migration_code_of_text(text: &str) -> &'static str {
     }
 }
 
-const SPEC_ROOT_DIR: FileCodes = FileCodes { denied: "SPEC_ROOT_DENIED", invalid: "SPEC_ROOT_INVALID", not_found: None, unavailable: "SPEC_ROOT_UNAVAILABLE" };
+const SPEC_ROOT_DIR: FileCodes = FileCodes {
+    denied: "SPEC_ROOT_DENIED",
+    invalid: "SPEC_ROOT_INVALID",
+    not_found: None,
+    unavailable: "SPEC_ROOT_UNAVAILABLE",
+};
 
 /// The code of a spec root directory of canon.yaml that cannot be read (a brief's flow steps need its scenarios): `SPEC_ROOT_DENIED` when
 /// the system refuses it, `SPEC_ROOT_UNAVAILABLE` when it failed in a way a repeat can pass, `SPEC_ROOT_INVALID` otherwise (a file stands
@@ -319,9 +366,24 @@ mod tests {
         ] {
             assert_eq!(of_io(&error), cause, "{error}");
         }
-        assert_eq!(of_text(&format!("cannot read `canon.yaml`: {}", std::io::Error::from_raw_os_error(13))), Cause::Denied);
-        assert_eq!(of_text(&format!("cannot read `canon.yaml`: {}", std::io::Error::from_raw_os_error(EIO))), Cause::Unavailable);
-        assert_eq!(of_text("canon.yaml is not valid YAML: mapping values are not allowed here"), Cause::Other);
+        assert_eq!(
+            of_text(&format!(
+                "cannot read `canon.yaml`: {}",
+                std::io::Error::from_raw_os_error(13)
+            )),
+            Cause::Denied
+        );
+        assert_eq!(
+            of_text(&format!(
+                "cannot read `canon.yaml`: {}",
+                std::io::Error::from_raw_os_error(EIO)
+            )),
+            Cause::Unavailable
+        );
+        assert_eq!(
+            of_text("canon.yaml is not valid YAML: mapping values are not allowed here"),
+            Cause::Other
+        );
         assert_eq!(of_text("a (os error ) without a number"), Cause::Other);
     }
 
@@ -333,25 +395,77 @@ mod tests {
         assert_eq!(config_error(denied.clone()).code(), "CONFIG_DENIED");
         assert_eq!(config_error("not valid YAML").code(), "CONFIG_INVALID");
         assert_eq!(repo_error(denied).code(), "REPO_DENIED");
-        assert_eq!(repo_error(format!("cannot read: {}", std::io::Error::from_raw_os_error(20))).code(), "REPO_INVALID");
-        assert_eq!(repo_error("json: expected value at line 1 column 1").code(), "REPO_INVALID");
-        assert_eq!(repo_error("the progress store cannot be opened (unable to open database file)").code(), "REPO_INVALID");
+        assert_eq!(
+            repo_error(format!(
+                "cannot read: {}",
+                std::io::Error::from_raw_os_error(20)
+            ))
+            .code(),
+            "REPO_INVALID"
+        );
+        assert_eq!(
+            repo_error("json: expected value at line 1 column 1").code(),
+            "REPO_INVALID"
+        );
+        assert_eq!(
+            repo_error("the progress store cannot be opened (unable to open database file)").code(),
+            "REPO_INVALID"
+        );
         assert_eq!(brief_code(&io(ErrorKind::PermissionDenied)), "BRIEF_DENIED");
         assert_eq!(brief_code(&io(ErrorKind::NotFound)), "BRIEF_NOT_FOUND");
         assert_eq!(brief_code(&io(ErrorKind::IsADirectory)), "BRIEF_INVALID");
         // A detached signature the caller names: missing is NOT_FOUND, refused DENIED, a directory or text that is not UTF-8 INVALID.
-        assert_eq!(signature_code(&io(ErrorKind::NotFound)), "STRATEGY_SIGNATURE_NOT_FOUND");
-        assert_eq!(signature_code(&io(ErrorKind::PermissionDenied)), "STRATEGY_SIGNATURE_DENIED");
-        assert_eq!(signature_code(&io(ErrorKind::IsADirectory)), "STRATEGY_SIGNATURE_INVALID");
-        assert_eq!(signature_code(&io(ErrorKind::InvalidData)), "STRATEGY_SIGNATURE_INVALID");
+        assert_eq!(
+            signature_code(&io(ErrorKind::NotFound)),
+            "STRATEGY_SIGNATURE_NOT_FOUND"
+        );
+        assert_eq!(
+            signature_code(&io(ErrorKind::PermissionDenied)),
+            "STRATEGY_SIGNATURE_DENIED"
+        );
+        assert_eq!(
+            signature_code(&io(ErrorKind::IsADirectory)),
+            "STRATEGY_SIGNATURE_INVALID"
+        );
+        assert_eq!(
+            signature_code(&io(ErrorKind::InvalidData)),
+            "STRATEGY_SIGNATURE_INVALID"
+        );
         // A spec root directory, and a write target known only as text.
-        assert_eq!(spec_root_dir_code(&std::io::Error::from_raw_os_error(13)), "SPEC_ROOT_DENIED");
-        assert_eq!(spec_root_dir_code(&io(ErrorKind::NotADirectory)), "SPEC_ROOT_INVALID");
-        assert_eq!(spec_root_dir_code(&io(ErrorKind::InvalidData)), "SPEC_ROOT_INVALID");
-        assert_eq!(write_code_of_text(&format!("cannot write: {}", std::io::Error::from_raw_os_error(13))), "WRITE_DENIED");
-        assert_eq!(write_code_of_text(&format!("cannot write: {}", std::io::Error::from_raw_os_error(20))), "WRITE_INVALID");
+        assert_eq!(
+            spec_root_dir_code(&std::io::Error::from_raw_os_error(13)),
+            "SPEC_ROOT_DENIED"
+        );
+        assert_eq!(
+            spec_root_dir_code(&io(ErrorKind::NotADirectory)),
+            "SPEC_ROOT_INVALID"
+        );
+        assert_eq!(
+            spec_root_dir_code(&io(ErrorKind::InvalidData)),
+            "SPEC_ROOT_INVALID"
+        );
+        assert_eq!(
+            write_code_of_text(&format!(
+                "cannot write: {}",
+                std::io::Error::from_raw_os_error(13)
+            )),
+            "WRITE_DENIED"
+        );
+        assert_eq!(
+            write_code_of_text(&format!(
+                "cannot write: {}",
+                std::io::Error::from_raw_os_error(20)
+            )),
+            "WRITE_INVALID"
+        );
         // The one retryable cause is an operating-system error a repeat can pass.
-        assert_eq!(of_text(&format!("cannot read: {}", std::io::Error::from_raw_os_error(EIO))), Cause::Unavailable);
+        assert_eq!(
+            of_text(&format!(
+                "cannot read: {}",
+                std::io::Error::from_raw_os_error(EIO)
+            )),
+            Cause::Unavailable
+        );
     }
 
     /// An operating-system error a repeat can pass (`EIO`), injected into each helper as the error the system gave.
@@ -369,7 +483,11 @@ mod tests {
             (repo_error(text.clone()), "REPO_UNAVAILABLE"),
             (repo_io_error(text.clone()), "REPO_UNAVAILABLE"),
         ] {
-            assert_eq!((error.code(), error.exit(), error.retryable()), (code, 2, true), "{error:?}");
+            assert_eq!(
+                (error.code(), error.exit(), error.retryable()),
+                (code, 2, true),
+                "{error:?}"
+            );
         }
         assert_eq!(brief_code(&eio()), "BRIEF_UNAVAILABLE");
         assert_eq!(signature_code(&eio()), "STRATEGY_SIGNATURE_UNAVAILABLE");
@@ -379,30 +497,69 @@ mod tests {
         assert_eq!(brief_code(&io(ErrorKind::Interrupted)), "BRIEF_UNAVAILABLE");
         assert_eq!(brief_code(&io(ErrorKind::IsADirectory)), "BRIEF_INVALID");
         // EIO inside a message is read before the text is classified; text that only looks like a store error says nothing about the cause.
-        assert_eq!(repo_error(format!("json: {text}")).code(), "REPO_UNAVAILABLE");
+        assert_eq!(
+            repo_error(format!("json: {text}")).code(),
+            "REPO_UNAVAILABLE"
+        );
         // Only an error a repeat can pass is UNAVAILABLE: a directory, a missing path or a parse failure never is.
-        for other in [io(ErrorKind::IsADirectory), io(ErrorKind::NotFound), io(ErrorKind::InvalidData), io(ErrorKind::AlreadyExists)] {
+        for other in [
+            io(ErrorKind::IsADirectory),
+            io(ErrorKind::NotFound),
+            io(ErrorKind::InvalidData),
+            io(ErrorKind::AlreadyExists),
+        ] {
             assert_ne!(of_io(&other), Cause::Unavailable, "{other}");
-            for code in [brief_code(&other), signature_code(&other), plan_corpus_code(&other), hooks_file_code(&other), policy_code(&other), spec_root_dir_code(&other)] {
+            for code in [
+                brief_code(&other),
+                signature_code(&other),
+                plan_corpus_code(&other),
+                hooks_file_code(&other),
+                policy_code(&other),
+                spec_root_dir_code(&other),
+            ] {
                 assert!(!code.ends_with("_UNAVAILABLE"), "{other}: {code}");
             }
         }
         // A plan document and a hook file, as the error and as its text.
         assert_eq!(plan_corpus_code(&eio()), "PLAN_CORPUS_UNAVAILABLE");
         assert_eq!(plan_corpus_code_of_text(&text), "PLAN_CORPUS_UNAVAILABLE");
-        assert_eq!(plan_corpus_code(&std::io::Error::from_raw_os_error(13)), "PLAN_CORPUS_DENIED");
-        assert_eq!(plan_corpus_code(&io(ErrorKind::IsADirectory)), "PLAN_CORPUS_INVALID");
+        assert_eq!(
+            plan_corpus_code(&std::io::Error::from_raw_os_error(13)),
+            "PLAN_CORPUS_DENIED"
+        );
+        assert_eq!(
+            plan_corpus_code(&io(ErrorKind::IsADirectory)),
+            "PLAN_CORPUS_INVALID"
+        );
         assert_eq!(hooks_file_code(&eio()), "HOOKS_FILE_UNAVAILABLE");
-        assert_eq!(hooks_file_code(&std::io::Error::from_raw_os_error(13)), "HOOKS_FILE_DENIED");
-        assert_eq!(hooks_file_code(&io(ErrorKind::IsADirectory)), "HOOKS_FILE_CONFLICT");
+        assert_eq!(
+            hooks_file_code(&std::io::Error::from_raw_os_error(13)),
+            "HOOKS_FILE_DENIED"
+        );
+        assert_eq!(
+            hooks_file_code(&io(ErrorKind::IsADirectory)),
+            "HOOKS_FILE_CONFLICT"
+        );
         // The policy, its approval and the migrate preview.
         assert_eq!(policy_code(&eio()), "POLICY_UNAVAILABLE");
-        assert_eq!(policy_code(&std::io::Error::from_raw_os_error(13)), "POLICY_DENIED");
+        assert_eq!(
+            policy_code(&std::io::Error::from_raw_os_error(13)),
+            "POLICY_DENIED"
+        );
         assert_eq!(policy_code(&io(ErrorKind::IsADirectory)), "POLICY_INVALID");
-        assert_eq!(policy_approval_code_of_text(&text), "POLICY_APPROVAL_UNAVAILABLE");
-        assert_eq!(policy_approval_code_of_text("expected value at line 1 column 1"), "POLICY_APPROVAL_CORRUPT");
+        assert_eq!(
+            policy_approval_code_of_text(&text),
+            "POLICY_APPROVAL_UNAVAILABLE"
+        );
+        assert_eq!(
+            policy_approval_code_of_text("expected value at line 1 column 1"),
+            "POLICY_APPROVAL_CORRUPT"
+        );
         assert_eq!(migration_code_of_text(&text), "MIGRATION_UNAVAILABLE");
-        assert_eq!(migration_code_of_text("could not create /tmp/x: Permission denied (os error 13)"), "MIGRATION_DENIED");
+        assert_eq!(
+            migration_code_of_text("could not create /tmp/x: Permission denied (os error 13)"),
+            "MIGRATION_DENIED"
+        );
     }
 
     /// atip.reasons.10: the kind of an error decides before its raw number, because `5` is `EIO` on a unix system and `ERROR_ACCESS_DENIED` on
@@ -410,21 +567,45 @@ mod tests {
     /// `EIO` is read only for an error whose kind names no cause, and only on a unix system.
     #[test]
     fn atip_reasons_10_the_kind_of_an_error_is_read_before_its_raw_number() {
-        assert_eq!(cause_of(ErrorKind::PermissionDenied, Some(EIO)), Cause::Denied, "Windows: 5 is ERROR_ACCESS_DENIED");
-        assert_eq!(cause_of(ErrorKind::ReadOnlyFilesystem, Some(EIO)), Cause::Denied);
+        assert_eq!(
+            cause_of(ErrorKind::PermissionDenied, Some(EIO)),
+            Cause::Denied,
+            "Windows: 5 is ERROR_ACCESS_DENIED"
+        );
+        assert_eq!(
+            cause_of(ErrorKind::ReadOnlyFilesystem, Some(EIO)),
+            Cause::Denied
+        );
         assert_eq!(cause_of(ErrorKind::NotFound, Some(EIO)), Cause::NotFound);
-        assert_eq!(cause_of(ErrorKind::IsADirectory, Some(EIO)), Cause::WrongPath);
-        assert_eq!(cause_of(ErrorKind::TimedOut, None), Cause::Unavailable, "a kind a repeat can pass needs no number");
+        assert_eq!(
+            cause_of(ErrorKind::IsADirectory, Some(EIO)),
+            Cause::WrongPath
+        );
+        assert_eq!(
+            cause_of(ErrorKind::TimedOut, None),
+            Cause::Unavailable,
+            "a kind a repeat can pass needs no number"
+        );
         assert_eq!(cause_of(ErrorKind::PermissionDenied, None), Cause::Denied);
         // An error with no kind of its own is `Other`, and its raw number is read only where `5` is `EIO`.
         #[cfg(unix)]
         assert_eq!(cause_of(ErrorKind::Other, Some(EIO)), Cause::Unavailable);
         #[cfg(unix)]
-        assert_eq!(of_io(&std::io::Error::from_raw_os_error(EIO)), Cause::Unavailable);
+        assert_eq!(
+            of_io(&std::io::Error::from_raw_os_error(EIO)),
+            Cause::Unavailable
+        );
         #[cfg(unix)]
-        assert_eq!(of_text("cannot read x: Input/output error (os error 5)"), Cause::Unavailable);
+        assert_eq!(
+            of_text("cannot read x: Input/output error (os error 5)"),
+            Cause::Unavailable
+        );
         #[cfg(not(unix))]
-        assert_eq!(cause_of(ErrorKind::Other, Some(EIO)), Cause::Other, "no raw EIO outside a unix system");
+        assert_eq!(
+            cause_of(ErrorKind::Other, Some(EIO)),
+            Cause::Other,
+            "no raw EIO outside a unix system"
+        );
         assert_eq!(cause_of(ErrorKind::Other, None), Cause::Other);
         assert_eq!(cause_of(ErrorKind::InvalidData, Some(22)), Cause::Other);
     }
@@ -432,10 +613,19 @@ mod tests {
     /// atip.reasons.11: a read the system failed before any work was done is `REPO_UNAVAILABLE` (a refusal, exit 2, retryable); any other failure has no
     /// answer here and is the caller's own `_FAILED` or `_INCOMPLETE`.
     #[test]
-    fn atip_reasons_11_only_a_read_the_system_failed_for_a_repeat_to_pass_is_unavailable_before_work() {
-        let error = unavailable_before_work(&format!("io: {}", eio())).expect("an EIO before any work is a refusal");
-        assert_eq!((error.code(), error.exit(), error.retryable()), ("REPO_UNAVAILABLE", 2, true));
-        for other in ["io: Permission denied (os error 13)", "json: expected value at line 1 column 1", "no such record"] {
+    fn atip_reasons_11_only_a_read_the_system_failed_for_a_repeat_to_pass_is_unavailable_before_work(
+    ) {
+        let error = unavailable_before_work(&format!("io: {}", eio()))
+            .expect("an EIO before any work is a refusal");
+        assert_eq!(
+            (error.code(), error.exit(), error.retryable()),
+            ("REPO_UNAVAILABLE", 2, true)
+        );
+        for other in [
+            "io: Permission denied (os error 13)",
+            "json: expected value at line 1 column 1",
+            "no such record",
+        ] {
             assert!(unavailable_before_work(other).is_none(), "{other}");
         }
     }
@@ -444,16 +634,44 @@ mod tests {
     /// have their own codes and no reason.
     #[test]
     fn atip_reasons_05_a_canon_yaml_that_cannot_be_used_is_config_invalid_with_its_reason() {
-        let invalid = config_error("canon.yaml is not valid YAML: mapping values are not allowed here");
-        assert_eq!((invalid.code(), invalid.reason_name(), invalid.exit(), invalid.retryable()), ("CONFIG_INVALID", Some("CANON_YAML"), 2, false));
-        let denied = config_error(format!("cannot read `canon.yaml`: {}", std::io::Error::from_raw_os_error(13)));
-        assert_eq!((denied.code(), denied.reason_name()), ("CONFIG_DENIED", None));
+        let invalid =
+            config_error("canon.yaml is not valid YAML: mapping values are not allowed here");
+        assert_eq!(
+            (
+                invalid.code(),
+                invalid.reason_name(),
+                invalid.exit(),
+                invalid.retryable()
+            ),
+            ("CONFIG_INVALID", Some("CANON_YAML"), 2, false)
+        );
+        let denied = config_error(format!(
+            "cannot read `canon.yaml`: {}",
+            std::io::Error::from_raw_os_error(13)
+        ));
+        assert_eq!(
+            (denied.code(), denied.reason_name()),
+            ("CONFIG_DENIED", None)
+        );
         let unavailable = config_error(format!("cannot read `canon.yaml`: {}", eio()));
-        assert_eq!((unavailable.code(), unavailable.reason_name(), unavailable.retryable()), ("CONFIG_UNAVAILABLE", None, true));
+        assert_eq!(
+            (
+                unavailable.code(),
+                unavailable.reason_name(),
+                unavailable.retryable()
+            ),
+            ("CONFIG_UNAVAILABLE", None, true)
+        );
         // A brief that cannot be read as text says why; the other causes of a read keep their codes and have no reason.
         let not_text = brief_read_error(&io(ErrorKind::InvalidData), "cannot read `brief.md`");
-        assert_eq!((not_text.code(), not_text.reason_name()), ("BRIEF_INVALID", Some("UNREADABLE")));
+        assert_eq!(
+            (not_text.code(), not_text.reason_name()),
+            ("BRIEF_INVALID", Some("UNREADABLE"))
+        );
         let denied = brief_read_error(&io(ErrorKind::PermissionDenied), "cannot read `brief.md`");
-        assert_eq!((denied.code(), denied.reason_name()), ("BRIEF_DENIED", None));
+        assert_eq!(
+            (denied.code(), denied.reason_name()),
+            ("BRIEF_DENIED", None)
+        );
     }
 }

@@ -15,14 +15,32 @@ use tempfile::TempDir;
 const FEATURE: &str = ".canon/specs/kind=feature/area=shop/cart.feature";
 
 fn git_seed(repo: &Path) {
-    for args in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "t"], &["config", "user.email", "t@example.com"], &["commit", "-q", "--allow-empty", "-m", "x"]] {
-        let out = Command::new("git").args(args).current_dir(repo).output().expect("spawn git");
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@example.com"],
+        &["commit", "-q", "--allow-empty", "-m", "x"],
+    ] {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("spawn git");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }
 
 fn run(repo: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).current_dir(repo).env_remove("CANON_ROLE").output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .current_dir(repo)
+        .env_remove("CANON_ROLE")
+        .output()
+        .expect("spawn canon binary")
 }
 
 fn stdout(o: &Output) -> String {
@@ -73,11 +91,31 @@ fn repo() -> TempDir {
     let dir = TempDir::new().unwrap();
     git_seed(dir.path());
     let repo = dir.path();
-    ok(repo, &["init", "--no-harness", "--no-agents-md", "--no-policy"]);
+    ok(
+        repo,
+        &["init", "--no-harness", "--no-agents-md", "--no-policy"],
+    );
     for id in ["s", "t"] {
-        ok(repo, &["subjects", "create", "--id", id, "--domain", "dev", "--title", id]);
+        ok(
+            repo,
+            &[
+                "subjects", "create", "--id", id, "--domain", "dev", "--title", id,
+            ],
+        );
     }
-    ok(repo, &["features", "create", "--id", "shop.cart", "--title", "Cart", "--actor", "u"]);
+    ok(
+        repo,
+        &[
+            "features",
+            "create",
+            "--id",
+            "shop.cart",
+            "--title",
+            "Cart",
+            "--actor",
+            "u",
+        ],
+    );
     for step in ["specced", "building", "verifying"] {
         ok(repo, &["subjects", "move", "s", "--to", step]);
     }
@@ -89,7 +127,19 @@ fn repo() -> TempDir {
 
 /// `change` adopted by `subject` with a complete brief, approved when `approve`.
 fn change(repo: &Path, subject: &str, change: &str, approve: bool) {
-    ok(repo, &["changes", "create", "--id", change, "--subject", subject, "--title", change]);
+    ok(
+        repo,
+        &[
+            "changes",
+            "create",
+            "--id",
+            change,
+            "--subject",
+            subject,
+            "--title",
+            change,
+        ],
+    );
     std::fs::write(brief_path(repo, change), brief("")).unwrap();
     if approve {
         approve_all(repo, &[change]);
@@ -105,23 +155,72 @@ fn approve_all(repo: &Path, changes: &[&str]) {
 
 /// A scenario of `subject` tagged `@flow:<change>.F1`, `case` happy or failure.
 fn scenario(repo: &Path, id: &str, subject: &str, flow_change: Option<&str>, case: &str) {
-    ok(repo, &["scenarios", "create", "--id", id, "--title", id, "--subject", subject, "--case", case]);
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            id,
+            "--title",
+            id,
+            "--subject",
+            subject,
+            "--case",
+            case,
+        ],
+    );
     if let Some(change) = flow_change {
         let path = repo.join(FEATURE);
         let text = std::fs::read_to_string(&path).unwrap();
-        std::fs::write(&path, text.replace(&format!("  @{id}\n"), &format!("  @flow:{change}.F1\n  @{id}\n"))).unwrap();
+        std::fs::write(
+            &path,
+            text.replace(
+                &format!("  @{id}\n"),
+                &format!("  @flow:{change}.F1\n  @{id}\n"),
+            ),
+        )
+        .unwrap();
     }
 }
 
 /// The two scenarios (a happy and a failure case) that cover change `c`'s F1
 /// for `subject`.
 fn cover(repo: &Path, first: u32, subject: &str, c: &str) {
-    scenario(repo, &format!("shop.cart.{first:02}"), subject, Some(c), "happy");
-    scenario(repo, &format!("shop.cart.{:02}", first + 1), subject, Some(c), "failure");
+    scenario(
+        repo,
+        &format!("shop.cart.{first:02}"),
+        subject,
+        Some(c),
+        "happy",
+    );
+    scenario(
+        repo,
+        &format!("shop.cart.{:02}", first + 1),
+        subject,
+        Some(c),
+        "failure",
+    );
 }
 
 fn attest_args<'a>(scenario: &'a str, extra: &[&'a str]) -> Vec<&'a str> {
-    let mut args = vec!["evidence", "add", "--project", "root", "--scenario", scenario, "--class", "test-run", "--ref", "run", "--role", "implementer", "--actor", "impl", "--promote"];
+    let mut args = vec![
+        "evidence",
+        "add",
+        "--project",
+        "root",
+        "--scenario",
+        scenario,
+        "--class",
+        "test-run",
+        "--ref",
+        "run",
+        "--role",
+        "implementer",
+        "--actor",
+        "impl",
+        "--promote",
+    ];
     args.extend(extra);
     args
 }
@@ -132,7 +231,13 @@ fn attest(repo: &Path, scenario: &str) -> Output {
 
 /// Attests while the brief waits for the human: only the waiver gets a scenario of an unapproved change its first verdict.
 fn attest_waived(repo: &Path, scenario: &str) {
-    ok(repo, &attest_args(scenario, &["--override-reason", "the human has not answered yet"]));
+    ok(
+        repo,
+        &attest_args(
+            scenario,
+            &["--override-reason", "the human has not answered yet"],
+        ),
+    );
 }
 
 fn ship(repo: &Path, subject: &str) -> Output {
@@ -140,15 +245,32 @@ fn ship(repo: &Path, subject: &str) -> Output {
 }
 
 fn reopen(repo: &Path, subject: &str) -> Output {
-    run(repo, &["subjects", "move", subject, "--to", "verifying", "--reason", "fix"])
+    run(
+        repo,
+        &[
+            "subjects",
+            "move",
+            subject,
+            "--to",
+            "verifying",
+            "--reason",
+            "fix",
+        ],
+    )
 }
 
 fn status(repo: &Path) -> Value {
-    serde_json::from_str::<Value>(&stdout(&ok(repo, &["status", "--json"]))).unwrap()["data"].clone()
+    serde_json::from_str::<Value>(&stdout(&ok(repo, &["status", "--json"]))).unwrap()["data"]
+        .clone()
 }
 
 fn subject<'a>(status: &'a Value, id: &str) -> &'a Value {
-    status["subjects"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()
+    status["subjects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == id)
+        .unwrap()
 }
 
 /// subject.lifecycle.42: two tagged changes, one approved: reopen's sibling
@@ -163,26 +285,47 @@ fn subject_lifecycle_42_every_tagged_change_must_be_approved_in_either_order() {
         change(repo, "s", "b", false);
         cover(repo, 1, "s", "a");
         cover(repo, 3, "s", "b");
-        for id in ["shop.cart.01", "shop.cart.02", "shop.cart.03", "shop.cart.04"] {
+        for id in [
+            "shop.cart.01",
+            "shop.cart.02",
+            "shop.cart.03",
+            "shop.cart.04",
+        ] {
             attest_waived(repo, id);
         }
         // Both unapproved: both named, and the hint is one call with both ids.
         let out = ship(repo, "s");
         assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
         let err = stderr(&out);
-        assert!(err.contains(".canon/changes/a/brief.md") && err.contains(".canon/changes/b/brief.md"), "{err}");
-        assert!(err.contains("`canon briefs approve a b "), "one call with both ids: {err}");
+        assert!(
+            err.contains(".canon/changes/a/brief.md") && err.contains(".canon/changes/b/brief.md"),
+            "{err}"
+        );
+        assert!(
+            err.contains("`canon briefs approve a b "),
+            "one call with both ids: {err}"
+        );
 
         approve_all(repo, &[first]);
         let out = ship(repo, "s");
         assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
         let err = stderr(&out);
-        assert!(err.contains(&format!(".canon/changes/{second}/brief.md")), "{err}");
-        assert!(!err.contains(&format!(".canon/changes/{first}/brief.md")), "the approved one is not named: {err}");
+        assert!(
+            err.contains(&format!(".canon/changes/{second}/brief.md")),
+            "{err}"
+        );
+        assert!(
+            !err.contains(&format!(".canon/changes/{first}/brief.md")),
+            "the approved one is not named: {err}"
+        );
 
         approve_all(repo, &[second]);
         let out = ship(repo, "s");
-        assert!(out.status.success(), "{first} then {second}: {}", stderr(&out));
+        assert!(
+            out.status.success(),
+            "{first} then {second}: {}",
+            stderr(&out)
+        );
         let out = reopen(repo, "s");
         assert!(out.status.success(), "{}", stderr(&out));
     }
@@ -199,13 +342,22 @@ fn subject_lifecycle_43_an_edited_tagged_change_refuses_and_removing_its_tags_do
     change(repo, "s", "b", true);
     cover(repo, 1, "s", "a");
     cover(repo, 3, "s", "b");
-    for id in ["shop.cart.01", "shop.cart.02", "shop.cart.03", "shop.cart.04"] {
+    for id in [
+        "shop.cart.01",
+        "shop.cart.02",
+        "shop.cart.03",
+        "shop.cart.04",
+    ] {
         assert!(attest(repo, id).status.success());
     }
     assert!(ship(repo, "s").status.success());
 
     let text = std::fs::read_to_string(brief_path(repo, "b")).unwrap();
-    std::fs::write(brief_path(repo, "b"), text.replace("Social sign-in.", "Social sign-in, later.")).unwrap();
+    std::fs::write(
+        brief_path(repo, "b"),
+        text.replace("Social sign-in.", "Social sign-in, later."),
+    )
+    .unwrap();
     for (case, strip) in [("edited", false), ("edited and untagged", true)] {
         if strip {
             let path = repo.join(FEATURE);
@@ -215,8 +367,14 @@ fn subject_lifecycle_43_an_edited_tagged_change_refuses_and_removing_its_tags_do
         let out = reopen(repo, "s");
         assert_eq!(out.status.code(), Some(2), "{case}: {}", stderr(&out));
         let err = stderr(&out);
-        assert!(err.contains(".canon/changes/b/brief.md") && err.contains("BRIEF_APPROVAL_STALE"), "{case}: {err}");
-        assert!(!err.contains(".canon/changes/a/brief.md"), "{case}: only the edited change is named: {err}");
+        assert!(
+            err.contains(".canon/changes/b/brief.md") && err.contains("BRIEF_APPROVAL_STALE"),
+            "{case}: {err}"
+        );
+        assert!(
+            !err.contains(".canon/changes/a/brief.md"),
+            "{case}: only the edited change is named: {err}"
+        );
     }
     approve_all(repo, &["b"]);
     assert!(reopen(repo, "s").status.success());
@@ -238,17 +396,51 @@ fn subject_lifecycle_44_an_edited_approved_brief_no_scenario_tags_refuses_ship()
     }
     let out = ship(repo, "s");
     assert!(out.status.success(), "{}", stderr(&out));
-    ok(repo, &["subjects", "move", "s", "--to", "verifying", "--reason", "fix"]);
+    ok(
+        repo,
+        &[
+            "subjects",
+            "move",
+            "s",
+            "--to",
+            "verifying",
+            "--reason",
+            "fix",
+        ],
+    );
 
     let text = std::fs::read_to_string(brief_path(repo, "c")).unwrap();
-    std::fs::write(brief_path(repo, "c"), text.replace("Social sign-in.", "Social sign-in, later.")).unwrap();
+    std::fs::write(
+        brief_path(repo, "c"),
+        text.replace("Social sign-in.", "Social sign-in, later."),
+    )
+    .unwrap();
     let out = ship(repo, "s");
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(stderr(&out).contains(".canon/changes/c/brief.md") && stderr(&out).contains("BRIEF_APPROVAL_STALE"), "{}", stderr(&out));
-    assert!(!stderr(&out).contains(".canon/changes/a/brief.md"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains(".canon/changes/c/brief.md")
+            && stderr(&out).contains("BRIEF_APPROVAL_STALE"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(
+        !stderr(&out).contains(".canon/changes/a/brief.md"),
+        "{}",
+        stderr(&out)
+    );
     let board = status(repo);
-    let entry = subject(&board, "s")["briefs"].as_array().unwrap().iter().find(|b| b["change"] == "c").unwrap().clone();
-    assert_eq!((entry["status"].as_str(), entry["reason"].as_str()), (Some("changed"), Some("approved")), "{entry}");
+    let entry = subject(&board, "s")["briefs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["change"] == "c")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (entry["status"].as_str(), entry["reason"].as_str()),
+        (Some("changed"), Some("approved")),
+        "{entry}"
+    );
 
     approve_all(repo, &["c"]);
     assert!(ship(repo, "s").status.success());
@@ -267,29 +459,96 @@ fn subject_lifecycle_45_a_chore_that_is_not_approved_now_refuses_reopen_and_ship
     }
     assert!(ship(repo, "s").status.success());
 
-    ok(repo, &["changes", "create", "--id", "bump", "--subject", "s", "--change-kind", "chore", "--title", "Bump"]);
+    ok(
+        repo,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "bump",
+            "--subject",
+            "s",
+            "--change-kind",
+            "chore",
+            "--title",
+            "Bump",
+        ],
+    );
     std::fs::write(brief_path(repo, "bump"), chore_brief()).unwrap();
     // A chore governs from the moment it is adopted: no scenario can tag it.
-    let out = run(repo, &["subjects", "move", "s", "--to", "verifying", "--reason", "fix", "--override-reason", "go on"]);
+    let out = run(
+        repo,
+        &[
+            "subjects",
+            "move",
+            "s",
+            "--to",
+            "verifying",
+            "--reason",
+            "fix",
+            "--override-reason",
+            "go on",
+        ],
+    );
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(stderr(&out).contains(".canon/changes/bump/brief.md"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains(".canon/changes/bump/brief.md"),
+        "{}",
+        stderr(&out)
+    );
     let board = status(repo);
-    let entry = &subject(&board, "s")["briefs"].as_array().unwrap().iter().find(|b| b["change"] == "bump").unwrap().clone();
-    assert_eq!((entry["status"].as_str(), entry["reason"].as_str()), (Some("unapproved"), Some("chore")), "{entry}");
+    let entry = &subject(&board, "s")["briefs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["change"] == "bump")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (entry["status"].as_str(), entry["reason"].as_str()),
+        (Some("unapproved"), Some("chore")),
+        "{entry}"
+    );
 
     approve_all(repo, &["bump"]);
     let text = std::fs::read_to_string(brief_path(repo, "bump")).unwrap();
-    std::fs::write(brief_path(repo, "bump"), text.replace("security fix", "security fix, urgent")).unwrap();
+    std::fs::write(
+        brief_path(repo, "bump"),
+        text.replace("security fix", "security fix, urgent"),
+    )
+    .unwrap();
     let out = reopen(repo, "s");
-    assert_eq!(out.status.code(), Some(2), "an edited chore refuses the reopen too: {}", stderr(&out));
-    assert!(stderr(&out).contains(".canon/changes/bump/brief.md") && stderr(&out).contains("BRIEF_APPROVAL_STALE"), "{}", stderr(&out));
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "an edited chore refuses the reopen too: {}",
+        stderr(&out)
+    );
+    assert!(
+        stderr(&out).contains(".canon/changes/bump/brief.md")
+            && stderr(&out).contains("BRIEF_APPROVAL_STALE"),
+        "{}",
+        stderr(&out)
+    );
     approve_all(repo, &["bump"]);
-    assert!(reopen(repo, "s").status.success(), "an approved chore lets the subject reopen");
+    assert!(
+        reopen(repo, "s").status.success(),
+        "an approved chore lets the subject reopen"
+    );
     let text = std::fs::read_to_string(brief_path(repo, "bump")).unwrap();
-    std::fs::write(brief_path(repo, "bump"), text.replace("security fix", "security fix, urgent!")).unwrap();
+    std::fs::write(
+        brief_path(repo, "bump"),
+        text.replace("security fix", "security fix, urgent!"),
+    )
+    .unwrap();
     let out = ship(repo, "s");
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(stderr(&out).contains(".canon/changes/bump/brief.md") && stderr(&out).contains("BRIEF_APPROVAL_STALE"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains(".canon/changes/bump/brief.md")
+            && stderr(&out).contains("BRIEF_APPROVAL_STALE"),
+        "{}",
+        stderr(&out)
+    );
 }
 
 /// subject.lifecycle.46: a never-approved untagged feature brief blocks
@@ -315,8 +574,19 @@ fn subject_lifecycle_46_a_never_approved_untagged_feature_brief_blocks_nothing()
     let board = status(repo);
     let s = subject(&board, "s");
     assert_eq!(s["pendingDrafts"], serde_json::json!(["d"]), "{s}");
-    assert!(s["briefs"].as_array().unwrap().iter().all(|b| b["change"] != "d"), "a draft is listed, never judged: {s}");
-    assert!(ship(repo, "s").status.success(), "{}", "the draft does not block ship either");
+    assert!(
+        s["briefs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|b| b["change"] != "d"),
+        "a draft is listed, never judged: {s}"
+    );
+    assert!(
+        ship(repo, "s").status.success(),
+        "{}",
+        "the draft does not block ship either"
+    );
 }
 
 /// context.status.86: status lists one brief per governing change with its
@@ -328,7 +598,21 @@ fn context_status_86_status_lists_a_brief_per_governing_change_with_state_and_re
     change(repo, "s", "tagged-one", false);
     cover(repo, 1, "s", "tagged-one");
     change(repo, "s", "approved-one", true);
-    ok(repo, &["changes", "create", "--id", "bump", "--subject", "s", "--change-kind", "chore", "--title", "Bump"]);
+    ok(
+        repo,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "bump",
+            "--subject",
+            "s",
+            "--change-kind",
+            "chore",
+            "--title",
+            "Bump",
+        ],
+    );
     std::fs::write(brief_path(repo, "bump"), chore_brief()).unwrap();
     change(repo, "s", "draft-one", false);
 
@@ -339,21 +623,50 @@ fn context_status_86_status_lists_a_brief_per_governing_change_with_state_and_re
         .as_array()
         .unwrap()
         .iter()
-        .map(|b| (b["change"].as_str().unwrap().into(), b["status"].as_str().unwrap().into(), b["reason"].as_str().unwrap().into()))
+        .map(|b| {
+            (
+                b["change"].as_str().unwrap().into(),
+                b["status"].as_str().unwrap().into(),
+                b["reason"].as_str().unwrap().into(),
+            )
+        })
         .collect();
     assert_eq!(
         rows,
         [
-            ("tagged-one".to_string(), "unapproved".to_string(), "tagged".to_string()),
-            ("approved-one".to_string(), "approved".to_string(), "approved".to_string()),
-            ("bump".to_string(), "unapproved".to_string(), "chore".to_string()),
+            (
+                "tagged-one".to_string(),
+                "unapproved".to_string(),
+                "tagged".to_string()
+            ),
+            (
+                "approved-one".to_string(),
+                "approved".to_string(),
+                "approved".to_string()
+            ),
+            (
+                "bump".to_string(),
+                "unapproved".to_string(),
+                "chore".to_string()
+            ),
         ]
     );
     for entry in s["briefs"].as_array().unwrap() {
-        assert!(entry["brief"].as_str().unwrap().ends_with("/brief.md") && entry["findings"].is_object(), "{entry}");
+        assert!(
+            entry["brief"].as_str().unwrap().ends_with("/brief.md")
+                && entry["findings"].is_object(),
+            "{entry}"
+        );
     }
     assert_eq!(s["pendingDrafts"], serde_json::json!(["draft-one"]), "{s}");
-    assert!(s["flow"].as_array().unwrap().iter().all(|step| step["change"] == "tagged-one"), "flow holds the tagged changes' steps: {s}");
+    assert!(
+        s["flow"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|step| step["change"] == "tagged-one"),
+        "flow holds the tagged changes' steps: {s}"
+    );
     let text = stdout(&ok(repo, &["status"]));
     assert!(text.contains("brief [tagged-one, tagged]"), "{text}");
     assert!(text.contains("brief [approved-one, approved]"), "{text}");
@@ -374,20 +687,41 @@ fn evidence_add_123_a_tagged_scenario_waits_only_for_its_tagged_changes() {
         assert!(attest(repo, id).status.success(), "{id}");
     }
     let text = std::fs::read_to_string(brief_path(repo, "b")).unwrap();
-    std::fs::write(brief_path(repo, "b"), text.replace("Social sign-in.", "Social sign-in, later.")).unwrap();
+    std::fs::write(
+        brief_path(repo, "b"),
+        text.replace("Social sign-in.", "Social sign-in, later."),
+    )
+    .unwrap();
 
-    assert!(attest(repo, "shop.cart.01").status.success(), "b's edit does not block a scenario tagged for a");
+    assert!(
+        attest(repo, "shop.cart.01").status.success(),
+        "b's edit does not block a scenario tagged for a"
+    );
     let out = attest(repo, "shop.cart.03");
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(stderr(&out).contains("BRIEF_APPROVAL_STALE") && stderr(&out).contains(".canon/changes/b/brief.md"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("BRIEF_APPROVAL_STALE")
+            && stderr(&out).contains(".canon/changes/b/brief.md"),
+        "{}",
+        stderr(&out)
+    );
 
     // Without its tag, the scenario answers to every approved change: b's edit still refuses it.
     let path = repo.join(FEATURE);
     let feature = std::fs::read_to_string(&path).unwrap();
-    std::fs::write(&path, feature.replace("  @flow:a.F1\n  @shop.cart.01\n", "  @shop.cart.01\n")).unwrap();
+    std::fs::write(
+        &path,
+        feature.replace("  @flow:a.F1\n  @shop.cart.01\n", "  @shop.cart.01\n"),
+    )
+    .unwrap();
     let out = attest(repo, "shop.cart.01");
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(stderr(&out).contains("BRIEF_APPROVAL_STALE") && stderr(&out).contains(".canon/changes/b/brief.md"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("BRIEF_APPROVAL_STALE")
+            && stderr(&out).contains(".canon/changes/b/brief.md"),
+        "{}",
+        stderr(&out)
+    );
 }
 
 /// evidence.add.124: an untagged scenario's evidence is refused when an
@@ -400,11 +734,20 @@ fn evidence_add_124_an_untagged_scenario_is_refused_while_an_approved_change_is_
     scenario(repo, "shop.cart.01", "s", None, "happy");
     assert!(attest(repo, "shop.cart.01").status.success());
     let text = std::fs::read_to_string(brief_path(repo, "a")).unwrap();
-    std::fs::write(brief_path(repo, "a"), text.replace("Social sign-in.", "Social sign-in, later.")).unwrap();
+    std::fs::write(
+        brief_path(repo, "a"),
+        text.replace("Social sign-in.", "Social sign-in, later."),
+    )
+    .unwrap();
 
     let out = attest(repo, "shop.cart.01");
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(stderr(&out).contains("BRIEF_APPROVAL_STALE") && stderr(&out).contains(".canon/changes/a/brief.md"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("BRIEF_APPROVAL_STALE")
+            && stderr(&out).contains(".canon/changes/a/brief.md"),
+        "{}",
+        stderr(&out)
+    );
     approve_all(repo, &["a"]);
     assert!(attest(repo, "shop.cart.01").status.success());
 }
@@ -417,14 +760,37 @@ fn evidence_add_125_an_unapproved_chore_and_a_never_approved_brief_do_not_block_
     let repo = dir.path();
     change(repo, "s", "a", true);
     scenario(repo, "shop.cart.01", "s", None, "happy");
-    ok(repo, &["changes", "create", "--id", "bump", "--subject", "s", "--change-kind", "chore", "--title", "Bump"]);
+    ok(
+        repo,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "bump",
+            "--subject",
+            "s",
+            "--change-kind",
+            "chore",
+            "--title",
+            "Bump",
+        ],
+    );
     std::fs::write(brief_path(repo, "bump"), chore_brief()).unwrap();
     change(repo, "s", "d", false);
 
     let out = attest(repo, "shop.cart.01");
     assert!(out.status.success(), "{}", stderr(&out));
-    assert!(!stdout(&out).contains("brief_override") && !stderr(&out).contains("override"), "{}{}", stdout(&out), stderr(&out));
+    assert!(
+        !stdout(&out).contains("brief_override") && !stderr(&out).contains("override"),
+        "{}{}",
+        stdout(&out),
+        stderr(&out)
+    );
     let out = ship(repo, "s");
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(stderr(&out).contains(".canon/changes/bump/brief.md"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains(".canon/changes/bump/brief.md"),
+        "{}",
+        stderr(&out)
+    );
 }

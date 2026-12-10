@@ -11,7 +11,9 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use canon_model::{
-    Actor, Change, ChangeId, ChangeStatus, Envelope, EvidenceRecord, EvidenceVerdict, Finding, FindingSeverity, ProjectId, RecordKind, RoleId, ScenarioId, Sha, Subject, SubjectId, SubjectStatus,
+    Actor, Change, ChangeId, ChangeStatus, Envelope, EvidenceRecord, EvidenceVerdict, Finding,
+    FindingSeverity, ProjectId, RecordKind, RoleId, ScenarioId, Sha, Subject, SubjectId,
+    SubjectStatus,
 };
 use canon_store::git_tier::GitTier;
 use canon_store::tier::Tier;
@@ -28,9 +30,22 @@ const REQUIRE_REVIEW: &str = "spec_coverage:\n  require_evidence: true\n  requir
 /// Makes `repo` a git work tree with one commit, which every revision-bound
 /// write needs.
 fn git_seed(repo: &Path) {
-    for args in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "t"], &["config", "user.email", "t@example.com"], &["commit", "-q", "--allow-empty", "-m", "x"]] {
-        let out = Command::new("git").args(args).current_dir(repo).output().expect("spawn git");
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@example.com"],
+        &["commit", "-q", "--allow-empty", "-m", "x"],
+    ] {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("spawn git");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }
 
@@ -44,7 +59,12 @@ fn repo() -> TempDir {
 }
 
 fn run(repo: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).current_dir(repo).env_remove("CANON_ROLE").output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .current_dir(repo)
+        .env_remove("CANON_ROLE")
+        .output()
+        .expect("spawn canon binary")
 }
 
 fn stdout(o: &Output) -> String {
@@ -69,8 +89,21 @@ fn actor(id: &str, role: &str) -> Actor {
 
 fn seed_subject(repo: &Path, status: SubjectStatus, changes: &[&str], at: DateTime<Utc>) {
     let envelope = Envelope::new(1, RecordKind::Subject, at, actor("canon", "implementer"));
-    let subject = Subject::new(envelope, SubjectId::parse("demo-subject").unwrap(), "Seeded", "s", "dev", status, RoleId::parse("implementer").unwrap())
-        .with_change_ids(changes.iter().map(|c| ChangeId::parse(*c).unwrap()).collect());
+    let subject = Subject::new(
+        envelope,
+        SubjectId::parse("demo-subject").unwrap(),
+        "Seeded",
+        "s",
+        "dev",
+        status,
+        RoleId::parse("implementer").unwrap(),
+    )
+    .with_change_ids(
+        changes
+            .iter()
+            .map(|c| ChangeId::parse(*c).unwrap())
+            .collect(),
+    );
     ledger(repo).write(&subject).unwrap();
 }
 
@@ -85,13 +118,38 @@ fn seed_scenario_in(repo: &Path, project: &str, id: &str) {
 }
 
 fn seed_change(repo: &Path, id: &str) {
-    let envelope = Envelope::new(1, RecordKind::Change, ago(600), actor("importer", "planner"));
-    ledger(repo).write(&Change::new(envelope, ChangeId::parse(id).unwrap(), "Seeded", "why", ChangeStatus::InProgress)).unwrap();
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Change,
+        ago(600),
+        actor("importer", "planner"),
+    );
+    ledger(repo)
+        .write(&Change::new(
+            envelope,
+            ChangeId::parse(id).unwrap(),
+            "Seeded",
+            "why",
+            ChangeStatus::InProgress,
+        ))
+        .unwrap();
 }
 
 fn seed_evidence(repo: &Path, scenario: &str, at: DateTime<Utc>) {
-    let envelope = Envelope::new(1, RecordKind::Evidence, at, actor("impl-agent", "implementer"));
-    let record = EvidenceRecord::new(envelope, None, Some(ScenarioId::parse(scenario).unwrap()), None, EvidenceVerdict::Faithful).with_project_id(ProjectId::parse("demo").unwrap());
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Evidence,
+        at,
+        actor("impl-agent", "implementer"),
+    );
+    let record = EvidenceRecord::new(
+        envelope,
+        None,
+        Some(ScenarioId::parse(scenario).unwrap()),
+        None,
+        EvidenceVerdict::Faithful,
+    )
+    .with_project_id(ProjectId::parse("demo").unwrap());
     ledger(repo).write(&record).unwrap();
 }
 
@@ -101,8 +159,17 @@ fn review_add(repo: &Path, scenario: &str) {
     let out = run(
         repo,
         &[
-            "reviews", "scenario", scenario, "--project", "demo", "--original-spec-ref", "specs/demo.feature", "--actor",
-            "reviewer-2", "--role", "reviewer",
+            "reviews",
+            "scenario",
+            scenario,
+            "--project",
+            "demo",
+            "--original-spec-ref",
+            "specs/demo.feature",
+            "--actor",
+            "reviewer-2",
+            "--role",
+            "reviewer",
         ],
     );
     assert!(out.status.success(), "review add: {}", stderr(&out));
@@ -115,8 +182,17 @@ fn change_review(repo: &Path, change: &str) -> Output {
     run(
         repo,
         &[
-            "reviews", "change", change, "--project", "demo", "--original-spec-ref", ".canon/changes/brief.md", "--actor",
-            "reviewer-3", "--role", "reviewer",
+            "reviews",
+            "change",
+            change,
+            "--project",
+            "demo",
+            "--original-spec-ref",
+            ".canon/changes/brief.md",
+            "--actor",
+            "reviewer-3",
+            "--role",
+            "reviewer",
         ],
     )
 }
@@ -126,10 +202,28 @@ fn seed_blocker(repo: &Path, raised: DateTime<Utc>, fixed: Option<DateTime<Utc>>
 }
 
 /// [`seed_blocker`] naming the scenarios the finding is about.
-fn seed_scoped_blocker(repo: &Path, raised: DateTime<Utc>, fixed: Option<DateTime<Utc>>, scenarios: &[&str]) {
-    let envelope = Envelope::new(1, RecordKind::Finding, raised, actor("reviewer-2", "reviewer"));
-    let finding = Finding::new(envelope, ChangeId::parse("c-demo").unwrap(), 1, 1, FindingSeverity::Blocker, "reviewer-2", "unbounded subprocess wait")
-        .with_scenario_ids(scenarios.iter().map(|id| ScenarioId::parse(*id).unwrap()));
+fn seed_scoped_blocker(
+    repo: &Path,
+    raised: DateTime<Utc>,
+    fixed: Option<DateTime<Utc>>,
+    scenarios: &[&str],
+) {
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Finding,
+        raised,
+        actor("reviewer-2", "reviewer"),
+    );
+    let finding = Finding::new(
+        envelope,
+        ChangeId::parse("c-demo").unwrap(),
+        1,
+        1,
+        FindingSeverity::Blocker,
+        "reviewer-2",
+        "unbounded subprocess wait",
+    )
+    .with_scenario_ids(scenarios.iter().map(|id| ScenarioId::parse(*id).unwrap()));
     ledger(repo).write(&finding).unwrap();
     if let Some(at) = fixed {
         let mut closed = finding.fixed_by(Sha::parse("c".repeat(40)).unwrap());
@@ -145,7 +239,11 @@ fn write_brief(repo: &Path, change: &str, text: &str) {
 }
 
 fn feature_brief(repo: &Path) {
-    write_brief(repo, "c-demo", "## Why\n\nSeeded.\n\nApproved: Journey 2026-10-12 — \"go\"\n");
+    write_brief(
+        repo,
+        "c-demo",
+        "## Why\n\nSeeded.\n\nApproved: Journey 2026-10-12 — \"go\"\n",
+    );
 }
 
 fn chore_brief(approved: DateTime<Utc>) -> String {
@@ -168,14 +266,18 @@ fn status_steps(repo: &Path) -> Vec<Value> {
     let out = run(repo, &["status"]);
     assert!(out.status.success(), "{}", stderr(&out));
     let text = stdout(&out);
-    let Some((_, block)) = text.split_once("\nnext:\n") else { return Vec::new() };
+    let Some((_, block)) = text.split_once("\nnext:\n") else {
+        return Vec::new();
+    };
     let mut steps = Vec::new();
     let mut why = None;
     for line in block.lines() {
         if let Some(reason) = line.strip_prefix("  # ") {
             why = Some(reason.to_string());
         } else if let (Some(command), Some(reason)) = (line.strip_prefix("  "), why.take()) {
-            let (actor, command) = command.strip_prefix("human: ").map_or(("agent", command), |rest| ("human", rest));
+            let (actor, command) = command
+                .strip_prefix("human: ")
+                .map_or(("agent", command), |rest| ("human", rest));
             if reason.starts_with("demo-subject") {
                 steps.push(serde_json::json!({"actor": actor, "command": command, "why": reason}));
             }
@@ -185,7 +287,10 @@ fn status_steps(repo: &Path) -> Vec<Value> {
 }
 
 fn ship(repo: &Path) -> Output {
-    run(repo, &["subjects", "move", "demo-subject", "--to", "shipped"])
+    run(
+        repo,
+        &["subjects", "move", "demo-subject", "--to", "shipped"],
+    )
 }
 
 /// #72: a blocker closed `fixed` keeps the ship refused until the suite
@@ -210,12 +315,27 @@ fn a_fixed_blocker_keeps_blocking_until_the_suite_is_evidenced_again_and_reviewe
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     let err = stderr(&out);
     assert!(err.contains("open-blocker c-demo#1.1"), "{err}");
-    assert!(err.contains("`world.demo.01`") && err.contains("`world.demo.02`"), "{err}");
-    assert!(err.contains("\n  hint: ") && err.contains("canon evidence add-all"), "{err}");
+    assert!(
+        err.contains("`world.demo.01`") && err.contains("`world.demo.02`"),
+        "{err}"
+    );
+    assert!(
+        err.contains("\n  hint: ") && err.contains("canon evidence add-all"),
+        "{err}"
+    );
     assert_eq!(subject_json(r)["status"], "verifying");
     let gate = run(r, &["gate", "check"]);
-    assert_eq!(gate.status.code(), Some(1), "gate check reports the same: {}", stdout(&gate));
-    assert!(stdout(&gate).contains("open-blocker c-demo#1.1"), "{}", stdout(&gate));
+    assert_eq!(
+        gate.status.code(),
+        Some(1),
+        "gate check reports the same: {}",
+        stdout(&gate)
+    );
+    assert!(
+        stdout(&gate).contains("open-blocker c-demo#1.1"),
+        "{}",
+        stdout(&gate)
+    );
 
     // Evidence recorded after the raise but before the close predates the
     // fix and cannot verify it.
@@ -223,13 +343,21 @@ fn a_fixed_blocker_keeps_blocking_until_the_suite_is_evidenced_again_and_reviewe
     seed_evidence(r, "world.demo.02", ago(150));
     let out = ship(r);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
-    assert!(stderr(&out).contains("`world.demo.01`") && stderr(&out).contains("`world.demo.02`"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("`world.demo.01`") && stderr(&out).contains("`world.demo.02`"),
+        "{}",
+        stderr(&out)
+    );
 
     // One scenario evidenced after the close is not enough.
     seed_evidence(r, "world.demo.01", ago(50));
     let out = ship(r);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
-    assert!(stderr(&out).contains("(`world.demo.02`)"), "only the scenario still without new evidence is named: {}", stderr(&out));
+    assert!(
+        stderr(&out).contains("(`world.demo.02`)"),
+        "only the scenario still without new evidence is named: {}",
+        stderr(&out)
+    );
 
     // The rest: the new evidence says the same as the evidence the reviews
     // saw, so the reviews stay current and the subject ships.
@@ -256,8 +384,16 @@ fn status_names_the_batch_evidence_after_a_blocker_is_closed_fixed() {
     let steps = status_steps(r);
     let first = &steps[0];
     let command = first["command"].as_str().unwrap();
-    assert!(command.starts_with("canon evidence add-all --project demo"), "{first}");
-    assert!(steps.iter().all(|s| !s["command"].as_str().unwrap().contains("--to shipped")), "never ship: {steps:?}");
+    assert!(
+        command.starts_with("canon evidence add-all --project demo"),
+        "{first}"
+    );
+    assert!(
+        steps
+            .iter()
+            .all(|s| !s["command"].as_str().unwrap().contains("--to shipped")),
+        "never ship: {steps:?}"
+    );
 }
 
 /// #77, 0.23 D5: an approved chore on a shipped subject asks for the suite
@@ -269,7 +405,12 @@ fn an_approved_chore_on_a_shipped_subject_needs_the_suite_again_then_a_change_re
     let r = dir.path();
     seed_change(r, "c-demo");
     seed_change(r, "bump-client");
-    seed_subject(r, SubjectStatus::Shipped, &["c-demo", "bump-client"], ago(250));
+    seed_subject(
+        r,
+        SubjectStatus::Shipped,
+        &["c-demo", "bump-client"],
+        ago(250),
+    );
     seed_scenario(r, "world.demo.01");
     feature_brief(r);
     write_brief(r, "bump-client", &chore_brief(ago(100)));
@@ -278,26 +419,72 @@ fn an_approved_chore_on_a_shipped_subject_needs_the_suite_again_then_a_change_re
 
     let gate = run(r, &["gate", "check"]);
     assert_eq!(gate.status.code(), Some(1), "{}", stdout(&gate));
-    assert!(stdout(&gate).contains("`bump-client`") && stdout(&gate).contains("evidence add-all"), "{}", stdout(&gate));
+    assert!(
+        stdout(&gate).contains("`bump-client`") && stdout(&gate).contains("evidence add-all"),
+        "{}",
+        stdout(&gate)
+    );
     let steps = status_steps(r);
-    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon subjects move demo-subject --to verifying --reason"), "red shipped subject: reopen first: {steps:?}");
+    assert!(
+        steps[0]["command"]
+            .as_str()
+            .unwrap()
+            .starts_with("canon subjects move demo-subject --to verifying --reason"),
+        "red shipped subject: reopen first: {steps:?}"
+    );
 
-    let out = run(r, &["subjects", "move", "demo-subject", "--to", "verifying", "--reason", "chore bump-client", "--json"]);
+    let out = run(
+        r,
+        &[
+            "subjects",
+            "move",
+            "demo-subject",
+            "--to",
+            "verifying",
+            "--reason",
+            "chore bump-client",
+            "--json",
+        ],
+    );
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let reopened: Value = serde_json::from_str(&stdout(&out)).unwrap();
     // The evidence step holds placeholders (`<unit>`, `<session>`, `<test command>`), so it is a
     // `next:` line of the human form and no `meta.next` entry.
-    let next = reopened["meta"].get("next").map_or_default(|n| n.as_array().unwrap().clone());
-    assert!(next.iter().all(|s| s["operation"] != "evidence.add" && s["operation"] != "evidence.add-all" && s["arguments"]["to"] != "shipped"), "not ship: {next:?}");
+    let next = reopened["meta"]
+        .get("next")
+        .map_or_default(|n| n.as_array().unwrap().clone());
+    assert!(
+        next.iter().all(|s| s["operation"] != "evidence.add"
+            && s["operation"] != "evidence.add-all"
+            && s["arguments"]["to"] != "shipped"),
+        "not ship: {next:?}"
+    );
     let steps = status_steps(r);
-    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon evidence add-all --project demo"), "after the reopen: {steps:?}");
-    assert!(steps.iter().all(|s| !s["command"].as_str().unwrap().contains("--to shipped")), "not ship: {steps:?}");
+    assert!(
+        steps[0]["command"]
+            .as_str()
+            .unwrap()
+            .starts_with("canon evidence add-all --project demo"),
+        "after the reopen: {steps:?}"
+    );
+    assert!(
+        steps
+            .iter()
+            .all(|s| !s["command"].as_str().unwrap().contains("--to shipped")),
+        "not ship: {steps:?}"
+    );
 
     let out = ship(r);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     let err = stderr(&out);
-    assert!(err.contains("`bump-client`") && err.contains("`world.demo.01`"), "{err}");
-    assert!(err.contains("\n  hint: ") && err.contains("evidence add-all"), "{err}");
+    assert!(
+        err.contains("`bump-client`") && err.contains("`world.demo.01`"),
+        "{err}"
+    );
+    assert!(
+        err.contains("\n  hint: ") && err.contains("evidence add-all"),
+        "{err}"
+    );
     assert_eq!(subject_json(r)["status"], "verifying");
 
     // The suite again, same verdict: the scenario review stays current, and
@@ -305,12 +492,23 @@ fn an_approved_chore_on_a_shipped_subject_needs_the_suite_again_then_a_change_re
     // this evidence, so it did not look at the chore's result).
     seed_evidence(r, "world.demo.01", ago(0));
     let out = ship(r);
-    assert_eq!(out.status.code(), Some(2), "the chore has no review yet: {}", stderr(&out));
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "the chore has no review yet: {}",
+        stderr(&out)
+    );
     let err = stderr(&out);
-    assert!(err.contains("`bump-client`") && !err.contains("unreviewed-promotion world.demo.01"), "{err}");
+    assert!(
+        err.contains("`bump-client`") && !err.contains("unreviewed-promotion world.demo.01"),
+        "{err}"
+    );
     let next = status_steps(r);
     assert!(
-        next[0]["command"].as_str().unwrap().starts_with("canon reviews change bump-client"),
+        next[0]["command"]
+            .as_str()
+            .unwrap()
+            .starts_with("canon reviews change bump-client"),
         "the change review follows: {next:?}"
     );
 
@@ -332,7 +530,12 @@ fn a_chore_reviewed_scenario_by_scenario_after_its_evidence_needs_no_change_revi
     let r = dir.path();
     seed_change(r, "c-demo");
     seed_change(r, "bump-client");
-    seed_subject(r, SubjectStatus::Verifying, &["c-demo", "bump-client"], ago(250));
+    seed_subject(
+        r,
+        SubjectStatus::Verifying,
+        &["c-demo", "bump-client"],
+        ago(250),
+    );
     seed_scenario(r, "world.demo.01");
     feature_brief(r);
     write_brief(r, "bump-client", &chore_brief(ago(100)));
@@ -340,7 +543,11 @@ fn a_chore_reviewed_scenario_by_scenario_after_its_evidence_needs_no_change_revi
     review_add(r, "world.demo.01");
 
     let out = ship(r);
-    assert!(out.status.success(), "reviewed after the chore's evidence: {}", stderr(&out));
+    assert!(
+        out.status.success(),
+        "reviewed after the chore's evidence: {}",
+        stderr(&out)
+    );
     let gate = run(r, &["gate", "check"]);
     assert_eq!(gate.status.code(), Some(0), "{}", stdout(&gate));
 }
@@ -353,7 +560,12 @@ fn a_chore_review_goes_stale_when_the_brief_changes_and_a_feature_change_is_refu
     let r = dir.path();
     seed_change(r, "c-demo");
     seed_change(r, "bump-client");
-    seed_subject(r, SubjectStatus::Verifying, &["c-demo", "bump-client"], ago(250));
+    seed_subject(
+        r,
+        SubjectStatus::Verifying,
+        &["c-demo", "bump-client"],
+        ago(250),
+    );
     seed_scenario(r, "world.demo.01");
     feature_brief(r);
     write_brief(r, "bump-client", &chore_brief(ago(100)));
@@ -365,20 +577,49 @@ fn a_chore_review_goes_stale_when_the_brief_changes_and_a_feature_change_is_refu
 
     let refused = change_review(r, "c-demo");
     assert_eq!(refused.status.code(), Some(2), "{}", stderr(&refused));
-    let reviews = |r: &Path| std::fs::read_dir(r.join(".canon/ledger/kind=review")).map_or(0, std::iter::Iterator::count);
-    let json = run(r, &["reviews", "change", "c-demo", "--project", "demo", "--original-spec-ref", ".canon/changes/brief.md", "--actor", "reviewer-3", "--role", "reviewer", "--json"]);
+    let reviews = |r: &Path| {
+        std::fs::read_dir(r.join(".canon/ledger/kind=review")).map_or(0, std::iter::Iterator::count)
+    };
+    let json = run(
+        r,
+        &[
+            "reviews",
+            "change",
+            "c-demo",
+            "--project",
+            "demo",
+            "--original-spec-ref",
+            ".canon/changes/brief.md",
+            "--actor",
+            "reviewer-3",
+            "--role",
+            "reviewer",
+            "--json",
+        ],
+    );
     assert_eq!(json.status.code(), Some(2));
-    assert!(stdout(&json).contains("REVIEW_ARGUMENT_INVALID"), "{}", stdout(&json));
+    assert!(
+        stdout(&json).contains("REVIEW_ARGUMENT_INVALID"),
+        "{}",
+        stdout(&json)
+    );
     let before = reviews(r);
 
     assert!(change_review(r, "bump-client").status.success());
     assert_eq!(reviews(r), before + 1, "a chore gets exactly one review");
-    write_brief(r, "bump-client", &format!("{}\nAlso bump the lockfile.\n", chore_brief(ago(100))));
+    write_brief(
+        r,
+        "bump-client",
+        &format!("{}\nAlso bump the lockfile.\n", chore_brief(ago(100))),
+    );
     let out = ship(r);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert!(stderr(&out).contains("`bump-client`"), "{}", stderr(&out));
 
-    assert!(change_review(r, "bump-client").status.success(), "reviewing the edited brief again");
+    assert!(
+        change_review(r, "bump-client").status.success(),
+        "reviewing the edited brief again"
+    );
     let out = ship(r);
     assert!(out.status.success(), "{}", stderr(&out));
 }
@@ -392,9 +633,18 @@ fn evidence_recorded_after_the_chore_approval_satisfies_it_and_a_feature_approva
     let r = dir.path();
     seed_change(r, "c-demo");
     seed_change(r, "bump-client");
-    seed_subject(r, SubjectStatus::Verifying, &["c-demo", "bump-client"], ago(250));
+    seed_subject(
+        r,
+        SubjectStatus::Verifying,
+        &["c-demo", "bump-client"],
+        ago(250),
+    );
     seed_scenario(r, "world.demo.01");
-    write_brief(r, "c-demo", "## Why\n\nSeeded.\n\nApproved: Journey 2026-10-12 — \"go\"\n");
+    write_brief(
+        r,
+        "c-demo",
+        "## Why\n\nSeeded.\n\nApproved: Journey 2026-10-12 — \"go\"\n",
+    );
     write_brief(r, "bump-client", &chore_brief(ago(100)));
     seed_evidence(r, "world.demo.01", ago(150));
     review_add(r, "world.demo.01");
@@ -402,7 +652,12 @@ fn evidence_recorded_after_the_chore_approval_satisfies_it_and_a_feature_approva
     // it per scenario, so the chore's own review is what covers it.
     seed_evidence(r, "world.demo.01", ago(0));
     let out = ship(r);
-    assert_eq!(out.status.code(), Some(2), "the chore still needs its review: {}", stderr(&out));
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "the chore still needs its review: {}",
+        stderr(&out)
+    );
     assert!(change_review(r, "bump-client").status.success());
     assert!(ship(r).status.success(), "stderr: {}", stderr(&ship(r)));
 
@@ -414,7 +669,10 @@ fn evidence_recorded_after_the_chore_approval_satisfies_it_and_a_feature_approva
     feature_brief(r);
     seed_evidence(r, "world.demo.01", ago(300));
     review_add(r, "world.demo.01");
-    assert!(ship(r).status.success(), "a feature approval after the evidence asks for no re-run");
+    assert!(
+        ship(r).status.success(),
+        "a feature approval after the evidence asks for no re-run"
+    );
 }
 
 /// #77: `change new` on a shipped subject names the reopen, in its output
@@ -427,29 +685,107 @@ fn change_new_on_a_shipped_subject_names_the_reopen() {
     seed_subject(r, SubjectStatus::Shipped, &[], ago(250));
     let reopen = "canon subjects move demo-subject --to verifying --reason";
 
-    let out = run(r, &["changes", "create", "--id", "bump-client", "--subject", "demo-subject", "--change-kind", "chore", "--title", "Bump the client"]);
+    let out = run(
+        r,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "bump-client",
+            "--subject",
+            "demo-subject",
+            "--change-kind",
+            "chore",
+            "--title",
+            "Bump the client",
+        ],
+    );
     assert!(out.status.success(), "stderr: {}", stderr(&out));
-    assert!(stdout(&out).contains("`demo-subject`") && stdout(&out).contains(reopen), "{}", stdout(&out));
+    assert!(
+        stdout(&out).contains("`demo-subject`") && stdout(&out).contains(reopen),
+        "{}",
+        stdout(&out)
+    );
 
-    let out = run(r, &["changes", "create", "--id", "bump-again", "--subject", "demo-subject", "--change-kind", "chore", "--title", "Bump again", "--json"]);
+    let out = run(
+        r,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "bump-again",
+            "--subject",
+            "demo-subject",
+            "--change-kind",
+            "chore",
+            "--title",
+            "Bump again",
+            "--json",
+        ],
+    );
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let value: Value = serde_json::from_str(&stdout(&out)).unwrap();
     let next = value["meta"]["next"].as_array().unwrap();
-    assert!(next.iter().all(|s| s["operation"] != "subjects.move" || s["arguments"]["id"] != "demo-subject" || s["arguments"]["to"] != "verifying"), "a step with a placeholder is no entry: {next:?}");
+    assert!(
+        next.iter().all(|s| s["operation"] != "subjects.move"
+            || s["arguments"]["id"] != "demo-subject"
+            || s["arguments"]["to"] != "verifying"),
+        "a step with a placeholder is no entry: {next:?}"
+    );
     assert_eq!(next.len(), 2, "{next:?}");
     for (step, id) in next.iter().zip(["bump-client", "bump-again"]) {
         assert_eq!(step["operation"], "briefs.check", "{step}");
         assert_eq!(step["arguments"], serde_json::json!({"id": id}), "{step}");
     }
-    assert!(next.iter().all(|s| s["x-canon"]["actor"] == "agent" && s.get("why").is_none()), "{next:?}");
+    assert!(
+        next.iter()
+            .all(|s| s["x-canon"]["actor"] == "agent" && s.get("why").is_none()),
+        "{next:?}"
+    );
     // The human form counts it among the steps after the first one.
-    let human = stdout(&run(r, &["changes", "create", "--id", "bump-third", "--subject", "demo-subject", "--change-kind", "chore", "--title", "Bump third"]));
-    assert!(human.lines().last().unwrap().starts_with("next: canon briefs check bump-client"), "{human}");
+    let human = stdout(&run(
+        r,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "bump-third",
+            "--subject",
+            "demo-subject",
+            "--change-kind",
+            "chore",
+            "--title",
+            "Bump third",
+        ],
+    ));
+    assert!(
+        human
+            .lines()
+            .last()
+            .unwrap()
+            .starts_with("next: canon briefs check bump-client"),
+        "{human}"
+    );
 
     // A subject that is not shipped gets no reopen step.
     let dir = repo();
     seed_subject(dir.path(), SubjectStatus::Building, &[], ago(250));
-    let out = run(dir.path(), &["changes", "create", "--id", "bump-client", "--subject", "demo-subject", "--change-kind", "chore", "--title", "Bump the client", "--json"]);
+    let out = run(
+        dir.path(),
+        &[
+            "changes",
+            "create",
+            "--id",
+            "bump-client",
+            "--subject",
+            "demo-subject",
+            "--change-kind",
+            "chore",
+            "--title",
+            "Bump the client",
+            "--json",
+        ],
+    );
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     assert!(!stdout(&out).contains("--to verifying"), "{}", stdout(&out));
 }
@@ -473,7 +809,8 @@ fn two_scenarios(r: &Path) {
 /// check` both clear. Until then the refusal names A only, and its hint is
 /// the per-scenario command, not the whole-suite batch.
 #[test]
-fn gate_check_97_a_fixed_blocker_naming_a_scenario_is_reverified_by_that_scenarios_evidence_alone() {
+fn gate_check_97_a_fixed_blocker_naming_a_scenario_is_reverified_by_that_scenarios_evidence_alone()
+{
     let dir = repo();
     let r = dir.path();
     two_scenarios(r);
@@ -484,14 +821,27 @@ fn gate_check_97_a_fixed_blocker_naming_a_scenario_is_reverified_by_that_scenari
     let err = stderr(&out);
     assert!(err.contains("(`world.demo.01`)"), "{err}");
     assert!(!err.contains("world.demo.02"), "B is not named: {err}");
-    assert!(err.contains("--scenario <id>") && err.contains("`world.demo.01`") && !err.contains("evidence add-all"), "the remedy is the per-scenario command: {err}");
+    assert!(
+        err.contains("--scenario <id>")
+            && err.contains("`world.demo.01`")
+            && !err.contains("evidence add-all"),
+        "the remedy is the per-scenario command: {err}"
+    );
     let gate = run(r, &["gate", "check"]);
     assert_eq!(gate.status.code(), Some(1), "{}", stdout(&gate));
-    assert!(stdout(&gate).contains("(`world.demo.01`)") && !stdout(&gate).contains("world.demo.02"), "gate check names A only: {}", stdout(&gate));
+    assert!(
+        stdout(&gate).contains("(`world.demo.01`)") && !stdout(&gate).contains("world.demo.02"),
+        "gate check names A only: {}",
+        stdout(&gate)
+    );
 
     let steps = status_steps(r);
     let command = steps[0]["command"].as_str().unwrap();
-    assert!(command.starts_with("canon evidence add --project demo --scenario world.demo.01 "), "{}", steps[0]);
+    assert!(
+        command.starts_with("canon evidence add --project demo --scenario world.demo.01 "),
+        "{}",
+        steps[0]
+    );
     assert!(!command.contains("evidence add-all"), "{command}");
 
     // Evidence for A recorded before the close does not count.
@@ -516,7 +866,11 @@ fn gate_check_97_evidence_for_another_scenario_does_not_reverify_a_scoped_findin
 
     let out = ship(r);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
-    assert!(stderr(&out).contains("(`world.demo.01`)") && !stderr(&out).contains("world.demo.02"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("(`world.demo.01`)") && !stderr(&out).contains("world.demo.02"),
+        "{}",
+        stderr(&out)
+    );
 }
 
 /// #87: a finding that names no scenario keeps the 0.22 rule: every
@@ -531,7 +885,11 @@ fn gate_check_98_a_fixed_blocker_naming_no_scenario_still_asks_every_evidenced_s
 
     let out = ship(r);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
-    assert!(stderr(&out).contains("(`world.demo.02`)") && stderr(&out).contains("evidence add-all"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("(`world.demo.02`)") && stderr(&out).contains("evidence add-all"),
+        "{}",
+        stderr(&out)
+    );
     seed_evidence(r, "world.demo.02", ago(40));
     assert!(ship(r).status.success());
 }
@@ -548,24 +906,66 @@ fn finding_close_81_inherits_the_scenarios_the_finding_names() {
     let add = run(
         r,
         &[
-            "findings", "create", "--change", "c-demo", "--round", "1", "--seq", "1", "--severity", "blocker", "--introduced-unknown", "--actor", "reviewer-2", "--summary", "double click", "--scenario", "world.demo.01",
-            "--scenario", "world.demo.01", "--promote",
+            "findings",
+            "create",
+            "--change",
+            "c-demo",
+            "--round",
+            "1",
+            "--seq",
+            "1",
+            "--severity",
+            "blocker",
+            "--introduced-unknown",
+            "--actor",
+            "reviewer-2",
+            "--summary",
+            "double click",
+            "--scenario",
+            "world.demo.01",
+            "--scenario",
+            "world.demo.01",
+            "--promote",
         ],
     );
     assert!(add.status.success(), "stderr: {}", stderr(&add));
-    let close = run(r, &["findings", "close", "c-demo_1_1", "--disposition", "fixed", "--promote"]);
+    let close = run(
+        r,
+        &[
+            "findings",
+            "close",
+            "c-demo_1_1",
+            "--disposition",
+            "fixed",
+            "--promote",
+        ],
+    );
     assert!(close.status.success(), "stderr: {}", stderr(&close));
 
     let listed = run(r, &["query", "--kind", "finding", "--json"]);
     let records: Value = serde_json::from_str(&stdout(&listed)).unwrap();
-    let fixed: Vec<&Value> = records["data"]["records"].as_array().unwrap().iter().filter(|f| f["disposition"] == "fixed").collect();
+    let fixed: Vec<&Value> = records["data"]["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["disposition"] == "fixed")
+        .collect();
     assert_eq!(fixed.len(), 1, "{records}");
-    assert_eq!(fixed[0]["scenario_ids"], serde_json::json!(["world.demo.01"]), "named once, inherited by the close: {}", fixed[0]);
+    assert_eq!(
+        fixed[0]["scenario_ids"],
+        serde_json::json!(["world.demo.01"]),
+        "named once, inherited by the close: {}",
+        fixed[0]
+    );
 
     // The close is newer than every evidence record seeded above.
     let out = ship(r);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
-    assert!(stderr(&out).contains("(`world.demo.01`)") && !stderr(&out).contains("world.demo.02"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("(`world.demo.01`)") && !stderr(&out).contains("world.demo.02"),
+        "{}",
+        stderr(&out)
+    );
     seed_evidence(r, "world.demo.01", Utc::now() + Duration::seconds(5));
     let out = ship(r);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
@@ -580,15 +980,47 @@ fn finding_add_33_refuses_a_scenario_id_the_index_does_not_know() {
     two_scenarios(r);
     let out = run(
         r,
-        &["findings", "create", "--change", "c-demo", "--round", "1", "--seq", "1", "--severity", "blocker", "--introduced-unknown", "--actor", "r", "--summary", "s", "--scenario", "world.demo.99", "--json"],
+        &[
+            "findings",
+            "create",
+            "--change",
+            "c-demo",
+            "--round",
+            "1",
+            "--seq",
+            "1",
+            "--severity",
+            "blocker",
+            "--introduced-unknown",
+            "--actor",
+            "r",
+            "--summary",
+            "s",
+            "--scenario",
+            "world.demo.99",
+            "--json",
+        ],
     );
     assert_eq!(out.status.code(), Some(2), "{}", stdout(&out));
     let body: Value = serde_json::from_str(&stdout(&out)).unwrap();
     assert_eq!(body["error"]["code"], "SCENARIO_NOT_FOUND", "{body}");
     assert_eq!(body["error"]["field"], "/scenario", "{body}");
-    assert!(body["error"]["message"].as_str().unwrap().contains("`world.demo.99`"), "{body}");
+    assert!(
+        body["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("`world.demo.99`"),
+        "{body}"
+    );
     assert!(body["error"]["hint"]["text"].is_string(), "{body}");
-    assert!(!r.join(".canon/ledger/_staging/kind=finding").exists() || std::fs::read_dir(r.join(".canon/ledger/_staging/kind=finding")).unwrap().next().is_none(), "nothing staged");
+    assert!(
+        !r.join(".canon/ledger/_staging/kind=finding").exists()
+            || std::fs::read_dir(r.join(".canon/ledger/_staging/kind=finding"))
+                .unwrap()
+                .next()
+                .is_none(),
+        "nothing staged"
+    );
 }
 
 /// #87: `--scenario` is repeatable; the record carries each id once, in
@@ -598,8 +1030,36 @@ fn finding_add_32_records_the_scenarios_it_names_once_each() {
     let dir = repo();
     let r = dir.path();
     two_scenarios(r);
-    let base = ["findings", "create", "--change", "c-demo", "--round", "1", "--actor", "r", "--summary", "s", "--severity", "should-fix", "--introduced-unknown", "--promote"];
-    let named = [&base[..], &["--seq", "1", "--scenario", "world.demo.02", "--scenario", "world.demo.01", "--scenario", "world.demo.02"]].concat();
+    let base = [
+        "findings",
+        "create",
+        "--change",
+        "c-demo",
+        "--round",
+        "1",
+        "--actor",
+        "r",
+        "--summary",
+        "s",
+        "--severity",
+        "should-fix",
+        "--introduced-unknown",
+        "--promote",
+    ];
+    let named = [
+        &base[..],
+        &[
+            "--seq",
+            "1",
+            "--scenario",
+            "world.demo.02",
+            "--scenario",
+            "world.demo.01",
+            "--scenario",
+            "world.demo.02",
+        ],
+    ]
+    .concat();
     let plain = [&base[..], &["--seq", "2"]].concat();
     for args in [named, plain] {
         let out = run(r, &args);
@@ -607,9 +1067,24 @@ fn finding_add_32_records_the_scenarios_it_names_once_each() {
     }
     let listed = run(r, &["query", "--kind", "finding", "--json"]);
     let records: Value = serde_json::from_str(&stdout(&listed)).unwrap();
-    let by_seq = |seq: u64| records["data"]["records"].as_array().unwrap().iter().find(|f| f["seq"] == seq).unwrap().clone();
-    assert_eq!(by_seq(1)["scenario_ids"], serde_json::json!(["world.demo.02", "world.demo.01"]), "{records}");
-    assert!(by_seq(2).get("scenario_ids").is_none(), "a finding naming none carries no field: {records}");
+    let by_seq = |seq: u64| {
+        records["data"]["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["seq"] == seq)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        by_seq(1)["scenario_ids"],
+        serde_json::json!(["world.demo.02", "world.demo.01"]),
+        "{records}"
+    );
+    assert!(
+        by_seq(2).get("scenario_ids").is_none(),
+        "a finding naming none carries no field: {records}"
+    );
 }
 
 /// #87: a finding naming scenarios in two spec roots gets one runnable
@@ -623,36 +1098,81 @@ fn gate_check_99_a_scoped_refusal_names_a_command_for_each_spec_root() {
     seed_scenario_in(r, "other", "world.other.01");
     seed_scenario_in(r, "other", "world.other.02");
     let seed_other = |scenario: &str, at: DateTime<Utc>| {
-        let envelope = Envelope::new(1, RecordKind::Evidence, at, actor("impl-agent", "implementer"));
-        let record = EvidenceRecord::new(envelope, None, Some(ScenarioId::parse(scenario).unwrap()), None, EvidenceVerdict::Faithful).with_project_id(ProjectId::parse("other").unwrap());
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            at,
+            actor("impl-agent", "implementer"),
+        );
+        let record = EvidenceRecord::new(
+            envelope,
+            None,
+            Some(ScenarioId::parse(scenario).unwrap()),
+            None,
+            EvidenceVerdict::Faithful,
+        )
+        .with_project_id(ProjectId::parse("other").unwrap());
         ledger(r).write(&record).unwrap();
     };
     for scenario in ["world.other.01", "world.other.02"] {
         seed_other(scenario, ago(300));
         let out = run(
             r,
-            &["reviews", "scenario", scenario, "--project", "other", "--original-spec-ref", "specs/other.feature", "--actor", "reviewer-2", "--role", "reviewer"],
+            &[
+                "reviews",
+                "scenario",
+                scenario,
+                "--project",
+                "other",
+                "--original-spec-ref",
+                "specs/other.feature",
+                "--actor",
+                "reviewer-2",
+                "--role",
+                "reviewer",
+            ],
         );
         assert!(out.status.success(), "review add: {}", stderr(&out));
     }
-    seed_scoped_blocker(r, ago(200), Some(ago(100)), &["world.demo.01", "world.other.01", "world.other.02"]);
+    seed_scoped_blocker(
+        r,
+        ago(200),
+        Some(ago(100)),
+        &["world.demo.01", "world.other.01", "world.other.02"],
+    );
 
     let out = ship(r);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     let err = stderr(&out);
-    assert!(err.contains("`canon evidence add --project demo --scenario <id> --report") && err.contains("`world.demo.01`"), "{err}");
-    assert!(err.contains("`canon evidence add --project other --scenario <id> --report") && err.contains("`world.other.01`, `world.other.02`"), "{err}");
-    assert!(!err.contains("world.demo.02") && !err.contains("evidence add-all"), "{err}");
+    assert!(
+        err.contains("`canon evidence add --project demo --scenario <id> --report")
+            && err.contains("`world.demo.01`"),
+        "{err}"
+    );
+    assert!(
+        err.contains("`canon evidence add --project other --scenario <id> --report")
+            && err.contains("`world.other.01`, `world.other.02`"),
+        "{err}"
+    );
+    assert!(
+        !err.contains("world.demo.02") && !err.contains("evidence add-all"),
+        "{err}"
+    );
 
     // Each root's command clears its own scenarios and no other's.
     seed_evidence(r, "world.demo.01", ago(50));
     let out = ship(r);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
-    assert!(!stderr(&out).contains("world.demo.01") && stderr(&out).contains("--project other --scenario <id>") && stderr(&out).contains("`world.other.01`"), "{}", stderr(&out));
+    assert!(
+        !stderr(&out).contains("world.demo.01")
+            && stderr(&out).contains("--project other --scenario <id>")
+            && stderr(&out).contains("`world.other.01`"),
+        "{}",
+        stderr(&out)
+    );
     seed_other("world.other.01", ago(40));
     assert_eq!(ship(r).status.code(), Some(2));
     seed_other("world.other.02", ago(30));
     let out = ship(r);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
 }
-

@@ -7,8 +7,16 @@ use canon_cli::git_rev::{code_exclude, code_tree, resolve_rev};
 use tempfile::TempDir;
 
 fn git(repo: &Path, args: &[&str]) -> String {
-    let out = Command::new("git").current_dir(repo).args(args).output().unwrap();
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = Command::new("git")
+        .current_dir(repo)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
@@ -36,7 +44,11 @@ fn seeded() -> TempDir {
     let p = dir.path();
     write(p, "src/main.rs", "fn main() {}\n");
     write(p, ".gitignore", "target/\n");
-    write(p, ".canon/specs/kind=feature/area=a/x.feature", "Feature: x\n");
+    write(
+        p,
+        ".canon/specs/kind=feature/area=a/x.feature",
+        "Feature: x\n",
+    );
     write(p, "docs/guide.txt", "guide\n");
     write(p, "README.md", "readme\n");
     commit_all(p, "one");
@@ -61,7 +73,10 @@ fn rev_forms_resolve_to_the_full_sha() {
     assert_eq!(resolve_rev(p, "main").unwrap(), head);
     assert_eq!(resolve_rev(p, "HEAD~1").unwrap(), first);
     assert_eq!(head.len(), 40);
-    assert_eq!(resolve_rev(p, "no-such-rev").unwrap_err().code(), "COMMIT_REQUIRED");
+    assert_eq!(
+        resolve_rev(p, "no-such-rev").unwrap_err().code(),
+        "COMMIT_REQUIRED"
+    );
 }
 
 #[test]
@@ -101,7 +116,11 @@ fn only_non_code_edits_leave_the_tree_alone() {
     let dir = seeded();
     let p = dir.path();
     let base = tree(p);
-    write(p, ".canon/specs/kind=feature/area=a/x.feature", "Feature: x changed\n");
+    write(
+        p,
+        ".canon/specs/kind=feature/area=a/x.feature",
+        "Feature: x changed\n",
+    );
     write(p, ".canon/ledger/record.json", "{}\n");
     write(p, "docs/deep/more.txt", "more\n");
     write(p, "NOTES.md", "notes\n");
@@ -140,7 +159,10 @@ fn exclude_defaults_and_malformed_config() {
     let dir = init();
     assert_eq!(code_exclude(dir.path()).unwrap(), ["docs/**", "*.md"]);
     write(dir.path(), "canon.yaml", "code:\n  exclude: 5\n");
-    assert_eq!(code_exclude(dir.path()).unwrap_err().code(), "CONFIG_INVALID");
+    assert_eq!(
+        code_exclude(dir.path()).unwrap_err().code(),
+        "CONFIG_INVALID"
+    );
 }
 
 #[test]
@@ -154,14 +176,26 @@ fn a_repo_without_commits_still_has_a_code_tree() {
     let one = code_tree(p, None).unwrap();
     assert!(one.dirty);
     assert_ne!(one.tree, empty.tree);
-    assert_eq!(code_tree(p, Some("HEAD")).unwrap_err().code(), "COMMIT_REQUIRED");
-    assert_eq!(resolve_rev(p, "HEAD").unwrap_err().code(), "COMMIT_REQUIRED");
+    assert_eq!(
+        code_tree(p, Some("HEAD")).unwrap_err().code(),
+        "COMMIT_REQUIRED"
+    );
+    assert_eq!(
+        resolve_rev(p, "HEAD").unwrap_err().code(),
+        "COMMIT_REQUIRED"
+    );
 }
 
 #[test]
 fn outside_a_git_work_tree_is_no_commit() {
     let dir = TempDir::new().unwrap();
-    assert_eq!(resolve_rev(dir.path(), "HEAD").unwrap_err().code(), "COMMIT_REQUIRED");
+    assert_eq!(
+        resolve_rev(dir.path(), "HEAD").unwrap_err().code(),
+        "COMMIT_REQUIRED"
+    );
     let err = code_tree(dir.path(), None).unwrap_err();
-    assert_eq!((err.code(), canon_cli::cli_error::CliErrorExt::exit(&err)), ("COMMIT_REQUIRED", 2));
+    assert_eq!(
+        (err.code(), canon_cli::cli_error::CliErrorExt::exit(&err)),
+        ("COMMIT_REQUIRED", 2)
+    );
 }

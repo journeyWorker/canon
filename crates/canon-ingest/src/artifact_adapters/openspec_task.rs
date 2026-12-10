@@ -58,11 +58,11 @@ use canon_model::ids::ChangeId;
 use chrono::{DateTime, TimeZone, Utc};
 
 use crate::artifact_adapter::{
-    ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey, ArtifactParseOutcome, ArtifactSourceConfig, ArtifactSourceHandle,
-    resolve_path_source,
+    resolve_path_source, ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey,
+    ArtifactParseOutcome, ArtifactSourceConfig, ArtifactSourceHandle,
 };
 use crate::scanner::scan_dir;
-use crate::task_rows::{self, Annotation, TaskRow, parse_line};
+use crate::task_rows::{self, parse_line, Annotation, TaskRow};
 
 /// The `ArtifactAdapter` for `openspec/changes/*/tasks.md` checkbox
 /// state (S4 design D4).
@@ -112,8 +112,14 @@ fn discover_task_files(root: &Path) -> Vec<PathBuf> {
         return vec![root.to_path_buf()];
     }
     let changes_dir = root.join("openspec").join("changes");
-    let scan_root: &Path = if changes_dir.is_dir() { &changes_dir } else { root };
-    scan_dir(scan_root, |p| p.file_name().and_then(|n| n.to_str()) == Some("tasks.md"))
+    let scan_root: &Path = if changes_dir.is_dir() {
+        &changes_dir
+    } else {
+        root
+    };
+    scan_dir(scan_root, |p| {
+        p.file_name().and_then(|n| n.to_str()) == Some("tasks.md")
+    })
 }
 
 /// Parse one `tasks.md` file's checkbox rows into `outcome`. The whole
@@ -163,8 +169,14 @@ fn file_modified_at(path: &Path) -> DateTime<Utc> {
     let ms = fs::metadata(path)
         .and_then(|meta| meta.modified())
         .ok()
-        .and_then(|time| time.duration_since(std::time::SystemTime::UNIX_EPOCH).ok()).map_or_else(|| Utc::now().timestamp_millis(), |duration| i64::try_from(duration.as_millis()).expect("epoch millis fit in i64"));
-    Utc.timestamp_millis_opt(ms).single().unwrap_or_else(Utc::now)
+        .and_then(|time| time.duration_since(std::time::SystemTime::UNIX_EPOCH).ok())
+        .map_or_else(
+            || Utc::now().timestamp_millis(),
+            |duration| i64::try_from(duration.as_millis()).expect("epoch millis fit in i64"),
+        );
+    Utc.timestamp_millis_opt(ms)
+        .single()
+        .unwrap_or_else(Utc::now)
 }
 
 // ── checkbox-row grammar: see `crate::task_rows` (design D5/s35 D2) ──
@@ -189,7 +201,11 @@ fn to_event(change_id: &ChangeId, at: DateTime<Utc>, row: &TaskRow, raw_line: &s
     // Deferred/dropped rows never carry flip evidence, even if the
     // parser found something after the annotation (design D4: a
     // scheduling fact, not a verdict input).
-    let evidence = if state_label == "done" { row.evidence.as_deref() } else { None };
+    let evidence = if state_label == "done" {
+        row.evidence.as_deref()
+    } else {
+        None
+    };
     let kind = match evidence {
         Some(ev) => classify_evidence(ev),
         None => ArtifactEventKind::NonVerdict,
@@ -228,7 +244,9 @@ fn classify_evidence(evidence: &str) -> ArtifactEventKind {
     let has_pr = contains_pr_reference(&lower);
     let has_ci = contains_ci_reference(&lower);
     let reverted = lower.contains("revert");
-    let failed = ["fail", "broken", "errored"].into_iter().any(|k| lower.contains(k));
+    let failed = ["fail", "broken", "errored"]
+        .into_iter()
+        .any(|k| lower.contains(k));
 
     // CI-failure/revert guardrail check FIRST, before the generic
     // "PR present -> success" branch below (P2 fix, `ReviewS4Full`):
@@ -251,13 +269,20 @@ fn classify_evidence(evidence: &str) -> ArtifactEventKind {
 }
 
 fn contains_pr_reference(lower: &str) -> bool {
-    lower.contains("/pull/") || lower.contains("/merge_requests/") || lower.contains("/pr/") || contains_pr_hash_marker(lower)
+    lower.contains("/pull/")
+        || lower.contains("/merge_requests/")
+        || lower.contains("/pr/")
+        || contains_pr_hash_marker(lower)
 }
 
 fn contains_pr_hash_marker(lower: &str) -> bool {
     for marker in ["pr #", "pr#"] {
         if let Some(idx) = lower.find(marker) {
-            if lower[idx + marker.len()..].bytes().next().is_some_and(|b| b.is_ascii_digit()) {
+            if lower[idx + marker.len()..]
+                .bytes()
+                .next()
+                .is_some_and(|b| b.is_ascii_digit())
+            {
                 return true;
             }
         }
@@ -266,7 +291,10 @@ fn contains_pr_hash_marker(lower: &str) -> bool {
 }
 
 fn contains_ci_reference(lower: &str) -> bool {
-    lower.contains("/actions/runs/") || lower.contains("/-/jobs/") || lower.contains("/-/pipelines/") || lower.contains("/checks/")
+    lower.contains("/actions/runs/")
+        || lower.contains("/-/jobs/")
+        || lower.contains("/-/pipelines/")
+        || lower.contains("/checks/")
 }
 
 #[cfg(test)]
@@ -293,15 +321,25 @@ mod tests {
         assert!(row.checked);
         assert_eq!(row.annotation, None);
         assert_eq!(row.title, "Implement the checkbox parser");
-        assert_eq!(row.evidence.as_deref(), Some("https://example.com/org/repo/pull/482 merged"));
+        assert_eq!(
+            row.evidence.as_deref(),
+            Some("https://example.com/org/repo/pull/482 merged")
+        );
     }
 
     #[test]
     fn parse_line_reads_a_deferred_row() {
-        let row = parse_line("- [ ] 1.3 **DEFERRED to §2.1** Backfill the legacy schema shim (blocked)").unwrap();
+        let row =
+            parse_line("- [ ] 1.3 **DEFERRED to §2.1** Backfill the legacy schema shim (blocked)")
+                .unwrap();
         assert_eq!(row.id, "1.3");
         assert!(!row.checked);
-        assert_eq!(row.annotation, Some(Annotation::Deferred { to: "2.1".to_string() }));
+        assert_eq!(
+            row.annotation,
+            Some(Annotation::Deferred {
+                to: "2.1".to_string()
+            })
+        );
         assert_eq!(row.title, "Backfill the legacy schema shim (blocked)");
         assert_eq!(row.evidence, None);
     }
@@ -331,13 +369,24 @@ mod tests {
 
     #[test]
     fn merge_evidenced_flip_classifies_as_pr_merge_no_revert() {
-        assert_eq!(classify_evidence("https://github.com/example-org/canon/pull/482 merged"), ArtifactEventKind::PrMergeNoRevert);
-        assert_eq!(classify_evidence("PR #482 merged cleanly"), ArtifactEventKind::PrMergeNoRevert);
+        assert_eq!(
+            classify_evidence("https://github.com/example-org/canon/pull/482 merged"),
+            ArtifactEventKind::PrMergeNoRevert
+        );
+        assert_eq!(
+            classify_evidence("PR #482 merged cleanly"),
+            ArtifactEventKind::PrMergeNoRevert
+        );
     }
 
     #[test]
     fn pr_revert_evidence_classifies_as_ci_fail_or_pr_revert() {
-        assert_eq!(classify_evidence("https://github.com/example-org/canon/pull/482 reverted after regression"), ArtifactEventKind::CiFailOrPrRevert);
+        assert_eq!(
+            classify_evidence(
+                "https://github.com/example-org/canon/pull/482 reverted after regression"
+            ),
+            ArtifactEventKind::CiFailOrPrRevert
+        );
     }
 
     #[test]
@@ -346,7 +395,10 @@ mod tests {
         // CI-failure note (no "revert" word at all) must win the
         // guardrail row over the generic "PR present -> success"
         // branch — CI-failure/revert is checked BEFORE `has_pr` alone.
-        assert_eq!(classify_evidence("\u{2705} PR #482; CI failed: https://example.com/ci/build/771"), ArtifactEventKind::CiFailOrPrRevert);
+        assert_eq!(
+            classify_evidence("\u{2705} PR #482; CI failed: https://example.com/ci/build/771"),
+            ArtifactEventKind::CiFailOrPrRevert
+        );
     }
 
     #[test]
@@ -362,20 +414,31 @@ mod tests {
         // The 7-row table has no "CI pass" row — a CI link alone,
         // without failure/revert language, is not itself table-mapped
         // evidence.
-        assert_eq!(classify_evidence("https://github.com/example-org/canon/actions/runs/1 (all green)"), ArtifactEventKind::NonVerdict);
+        assert_eq!(
+            classify_evidence("https://github.com/example-org/canon/actions/runs/1 (all green)"),
+            ArtifactEventKind::NonVerdict
+        );
     }
 
     #[test]
     fn prose_only_evidence_yields_non_verdict() {
-        assert_eq!(classify_evidence("verified manually against the fixture corpus, all green"), ArtifactEventKind::NonVerdict);
+        assert_eq!(
+            classify_evidence("verified manually against the fixture corpus, all green"),
+            ArtifactEventKind::NonVerdict
+        );
     }
 
     // ── full adapter round trip over the frozen fixture ──
 
     fn parse_fixture() -> ArtifactParseOutcome {
         let adapter = OpenspecTaskAdapter;
-        let config = ArtifactSourceConfig { openspec_root: Some(fixture_repo_root()), ..Default::default() };
-        let source = adapter.resolve_source(&config).expect("openspec_root configured");
+        let config = ArtifactSourceConfig {
+            openspec_root: Some(fixture_repo_root()),
+            ..Default::default()
+        };
+        let source = adapter
+            .resolve_source(&config)
+            .expect("openspec_root configured");
         adapter.parse(&source)
     }
 
@@ -387,7 +450,9 @@ mod tests {
     #[test]
     fn resolve_source_is_none_when_unconfigured() {
         let adapter = OpenspecTaskAdapter;
-        assert!(adapter.resolve_source(&ArtifactSourceConfig::default()).is_none());
+        assert!(adapter
+            .resolve_source(&ArtifactSourceConfig::default())
+            .is_none());
     }
 
     #[test]
@@ -411,30 +476,53 @@ mod tests {
         let outcome = parse_fixture();
         let change_id = ChangeId::parse("frozen-fixture-change").unwrap();
         let task_id = TaskId::parse("frozen-fixture-change#1.1").unwrap();
-        let event = outcome.events.iter().find(|e| e.join_key == ArtifactJoinKey::Task(task_id.clone())).expect("task 1.1 event present");
+        let event = outcome
+            .events
+            .iter()
+            .find(|e| e.join_key == ArtifactJoinKey::Task(task_id.clone()))
+            .expect("task 1.1 event present");
 
         assert_eq!(event.adapter_id, "openspec-task");
         assert_eq!(event.kind, ArtifactEventKind::PrMergeNoRevert);
         assert_eq!(event.area.as_deref(), Some(change_id.as_str()));
 
-        let row = derive_verdict(event.kind, event.authoring_role.as_ref()).expect("PR-merge evidence feeds a verdict");
+        let row = derive_verdict(event.kind, event.authoring_role.as_ref())
+            .expect("PR-merge evidence feeds a verdict");
         assert_eq!(row.role.as_str(), "dev");
         assert_eq!(row.polarity, crate::verdict::Polarity::Success);
         assert_eq!(row.becomes, crate::verdict::Becomes::StrategyCandidate);
 
-        let verdict = attach_regime_key(row, event.join_key.clone(), "canon", event.area.as_deref().unwrap_or("unknown"), "abcdef", event.trust_level.clone()).unwrap();
-        assert!(verdict.regime_key.as_str().starts_with("dev/canon/frozen-fixture-change/"));
+        let verdict = attach_regime_key(
+            row,
+            event.join_key.clone(),
+            "canon",
+            event.area.as_deref().unwrap_or("unknown"),
+            "abcdef",
+            event.trust_level.clone(),
+        )
+        .unwrap();
+        assert!(verdict
+            .regime_key
+            .as_str()
+            .starts_with("dev/canon/frozen-fixture-change/"));
     }
 
     #[test]
     fn prose_only_flip_normalizes_to_an_event_with_no_verdict() {
         let outcome = parse_fixture();
         let task_id = TaskId::parse("frozen-fixture-change#1.2").unwrap();
-        let event = outcome.events.iter().find(|e| e.join_key == ArtifactJoinKey::Task(task_id.clone())).expect("task 1.2 event present");
+        let event = outcome
+            .events
+            .iter()
+            .find(|e| e.join_key == ArtifactJoinKey::Task(task_id.clone()))
+            .expect("task 1.2 event present");
 
         assert_eq!(event.kind, ArtifactEventKind::NonVerdict);
         assert!(derive_verdict(event.kind, event.authoring_role.as_ref()).is_none());
-        assert_eq!(event.detail["evidence"], serde_json::json!("verified manually against the fixture corpus, all green"));
+        assert_eq!(
+            event.detail["evidence"],
+            serde_json::json!("verified manually against the fixture corpus, all green")
+        );
     }
 
     #[test]
@@ -442,14 +530,22 @@ mod tests {
         let outcome = parse_fixture();
 
         let deferred_id = TaskId::parse("frozen-fixture-change#1.3").unwrap();
-        let deferred = outcome.events.iter().find(|e| e.join_key == ArtifactJoinKey::Task(deferred_id.clone())).expect("task 1.3 (deferred) event present");
+        let deferred = outcome
+            .events
+            .iter()
+            .find(|e| e.join_key == ArtifactJoinKey::Task(deferred_id.clone()))
+            .expect("task 1.3 (deferred) event present");
         assert_eq!(deferred.kind, ArtifactEventKind::NonVerdict);
         assert!(derive_verdict(deferred.kind, deferred.authoring_role.as_ref()).is_none());
         assert_eq!(deferred.detail["state"], serde_json::json!("deferred"));
         assert_eq!(deferred.detail["deferred_to"], serde_json::json!("2.1"));
 
         let dropped_id = TaskId::parse("frozen-fixture-change#1.4").unwrap();
-        let dropped = outcome.events.iter().find(|e| e.join_key == ArtifactJoinKey::Task(dropped_id.clone())).expect("task 1.4 (dropped) event present");
+        let dropped = outcome
+            .events
+            .iter()
+            .find(|e| e.join_key == ArtifactJoinKey::Task(dropped_id.clone()))
+            .expect("task 1.4 (dropped) event present");
         assert_eq!(dropped.kind, ArtifactEventKind::NonVerdict);
         assert!(derive_verdict(dropped.kind, dropped.authoring_role.as_ref()).is_none());
         assert_eq!(dropped.detail["state"], serde_json::json!("dropped"));
@@ -459,20 +555,29 @@ mod tests {
     fn untouched_open_row_produces_no_event() {
         let outcome = parse_fixture();
         let untouched_id = TaskId::parse("frozen-fixture-change#1.5").unwrap();
-        assert!(!outcome.events.iter().any(|e| e.join_key == ArtifactJoinKey::Task(untouched_id.clone())));
+        assert!(!outcome
+            .events
+            .iter()
+            .any(|e| e.join_key == ArtifactJoinKey::Task(untouched_id.clone())));
     }
 
     #[test]
     fn re_ingesting_the_unchanged_fixture_is_idempotent() {
         let first = parse_fixture();
         let second = parse_fixture();
-        assert_eq!(first, second, "re-parsing an unchanged tasks.md fixture must yield identical events");
+        assert_eq!(
+            first, second,
+            "re-parsing an unchanged tasks.md fixture must yield identical events"
+        );
     }
 
     #[test]
     fn pointing_directly_at_a_single_tasks_md_file_also_works() {
         let adapter = OpenspecTaskAdapter;
-        let config = ArtifactSourceConfig { openspec_root: Some(fixture_tasks_file()), ..Default::default() };
+        let config = ArtifactSourceConfig {
+            openspec_root: Some(fixture_tasks_file()),
+            ..Default::default()
+        };
         let source = adapter.resolve_source(&config).unwrap();
         let outcome = adapter.parse(&source);
         assert_eq!(outcome.events.len(), 4);
@@ -484,10 +589,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let change_dir = dir.path().join("openspec/changes/some-change");
         fs::create_dir_all(&change_dir).unwrap();
-        fs::write(change_dir.join("tasks.md"), "- [x] not-a-number Broken id token — ✅ https://example.com/o/r/pull/1 merged\n").unwrap();
+        fs::write(
+            change_dir.join("tasks.md"),
+            "- [x] not-a-number Broken id token — ✅ https://example.com/o/r/pull/1 merged\n",
+        )
+        .unwrap();
 
         let adapter = OpenspecTaskAdapter;
-        let config = ArtifactSourceConfig { openspec_root: Some(dir.path().to_path_buf()), ..Default::default() };
+        let config = ArtifactSourceConfig {
+            openspec_root: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        };
         let source = adapter.resolve_source(&config).unwrap();
         let outcome = adapter.parse(&source);
         assert_eq!(outcome.events.len(), 0);
@@ -500,10 +612,17 @@ mod tests {
         // Underscore is not a valid kebab-case `ChangeId` segment.
         let change_dir = dir.path().join("openspec/changes/not_a_valid_slug");
         fs::create_dir_all(&change_dir).unwrap();
-        fs::write(change_dir.join("tasks.md"), "- [x] 1.1 Anything — ✅ https://example.com/o/r/pull/1 merged\n").unwrap();
+        fs::write(
+            change_dir.join("tasks.md"),
+            "- [x] 1.1 Anything — ✅ https://example.com/o/r/pull/1 merged\n",
+        )
+        .unwrap();
 
         let adapter = OpenspecTaskAdapter;
-        let config = ArtifactSourceConfig { openspec_root: Some(dir.path().to_path_buf()), ..Default::default() };
+        let config = ArtifactSourceConfig {
+            openspec_root: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        };
         let source = adapter.resolve_source(&config).unwrap();
         let outcome = adapter.parse(&source);
         assert_eq!(outcome.events.len(), 0);
@@ -516,6 +635,8 @@ mod tests {
         // -> ArtifactParseOutcome::empty()" contract without depending
         // on the shared registry file's current entry set.
         let adapter: &dyn ArtifactAdapter = &OpenspecTaskAdapter;
-        assert!(adapter.resolve_source(&ArtifactSourceConfig::default()).is_none());
+        assert!(adapter
+            .resolve_source(&ArtifactSourceConfig::default())
+            .is_none());
     }
 }

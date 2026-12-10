@@ -112,8 +112,10 @@ pub fn binding_summary(ctx: &GateContext) -> Option<BindingSummary> {
         return None;
     }
 
-    let subject_status: BTreeMap<&str, SubjectStatus> =
-        latest_subjects(ctx).into_iter().map(|s| (s.subject_id.as_str(), s.status)).collect();
+    let subject_status: BTreeMap<&str, SubjectStatus> = latest_subjects(ctx)
+        .into_iter()
+        .map(|s| (s.subject_id.as_str(), s.status))
+        .collect();
 
     let mut latest_evidence: BTreeMap<(ProjectId, ScenarioId), &EvidenceRecord> = BTreeMap::new();
     for record in &ctx.evidence {
@@ -409,7 +411,11 @@ mod tests {
             "{}",
             violations[0].detail
         );
-        assert!(violations[0].detail.contains("--artifact <path>"), "an artifact satisfies `artifact`: {}", violations[0].detail);
+        assert!(
+            violations[0].detail.contains("--artifact <path>"),
+            "an artifact satisfies `artifact`: {}",
+            violations[0].detail
+        );
     }
 
     /// The latest record decides: binding an older attestation does not
@@ -478,7 +484,13 @@ mod tests {
             "an artifact never reaches `report`, so the hint must not offer it: {}",
             summary.gaps[0].detail()
         );
-        assert!(summary.gaps[0].detail().contains("--report <junit|cucumber>:<path>"), "{}", summary.gaps[0].detail());
+        assert!(
+            summary.gaps[0]
+                .detail()
+                .contains("--report <junit|cucumber>:<path>"),
+            "{}",
+            summary.gaps[0].detail()
+        );
     }
 
     /// `scope` holds only scenarios whose subject is in a listed status.

@@ -29,7 +29,11 @@ pub struct ViolationEntry<'a> {
 
 impl<'a> ViolationEntry<'a> {
     pub fn of(violation: &'a canon_fmt::Violation) -> Self {
-        Self { class: violation.class.as_str(), path: violation.path.display().to_string(), message: &violation.detail }
+        Self {
+            class: violation.class.as_str(),
+            path: violation.path.display().to_string(),
+            message: &violation.detail,
+        }
     }
 }
 
@@ -47,7 +51,12 @@ pub struct FormatReport<'a> {
 
 /// The `--json` data for a [`FmtReport`]; `unverifiable` when nothing was examined.
 pub fn format_json(report: &FmtReport, unverifiable: bool) -> FormatReport<'_> {
-    FormatReport { clean: report.is_clean() && !unverifiable, files_checked: report.files_checked, violations: report.violations.iter().map(ViolationEntry::of).collect(), unverifiable }
+    FormatReport {
+        clean: report.is_clean() && !unverifiable,
+        files_checked: report.files_checked,
+        violations: report.violations.iter().map(ViolationEntry::of).collect(),
+        unverifiable,
+    }
 }
 
 impl crate::json_out::Report for FormatReport<'_> {}

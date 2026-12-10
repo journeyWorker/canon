@@ -33,15 +33,25 @@ pub struct Entry {
 impl Entry {
     /// Whether the entry is past its expiry at `now`.
     pub fn expired(&self, now: chrono::DateTime<chrono::Utc>) -> bool {
-        self.expires_at.as_deref().and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok()).is_some_and(|at| at <= now)
+        self.expires_at
+            .as_deref()
+            .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+            .is_some_and(|at| at <= now)
     }
 
     /// The configuration git reads from its environment to send this token to `url` and nowhere else: HTTP basic with the
     /// token as the user and the password `x-oauth-basic`, which Forgejo takes as the token.
     pub fn git_config(&self, url: &str) -> Vec<(String, String)> {
         use base64::Engine as _;
-        let basic = base64::engine::general_purpose::STANDARD.encode(format!("{}:x-oauth-basic", self.token));
-        vec![("credential.helper".into(), String::new()), (format!("http.{url}.extraHeader"), format!("Authorization: Basic {basic}"))]
+        let basic = base64::engine::general_purpose::STANDARD
+            .encode(format!("{}:x-oauth-basic", self.token));
+        vec![
+            ("credential.helper".into(), String::new()),
+            (
+                format!("http.{url}.extraHeader"),
+                format!("Authorization: Basic {basic}"),
+            ),
+        ]
     }
 }
 
@@ -65,7 +75,14 @@ impl State {
 
 /// The credentials file, `None` when neither `XDG_CONFIG_HOME` nor `HOME` names a directory.
 pub fn path() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME").filter(|value| !value.is_empty()).map(PathBuf::from).or_else(|| std::env::var_os("HOME").filter(|value| !value.is_empty()).map(|home| PathBuf::from(home).join(".config")))?;
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|value| !value.is_empty())
+                .map(|home| PathBuf::from(home).join(".config"))
+        })?;
     Some(base.join(FILE))
 }
 
@@ -81,9 +98,17 @@ pub fn key(url: &str) -> String {
 /// `INPUT_INVALID` (`INVALID_VALUE`, field `/url`) for anything else.
 pub fn server_url(url: &str) -> Result<String, CliError> {
     let key = key(url);
-    let host = key.strip_prefix("https://").or_else(|| key.strip_prefix("http://")).unwrap_or_default();
+    let host = key
+        .strip_prefix("https://")
+        .or_else(|| key.strip_prefix("http://"))
+        .unwrap_or_default();
     if host.is_empty() || host.starts_with('/') {
-        return Err(refused("INPUT_INVALID", "the value is not the URL of a canon server: give it as https://<host>").reason("INVALID_VALUE").field("/url"));
+        return Err(refused(
+            "INPUT_INVALID",
+            "the value is not the URL of a canon server: give it as https://<host>",
+        )
+        .reason("INVALID_VALUE")
+        .field("/url"));
     }
     Ok(key)
 }
@@ -91,16 +116,31 @@ pub fn server_url(url: &str) -> Result<String, CliError> {
 /// The kept entries: none when there is no file; an error for a file that cannot be read or is not the file canon writes,
 /// so that a write never drops the other servers' entries.
 fn load() -> std::io::Result<BTreeMap<String, Entry>> {
-    let Some(file) = path() else { return Ok(BTreeMap::new()) };
+    let Some(file) = path() else {
+        return Ok(BTreeMap::new());
+    };
     match std::fs::read_to_string(&file) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{} is not a credentials file canon wrote: {e}", file.display()))),
+        Ok(text) => serde_json::from_str(&text).map_err(|e| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!(
+                    "{} is not a credentials file canon wrote: {e}",
+                    file.display()
+                ),
+            )
+        }),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
         Err(error) => Err(error),
     }
 }
 
 fn store(entries: &BTreeMap<String, Entry>) -> std::io::Result<()> {
-    let file = path().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "neither XDG_CONFIG_HOME nor HOME is set"))?;
+    let file = path().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "neither XDG_CONFIG_HOME nor HOME is set",
+        )
+    })?;
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -172,8 +212,17 @@ pub fn state(url: &str, now: chrono::DateTime<chrono::Utc>) -> State {
 pub fn require(url: &str) -> Result<Entry, CliError> {
     match state(url, chrono::Utc::now()) {
         State::Valid(entry) => Ok(entry),
-        State::None => Err(refused("REMOTE_CREDENTIAL_REQUIRED", "canon keeps no credential for this canon server")),
-        State::Expired(entry) => Err(refused("REMOTE_CREDENTIAL_EXPIRED", format!("the credential for this canon server expired at {}", entry.expires_at.unwrap_or_default()))),
+        State::None => Err(refused(
+            "REMOTE_CREDENTIAL_REQUIRED",
+            "canon keeps no credential for this canon server",
+        )),
+        State::Expired(entry) => Err(refused(
+            "REMOTE_CREDENTIAL_EXPIRED",
+            format!(
+                "the credential for this canon server expired at {}",
+                entry.expires_at.unwrap_or_default()
+            ),
+        )),
     }
 }
 

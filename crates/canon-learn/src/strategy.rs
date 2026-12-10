@@ -47,9 +47,25 @@ pub struct DemotionEvidence {
 }
 
 impl DemotionEvidence {
-    pub fn new(contradicting_trajectory_id: TrajectoryId, reason: impl Into<String>, at: DateTime<Utc>) -> Self {
-        let envelope = Envelope::new(1, RecordKind::Evidence, at, Actor::new_unattributed("canon-learn::demote_strategy"));
-        Self { envelope, contradicting_trajectory_id, reason: reason.into(), evaluation_digest: None, approval_digest: None, outcome_provenance: None }
+    pub fn new(
+        contradicting_trajectory_id: TrajectoryId,
+        reason: impl Into<String>,
+        at: DateTime<Utc>,
+    ) -> Self {
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            at,
+            Actor::new_unattributed("canon-learn::demote_strategy"),
+        );
+        Self {
+            envelope,
+            contradicting_trajectory_id,
+            reason: reason.into(),
+            evaluation_digest: None,
+            approval_digest: None,
+            outcome_provenance: None,
+        }
     }
 
     pub fn demoted_at(&self) -> DateTime<Utc> {
@@ -110,7 +126,16 @@ pub struct StrategyItemFields {
 
 impl StrategyItem {
     pub fn new(fields: StrategyItemFields) -> Self {
-        let StrategyItemFields { id, regime_key, role, title, description, content, source_trajectory_ids, recorded_at } = fields;
+        let StrategyItemFields {
+            id,
+            regime_key,
+            role,
+            title,
+            description,
+            content,
+            source_trajectory_ids,
+            recorded_at,
+        } = fields;
         Self {
             id,
             regime_key,
@@ -198,12 +223,24 @@ mod tests {
     use super::*;
 
     fn regime() -> RegimeKey {
-        RegimeKey::parse(canon_model::ids::regime_key("dev", "repo", "auth", "abc123")).unwrap()
+        RegimeKey::parse(canon_model::ids::regime_key(
+            "dev", "repo", "auth", "abc123",
+        ))
+        .unwrap()
     }
 
     #[test]
     fn serde_round_trips() {
-        let item = StrategyItem::new(StrategyItemFields { id: StrategyId::new(), regime_key: regime(), role: RoleId::parse("dev").unwrap(), title: "title".into(), description: "description".into(), content: "content".into(), source_trajectory_ids: vec![TrajectoryId::new()], recorded_at: Utc::now() });
+        let item = StrategyItem::new(StrategyItemFields {
+            id: StrategyId::new(),
+            regime_key: regime(),
+            role: RoleId::parse("dev").unwrap(),
+            title: "title".into(),
+            description: "description".into(),
+            content: "content".into(),
+            source_trajectory_ids: vec![TrajectoryId::new()],
+            recorded_at: Utc::now(),
+        });
         let json = serde_json::to_string(&item).unwrap();
         let back: StrategyItem = serde_json::from_str(&json).unwrap();
         assert_eq!(back, item);
@@ -211,10 +248,23 @@ mod tests {
 
     #[test]
     fn demotion_evidence_round_trips_and_defaults_to_none() {
-        let mut item = StrategyItem::new(StrategyItemFields { id: StrategyId::new(), regime_key: regime(), role: RoleId::parse("dev").unwrap(), title: "title".into(), description: "description".into(), content: "content".into(), source_trajectory_ids: vec![TrajectoryId::new()], recorded_at: Utc::now() });
+        let mut item = StrategyItem::new(StrategyItemFields {
+            id: StrategyId::new(),
+            regime_key: regime(),
+            role: RoleId::parse("dev").unwrap(),
+            title: "title".into(),
+            description: "description".into(),
+            content: "content".into(),
+            source_trajectory_ids: vec![TrajectoryId::new()],
+            recorded_at: Utc::now(),
+        });
         assert!(item.demotion.is_none());
 
-        item = item.with_demotion(DemotionEvidence::new(TrajectoryId::new(), "contradicting failure", Utc::now()));
+        item = item.with_demotion(DemotionEvidence::new(
+            TrajectoryId::new(),
+            "contradicting failure",
+            Utc::now(),
+        ));
         let json = serde_json::to_string(&item).unwrap();
         let back: StrategyItem = serde_json::from_str(&json).unwrap();
         assert_eq!(back, item);
@@ -223,12 +273,31 @@ mod tests {
 
     #[test]
     fn lifecycle_round_trips_and_legacy_rows_are_active() {
-        let item = StrategyItem::new(StrategyItemFields { id: StrategyId::new(), regime_key: regime(), role: RoleId::parse("dev").unwrap(), title: "title".into(), description: "description".into(), content: "content".into(), source_trajectory_ids: vec![TrajectoryId::new()], recorded_at: Utc::now() })
+        let item = StrategyItem::new(StrategyItemFields {
+            id: StrategyId::new(),
+            regime_key: regime(),
+            role: RoleId::parse("dev").unwrap(),
+            title: "title".into(),
+            description: "description".into(),
+            content: "content".into(),
+            source_trajectory_ids: vec![TrajectoryId::new()],
+            recorded_at: Utc::now(),
+        })
         .with_lifecycle(StrategyLifecycle::Quarantined);
-        let back: StrategyItem = serde_json::from_str(&serde_json::to_string(&item).unwrap()).unwrap();
+        let back: StrategyItem =
+            serde_json::from_str(&serde_json::to_string(&item).unwrap()).unwrap();
         assert_eq!(back.lifecycle, Some(StrategyLifecycle::Quarantined));
         assert!(!back.is_retrievable());
-        let legacy = StrategyItem::new(StrategyItemFields { id: StrategyId::new(), regime_key: regime(), role: RoleId::parse("dev").unwrap(), title: "title".into(), description: "description".into(), content: "content".into(), source_trajectory_ids: vec![TrajectoryId::new()], recorded_at: Utc::now() });
+        let legacy = StrategyItem::new(StrategyItemFields {
+            id: StrategyId::new(),
+            regime_key: regime(),
+            role: RoleId::parse("dev").unwrap(),
+            title: "title".into(),
+            description: "description".into(),
+            content: "content".into(),
+            source_trajectory_ids: vec![TrajectoryId::new()],
+            recorded_at: Utc::now(),
+        });
         assert!(legacy.is_retrievable());
     }
 
@@ -287,7 +356,11 @@ mod tests {
             recorded_at: Utc::now(),
         });
         let before = item.id;
-        let demoted = item.with_demotion(DemotionEvidence::new(TrajectoryId::new(), "contradicting failure", Utc::now()));
+        let demoted = item.with_demotion(DemotionEvidence::new(
+            TrajectoryId::new(),
+            "contradicting failure",
+            Utc::now(),
+        ));
         assert_eq!(demoted.id, before);
         assert_eq!(StrategyId::derive(&demoted.identity()), before);
     }

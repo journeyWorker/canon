@@ -51,12 +51,17 @@ fn main() {
         collect(&dist, &dist, &mut files);
         files.sort();
         for (n, relative) in files.iter().enumerate() {
-            let bytes = fs::read(dist.join(relative)).unwrap_or_else(|e| panic!("read {relative}: {e}"));
+            let bytes =
+                fs::read(dist.join(relative)).unwrap_or_else(|e| panic!("read {relative}: {e}"));
             let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
             encoder.write_all(&bytes).expect("gzip into memory");
             let gz_path = gz_dir.join(format!("{n}.gz"));
-            fs::write(&gz_path, encoder.finish().expect("gzip into memory")).unwrap_or_else(|e| panic!("write {}: {e}", gz_path.display()));
-            table.push_str(&format!("    EmbeddedFile {{ path: {relative:?}, gz: include_bytes!({:?}) }},\n", gz_path.display().to_string()));
+            fs::write(&gz_path, encoder.finish().expect("gzip into memory"))
+                .unwrap_or_else(|e| panic!("write {}: {e}", gz_path.display()));
+            table.push_str(&format!(
+                "    EmbeddedFile {{ path: {relative:?}, gz: include_bytes!({:?}) }},\n",
+                gz_path.display().to_string()
+            ));
         }
     }
 
@@ -68,8 +73,13 @@ fn main() {
 
 /// Writes `guide_embedded.rs`: `(path, text)` of every guide file, sorted by path.
 fn embed_guide(out: &Path) {
-    let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
-    let root = manifest.join(GUIDE_DIR).canonicalize().unwrap_or_else(|e| panic!("the guide sources {GUIDE_DIR} are missing: {e}"));
+    let manifest = PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"),
+    );
+    let root = manifest
+        .join(GUIDE_DIR)
+        .canonicalize()
+        .unwrap_or_else(|e| panic!("the guide sources {GUIDE_DIR} are missing: {e}"));
     println!("cargo:rerun-if-changed={}", root.display());
     let mut files = Vec::new();
     for entry in GUIDE_ENTRIES {
@@ -87,7 +97,10 @@ fn embed_guide(out: &Path) {
     for relative in &files {
         let path = root.join(relative);
         println!("cargo:rerun-if-changed={}", path.display());
-        table.push_str(&format!("    ({relative:?}, include_str!({:?})),\n", path.display().to_string()));
+        table.push_str(&format!(
+            "    ({relative:?}, include_str!({:?})),\n",
+            path.display().to_string()
+        ));
     }
     table.push_str("];\n");
     fs::write(out.join("guide_embedded.rs"), table).expect("write the embedded guide table");
@@ -105,7 +118,13 @@ fn collect(root: &Path, dir: &Path, files: &mut Vec<String>) {
         if path.is_dir() {
             collect(root, &path, files);
         } else {
-            files.push(relative.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"));
+            files.push(
+                relative
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+                    .join("/"),
+            );
         }
     }
 }

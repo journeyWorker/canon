@@ -13,18 +13,41 @@ use tempfile::TempDir;
 type Files = Vec<(String, Vec<u8>)>;
 
 fn git_seed(repo: &Path) {
-    for args in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "t"], &["config", "user.email", "t@example.com"], &["commit", "-q", "--allow-empty", "-m", "x"]] {
-        let out = Command::new("git").args(args).current_dir(repo).output().expect("spawn git");
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@example.com"],
+        &["commit", "-q", "--allow-empty", "-m", "x"],
+    ] {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("spawn git");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }
 
 fn run(repo: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).current_dir(repo).env_remove("CANON_ROLE").env_remove("CANON_ACTOR").output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .current_dir(repo)
+        .env_remove("CANON_ROLE")
+        .env_remove("CANON_ACTOR")
+        .output()
+        .expect("spawn canon binary")
 }
 
 fn text(o: &Output) -> String {
-    format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    )
 }
 
 fn ok(repo: &Path, args: &[&str]) -> Output {
@@ -34,23 +57,43 @@ fn ok(repo: &Path, args: &[&str]) -> Output {
 }
 
 fn json(o: &Output) -> Value {
-    serde_json::from_slice(&o.stdout).unwrap_or_else(|e| panic!("stdout is not JSON ({e}): {}", text(o)))
+    serde_json::from_slice(&o.stdout)
+        .unwrap_or_else(|e| panic!("stdout is not JSON ({e}): {}", text(o)))
 }
 
 fn code(o: &Output) -> String {
-    json(o)["error"]["code"].as_str().unwrap_or_default().to_string()
+    json(o)["error"]["code"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string()
 }
 
 fn reason(o: &Output) -> String {
-    json(o)["error"]["reason"].as_str().unwrap_or_default().to_string()
+    json(o)["error"]["reason"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// The positions named in DELEGATION_INVALID warnings; settings are not request fields.
 fn invalid_positions(doc: &Value) -> Vec<usize> {
-    ["data", "meta"].iter().flat_map(|part| doc[*part]["warnings"].as_array().into_iter().flatten()).filter(|warning| warning["code"] == "DELEGATION_INVALID").map(|warning| {
-        assert!(warning.get("field").is_none(), "{warning}");
-        warning["message"].as_str().expect("warning message").split_once("entry ").and_then(|(_, tail)| tail.split_once(':')).expect("warning names the entry index").0.parse().expect("an index")
-    }).collect()
+    ["data", "meta"]
+        .iter()
+        .flat_map(|part| doc[*part]["warnings"].as_array().into_iter().flatten())
+        .filter(|warning| warning["code"] == "DELEGATION_INVALID")
+        .map(|warning| {
+            assert!(warning.get("field").is_none(), "{warning}");
+            warning["message"]
+                .as_str()
+                .expect("warning message")
+                .split_once("entry ")
+                .and_then(|(_, tail)| tail.split_once(':'))
+                .expect("warning names the entry index")
+                .0
+                .parse()
+                .expect("an index")
+        })
+        .collect()
 }
 
 fn brief() -> String {
@@ -81,9 +124,26 @@ fn repo_with(entry: Option<&str>) -> TempDir {
     git_seed(dir.path());
     let r = dir.path();
     ok(r, &["init", "--no-harness", "--no-agents-md"]);
-    ok(r, &["subjects", "create", "--id", "s", "--domain", "dev", "--title", "S"]);
+    ok(
+        r,
+        &[
+            "subjects", "create", "--id", "s", "--domain", "dev", "--title", "S",
+        ],
+    );
     for change in ["a", "b", "c"] {
-        ok(r, &["changes", "create", "--id", change, "--subject", "s", "--title", change]);
+        ok(
+            r,
+            &[
+                "changes",
+                "create",
+                "--id",
+                change,
+                "--subject",
+                "s",
+                "--title",
+                change,
+            ],
+        );
         std::fs::write(brief_path(r, change), brief()).unwrap();
     }
     if let Some(entry) = entry {
@@ -95,24 +155,55 @@ fn repo_with(entry: Option<&str>) -> TempDir {
 /// Replace the policy's `delegation:` with `entry` and approve the policy as a human.
 fn set_policy(r: &Path, entry: &str) {
     write_policy(r, entry);
-    ok(r, &["policy", "approve", "--approver", "Ana", "--note", "ok"]);
+    ok(
+        r,
+        &["policy", "approve", "--approver", "Ana", "--note", "ok"],
+    );
 }
 
 fn write_policy(r: &Path, entry: &str) {
     let path = r.join(".canon/policy.yaml");
     let current = std::fs::read_to_string(&path).unwrap();
-    let base = current.split("\ndelegation:").next().unwrap().trim_end().to_string();
+    let base = current
+        .split("\ndelegation:")
+        .next()
+        .unwrap()
+        .trim_end()
+        .to_string();
     std::fs::write(path, format!("{base}\n{entry}")).unwrap();
 }
 
 fn shown_digest(r: &Path, change: &str) -> String {
-    json(&ok(r, &["briefs", "get", change, "--body", "--json"]))["data"]["digest"].as_str().unwrap().to_string()
+    json(&ok(r, &["briefs", "get", change, "--body", "--json"]))["data"]["digest"]
+        .as_str()
+        .unwrap()
+        .to_string()
 }
 
 /// One plan review as `actor`; returns its stdout JSON.
 fn plan_review(r: &Path, change: &str, actor: &str, round: &str, verdict: &str) -> Output {
     let digest = format!("{change}={}", shown_digest(r, change));
-    run(r, &["reviews", "brief", change, "--as", "reviewer", "--actor", actor, "--session", &format!("s-{actor}"), "--round", round, "--verdict", verdict, "--digest", &digest, "--json"])
+    run(
+        r,
+        &[
+            "reviews",
+            "brief",
+            change,
+            "--as",
+            "reviewer",
+            "--actor",
+            actor,
+            "--session",
+            &format!("s-{actor}"),
+            "--round",
+            round,
+            "--verdict",
+            verdict,
+            "--digest",
+            &digest,
+            "--json",
+        ],
+    )
 }
 
 fn review_id(o: &Output) -> String {
@@ -121,7 +212,29 @@ fn review_id(o: &Output) -> String {
 }
 
 fn finding(r: &Path, change: &str, review: &str, round: &str, seq: &str, severity: &str) -> Output {
-    run(r, &["findings", "create", "--change", change, "--review", review, "--severity", severity, "--round", round, "--seq", seq, "--actor", "rev-1", "--summary", "x", "--introduced-unknown", "--json"])
+    run(
+        r,
+        &[
+            "findings",
+            "create",
+            "--change",
+            change,
+            "--review",
+            review,
+            "--severity",
+            severity,
+            "--round",
+            round,
+            "--seq",
+            seq,
+            "--actor",
+            "rev-1",
+            "--summary",
+            "x",
+            "--introduced-unknown",
+            "--json",
+        ],
+    )
 }
 
 fn approve_delegated(r: &Path, changes: &[&str], role: &str, actor: &str) -> Output {
@@ -134,7 +247,9 @@ fn approve_delegated(r: &Path, changes: &[&str], role: &str, actor: &str) -> Out
 /// Every file under `dir`, path and bytes, in order: what a refused call must leave alone.
 fn tree(dir: &Path) -> Files {
     fn walk(dir: &Path, out: &mut Files) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
         let mut entries: Vec<_> = rd.flatten().map(|e| e.path()).collect();
         entries.sort();
         for p in entries {
@@ -152,7 +267,11 @@ fn tree(dir: &Path) -> Files {
 
 /// The files a refused call leaves alone: the briefs, the policy approval and the ledger.
 fn state(r: &Path) -> (Files, Vec<u8>, Files) {
-    (tree(&r.join(".canon/changes")), std::fs::read(r.join(".canon/policy.approval.json")).unwrap_or_default(), tree(&r.join(".canon/ledger")))
+    (
+        tree(&r.join(".canon/changes")),
+        std::fs::read(r.join(".canon/policy.approval.json")).unwrap_or_default(),
+        tree(&r.join(".canon/ledger")),
+    )
 }
 
 fn refused_with(r: &Path, changes: &[&str], role: &str, actor: &str, want: &str) {
@@ -171,7 +290,11 @@ fn refused_with(r: &Path, changes: &[&str], role: &str, actor: &str, want: &str)
 }
 
 fn approved_line(r: &Path, change: &str) -> String {
-    read(r, change).lines().find(|l| l.starts_with("Approved: ")).unwrap().to_string()
+    read(r, change)
+        .lines()
+        .find(|l| l.starts_with("Approved: "))
+        .unwrap()
+        .to_string()
 }
 
 // ── F1: the policy key ──
@@ -186,7 +309,10 @@ fn f1_a_valid_entry_under_an_approved_policy_reaches_the_conditions_and_an_edit_
     let approval = std::fs::read(r.join(".canon/policy.approval.json")).unwrap();
     write_policy(r, &format!("{ENTRY}# edited\n  - approver: Bo\n    to: planner\n    acts: [brief-approve]\n    requires: clean-plan-review\n"));
     refused_with(r, &["a"], "orchestrator", "orch-1", "POLICY_UNAPPROVED");
-    assert_eq!(std::fs::read(r.join(".canon/policy.approval.json")).unwrap(), approval);
+    assert_eq!(
+        std::fs::read(r.join(".canon/policy.approval.json")).unwrap(),
+        approval
+    );
 }
 
 #[test]
@@ -219,13 +345,57 @@ fn f1_an_unapproved_or_changed_delegation_is_held_by_both_human_and_relayed_appr
     let r = dir.path();
     write_policy(r, ENTRY);
     let before = std::fs::read(r.join(".canon/policy.approval.json")).unwrap_or_default();
-    let human = json(&ok(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "Go.", "--json"]));
-    assert_eq!(human["data"]["policyHeld"], serde_json::json!(["delegation"]));
+    let human = json(&ok(
+        r,
+        &[
+            "briefs",
+            "approve",
+            "a",
+            "--approver",
+            "Ana",
+            "--note",
+            "Go.",
+            "--json",
+        ],
+    ));
+    assert_eq!(
+        human["data"]["policyHeld"],
+        serde_json::json!(["delegation"])
+    );
     let digest = format!("b={}", shown_digest(r, "b"));
-    let relayed = json(&ok(r, &["briefs", "approve", "b", "--approver", "Ana", "--note", "Go.", "--relayed-via", "chat", "--actor", "agent-1", "--digest", &digest, "--as", "planner", "--json"]));
-    assert_eq!(relayed["data"]["policyHeld"], serde_json::json!(["delegation"]));
-    assert_eq!(std::fs::read(r.join(".canon/policy.approval.json")).unwrap_or_default(), before);
-    ok(r, &["policy", "approve", "--approver", "Ana", "--note", "ok"]);
+    let relayed = json(&ok(
+        r,
+        &[
+            "briefs",
+            "approve",
+            "b",
+            "--approver",
+            "Ana",
+            "--note",
+            "Go.",
+            "--relayed-via",
+            "chat",
+            "--actor",
+            "agent-1",
+            "--digest",
+            &digest,
+            "--as",
+            "planner",
+            "--json",
+        ],
+    ));
+    assert_eq!(
+        relayed["data"]["policyHeld"],
+        serde_json::json!(["delegation"])
+    );
+    assert_eq!(
+        std::fs::read(r.join(".canon/policy.approval.json")).unwrap_or_default(),
+        before
+    );
+    ok(
+        r,
+        &["policy", "approve", "--approver", "Ana", "--note", "ok"],
+    );
     refused_with(r, &["c"], "orchestrator", "orch-1", "NO_REVIEW");
 }
 
@@ -234,7 +404,10 @@ fn f1_the_init_policy_has_no_delegation_key_and_the_check_is_clean() {
     let dir = repo_with(None);
     let r = dir.path();
     let policy = std::fs::read_to_string(r.join(".canon/policy.yaml")).unwrap();
-    assert!(policy.lines().all(|l| !l.starts_with("delegation:")), "the example is commented out");
+    assert!(
+        policy.lines().all(|l| !l.starts_with("delegation:")),
+        "the example is commented out"
+    );
     let check = json(&ok(r, &["init-check", "--json"]));
     assert!(invalid_positions(&check).is_empty(), "{check}");
 }
@@ -253,11 +426,17 @@ fn review_add_104_a_plan_review_is_a_review_record_bound_to_the_digest_and_a_rep
     assert_eq!(data["digest"].as_str().unwrap(), shown_digest(r, "a"));
     let id = data["reviewId"].as_str().unwrap().to_string();
 
-    let found = json(&ok(r, &["query", "--kind", "review", "--change", "a", "--json"]));
+    let found = json(&ok(
+        r,
+        &["query", "--kind", "review", "--change", "a", "--json"],
+    ));
     let records = found["data"]["records"].as_array().unwrap();
     assert_eq!(records.len(), 1, "{found}");
     assert_eq!(records[0]["kind"], "review");
-    assert_eq!(records[0]["plan"]["digest"].as_str().unwrap(), shown_digest(r, "a"));
+    assert_eq!(
+        records[0]["plan"]["digest"].as_str().unwrap(),
+        shown_digest(r, "a")
+    );
 
     let again = plan_review(r, "a", "rev-1", "1", "approve");
     assert_eq!(json(&again)["data"]["reviewId"], id.as_str());
@@ -272,7 +451,27 @@ fn review_add_105_a_stale_or_ill_formed_digest_and_a_missing_or_closed_change_ar
     let dir = repo_with(Some(ENTRY));
     let r = dir.path();
     let args = |digest: &str| -> Vec<String> {
-        ["reviews", "brief", "a", "--as", "reviewer", "--actor", "rev-1", "--session", "s1", "--round", "1", "--verdict", "approve", "--digest", digest, "--json"].iter().map(ToString::to_string).collect()
+        [
+            "reviews",
+            "brief",
+            "a",
+            "--as",
+            "reviewer",
+            "--actor",
+            "rev-1",
+            "--session",
+            "s1",
+            "--round",
+            "1",
+            "--verdict",
+            "approve",
+            "--digest",
+            digest,
+            "--json",
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect()
     };
     let call = |digest: &str| {
         let a = args(digest);
@@ -281,30 +480,104 @@ fn review_add_105_a_stale_or_ill_formed_digest_and_a_missing_or_closed_change_ar
     };
     let before = tree(&r.join(".canon/ledger"));
     let stale = call(&format!("a=sha256:{}", "0".repeat(64)));
-    assert_eq!((stale.status.code(), code(&stale)), (Some(2), "RELAY_DIGEST_STALE".to_string()), "{}", text(&stale));
+    assert_eq!(
+        (stale.status.code(), code(&stale)),
+        (Some(2), "RELAY_DIGEST_STALE".to_string()),
+        "{}",
+        text(&stale)
+    );
     assert_eq!(tree(&r.join(".canon/ledger")), before);
     assert_eq!(code(&call("a=nonsense")), "INPUT_INVALID");
-    let missing = run(r, &["reviews", "brief", "a", "--as", "reviewer", "--actor", "rev-1", "--session", "s1", "--round", "1", "--verdict", "approve", "--json"]);
+    let missing = run(
+        r,
+        &[
+            "reviews",
+            "brief",
+            "a",
+            "--as",
+            "reviewer",
+            "--actor",
+            "rev-1",
+            "--session",
+            "s1",
+            "--round",
+            "1",
+            "--verdict",
+            "approve",
+            "--json",
+        ],
+    );
     assert_eq!(code(&missing), "INPUT_INVALID");
-    let none = run(r, &["reviews", "brief", "nope", "--as", "reviewer", "--actor", "rev-1", "--session", "s1", "--round", "1", "--verdict", "approve", "--digest", &format!("nope=sha256:{}", "0".repeat(64)), "--json"]);
+    let none = run(
+        r,
+        &[
+            "reviews",
+            "brief",
+            "nope",
+            "--as",
+            "reviewer",
+            "--actor",
+            "rev-1",
+            "--session",
+            "s1",
+            "--round",
+            "1",
+            "--verdict",
+            "approve",
+            "--digest",
+            &format!("nope=sha256:{}", "0".repeat(64)),
+            "--json",
+        ],
+    );
     assert_eq!(code(&none), "BRIEF_NOT_FOUND", "{}", text(&none));
-    ok(r, &["changes", "drop", "c", "--reason", "x", "--ref", "chat", "--approver", "Ana"]);
+    ok(
+        r,
+        &[
+            "changes",
+            "drop",
+            "c",
+            "--reason",
+            "x",
+            "--ref",
+            "chat",
+            "--approver",
+            "Ana",
+        ],
+    );
     let closed = plan_review(r, "c", "rev-1", "1", "approve");
     assert_eq!(code(&closed), "CHANGE_CONFLICT", "{}", text(&closed));
     assert_eq!(json(&closed)["error"]["reason"], "CLOSED");
 }
 
 #[test]
-fn f3_only_the_review_of_the_current_digest_counts_and_a_fixed_round_one_finding_does_not_block_round_two() {
+fn f3_only_the_review_of_the_current_digest_counts_and_a_fixed_round_one_finding_does_not_block_round_two(
+) {
     let dir = repo_with(Some(ENTRY));
     let r = dir.path();
     let first = review_id(&plan_review(r, "a", "rev-1", "1", "revise"));
     refused_with(r, &["a"], "orchestrator", "orch-1", "REVIEW_REVISE");
-    assert!(finding(r, "a", &first, "1", "1", "blocker").status.success());
+    assert!(finding(r, "a", &first, "1", "1", "blocker")
+        .status
+        .success());
     // The planner fixes the brief: round 1 no longer reads.
-    std::fs::write(brief_path(r, "a"), brief().replace("Social sign-in.", "Social sign-in and SSO.")).unwrap();
+    std::fs::write(
+        brief_path(r, "a"),
+        brief().replace("Social sign-in.", "Social sign-in and SSO."),
+    )
+    .unwrap();
     refused_with(r, &["a"], "orchestrator", "orch-1", "NO_REVIEW");
-    ok(r, &["findings", "close", "a_1_1", "--disposition", "rejected", "--reason", "by design"]);
+    ok(
+        r,
+        &[
+            "findings",
+            "close",
+            "a_1_1",
+            "--disposition",
+            "rejected",
+            "--reason",
+            "by design",
+        ],
+    );
     let second = plan_review(r, "a", "rev-2", "2", "approve");
     assert!(second.status.success(), "{}", text(&second));
     let out = approve_delegated(r, &["a"], "orchestrator", "orch-1");
@@ -317,7 +590,10 @@ fn f3_only_the_review_of_the_current_digest_counts_and_a_fixed_round_one_finding
 fn subject_lifecycle_61_two_changes_are_approved_in_one_call_and_a_repeat_changes_nothing() {
     let dir = repo_with(Some(ENTRY));
     let r = dir.path();
-    let ids: Vec<String> = ["a", "b"].iter().map(|c| review_id(&plan_review(r, c, "rev-1", "1", "approve"))).collect();
+    let ids: Vec<String> = ["a", "b"]
+        .iter()
+        .map(|c| review_id(&plan_review(r, c, "rev-1", "1", "approve")))
+        .collect();
     let approval = std::fs::read(r.join(".canon/policy.approval.json")).unwrap();
     let out = approve_delegated(r, &["a", "b"], "orchestrator", "orch-1");
     assert!(out.status.success(), "{}", text(&out));
@@ -325,14 +601,27 @@ fn subject_lifecycle_61_two_changes_are_approved_in_one_call_and_a_repeat_change
     let entries = doc["data"]["approvals"].as_array().unwrap();
     assert_eq!(entries.len(), 2, "{doc}");
     for (i, c) in ["a", "b"].iter().enumerate() {
-        assert_eq!(entries[i]["delegation"]["reviewId"], ids[i].as_str(), "{doc}");
+        assert_eq!(
+            entries[i]["delegation"]["reviewId"],
+            ids[i].as_str(),
+            "{doc}"
+        );
         let line = approved_line(r, c);
-        assert!(line.find("(delegated to").unwrap() < line.find("(brief ").unwrap(), "the marker comes before the digest: {line}");
+        assert!(
+            line.find("(delegated to").unwrap() < line.find("(brief ").unwrap(),
+            "the marker comes before the digest: {line}"
+        );
         let show = json(&ok(r, &["briefs", "get", c, "--json"]));
         assert_eq!(show["data"]["state"], "approved");
-        assert_eq!(show["data"]["approval"]["delegation"]["reviewId"], ids[i].as_str());
+        assert_eq!(
+            show["data"]["approval"]["delegation"]["reviewId"],
+            ids[i].as_str()
+        );
     }
-    assert_eq!(std::fs::read(r.join(".canon/policy.approval.json")).unwrap(), approval);
+    assert_eq!(
+        std::fs::read(r.join(".canon/policy.approval.json")).unwrap(),
+        approval
+    );
 
     let before = state(r);
     let again = approve_delegated(r, &["a", "b"], "orchestrator", "orch-1");
@@ -352,19 +641,79 @@ fn f4_the_human_options_with_delegated_and_a_missing_role_are_usage_and_write_no
     review_id(&plan_review(r, "a", "rev-1", "1", "approve"));
     let before = state(r);
     let digest = format!("a={}", shown_digest(r, "a"));
-    for extra in [vec!["--approver", "Ana"], vec!["--note", "x"], vec!["--relayed-via", "chat"], vec!["--digest", digest.as_str()]] {
-        let mut args = vec!["briefs", "approve", "a", "--as", "orchestrator", "--actor", "orch-1", "--delegated", "--json"];
+    for extra in [
+        vec!["--approver", "Ana"],
+        vec!["--note", "x"],
+        vec!["--relayed-via", "chat"],
+        vec!["--digest", digest.as_str()],
+    ] {
+        let mut args = vec![
+            "briefs",
+            "approve",
+            "a",
+            "--as",
+            "orchestrator",
+            "--actor",
+            "orch-1",
+            "--delegated",
+            "--json",
+        ];
         args.extend(extra);
         let out = run(r, &args);
         assert_eq!(code(&out), "INPUT_INVALID", "{args:?}: {}", text(&out));
     }
     // `--actor` alone, with neither `--relayed-via` nor `--delegated`, is refused and nothing is written.
-    let bare = run(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "x", "--actor", "orch-1", "--json"]);
-    assert_eq!((bare.status.code(), code(&bare), json(&bare)["error"]["field"].as_str().map(str::to_string)), (Some(2), "INPUT_INVALID".to_string(), Some("/actor".into())), "{}", text(&bare));
-    let no_role = run(r, &["briefs", "approve", "a", "--actor", "orch-1", "--delegated", "--json"]);
+    let bare = run(
+        r,
+        &[
+            "briefs",
+            "approve",
+            "a",
+            "--approver",
+            "Ana",
+            "--note",
+            "x",
+            "--actor",
+            "orch-1",
+            "--json",
+        ],
+    );
+    assert_eq!(
+        (
+            bare.status.code(),
+            code(&bare),
+            json(&bare)["error"]["field"].as_str().map(str::to_string)
+        ),
+        (Some(2), "INPUT_INVALID".to_string(), Some("/actor".into())),
+        "{}",
+        text(&bare)
+    );
+    let no_role = run(
+        r,
+        &[
+            "briefs",
+            "approve",
+            "a",
+            "--actor",
+            "orch-1",
+            "--delegated",
+            "--json",
+        ],
+    );
     assert_eq!(code(&no_role), "INPUT_INVALID", "{}", text(&no_role));
     assert_eq!(json(&no_role)["error"]["field"], "/delegated");
-    let no_actor = run(r, &["briefs", "approve", "a", "--as", "orchestrator", "--delegated", "--json"]);
+    let no_actor = run(
+        r,
+        &[
+            "briefs",
+            "approve",
+            "a",
+            "--as",
+            "orchestrator",
+            "--delegated",
+            "--json",
+        ],
+    );
     assert_eq!(code(&no_actor), "INPUT_INVALID", "{}", text(&no_actor));
     assert_eq!(json(&no_actor)["error"]["field"], "/delegated");
     assert_eq!(state(r), before);
@@ -392,7 +741,12 @@ fn subject_lifecycle_62_each_unmet_condition_is_its_own_reason_and_writes_nothin
     assert!(finding(r, "c", &id, "1", "2", "blocker").status.success());
     let before = state(r);
     let out = approve_delegated(r, &["c"], "orchestrator", "orch-1");
-    assert_eq!((out.status.code(), reason(&out)), (Some(2), "OPEN_BLOCKER".to_string()), "{}", text(&out));
+    assert_eq!(
+        (out.status.code(), reason(&out)),
+        (Some(2), "OPEN_BLOCKER".to_string()),
+        "{}",
+        text(&out)
+    );
     let document = json(&out);
     assert!(document["error"].get("field").is_none(), "{document}");
     let details = document["error"]["details"].as_array().unwrap();
@@ -411,15 +765,57 @@ fn f5_policy_unapproved_and_a_brief_check_blocker_come_in_their_order() {
     write_policy(r, ENTRY);
     refused_with(r, &["a"], "orchestrator", "orch-1", "POLICY_UNAPPROVED");
     // A brief with a blocker is BRIEF_INVALID before any delegation condition.
-    ok(r, &["changes", "create", "--id", "d", "--subject", "s", "--title", "d"]);
+    ok(
+        r,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "d",
+            "--subject",
+            "s",
+            "--title",
+            "d",
+        ],
+    );
     let out = approve_delegated(r, &["d"], "orchestrator", "orch-1");
     assert_eq!(code(&out), "BRIEF_INVALID", "{}", text(&out));
     let listed = json(&ok(r, &["schema", "--errors", "--json"]));
-    assert!(listed["data"]["errors"].as_array().unwrap().iter().any(|e| e["code"] == "DELEGATION_REQUIRED"), "the code is registered");
-    let entry = json(&ok(r, &["schema", "--error", "DELEGATION_REQUIRED", "--json"]))["data"]["error"].clone();
-    let mut reasons: Vec<&str> = entry["reasons"].as_array().unwrap().iter().map(|v| v["reason"].as_str().unwrap()).collect();
-    reasons.sort_unstable();
-    assert_eq!(reasons, vec!["NO_GRANT", "NO_REVIEW", "OPEN_BLOCKER", "POLICY_UNAPPROVED", "REVIEW_REVISE", "SAME_ACTOR"]);
+    assert!(
+        listed["data"]["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["code"] == "DELEGATION_REQUIRED"),
+        "the code is registered"
+    );
+    let entry = json(&ok(
+        r,
+        &["schema", "--error", "DELEGATION_REQUIRED", "--json"],
+    ))["data"]["error"]
+        .clone();
+    let mut reasons: Vec<&str> = entry["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["reason"].as_str().unwrap())
+        .collect();
+    reasons.sort();
+    assert_eq!(
+        reasons,
+        vec![
+            "NO_GRANT",
+            "NO_REVIEW",
+            "OPEN_BLOCKER",
+            "POLICY_UNAPPROVED",
+            "REVIEW_REVISE",
+            "SAME_ACTOR",
+            "SCOPE_KINDS",
+            "SCOPE_UNDECLARED",
+            "SCOPE_UNTOUCHED",
+            "SCOPE_WHEN"
+        ]
+    );
 }
 
 // ── F6: finding it ──
@@ -430,24 +826,45 @@ fn f6_the_schema_names_the_option_the_command_and_the_word() {
     let r = dir.path();
     let approve = json(&ok(r, &["schema", "briefs.approve", "--json"]));
     let options = approve["data"]["arguments"].as_array().unwrap();
-    let delegated = options.iter().find(|o| o["name"] == "delegated").unwrap_or_else(|| panic!("{approve}"));
+    let delegated = options
+        .iter()
+        .find(|o| o["name"] == "delegated")
+        .unwrap_or_else(|| panic!("{approve}"));
     assert!(delegated["help"].as_str().unwrap().contains("delegation"));
     let all = ok(r, &["schema", "--json"]);
     assert!(String::from_utf8_lossy(&all.stdout).contains("delegation"));
-    for (role, operation) in [("orchestrator", "briefs.approve"), ("reviewer", "reviews.brief")] {
+    for (role, operation) in [
+        ("orchestrator", "briefs.approve"),
+        ("reviewer", "reviews.brief"),
+    ] {
         let summary = json(&ok(r, &["schema", "--as", role, "--json"]));
-        assert!(summary["data"]["operations"].as_array().expect("operation summaries").iter().any(|node| node["operation"] == operation), "{summary}");
+        assert!(
+            summary["data"]["operations"]
+                .as_array()
+                .expect("operation summaries")
+                .iter()
+                .any(|node| node["operation"] == operation),
+            "{summary}"
+        );
     }
-    let guide = String::from_utf8_lossy(&ok(r, &["skills", "get", "canon", "--full"]).stdout).to_string();
+    let guide =
+        String::from_utf8_lossy(&ok(r, &["skills", "get", "canon", "--full"]).stdout).to_string();
     assert!(guide.contains("--delegated") && guide.contains("reviews brief"));
 }
 
 fn next_steps(r: &Path, role: &str) -> Vec<Value> {
-    json(&ok(r, &["status", "--as", role, "--json"]))["meta"]["next"].as_array().cloned().unwrap_or_default()
+    json(&ok(r, &["status", "--as", role, "--json"]))["meta"]["next"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
 }
 
 fn mentions(steps: &[Value], role: &str, operation: &str, delegated: bool) -> bool {
-    steps.iter().any(|s| s["x-canon"]["role"] == role && s["operation"] == operation && (!delegated || s["arguments"]["delegated"] == true))
+    steps.iter().any(|s| {
+        s["x-canon"]["role"] == role
+            && s["operation"] == operation
+            && (!delegated || s["arguments"]["delegated"] == true)
+    })
 }
 
 #[test]
@@ -455,21 +872,180 @@ fn f6_status_names_the_delegated_steps_only_with_an_entry_and_the_denied_hint_na
     let plain = repo_with(None);
     for role in ["orchestrator", "reviewer", "planner"] {
         let steps = next_steps(plain.path(), role);
-        assert!(!mentions(&steps, "orchestrator", "briefs.approve", true) && !mentions(&steps, "reviewer", "briefs.get", false), "{role}: {steps:?}");
+        assert!(
+            !mentions(&steps, "orchestrator", "briefs.approve", true)
+                && !mentions(&steps, "reviewer", "briefs.get", false),
+            "{role}: {steps:?}"
+        );
     }
-    let denied = run(plain.path(), &["briefs", "approve", "a", "--as", "orchestrator", "--approver", "Ana", "--note", "x", "--json"]);
+    let denied = run(
+        plain.path(),
+        &[
+            "briefs",
+            "approve",
+            "a",
+            "--as",
+            "orchestrator",
+            "--approver",
+            "Ana",
+            "--note",
+            "x",
+            "--json",
+        ],
+    );
     assert_eq!(code(&denied), "ACTOR_DENIED");
     assert!(!text(&denied).contains("--delegated"));
 
     let dir = repo_with(Some(ENTRY));
     let r = dir.path();
     let steps = next_steps(r, "reviewer");
-    assert!(steps.iter().any(|step| step["operation"] == "briefs.get" && step["arguments"]["body"] == true && step["reason"].as_str().is_some_and(|reason| reason.contains("canon reviews brief"))), "no review yet: {steps:?}");
+    assert!(
+        steps.iter().any(|step| step["operation"] == "briefs.get"
+            && step["arguments"]["body"] == true
+            && step["reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("canon reviews brief"))),
+        "no review yet: {steps:?}"
+    );
     review_id(&plan_review(r, "a", "rev-1", "1", "approve"));
-    assert!(mentions(&next_steps(r, "orchestrator"), "orchestrator", "briefs.approve", true));
-    let denied = run(r, &["briefs", "approve", "a", "--as", "orchestrator", "--approver", "Ana", "--note", "x", "--json"]);
+    assert!(mentions(
+        &next_steps(r, "orchestrator"),
+        "orchestrator",
+        "briefs.approve",
+        true
+    ));
+    let denied = run(
+        r,
+        &[
+            "briefs",
+            "approve",
+            "a",
+            "--as",
+            "orchestrator",
+            "--approver",
+            "Ana",
+            "--note",
+            "x",
+            "--json",
+        ],
+    );
     assert_eq!(code(&denied), "ACTOR_DENIED");
     assert!(text(&denied).contains("--delegated"));
+}
+
+/// The `ACTOR_DENIED` of a human approval attempted as `orchestrator`, for `changes`.
+fn denied_as_orchestrator(r: &Path, changes: &[&str]) -> Output {
+    let mut args = vec!["briefs", "approve"];
+    args.extend(changes);
+    args.extend([
+        "--as",
+        "orchestrator",
+        "--approver",
+        "Ana",
+        "--note",
+        "x",
+        "--json",
+    ]);
+    run(r, &args)
+}
+
+/// The refusal of a human approval as an agent role names the delegated call only for briefs inside the entry's scope (0.53: `denied_call`
+/// reads the scope): one brief outside it, among others, leaves the hint as it was. A brief or a ledger the scope cannot read is the refusal
+/// of the call with its own code, never the old hint.
+#[test]
+fn f6_the_denied_hint_names_the_delegated_call_only_for_briefs_inside_the_scope_and_an_unreadable_brief_refuses(
+) {
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    for (changes, names_call) in [
+        (vec!["b"], true),
+        (vec!["a"], false),
+        (vec!["b", "a"], false),
+        (vec!["b", "c"], false),
+    ] {
+        let denied = denied_as_orchestrator(r, &changes);
+        assert_eq!(
+            code(&denied),
+            "ACTOR_DENIED",
+            "{changes:?}: {}",
+            text(&denied)
+        );
+        assert_eq!(
+            text(&denied).contains("--delegated"),
+            names_call,
+            "{changes:?}: {}",
+            text(&denied)
+        );
+    }
+    // No brief, a directory where the brief belongs, and a brief that is no UTF-8 text: the scope cannot be read, so the call is refused for that.
+    let none = denied_as_orchestrator(r, &["nope"]);
+    assert_eq!(
+        (none.status.code(), code(&none)),
+        (Some(2), "BRIEF_NOT_FOUND".to_string()),
+        "{}",
+        text(&none)
+    );
+    std::fs::remove_file(brief_path(r, "c")).unwrap();
+    std::fs::create_dir(brief_path(r, "c")).unwrap();
+    let directory = denied_as_orchestrator(r, &["b", "c"]);
+    assert_eq!(
+        (code(&directory), reason(&directory)),
+        ("BRIEF_INVALID".to_string(), "UNREADABLE".to_string()),
+        "{}",
+        text(&directory)
+    );
+    std::fs::remove_dir(brief_path(r, "c")).unwrap();
+    std::fs::write(brief_path(r, "c"), [0xff, 0xfe, 0x00]).unwrap();
+    let binary = denied_as_orchestrator(r, &["c"]);
+    assert_eq!(
+        (code(&binary), reason(&binary)),
+        ("BRIEF_INVALID".to_string(), "UNREADABLE".to_string()),
+        "{}",
+        text(&binary)
+    );
+    // An entry with no scope reads no brief: the hint names the call whatever the id is.
+    let plain = repo_with(Some(ENTRY));
+    let denied = denied_as_orchestrator(plain.path(), &["nope"]);
+    assert_eq!(code(&denied), "ACTOR_DENIED", "{}", text(&denied));
+    assert!(text(&denied).contains("--delegated"));
+}
+
+/// A scoped entry reads the ledger before it reads a brief (`denied_call`), and a ledger that cannot be read is the refusal of the call with
+/// its own code: the hint of the delegated call is never the fallback, since without the ledger nobody has checked that the brief is inside
+/// the scope. The same refusal as before names the call again once the ledger is back.
+#[test]
+fn f6_a_ledger_the_scope_cannot_read_refuses_the_denied_hint_instead_of_naming_the_call() {
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    let named = denied_as_orchestrator(r, &["b"]);
+    assert_eq!(code(&named), "ACTOR_DENIED", "{}", text(&named));
+    assert!(text(&named).contains("--delegated"), "{}", text(&named));
+
+    // A file where the ledger directory belongs: reading it fails with an I/O error, not with a violation of a record.
+    let ledger = r.join(".canon/ledger");
+    let aside = r.join(".canon/ledger.aside");
+    std::fs::rename(&ledger, &aside).unwrap();
+    std::fs::write(&ledger, "not a directory").unwrap();
+    let refused = denied_as_orchestrator(r, &["b"]);
+    assert_eq!(
+        (refused.status.code(), code(&refused)),
+        (Some(2), "CONFIG_INVALID".to_string()),
+        "{}",
+        text(&refused)
+    );
+    assert!(
+        !text(&refused).contains("--delegated"),
+        "{}",
+        text(&refused)
+    );
+    std::fs::remove_file(&ledger).unwrap();
+    std::fs::rename(&aside, &ledger).unwrap();
+
+    let back = denied_as_orchestrator(r, &["b"]);
+    assert_eq!(code(&back), "ACTOR_DENIED", "{}", text(&back));
+    assert!(text(&back).contains("--delegated"), "{}", text(&back));
 }
 
 // ── F7: reading it later ──
@@ -479,11 +1055,17 @@ fn f7_a_delegated_approval_shows_as_delegation_and_withdrawing_the_entry_refuses
     let dir = repo_with(Some(ENTRY));
     let r = dir.path();
     review_id(&plan_review(r, "a", "rev-1", "1", "approve"));
-    assert!(approve_delegated(r, &["a"], "orchestrator", "orch-1").status.success());
+    assert!(approve_delegated(r, &["a"], "orchestrator", "orch-1")
+        .status
+        .success());
     let line = approved_line(r, "a");
 
     let show = json(&ok(r, &["briefs", "get", "a", "--json"]));
-    assert!(show["data"]["approval"]["delegation"].is_object() && show["data"]["approval"]["relay"].is_null(), "{show}");
+    assert!(
+        show["data"]["approval"]["delegation"].is_object()
+            && show["data"]["approval"]["relay"].is_null(),
+        "{show}"
+    );
     let status = json(&ok(r, &["status", "--json"]));
     assert!(status.to_string().contains("\"delegation\""), "{status}");
 
@@ -503,11 +1085,665 @@ fn f2_an_uppercase_hex_digest_is_stored_canonical_and_the_review_is_accepted_by_
     let shown = shown_digest(r, "a");
     let (prefix, hex) = shown.split_at("sha256:".len());
     let upper = format!("a={prefix}{}", hex.to_uppercase());
-    let out = run(r, &["reviews", "brief", "a", "--as", "reviewer", "--actor", "rev-1", "--session", "s-rev-1", "--round", "1", "--verdict", "approve", "--digest", &upper, "--json"]);
+    let out = run(
+        r,
+        &[
+            "reviews",
+            "brief",
+            "a",
+            "--as",
+            "reviewer",
+            "--actor",
+            "rev-1",
+            "--session",
+            "s-rev-1",
+            "--round",
+            "1",
+            "--verdict",
+            "approve",
+            "--digest",
+            &upper,
+            "--json",
+        ],
+    );
     assert!(out.status.success(), "{}", text(&out));
-    assert_eq!(json(&out)["data"]["digest"].as_str().unwrap(), shown, "the report names the canonical digest");
-    let found = json(&ok(r, &["query", "--kind", "review", "--change", "a", "--json"]));
-    assert_eq!(found["data"]["records"][0]["plan"]["digest"].as_str().unwrap(), shown, "the record stores the canonical digest");
+    assert_eq!(
+        json(&out)["data"]["digest"].as_str().unwrap(),
+        shown,
+        "the report names the canonical digest"
+    );
+    let found = json(&ok(
+        r,
+        &["query", "--kind", "review", "--change", "a", "--json"],
+    ));
+    assert_eq!(
+        found["data"]["records"][0]["plan"]["digest"]
+            .as_str()
+            .unwrap(),
+        shown,
+        "the record stores the canonical digest"
+    );
     let approved = approve_delegated(r, &["a"], "orchestrator", "orch-1");
     assert!(approved.status.success(), "{}", text(&approved));
+}
+
+// ── 0.53 (`canon-0-53`): the scope of an entry (#197) ──
+
+const UNTOUCHED_ALL: &str = "    untouched: [deletion, contact, hands, money]\n";
+
+/// The entry of `ENTRY` with the scope lines `extra` added.
+fn scoped(extra: &str) -> String {
+    format!("{ENTRY}{extra}")
+}
+
+/// A filled-in chore brief (`kind: chore`), with `touches` in its frontmatter when `touches` is given.
+fn chore(touches: Option<&str>) -> String {
+    let front = touches.map_or(String::new(), |touches| format!("touches: {touches}\n"));
+    format!(
+        "---\nkind: chore\n{front}---\n\n# Bump the client\n\n\
+## Intent\n\nBump the client\n\nThe client has a security fix.\n\n\
+## Category\n\ndependency\n\n\
+## Invariants\n\n- Requests and responses stay byte-identical. ==**No behavior changes.**==\n\n\
+## Checks\n\n- The suite runs again at the chore commit. ==**The suite is the check.**==\n\n\
+## Out of scope\n\nNone.\n"
+    )
+}
+
+/// The feature brief with the frontmatter lines `front`.
+fn declaring(front: &str) -> String {
+    format!("---\n{front}\n---\n\n{}", brief())
+}
+
+fn put(r: &Path, change: &str, text: &str) {
+    std::fs::write(brief_path(r, change), text).unwrap();
+}
+
+/// A clean plan review of `change` by `rev-1`, round 1.
+fn clean(r: &Path, change: &str) {
+    review_id(&plan_review(r, change, "rev-1", "1", "approve"));
+}
+
+/// The delegated approval of `change` succeeds; its `Approved:` line.
+fn approved_under_scope(r: &Path, change: &str) -> String {
+    let out = approve_delegated(r, &[change], "orchestrator", "orch-1");
+    assert!(out.status.success(), "{}", text(&out));
+    approved_line(r, change)
+}
+
+/// A line with every word that holds a digit (a time, a digest, an id, an actor) replaced: what is left is the line's shape.
+fn shape(line: &str) -> String {
+    line.split(' ')
+        .map(|word| {
+            if word.chars().any(|c| c.is_ascii_digit()) {
+                "#"
+            } else {
+                word
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// review.release053.01 (F2): under `kinds: [chore]` a clean-reviewed chore brief is approved with a line shaped as an unscoped entry's; a
+/// feature brief is `SCOPE_KINDS` and nothing is written.
+#[test]
+fn review_release053_01_kinds_takes_a_chore_brief_and_refuses_a_feature_one() {
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    put(r, "a", &chore(None));
+    clean(r, "a");
+    clean(r, "b");
+    let line = approved_under_scope(r, "a");
+    let plain = repo_with(Some(ENTRY));
+    clean(plain.path(), "a");
+    assert_eq!(
+        shape(&line),
+        shape(&approved_under_scope(plain.path(), "a")),
+        "the line carries no scope"
+    );
+    // The feature brief has a clean review and is refused for its kind alone; the brief and the policy approval stay as they were.
+    refused_with(r, &["b"], "orchestrator", "orch-1", "SCOPE_KINDS");
+}
+
+/// review.release053.02 (F2): under `untouched` a brief that declares `touches: []` is approved; no key is `SCOPE_UNDECLARED`; a value of the
+/// entry is `SCOPE_UNTOUCHED` whether it comes alone or after another. None of them needs a plan review, the scope is read first.
+#[test]
+fn review_release053_02_untouched_takes_an_empty_declaration_and_refuses_an_absent_or_a_matching_one(
+) {
+    let dir = repo_with(Some(&scoped(UNTOUCHED_ALL)));
+    let r = dir.path();
+    put(r, "a", &declaring("touches: []"));
+    put(r, "c", &declaring("touches: [deletion]"));
+    ok(
+        r,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "d",
+            "--subject",
+            "s",
+            "--title",
+            "d",
+        ],
+    );
+    put(r, "d", &declaring("touches: [money, contact]"));
+    refused_with(r, &["b"], "orchestrator", "orch-1", "SCOPE_UNDECLARED");
+    refused_with(r, &["c"], "orchestrator", "orch-1", "SCOPE_UNTOUCHED");
+    refused_with(r, &["d"], "orchestrator", "orch-1", "SCOPE_UNTOUCHED");
+    clean(r, "a");
+    refused_with(r, &["a", "c"], "orchestrator", "orch-1", "SCOPE_UNTOUCHED");
+    approved_under_scope(r, "a");
+    // A value the entry does not keep out is fine.
+    let some = repo_with(Some(&scoped("    untouched: [deletion]\n")));
+    put(some.path(), "a", &declaring("touches: [money]"));
+    clean(some.path(), "a");
+    approved_under_scope(some.path(), "a");
+}
+
+/// review.release053.03 (F2): `when` over the subject of the change: a brief of a change adopted by subject `s` is approved; another subject,
+/// a brief with no `Change` record, an expression that is not a bool and one that errors are `SCOPE_WHEN`.
+#[test]
+fn review_release053_03_when_reads_the_change_record_and_a_record_that_is_missing_or_a_value_that_is_no_bool_refuses(
+) {
+    let when = |cel: &str| scoped(&format!("    when: {{cel: '{cel}'}}\n"));
+    let dir = repo_with(Some(&when("\"s\" in record.subject_ids")));
+    let r = dir.path();
+    clean(r, "a");
+    approved_under_scope(r, "a");
+    for cel in [
+        "\"other\" in record.subject_ids",
+        "record.change_id",
+        "1 / 0 == 1",
+    ] {
+        set_policy(r, &when(cel));
+        refused_with(r, &["b"], "orchestrator", "orch-1", "SCOPE_WHEN");
+    }
+    // No `Change` record: a brief that was never adopted.
+    set_policy(r, &when("\"s\" in record.subject_ids"));
+    let lone = brief_path(r, "lone");
+    std::fs::create_dir_all(lone.parent().unwrap()).unwrap();
+    std::fs::write(&lone, brief()).unwrap();
+    refused_with(r, &["lone"], "orchestrator", "orch-1", "SCOPE_WHEN");
+}
+
+/// review.release053.04 (F2): an entry with no scope key is 0.52.1's: a chore, a feature and one that declares `touches: [money]` are approved
+/// with the same line; when several keys fail only the first in the order `kinds`, `untouched`, `when` is the reason.
+#[test]
+fn review_release053_04_an_unscoped_entry_takes_every_brief_and_the_first_failing_key_is_the_reason(
+) {
+    let dir = repo_with(Some(ENTRY));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    put(r, "c", &declaring("touches: [money]"));
+    for change in ["a", "b", "c"] {
+        clean(r, change);
+    }
+    let lines: Vec<String> = ["a", "b", "c"]
+        .iter()
+        .map(|change| shape(&approved_under_scope(r, change)))
+        .collect();
+    assert!(lines.iter().all(|line| line == &lines[0]), "{lines:?}");
+    assert!(
+        !lines[0].contains("kinds") && !lines[0].contains("scope"),
+        "{}",
+        lines[0]
+    );
+
+    let all = scoped(&format!(
+        "    kinds: [chore]\n{UNTOUCHED_ALL}    when: {{cel: '\"nope\" in record.subject_ids'}}\n"
+    ));
+    let dir = repo_with(Some(&all));
+    let r = dir.path();
+    put(r, "b", &chore(Some("[money]")));
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_KINDS");
+    refused_with(r, &["b"], "orchestrator", "orch-1", "SCOPE_UNTOUCHED");
+    put(r, "b", &chore(Some("[]")));
+    refused_with(r, &["b"], "orchestrator", "orch-1", "SCOPE_WHEN");
+}
+
+/// review.release053.05 (F2): `briefs get` and `status` judge each entry on its own scope: with an orchestrator entry for chores and a planner
+/// entry for features, a feature brief is ready for the planner only; a brief outside every entry gives no delegated step.
+#[test]
+fn review_release053_05_briefs_get_and_status_judge_each_entry_on_its_own_scope() {
+    let two = format!("{ENTRY}    kinds: [chore]\n  - approver: Ana\n    to: planner\n    acts: [brief-approve]\n    requires: clean-plan-review\n    kinds: [feature]\n");
+    let dir = repo_with(Some(&two));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    clean(r, "a");
+    clean(r, "b");
+    let entries = |change: &str| -> Vec<(String, bool, Option<String>)> {
+        json(&ok(r, &["briefs", "get", change, "--json"]))["data"]["delegation"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| {
+                (
+                    e["to"].as_str().unwrap().to_string(),
+                    e["ready"].as_bool().unwrap(),
+                    e["unmet"].as_str().map(str::to_string),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(
+        entries("a"),
+        vec![
+            ("orchestrator".into(), false, Some("SCOPE_KINDS".into())),
+            ("planner".into(), true, None)
+        ]
+    );
+    assert_eq!(
+        entries("b"),
+        vec![
+            ("orchestrator".into(), true, None),
+            ("planner".into(), false, Some("SCOPE_KINDS".into()))
+        ]
+    );
+    assert!(
+        mentions(&next_steps(r, "planner"), "planner", "briefs.approve", true),
+        "the planner is named for the feature brief"
+    );
+    assert!(
+        mentions(
+            &next_steps(r, "orchestrator"),
+            "orchestrator",
+            "briefs.approve",
+            true
+        ),
+        "the orchestrator for the chore brief"
+    );
+
+    // Only chores are delegated and the one brief is a feature: no delegated step, and the human's approval stays.
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    clean(r, "a");
+    let steps = next_steps(r, "orchestrator");
+    assert!(
+        !mentions(&steps, "orchestrator", "briefs.approve", true),
+        "{steps:?}"
+    );
+    let shown = json(&ok(r, &["briefs", "get", "a", "--json"]));
+    assert_eq!(
+        (
+            shown["data"]["delegation"][0]["ready"].clone(),
+            shown["data"]["delegation"][0]["unmet"].clone()
+        ),
+        (false.into(), "SCOPE_KINDS".into()),
+        "{shown}"
+    );
+    // The human's step stays (the text status prints it as `human: ...`), and no role is named a delegated step.
+    let plain = String::from_utf8_lossy(&ok(r, &["status"]).stdout).to_string();
+    assert!(
+        plain
+            .lines()
+            .any(|line| line.trim_start().starts_with("human: ")),
+        "the human's step stays: {plain}"
+    );
+    for role in ["orchestrator", "planner", "reviewer"] {
+        let next = next_steps(r, role);
+        assert!(
+            !mentions(&next, role, "briefs.approve", true)
+                && !mentions(&next, "reviewer", "briefs.get", false),
+            "{role}: {next:?}"
+        );
+    }
+}
+
+/// The changes the steps of `role` under `operation` name: `id` of `briefs check`, `changes` of `briefs approve`.
+fn named(steps: &[Value], role: &str, operation: &str) -> Vec<String> {
+    let strings = |value: &Value| -> Vec<String> {
+        value.as_array().map_or_else(
+            || value.as_str().map(str::to_string).into_iter().collect(),
+            |list| {
+                list.iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect()
+            },
+        )
+    };
+    steps
+        .iter()
+        .filter(|s| s["x-canon"]["role"] == role && s["operation"] == operation)
+        .flat_map(|s| {
+            strings(&s["arguments"]["id"])
+                .into_iter()
+                .chain(strings(&s["arguments"]["changes"]))
+        })
+        .collect()
+}
+
+/// review.release053.05 (F2): `status` judges each entry on its own scope, brief by brief. With an orchestrator entry for chores and a planner
+/// entry for features, the orchestrator is told to approve the chore brief and never the feature one, and the planner the other way round; a
+/// brief outside every entry gives no delegated step, no `briefs check` for the planner either.
+#[test]
+fn review_release053_05_status_names_each_role_for_the_briefs_of_its_own_entry_only() {
+    let two = format!("{ENTRY}    kinds: [chore]\n  - approver: Ana\n    to: planner\n    acts: [brief-approve]\n    requires: clean-plan-review\n    kinds: [feature]\n");
+    let dir = repo_with(Some(&two));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    clean(r, "a");
+    clean(r, "b");
+    let orchestrator = next_steps(r, "orchestrator");
+    let planner = next_steps(r, "planner");
+    assert_eq!(
+        named(&orchestrator, "orchestrator", "briefs.approve"),
+        vec!["b"],
+        "{orchestrator:?}"
+    );
+    assert_eq!(
+        named(&planner, "planner", "briefs.approve"),
+        vec!["a"],
+        "{planner:?}"
+    );
+
+    // One entry, for chores; the feature briefs are outside it and wait for the human alone.
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    clean(r, "a");
+    for role in ["orchestrator", "planner", "reviewer"] {
+        let steps = next_steps(r, role);
+        assert!(
+            named(&steps, role, "briefs.approve").is_empty()
+                && named(&steps, role, "briefs.check").is_empty(),
+            "{role}: {steps:?}"
+        );
+    }
+}
+
+/// review.release053.06 (F1): editing the scope changes the policy digest, so the delegation gives nothing (`POLICY_UNAPPROVED`) until a human approves
+/// the policy; a human's `briefs approve` in between holds `delegation` back and records no policy approval.
+#[test]
+fn review_release053_06_a_changed_scope_needs_the_policy_approved_again() {
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    clean(r, "a");
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_KINDS");
+    // A policy edited after its approval does not hide the scope: the brief is outside it whatever the owner approves, so the scope is
+    // read first and the human is not sent to approve a policy that would not help.
+    write_policy(r, &scoped("    kinds: [chore]\n# edited\n"));
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_KINDS");
+    // The owner widens the scope in the file only.
+    write_policy(r, &scoped("    kinds: [chore, feature]\n"));
+    let approval = std::fs::read(r.join(".canon/policy.approval.json")).unwrap();
+    refused_with(r, &["a"], "orchestrator", "orch-1", "POLICY_UNAPPROVED");
+    let human = json(&ok(
+        r,
+        &[
+            "briefs",
+            "approve",
+            "b",
+            "--approver",
+            "Ana",
+            "--note",
+            "Go.",
+            "--json",
+        ],
+    ));
+    assert_eq!(
+        human["data"]["policyHeld"],
+        serde_json::json!(["delegation"]),
+        "{human}"
+    );
+    assert_eq!(
+        std::fs::read(r.join(".canon/policy.approval.json")).unwrap(),
+        approval,
+        "the human's brief approval records no policy approval"
+    );
+    ok(
+        r,
+        &["policy", "approve", "--approver", "Ana", "--note", "ok"],
+    );
+    approved_under_scope(r, "a");
+}
+
+/// review.release053.07 (F1): an entry with valid `kinds`, `untouched` and `when` is valid; each wrong one is a `DELEGATION_INVALID` warning at its
+/// position and gives no grant.
+#[test]
+fn review_release053_07_a_wrong_scope_key_makes_the_entry_invalid_and_a_right_one_does_not() {
+    let valid = scoped(&format!("    kinds: [feature, chore]\n{UNTOUCHED_ALL}    when: {{cel: '\"s\" in record.subject_ids'}}\n"));
+    let dir = repo_with(Some(&valid));
+    assert_eq!(
+        invalid_positions(&json(&ok(dir.path(), &["status", "--json"]))),
+        Vec::<usize>::new()
+    );
+    refused_with(
+        dir.path(),
+        &["a"],
+        "orchestrator",
+        "orch-1",
+        "SCOPE_UNDECLARED",
+    );
+    for extra in [
+        "    kinds: [bug]\n",
+        "    kinds: []\n",
+        "    kinds: feature\n",
+        "    untouched: [tax]\n",
+        "    untouched: []\n",
+        "    when: {cel: 'record.no_such_field == 1'}\n",
+        "    when: {cel: '1 +'}\n",
+        "    when: {if: 'true'}\n",
+        "    when: {cel: 'true', also: 1}\n",
+        "    when: 'true'\n",
+    ] {
+        let dir = repo_with(Some(&scoped(extra)));
+        let status = json(&ok(dir.path(), &["status", "--json"]));
+        assert_eq!(invalid_positions(&status), vec![0], "{extra}: {status}");
+        refused_with(dir.path(), &["a"], "orchestrator", "orch-1", "NO_GRANT");
+    }
+}
+
+/// authoring.release053.08 (F1): `touches: [deletion]` and `touches: []` pass `briefs check`; a value outside the four or a non-list is a
+/// frontmatter blocker and `briefs approve` refuses the brief.
+#[test]
+fn authoring_release053_08_touches_is_checked_in_the_frontmatter() {
+    let dir = repo_with(None);
+    let r = dir.path();
+    for front in [
+        "touches: [deletion]",
+        "touches: []",
+        "touches: [money, hands, contact, deletion]",
+    ] {
+        put(r, "a", &declaring(front));
+        let out = run(r, &["briefs", "check", "a", "--json"]);
+        assert_eq!(out.status.code(), Some(0), "{front}: {}", text(&out));
+    }
+    for front in ["touches: [tax]", "touches: deletion", "touches:"] {
+        put(r, "a", &declaring(front));
+        let out = run(r, &["briefs", "check", "a", "--json"]);
+        assert_ne!(out.status.code(), Some(0), "{front}: {}", text(&out));
+        assert!(
+            text(&out).contains("brief.frontmatter-invalid"),
+            "{front}: {}",
+            text(&out)
+        );
+        let approve = run(
+            r,
+            &[
+                "briefs",
+                "approve",
+                "a",
+                "--approver",
+                "Ana",
+                "--note",
+                "Go.",
+                "--json",
+            ],
+        );
+        assert_eq!(
+            (code(&approve), reason(&approve)),
+            ("BRIEF_INVALID".to_string(), "BLOCKERS".to_string()),
+            "{front}: {}",
+            text(&approve)
+        );
+    }
+}
+
+/// The paragraph of `guide` that carries the `touches` rule (the one that names the frontmatter key), on one line.
+fn touches_paragraph(guide: &str) -> String {
+    let found: Vec<String> = guide
+        .split("\n\n")
+        .map(|paragraph| paragraph.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|paragraph| paragraph.contains("frontmatter `touches`"))
+        .collect();
+    assert_eq!(found.len(), 1, "one paragraph carries the rule: {found:?}");
+    found.into_iter().next().unwrap()
+}
+
+/// authoring.release053.11 (F1): the planner's guide tells the planner to write `touches` from the four values, the reviewer's tells the
+/// reviewer to compare it with the brief and to raise a `blocker` when it is wrong, and the scaffold `canon changes create` writes has no
+/// `touches` key (a default `touches: []` would make the declaration boilerplate).
+#[test]
+fn authoring_release053_11_the_guides_carry_the_touches_rule_and_the_scaffold_does_not_write_it() {
+    let dir = repo_with(None);
+    let r = dir.path();
+    let values = ["deletion", "contact", "hands", "money"];
+    let guide =
+        |role: &str| String::from_utf8_lossy(&ok(r, &["skills", "get", role]).stdout).to_string();
+    let planner = touches_paragraph(&guide("role-planner"));
+    assert!(
+        planner.starts_with("Write the brief's frontmatter `touches`")
+            && planner.contains("`touches: []`")
+            && values.iter().all(|value| planner.contains(value)),
+        "{planner}"
+    );
+    assert!(
+        planner.contains("never writes `touches` for you"),
+        "the planner is told the scaffold leaves the key to them: {planner}"
+    );
+    let reviewer = touches_paragraph(&guide("role-reviewer"));
+    assert!(
+        reviewer.starts_with("Check the brief's frontmatter `touches`")
+            && reviewer.contains("against what the brief says")
+            && values.iter().all(|value| reviewer.contains(value)),
+        "{reviewer}"
+    );
+    assert!(
+        reviewer.contains("is a `blocker`"),
+        "a wrong declaration is a blocker: {reviewer}"
+    );
+    ok(
+        r,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "feature-one",
+            "--subject",
+            "s",
+            "--title",
+            "one",
+        ],
+    );
+    ok(
+        r,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "chore-one",
+            "--subject",
+            "s",
+            "--title",
+            "two",
+            "--change-kind",
+            "chore",
+        ],
+    );
+    for change in ["feature-one", "chore-one"] {
+        assert!(
+            !read(r, change).contains("touches"),
+            "{change}'s scaffold writes no touches"
+        );
+    }
+}
+
+/// The guide `canon skills get canon-policy` serves for the `delegation:` key names the scope keys this release added, the reasons they give and
+/// the `touches` key a brief declares, and no longer says that an entry has the four keys only.
+#[test]
+fn f6_the_policy_guide_describes_the_scope_keys_of_an_entry() {
+    let dir = repo_with(None);
+    let guide = String::from_utf8_lossy(&ok(dir.path(), &["skills", "get", "canon-policy"]).stdout)
+        .to_string();
+    let guide: String = guide.split_whitespace().collect::<Vec<_>>().join(" ");
+    for word in [
+        "kinds",
+        "untouched",
+        "when",
+        "touches",
+        "SCOPE_KINDS",
+        "SCOPE_UNDECLARED",
+        "SCOPE_UNTOUCHED",
+        "SCOPE_WHEN",
+        "record.change_id",
+        "record.subject_ids",
+        "canon policy approve",
+    ] {
+        assert!(
+            guide.contains(word),
+            "the policy guide does not name `{word}`"
+        );
+    }
+    assert!(
+        !guide.contains("All four keys are required"),
+        "the four keys are the required ones; the scope keys are optional"
+    );
+}
+
+/// review.release053.12 (F2): adding `touches: []` to a brief that declared nothing changes its digest, the review of the old text reads as
+/// `NO_REVIEW`, and a review of the new one lets the approval through; before that, the same refusal again.
+#[test]
+fn review_release053_12_declaring_touches_on_an_old_brief_needs_a_new_plan_review() {
+    let dir = repo_with(Some(&scoped(UNTOUCHED_ALL)));
+    let r = dir.path();
+    let old = shown_digest(r, "a");
+    clean(r, "a");
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_UNDECLARED");
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_UNDECLARED");
+    put(r, "a", &declaring("touches: []"));
+    assert_ne!(shown_digest(r, "a"), old);
+    refused_with(r, &["a"], "orchestrator", "orch-1", "NO_REVIEW");
+    review_id(&plan_review(r, "a", "rev-1", "2", "approve"));
+    approved_under_scope(r, "a");
+}
+
+/// review.release053.13 (F2): a brief refused for its scope is approved by a human with `--approver` and `--note`, and the line is the human's; the
+/// delegated call on it is still outside the scope.
+#[test]
+fn review_release053_13_a_human_approves_what_the_scope_refused() {
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    clean(r, "a");
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_KINDS");
+    let human = run(
+        r,
+        &[
+            "briefs",
+            "approve",
+            "a",
+            "--approver",
+            "Ana",
+            "--note",
+            "Go.",
+            "--json",
+        ],
+    );
+    assert!(human.status.success(), "{}", text(&human));
+    let line = approved_line(r, "a");
+    assert!(
+        line.starts_with("Approved: Ana ") && !line.contains("(delegated"),
+        "{line}"
+    );
+    let again = approve_delegated(r, &["a"], "orchestrator", "orch-1");
+    assert_eq!(
+        (again.status.code(), code(&again), reason(&again)),
+        (
+            Some(2),
+            "DELEGATION_REQUIRED".to_string(),
+            "SCOPE_KINDS".to_string()
+        ),
+        "{}",
+        text(&again)
+    );
 }

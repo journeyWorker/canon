@@ -262,7 +262,14 @@ pub struct ArtifactEvent {
 /// exists to produce ONE line, and structured payloads can only be
 /// rendered by serializing them — the exact failure
 /// `s38-evidence-bearing-memory` removes.
-const EVIDENCE_PROSE_FIELDS: [&str; 6] = ["detail", "pin", "evidence", "reason", "title", "disposition"];
+const EVIDENCE_PROSE_FIELDS: [&str; 6] = [
+    "detail",
+    "pin",
+    "evidence",
+    "reason",
+    "title",
+    "disposition",
+];
 
 /// The char cap [`ArtifactEvent::evidence_line`] applies to mined prose.
 ///
@@ -304,13 +311,15 @@ impl ArtifactEvent {
     pub fn display_label(&self) -> &'static str {
         match (self.kind, self.adapter_id) {
             (ArtifactEventKind::NonVerdict, "review") => "review attestation",
-            (ArtifactEventKind::NonVerdict, "divergence-native") => match self.detail.get("status").and_then(state_token) {
-                Some("resolved") => "resolved divergence",
-                Some("still_divergent") => "still-divergent divergence",
-                Some("open") => "open divergence",
-                Some("deferred") => "deferred divergence",
-                _ => "divergence",
-            },
+            (ArtifactEventKind::NonVerdict, "divergence-native") => {
+                match self.detail.get("status").and_then(state_token) {
+                    Some("resolved") => "resolved divergence",
+                    Some("still_divergent") => "still-divergent divergence",
+                    Some("open") => "open divergence",
+                    Some("deferred") => "deferred divergence",
+                    _ => "divergence",
+                }
+            }
             _ => self.kind.label(),
         }
     }
@@ -390,7 +399,11 @@ impl ArtifactEvent {
     /// declared order and stops at the first hit, so at most one
     /// allocation ever happens.
     fn salient_prose(&self) -> Option<String> {
-        EVIDENCE_PROSE_FIELDS.into_iter().filter_map(|field| self.prose_field(field)).find(|raw| !raw.trim().is_empty()).map(compact_evidence_text)
+        EVIDENCE_PROSE_FIELDS
+            .into_iter()
+            .filter_map(|field| self.prose_field(field))
+            .find(|raw| !raw.trim().is_empty())
+            .map(compact_evidence_text)
     }
 
     /// One `EVIDENCE_PROSE_FIELDS` entry's value: this event's own
@@ -434,7 +447,11 @@ impl ArtifactEvent {
     /// for prose is how blob serialization creeps back in, which is the
     /// exact regression `s38-evidence-bearing-memory` removed.
     fn deferred_reason(&self) -> Option<&str> {
-        self.detail.get("status")?.get("deferred")?.get("reason")?.as_str()
+        self.detail
+            .get("status")?
+            .get("deferred")?
+            .get("reason")?
+            .as_str()
     }
 }
 
@@ -605,15 +622,24 @@ mod tests {
             "divergences_root": "canon/fixtures/divergences",
         });
         let config: ArtifactSourceConfig = serde_json::from_value(json).unwrap();
-        assert_eq!(config.ledger_root, Some(PathBuf::from("canon/fixtures/ledger")));
-        assert_eq!(config.divergences_root, Some(PathBuf::from("canon/fixtures/divergences")));
+        assert_eq!(
+            config.ledger_root,
+            Some(PathBuf::from("canon/fixtures/ledger"))
+        );
+        assert_eq!(
+            config.divergences_root,
+            Some(PathBuf::from("canon/fixtures/divergences"))
+        );
         assert_eq!(config.openspec_root, None);
     }
 
     #[test]
     fn resolve_path_source_is_none_when_unconfigured() {
         assert_eq!(resolve_path_source(&None), None);
-        assert_eq!(resolve_path_source(&Some(PathBuf::from("a/b"))), Some(ArtifactSourceHandle::Path(PathBuf::from("a/b"))));
+        assert_eq!(
+            resolve_path_source(&Some(PathBuf::from("a/b"))),
+            Some(ArtifactSourceHandle::Path(PathBuf::from("a/b")))
+        );
     }
 
     /// A minimal fixture adapter proving `ArtifactAdapter` is
@@ -633,8 +659,14 @@ mod tests {
 
         fn parse(&self, source: &ArtifactSourceHandle) -> ArtifactParseOutcome {
             match source {
-                ArtifactSourceHandle::Path(p) if p.exists() => ArtifactParseOutcome { events: Vec::new(), skipped: 0 },
-                _ => ArtifactParseOutcome { events: Vec::new(), skipped: 1 },
+                ArtifactSourceHandle::Path(p) if p.exists() => ArtifactParseOutcome {
+                    events: Vec::new(),
+                    skipped: 0,
+                },
+                _ => ArtifactParseOutcome {
+                    events: Vec::new(),
+                    skipped: 1,
+                },
             }
         }
     }
@@ -648,7 +680,10 @@ mod tests {
         assert!(adapter.resolve_source(&unconfigured).is_none());
 
         let dir = tempfile::tempdir().unwrap();
-        let configured = ArtifactSourceConfig { ledger_root: Some(dir.path().to_path_buf()), ..Default::default() };
+        let configured = ArtifactSourceConfig {
+            ledger_root: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        };
         let source = adapter.resolve_source(&configured).unwrap();
         let outcome = adapter.parse(&source);
         assert_eq!(outcome.skipped, 0);
@@ -678,15 +713,28 @@ mod tests {
     }
 
     fn native_event(adapter_id: &'static str, detail: serde_json::Value) -> ArtifactEvent {
-        ArtifactEvent { adapter_id, ..event_with(ArtifactEventKind::NonVerdict, detail) }
+        ArtifactEvent {
+            adapter_id,
+            ..event_with(ArtifactEventKind::NonVerdict, detail)
+        }
     }
 
     #[test]
     fn display_label_is_the_kind_label_for_every_s4_table_event() {
         // The S4 raw-path adapters classify by `kind`, so nothing is
         // remapped for them — including a `NonVerdict` one.
-        assert_eq!(event_with(ArtifactEventKind::CodeReviewFinding, serde_json::json!({})).display_label(), "code-review finding");
-        assert_eq!(event_with(ArtifactEventKind::NonVerdict, serde_json::json!({"status": "resolved"})).display_label(), "non-verdict");
+        assert_eq!(
+            event_with(ArtifactEventKind::CodeReviewFinding, serde_json::json!({})).display_label(),
+            "code-review finding"
+        );
+        assert_eq!(
+            event_with(
+                ArtifactEventKind::NonVerdict,
+                serde_json::json!({"status": "resolved"})
+            )
+            .display_label(),
+            "non-verdict"
+        );
     }
 
     #[test]
@@ -696,16 +744,48 @@ mod tests {
         // `adapter_id`), so labelling them off `kind` alone would title
         // every native-derived strategy "non-verdict" — internal
         // vocabulary, and wrong about a record that DID score.
-        assert_eq!(native_event("review", serde_json::json!({"native_kind": "review", "pin": "6be8cc2b"})).display_label(), "review attestation");
+        assert_eq!(
+            native_event(
+                "review",
+                serde_json::json!({"native_kind": "review", "pin": "6be8cc2b"})
+            )
+            .display_label(),
+            "review attestation"
+        );
 
-        let status = |s: serde_json::Value| native_event("divergence-native", serde_json::json!({"native_kind": "divergence", "status": s}));
-        assert_eq!(status(serde_json::json!("resolved")).display_label(), "resolved divergence");
-        assert_eq!(status(serde_json::json!("still_divergent")).display_label(), "still-divergent divergence");
-        assert_eq!(status(serde_json::json!("open")).display_label(), "open divergence");
-        assert_eq!(status(serde_json::json!({"deferred": {"reason": "waiting on design"}})).display_label(), "deferred divergence");
+        let status = |s: serde_json::Value| {
+            native_event(
+                "divergence-native",
+                serde_json::json!({"native_kind": "divergence", "status": s}),
+            )
+        };
+        assert_eq!(
+            status(serde_json::json!("resolved")).display_label(),
+            "resolved divergence"
+        );
+        assert_eq!(
+            status(serde_json::json!("still_divergent")).display_label(),
+            "still-divergent divergence"
+        );
+        assert_eq!(
+            status(serde_json::json!("open")).display_label(),
+            "open divergence"
+        );
+        assert_eq!(
+            status(serde_json::json!({"deferred": {"reason": "waiting on design"}}))
+                .display_label(),
+            "deferred divergence"
+        );
         // An unreadable/absent status still names the record kind, never
         // "non-verdict" and never a fabricated status.
-        assert_eq!(native_event("divergence-native", serde_json::json!({"native_kind": "divergence"})).display_label(), "divergence");
+        assert_eq!(
+            native_event(
+                "divergence-native",
+                serde_json::json!({"native_kind": "divergence"})
+            )
+            .display_label(),
+            "divergence"
+        );
     }
 
     #[test]
@@ -714,14 +794,24 @@ mod tests {
         // the raw-path adapters copy artifact JSON verbatim into
         // `detail`, so labelling must key off the adapter-controlled
         // `adapter_id`, never source content.
-        let spoofed = event_with(ArtifactEventKind::CodeReviewFinding, serde_json::json!({"native_kind": "divergence", "status": "resolved"}));
+        let spoofed = event_with(
+            ArtifactEventKind::CodeReviewFinding,
+            serde_json::json!({"native_kind": "divergence", "status": "resolved"}),
+        );
         assert_eq!(spoofed.display_label(), "code-review finding");
     }
 
     #[test]
     fn evidence_line_does_not_repeat_a_status_its_native_label_already_names() {
-        let resolved = native_event("divergence-native", serde_json::json!({"native_kind": "divergence", "status": "resolved"}));
-        assert_eq!(resolved.evidence_line(), "resolved divergence", "never `resolved divergence: status resolved`");
+        let resolved = native_event(
+            "divergence-native",
+            serde_json::json!({"native_kind": "divergence", "status": "resolved"}),
+        );
+        assert_eq!(
+            resolved.evidence_line(),
+            "resolved divergence",
+            "never `resolved divergence: status resolved`"
+        );
 
         // With prose the line still quotes it — the skip is only of the
         // redundant status step.
@@ -729,26 +819,50 @@ mod tests {
             "divergence-native",
             serde_json::json!({"native_kind": "divergence", "status": "resolved", "detail": "Fixed and re-verified at 505a668e"}),
         );
-        assert_eq!(with_prose.evidence_line(), "resolved divergence: Fixed and re-verified at 505a668e");
+        assert_eq!(
+            with_prose.evidence_line(),
+            "resolved divergence: Fixed and re-verified at 505a668e"
+        );
     }
 
     #[test]
     fn join_key_as_str_names_the_concrete_artifact_id_for_every_variant() {
-        assert_eq!(ArtifactJoinKey::Scenario(ScenarioId::parse("platformer.hud.01").unwrap()).as_str(), "platformer.hud.01");
-        assert_eq!(ArtifactJoinKey::Handoff(HandoffId::parse("20260710-1432-fix-a1b2").unwrap()).as_str(), "20260710-1432-fix-a1b2");
-        assert_eq!(ArtifactJoinKey::Task(TaskId::parse("frozen-fixture-change#1.4").unwrap()).as_str(), "frozen-fixture-change#1.4");
+        assert_eq!(
+            ArtifactJoinKey::Scenario(ScenarioId::parse("platformer.hud.01").unwrap()).as_str(),
+            "platformer.hud.01"
+        );
+        assert_eq!(
+            ArtifactJoinKey::Handoff(HandoffId::parse("20260710-1432-fix-a1b2").unwrap()).as_str(),
+            "20260710-1432-fix-a1b2"
+        );
+        assert_eq!(
+            ArtifactJoinKey::Task(TaskId::parse("frozen-fixture-change#1.4").unwrap()).as_str(),
+            "frozen-fixture-change#1.4"
+        );
     }
 
     #[test]
     fn every_event_kind_label_reads_as_prose_never_as_the_variant_name() {
         let labels = [
             (ArtifactEventKind::CodeReviewFinding, "code-review finding"),
-            (ArtifactEventKind::DesignReviewFinding, "design-review finding"),
+            (
+                ArtifactEventKind::DesignReviewFinding,
+                "design-review finding",
+            ),
             (ArtifactEventKind::ReviewPromotion, "review promotion"),
             (ArtifactEventKind::ClearAfterFlagged, "clear after flagged"),
-            (ArtifactEventKind::RemediationResolved, "remediation resolved"),
-            (ArtifactEventKind::CiFailOrPrRevert, "CI failure or PR revert"),
-            (ArtifactEventKind::PrMergeNoRevert, "PR merge with no revert"),
+            (
+                ArtifactEventKind::RemediationResolved,
+                "remediation resolved",
+            ),
+            (
+                ArtifactEventKind::CiFailOrPrRevert,
+                "CI failure or PR revert",
+            ),
+            (
+                ArtifactEventKind::PrMergeNoRevert,
+                "PR merge with no revert",
+            ),
             (ArtifactEventKind::NonVerdict, "non-verdict"),
         ];
         for (kind, expected) in labels {
@@ -756,7 +870,10 @@ mod tests {
             // These strings are read by agents, not by rustc: a label
             // that still spelled the variant name would leak canon's
             // internals into a retrieved strategy's title.
-            assert!(!kind.label().contains(&format!("{kind:?}")), "{expected:?} must not be the Debug spelling");
+            assert!(
+                !kind.label().contains(&format!("{kind:?}")),
+                "{expected:?} must not be the Debug spelling"
+            );
             assert!(!kind.label().is_empty());
         }
     }
@@ -768,19 +885,36 @@ mod tests {
         // `detail` narrative outranks the commit `pin` that merely
         // names what was attested.
         let all = serde_json::json!({"detail": "d-prose", "pin": "p-prose", "evidence": "e-prose", "reason": "r-prose"});
-        assert_eq!(event_with(ArtifactEventKind::CodeReviewFinding, all).evidence_line(), "code-review finding: d-prose");
+        assert_eq!(
+            event_with(ArtifactEventKind::CodeReviewFinding, all).evidence_line(),
+            "code-review finding: d-prose"
+        );
 
-        let no_detail = serde_json::json!({"pin": "p-prose", "evidence": "e-prose", "reason": "r-prose"});
-        assert_eq!(event_with(ArtifactEventKind::ReviewPromotion, no_detail).evidence_line(), "review promotion: p-prose");
+        let no_detail =
+            serde_json::json!({"pin": "p-prose", "evidence": "e-prose", "reason": "r-prose"});
+        assert_eq!(
+            event_with(ArtifactEventKind::ReviewPromotion, no_detail).evidence_line(),
+            "review promotion: p-prose"
+        );
 
         let no_pin = serde_json::json!({"evidence": "e-prose", "reason": "r-prose"});
-        assert_eq!(event_with(ArtifactEventKind::PrMergeNoRevert, no_pin).evidence_line(), "PR merge with no revert: e-prose");
+        assert_eq!(
+            event_with(ArtifactEventKind::PrMergeNoRevert, no_pin).evidence_line(),
+            "PR merge with no revert: e-prose"
+        );
 
         let only_reason = serde_json::json!({"reason": "r-prose"});
-        assert_eq!(event_with(ArtifactEventKind::NonVerdict, only_reason).evidence_line(), "non-verdict: r-prose");
+        assert_eq!(
+            event_with(ArtifactEventKind::NonVerdict, only_reason).evidence_line(),
+            "non-verdict: r-prose"
+        );
 
-        let task_row = serde_json::json!({"title": "wire the reward writeback", "disposition": "port-fixed"});
-        assert_eq!(event_with(ArtifactEventKind::NonVerdict, task_row).evidence_line(), "non-verdict: wire the reward writeback");
+        let task_row =
+            serde_json::json!({"title": "wire the reward writeback", "disposition": "port-fixed"});
+        assert_eq!(
+            event_with(ArtifactEventKind::NonVerdict, task_row).evidence_line(),
+            "non-verdict: wire the reward writeback"
+        );
     }
 
     #[test]
@@ -789,25 +923,41 @@ mod tests {
         // entirely, but a whitespace-only or wrongly-typed field must
         // not win the scan and produce a dangling `"<label>: "`.
         let blank = serde_json::json!({"detail": "   \n ", "pin": "9c93d024b"});
-        assert_eq!(event_with(ArtifactEventKind::ReviewPromotion, blank).evidence_line(), "review promotion: 9c93d024b");
+        assert_eq!(
+            event_with(ArtifactEventKind::ReviewPromotion, blank).evidence_line(),
+            "review promotion: 9c93d024b"
+        );
 
         let wrong_type = serde_json::json!({"detail": {"nested": "object"}, "evidence": "note"});
-        assert_eq!(event_with(ArtifactEventKind::NonVerdict, wrong_type).evidence_line(), "non-verdict: note");
+        assert_eq!(
+            event_with(ArtifactEventKind::NonVerdict, wrong_type).evidence_line(),
+            "non-verdict: note"
+        );
     }
 
     #[test]
     fn evidence_line_falls_back_to_naming_status_then_state_when_no_prose_field_is_present() {
         let status = serde_json::json!({"native_kind": "divergence", "status": "still_divergent", "run_seq": 3});
-        assert_eq!(event_with(ArtifactEventKind::NonVerdict, status).evidence_line(), "non-verdict: status still_divergent");
+        assert_eq!(
+            event_with(ArtifactEventKind::NonVerdict, status).evidence_line(),
+            "non-verdict: status still_divergent"
+        );
 
         // `DivergenceStatus::Deferred`'s externally-tagged form with no
         // reason to mine: the variant tag is named, and the rest of the
         // payload stays unread.
-        let tagged = serde_json::json!({"status": {"deferred": {"expiry": "2026-08-01T00:00:00Z"}}});
-        assert_eq!(event_with(ArtifactEventKind::NonVerdict, tagged).evidence_line(), "non-verdict: status deferred");
+        let tagged =
+            serde_json::json!({"status": {"deferred": {"expiry": "2026-08-01T00:00:00Z"}}});
+        assert_eq!(
+            event_with(ArtifactEventKind::NonVerdict, tagged).evidence_line(),
+            "non-verdict: status deferred"
+        );
 
         let state = serde_json::json!({"transition": "claimed", "state": "in_review"});
-        assert_eq!(event_with(ArtifactEventKind::NonVerdict, state).evidence_line(), "non-verdict: state in_review");
+        assert_eq!(
+            event_with(ArtifactEventKind::NonVerdict, state).evidence_line(),
+            "non-verdict: state in_review"
+        );
     }
 
     #[test]
@@ -823,8 +973,14 @@ mod tests {
             "status": {"deferred": {"reason": "waiting on the platform team's teardown decision", "expiry": "2026-08-01T00:00:00Z"}},
         });
         let event = native_event("divergence-native", deferred);
-        assert!(event.has_salient_prose(), "a deferral's reason is a reviewer's rationale, not canon's own vocabulary");
-        assert_eq!(event.evidence_line(), "deferred divergence: waiting on the platform team's teardown decision");
+        assert!(
+            event.has_salient_prose(),
+            "a deferral's reason is a reviewer's rationale, not canon's own vocabulary"
+        );
+        assert_eq!(
+            event.evidence_line(),
+            "deferred divergence: waiting on the platform team's teardown decision"
+        );
     }
 
     #[test]
@@ -848,13 +1004,19 @@ mod tests {
             "reason": "top-level rationale",
             "status": {"deferred": {"reason": "nested rationale", "expiry": "2026-08-01T00:00:00Z"}},
         });
-        assert_eq!(event_with(ArtifactEventKind::NonVerdict, both).evidence_line(), "non-verdict: top-level rationale");
+        assert_eq!(
+            event_with(ArtifactEventKind::NonVerdict, both).evidence_line(),
+            "non-verdict: top-level rationale"
+        );
 
         let with_detail = serde_json::json!({
             "detail": "SHIP-BLOCKER teardown races HMR",
             "status": {"deferred": {"reason": "nested rationale", "expiry": "2026-08-01T00:00:00Z"}},
         });
-        assert_eq!(event_with(ArtifactEventKind::NonVerdict, with_detail).evidence_line(), "non-verdict: SHIP-BLOCKER teardown races HMR");
+        assert_eq!(
+            event_with(ArtifactEventKind::NonVerdict, with_detail).evidence_line(),
+            "non-verdict: SHIP-BLOCKER teardown races HMR"
+        );
     }
 
     #[test]
@@ -866,7 +1028,11 @@ mod tests {
         // two, since `String::truncate` never gives memory back.
         let fat = "word ".repeat(200_000);
         let line = compact_evidence_text(&fat);
-        assert_eq!(line.chars().count(), EVIDENCE_TEXT_MAX_CHARS + 1, "the cap plus its one-char cut marker");
+        assert_eq!(
+            line.chars().count(),
+            EVIDENCE_TEXT_MAX_CHARS + 1,
+            "the cap plus its one-char cut marker"
+        );
         assert!(line.ends_with('…'), "a cut is marked, never silent");
         assert!(
             line.capacity() <= EVIDENCE_TEXT_MAX_CHARS * 4 + 8,
@@ -879,7 +1045,10 @@ mod tests {
     #[test]
     fn evidence_line_degrades_to_the_bare_label_when_the_detail_carries_neither_prose_nor_state() {
         let opaque = serde_json::json!({"run_seq": 3, "round": 1, "files": ["a.rs", "b.rs"]});
-        assert_eq!(event_with(ArtifactEventKind::CiFailOrPrRevert, opaque).evidence_line(), "CI failure or PR revert");
+        assert_eq!(
+            event_with(ArtifactEventKind::CiFailOrPrRevert, opaque).evidence_line(),
+            "CI failure or PR revert"
+        );
     }
 
     #[test]
@@ -890,8 +1059,14 @@ mod tests {
         let detail = serde_json::json!({"native_kind": "divergence", "reviewer": "review-voice", "detail": "SHIP-BLOCKER teardown races HMR", "sha": "a".repeat(40)});
         let line = event_with(ArtifactEventKind::CodeReviewFinding, detail).evidence_line();
         assert_eq!(line, "code-review finding: SHIP-BLOCKER teardown races HMR");
-        assert!(!line.contains('{') && !line.contains('"'), "no JSON punctuation may reach a strategy's text: {line}");
-        assert!(!line.contains("reviewer") && !line.contains("native_kind"), "unmined detail keys must not leak: {line}");
+        assert!(
+            !line.contains('{') && !line.contains('"'),
+            "no JSON punctuation may reach a strategy's text: {line}"
+        );
+        assert!(
+            !line.contains("reviewer") && !line.contains("native_kind"),
+            "unmined detail keys must not leak: {line}"
+        );
     }
 
     #[test]
@@ -905,15 +1080,29 @@ mod tests {
         // One pathological record (a pasted log dump) must not bloat
         // every strategy retrieved for its regime.
         let fat = "x".repeat(EVIDENCE_TEXT_MAX_CHARS * 3);
-        let line = event_with(ArtifactEventKind::CodeReviewFinding, serde_json::json!({"detail": fat})).evidence_line();
-        let quoted = line.strip_prefix("code-review finding: ").expect("the label prefix always survives capping");
-        assert_eq!(quoted.chars().count(), EVIDENCE_TEXT_MAX_CHARS + 1, "capped text is exactly the cap plus the ellipsis marker");
+        let line = event_with(
+            ArtifactEventKind::CodeReviewFinding,
+            serde_json::json!({"detail": fat}),
+        )
+        .evidence_line();
+        let quoted = line
+            .strip_prefix("code-review finding: ")
+            .expect("the label prefix always survives capping");
+        assert_eq!(
+            quoted.chars().count(),
+            EVIDENCE_TEXT_MAX_CHARS + 1,
+            "capped text is exactly the cap plus the ellipsis marker"
+        );
         assert!(quoted.ends_with('…'));
 
         // A finding exactly at the cap is left untouched — canon's own
         // corpus tops out at 485 chars, inside the cap by design.
         let exact = "y".repeat(EVIDENCE_TEXT_MAX_CHARS);
-        let line = event_with(ArtifactEventKind::CodeReviewFinding, serde_json::json!({"detail": exact})).evidence_line();
+        let line = event_with(
+            ArtifactEventKind::CodeReviewFinding,
+            serde_json::json!({"detail": exact.clone()}),
+        )
+        .evidence_line();
         assert_eq!(line, format!("code-review finding: {exact}"));
     }
 
@@ -934,8 +1123,10 @@ mod tests {
         // — the one input shape that would otherwise render `"abc …"`.
         let words = "abc ".repeat(EVIDENCE_TEXT_MAX_CHARS);
         let capped = compact_evidence_text(&words);
-        assert!(capped.ends_with("abc…"), "the cut is trimmed before the marker: {capped}");
+        assert!(
+            capped.ends_with("abc…"),
+            "the cut is trimmed before the marker: {capped}"
+        );
         assert!(!capped.contains(" …"));
     }
-
 }

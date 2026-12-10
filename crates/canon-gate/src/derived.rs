@@ -54,8 +54,14 @@ impl Stamp {
     pub(crate) fn of<T: serde::Serialize>(record: &T) -> Option<Self> {
         let body = serde_json::to_value(record).ok()?;
         let at = body.get("at")?.as_str()?.parse::<DateTime<Utc>>().ok()?;
-        #[expect(clippy::cast_possible_truncation, reason = "schema is a u32 on every well-formed record; wrapping keeps the prior behaviour for malformed ones")]
-        let schema = body.get("schema").and_then(serde_json::Value::as_u64).unwrap_or(1) as u32;
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "schema is a u32 on every well-formed record; wrapping keeps the prior behaviour for malformed ones"
+        )]
+        let schema = body
+            .get("schema")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(1) as u32;
         let digest = canon_store::partition::content_digest(&body);
         Some(Self { at, schema, digest })
     }
@@ -68,12 +74,24 @@ pub(crate) fn stamps_of<T: serde::Serialize>(records: &[T]) -> Vec<Option<Stamp>
 
 /// The positions, among `candidates`, of the latest record per `key`, in key
 /// order: the one fold ([`fold_latest_by_key`]) over precomputed `stamps`.
-pub(crate) fn latest_of<K: Ord>(stamps: &[Option<Stamp>], candidates: impl IntoIterator<Item = usize>, key: impl Fn(usize) -> K) -> Vec<usize> {
-    let rows = candidates.into_iter().filter_map(|i| stamps.get(i)?.as_ref().map(|stamp| (i, stamp)));
-    fold_latest_by_key(rows, |&(i, _)| key(i), |&(_, stamp)| stamp.at, |&(_, stamp)| stamp.schema, |&(_, stamp)| stamp.digest.as_str())
-        .into_values()
-        .map(|(i, _)| i)
-        .collect()
+pub(crate) fn latest_of<K: Ord>(
+    stamps: &[Option<Stamp>],
+    candidates: impl IntoIterator<Item = usize>,
+    key: impl Fn(usize) -> K,
+) -> Vec<usize> {
+    let rows = candidates
+        .into_iter()
+        .filter_map(|i| stamps.get(i)?.as_ref().map(|stamp| (i, stamp)));
+    fold_latest_by_key(
+        rows,
+        |&(i, _)| key(i),
+        |&(_, stamp)| stamp.at,
+        |&(_, stamp)| stamp.schema,
+        |&(_, stamp)| stamp.digest.as_str(),
+    )
+    .into_values()
+    .map(|(i, _)| i)
+    .collect()
 }
 
 /// The latest generation of every scenario, and how to find one.
@@ -94,14 +112,25 @@ pub(crate) struct ScenarioFold {
 impl ScenarioFold {
     fn build(ctx: &GateContext) -> Self {
         let stamps = stamps_of(&ctx.scenarios);
-        let all = latest_of(&stamps, 0..ctx.scenarios.len(), |i| (ctx.scenarios[i].project_id.clone(), ctx.scenarios[i].scenario_id.clone()));
+        let all = latest_of(&stamps, 0..ctx.scenarios.len(), |i| {
+            (
+                ctx.scenarios[i].project_id.clone(),
+                ctx.scenarios[i].scenario_id.clone(),
+            )
+        });
         let mut latest = Vec::with_capacity(all.len());
         let mut by_subject: HashMap<SubjectId, Vec<usize>> = HashMap::new();
         let mut by_key = HashMap::with_capacity(all.len());
         for &i in &all {
             let scenario = &ctx.scenarios[i];
-            by_key.insert((scenario.project_id.clone(), scenario.scenario_id.clone()), i);
-            if ctx.set_aside.is_set_aside(&scenario.project_id, &scenario.scenario_id) {
+            by_key.insert(
+                (scenario.project_id.clone(), scenario.scenario_id.clone()),
+                i,
+            );
+            if ctx
+                .set_aside
+                .is_set_aside(&scenario.project_id, &scenario.scenario_id)
+            {
                 continue;
             }
             latest.push(i);
@@ -109,7 +138,12 @@ impl ScenarioFold {
                 by_subject.entry(subject_id.clone()).or_default().push(i);
             }
         }
-        Self { latest, all, by_subject, by_key }
+        Self {
+            latest,
+            all,
+            by_subject,
+            by_key,
+        }
     }
 }
 
@@ -126,7 +160,9 @@ pub(crate) struct ChangeFold {
 impl ChangeFold {
     fn build(ctx: &GateContext) -> Self {
         let stamps = stamps_of(&ctx.changes);
-        let latest = latest_of(&stamps, 0..ctx.changes.len(), |i| ctx.changes[i].change_id.as_str().to_string());
+        let latest = latest_of(&stamps, 0..ctx.changes.len(), |i| {
+            ctx.changes[i].change_id.as_str().to_string()
+        });
         let mut naming: HashMap<SubjectId, Vec<usize>> = HashMap::new();
         for &i in &latest {
             for subject_id in &ctx.changes[i].subject_ids {
@@ -158,15 +194,35 @@ impl ReviewFold {
         let mut grouped: HashMap<(ProjectId, ScenarioId), Vec<usize>> = HashMap::new();
         for (i, review) in ctx.reviews.iter().enumerate() {
             if let Some(scenario_id) = &review.scenario_id {
-                grouped.entry((review.project_id.clone(), scenario_id.clone())).or_default().push(i);
+                grouped
+                    .entry((review.project_id.clone(), scenario_id.clone()))
+                    .or_default()
+                    .push(i);
             }
         }
-        let by_scenario = grouped.into_iter().map(|(key, group)| (key, latest_of(&stamps, group, |i| ctx.reviews[i].reviewer.clone()))).collect();
+        let by_scenario = grouped
+            .into_iter()
+            .map(|(key, group)| {
+                (
+                    key,
+                    latest_of(&stamps, group, |i| ctx.reviews[i].reviewer.clone()),
+                )
+            })
+            .collect();
         let in_effect = latest_of(&stamps, 0..ctx.reviews.len(), |i| {
             let r = &ctx.reviews[i];
-            (r.project_id.clone(), r.scenario_id.clone(), r.change_id.clone(), r.is_plan(), r.reviewer.clone())
+            (
+                r.project_id.clone(),
+                r.scenario_id.clone(),
+                r.change_id.clone(),
+                r.is_plan(),
+                r.reviewer.clone(),
+            )
         });
-        Self { by_scenario, in_effect }
+        Self {
+            by_scenario,
+            in_effect,
+        }
     }
 }
 
@@ -181,7 +237,10 @@ pub(crate) struct EvidenceIndex {
 
 impl EvidenceIndex {
     fn build(ctx: &GateContext) -> Self {
-        Self { stamps: stamps_of(&ctx.evidence), by_scenario: group_by_scenario(&ctx.evidence) }
+        Self {
+            stamps: stamps_of(&ctx.evidence),
+            by_scenario: group_by_scenario(&ctx.evidence),
+        }
     }
 }
 
@@ -196,7 +255,10 @@ impl Archive {
     fn build(ctx: &GateContext) -> Self {
         let records = crate::history::read_archive(ctx);
         let by_scenario = group_by_scenario(&records);
-        Self { records, by_scenario }
+        Self {
+            records,
+            by_scenario,
+        }
     }
 }
 
@@ -204,7 +266,10 @@ fn group_by_scenario(records: &[EvidenceRecord]) -> HashMap<String, Vec<usize>> 
     let mut grouped: HashMap<String, Vec<usize>> = HashMap::new();
     for (i, record) in records.iter().enumerate() {
         if let Some(scenario_id) = &record.scenario_id {
-            grouped.entry(scenario_id.as_str().to_string()).or_default().push(i);
+            grouped
+                .entry(scenario_id.as_str().to_string())
+                .or_default()
+                .push(i);
         }
     }
     grouped
@@ -251,7 +316,9 @@ impl GateContext {
     }
 
     pub(crate) fn scenario_fold(&self) -> &ScenarioFold {
-        self.derived.scenarios.get_or_init(|| ScenarioFold::build(self))
+        self.derived
+            .scenarios
+            .get_or_init(|| ScenarioFold::build(self))
     }
 
     /// Positions in `self.subjects` of the latest record of every subject,
@@ -259,7 +326,9 @@ impl GateContext {
     pub(crate) fn subject_fold(&self) -> &[usize] {
         self.derived.subjects.get_or_init(|| {
             let stamps = stamps_of(&self.subjects);
-            latest_of(&stamps, 0..self.subjects.len(), |i| self.subjects[i].subject_id.as_str().to_string())
+            latest_of(&stamps, 0..self.subjects.len(), |i| {
+                self.subjects[i].subject_id.as_str().to_string()
+            })
         })
     }
 
@@ -294,12 +363,20 @@ impl GateContext {
     pub(crate) fn finding_fold(&self) -> &[usize] {
         self.derived.findings.get_or_init(|| {
             let stamps = stamps_of(&self.findings);
-            latest_of(&stamps, 0..self.findings.len(), |i| (self.findings[i].change_id.as_str().to_string(), self.findings[i].round, self.findings[i].seq))
+            latest_of(&stamps, 0..self.findings.len(), |i| {
+                (
+                    self.findings[i].change_id.as_str().to_string(),
+                    self.findings[i].round,
+                    self.findings[i].seq,
+                )
+            })
         })
     }
 
     pub(crate) fn evidence_index(&self) -> &EvidenceIndex {
-        self.derived.evidence.get_or_init(|| EvidenceIndex::build(self))
+        self.derived
+            .evidence
+            .get_or_init(|| EvidenceIndex::build(self))
     }
 
     /// The position in `self.divergences` of each scenario's latest
@@ -313,7 +390,9 @@ impl GateContext {
                     continue;
                 }
                 let order = |d: &canon_model::Divergence| (d.envelope.at, d.run_seq, d.round);
-                let slot = latest.entry((d.project_id.clone(), d.scenario_id.clone())).or_insert(i);
+                let slot = latest
+                    .entry((d.project_id.clone(), d.scenario_id.clone()))
+                    .or_insert(i);
                 if order(d) >= order(&self.divergences[*slot]) {
                     *slot = i;
                 }
@@ -340,6 +419,8 @@ impl GateContext {
     }
 
     fn staleness(&self) -> &crate::staleness::Staleness {
-        self.derived.staleness.get_or_init(|| crate::staleness::compute(self))
+        self.derived
+            .staleness
+            .get_or_init(|| crate::staleness::compute(self))
     }
 }

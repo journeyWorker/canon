@@ -37,7 +37,12 @@ pub struct FunctionSig {
 
 impl std::fmt::Display for FunctionSig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let args = self.args.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
+        let args = self
+            .args
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
         write!(f, "{}({args}) -> {}", self.name, self.returns)
     }
 }
@@ -102,11 +107,17 @@ impl BindingSet {
     /// rewrites away before a well-formed use ever reaches the validator
     /// as a `Call`.
     pub fn callable_function_names(&self) -> Vec<String> {
-        self.functions.iter().filter(|f| !f.native_macro).map(|f| f.name.to_string()).collect()
+        self.functions
+            .iter()
+            .filter(|f| !f.native_macro)
+            .map(|f| f.name.to_string())
+            .collect()
     }
 
     pub fn function(&self, name: &str) -> Option<&FunctionSig> {
-        self.functions.iter().find(|f| f.name == name && !f.native_macro)
+        self.functions
+            .iter()
+            .find(|f| f.name == name && !f.native_macro)
     }
 }
 
@@ -119,7 +130,12 @@ pub fn bindings_for(kind: RecordKind, registry: &SchemaRegistry) -> BindingSet {
     });
     let record_fields = record_fields(schema);
     let version = fingerprint(&record_fields);
-    BindingSet { kind, version, record_fields, functions: allowlisted_functions() }
+    BindingSet {
+        kind,
+        version,
+        record_fields,
+        functions: allowlisted_functions(),
+    }
 }
 
 fn fingerprint(fields: &BTreeMap<String, CelType>) -> String {
@@ -141,10 +157,18 @@ mod tests {
     fn bindings_for_change_exposes_envelope_fields() {
         let registry = SchemaRegistry::load();
         let bindings = bindings_for(RecordKind::Change, &registry);
-        for expected in ["kind", "at", "actor", "schema", "title", "summary", "status"] {
-            assert!(bindings.record_fields.contains_key(expected), "missing field {expected}");
+        for expected in [
+            "kind", "at", "actor", "schema", "title", "summary", "status",
+        ] {
+            assert!(
+                bindings.record_fields.contains_key(expected),
+                "missing field {expected}"
+            );
         }
-        assert_eq!(bindings.callable_function_names(), vec!["age_days".to_string()]);
+        assert_eq!(
+            bindings.callable_function_names(),
+            vec!["age_days".to_string()]
+        );
     }
 
     #[test]

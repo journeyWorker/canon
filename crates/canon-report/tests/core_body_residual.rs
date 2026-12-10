@@ -58,7 +58,9 @@ const REFUSED_TASK_ID: &str = "core-residual#2";
 const REFUSED_SCENARIO_ID: &str = "residual.refused.02";
 
 fn at() -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::parse_from_rfc3339("2026-03-04T09:00:00Z").unwrap().with_timezone(&chrono::Utc)
+    chrono::DateTime::parse_from_rfc3339("2026-03-04T09:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc)
 }
 
 /// The one well-formed `Task` both tests start from — declared
@@ -66,7 +68,12 @@ fn at() -> chrono::DateTime<chrono::Utc> {
 /// `mart_scope_status`) has a row at all.
 fn valid_task() -> Task {
     Task::new(
-        Envelope::new(RecordKind::Task.schema_version(), RecordKind::Task, at(), Actor::new("planner", RoleId::parse("dev").unwrap())),
+        Envelope::new(
+            RecordKind::Task.schema_version(),
+            RecordKind::Task,
+            at(),
+            Actor::new("planner", RoleId::parse("dev").unwrap()),
+        ),
         TaskId::parse(VALID_TASK_ID).unwrap(),
         "a body the rust reader accepts",
         TaskStatus::Done,
@@ -126,7 +133,12 @@ fn scope_status_carried_scenarios(roots: &Roots) -> Vec<String> {
         .rows
         .iter()
         .filter(|row| row["task_id"].as_str().is_some())
-        .map(|row| row["scenario_id"].as_str().expect("`scenario_id` is the mart's non-null driving key").to_string())
+        .map(|row| {
+            row["scenario_id"]
+                .as_str()
+                .expect("`scenario_id` is the mart's non-null driving key")
+                .to_string()
+        })
         .collect();
     ids.sort();
     ids
@@ -138,7 +150,12 @@ fn scope_status_carried_scenarios(roots: &Roots) -> Vec<String> {
 fn write_scenarios(tier: &GitTier) {
     for id in [VALID_SCENARIO_ID, REFUSED_SCENARIO_ID] {
         let record = canon_model::Scenario::new(
-            Envelope::new(RecordKind::Scenario.schema_version(), RecordKind::Scenario, at(), Actor::new("canon", RoleId::parse("dev").unwrap())),
+            Envelope::new(
+                RecordKind::Scenario.schema_version(),
+                RecordKind::Scenario,
+                at(),
+                Actor::new("canon", RoleId::parse("dev").unwrap()),
+            ),
             canon_model::ProjectId::parse("core").unwrap(),
             ScenarioId::parse(id).unwrap(),
             "t",
@@ -174,10 +191,18 @@ fn a_core_kind_body_the_rust_reader_refuses_moves_a_mart_under_an_unchanged_sour
     write_scenarios(&tier);
 
     let roots = Roots::new(git_root.clone(), dir.path().join("learn"));
-    let digest = || DigestHeader::compute(dir.path(), &git_root).unwrap().combined_digest();
+    let digest = || {
+        DigestHeader::compute(dir.path(), &git_root)
+            .unwrap()
+            .combined_digest()
+    };
 
     let baseline_digest = digest();
-    assert_eq!(scope_status_carried_scenarios(&roots), vec![VALID_SCENARIO_ID.to_string()], "the fixture starts with exactly one scenario carried by a task");
+    assert_eq!(
+        scope_status_carried_scenarios(&roots),
+        vec![VALID_SCENARIO_ID.to_string()],
+        "the fixture starts with exactly one scenario carried by a task"
+    );
 
     let planted = plant_refused_task(&git_root);
 
@@ -185,17 +210,38 @@ fn a_core_kind_body_the_rust_reader_refuses_moves_a_mart_under_an_unchanged_sour
     // BODY gate specifically (named by the refused file, not the
     // `layout` subject the sibling pin covers).
     let read = tier.read(&TierQuery::kind(RecordKind::Task)).unwrap();
-    assert_eq!(read.records.len(), 1, "the planted file must be refused, leaving one readable task, got {:?}", read.records);
+    assert_eq!(
+        read.records.len(),
+        1,
+        "the planted file must be refused, leaving one readable task, got {:?}",
+        read.records
+    );
     assert_eq!(read.records[0].0["task_id"], json!(VALID_TASK_ID));
-    assert_eq!(read.violations.len(), 1, "…and refused loudly: {:?}", read.violations);
-    let planted_relative = planted.strip_prefix(&git_root).unwrap().display().to_string();
-    assert_eq!(read.violations[0].subject, planted_relative, "refused by the body-schema gate, naming the file, got {:?}", read.violations[0]);
+    assert_eq!(
+        read.violations.len(),
+        1,
+        "…and refused loudly: {:?}",
+        read.violations
+    );
+    let planted_relative = planted
+        .strip_prefix(&git_root)
+        .unwrap()
+        .display()
+        .to_string();
+    assert_eq!(
+        read.violations[0].subject, planted_relative,
+        "refused by the body-schema gate, naming the file, got {:?}",
+        read.violations[0]
+    );
 
     // …so the digest, which is that same validated read, cannot see it.
     assert_eq!(baseline_digest, digest(), "a record the validated read refuses contributes nothing to `source_digest` — this is the documented exception, not a wish");
 
     // …and the glob, which is not that read, hands it to the mart.
-    let mut expected = vec![VALID_SCENARIO_ID.to_string(), REFUSED_SCENARIO_ID.to_string()];
+    let mut expected = vec![
+        VALID_SCENARIO_ID.to_string(),
+        REFUSED_SCENARIO_ID.to_string(),
+    ];
     expected.sort();
     assert_eq!(
         scope_status_carried_scenarios(&roots),
@@ -228,7 +274,11 @@ fn a_whitespace_only_reformat_of_a_valid_core_record_moves_neither() {
     let path = git_root.join(&receipt.location);
 
     let roots = Roots::new(git_root.clone(), dir.path().join("learn"));
-    let digest = || DigestHeader::compute(dir.path(), &git_root).unwrap().combined_digest();
+    let digest = || {
+        DigestHeader::compute(dir.path(), &git_root)
+            .unwrap()
+            .combined_digest()
+    };
 
     let baseline_digest = digest();
     let baseline_scope = scope_status_carried_scenarios(&roots);
@@ -240,13 +290,24 @@ fn a_whitespace_only_reformat_of_a_valid_core_record_moves_neither() {
     let pretty = std::fs::read(&path).unwrap();
     let value: serde_json::Value = serde_json::from_slice(&pretty).unwrap();
     let compact = serde_json::to_vec(&value).unwrap();
-    assert_ne!(pretty, compact, "the reformat must actually change the file's bytes, or this test asserts nothing");
+    assert_ne!(
+        pretty, compact,
+        "the reformat must actually change the file's bytes, or this test asserts nothing"
+    );
     std::fs::write(&path, &compact).unwrap();
 
     let read = tier.read(&TierQuery::kind(RecordKind::Task)).unwrap();
-    assert!(read.violations.is_empty(), "a reformatted record is still a valid record: {:?}", read.violations);
+    assert!(
+        read.violations.is_empty(),
+        "a reformatted record is still a valid record: {:?}",
+        read.violations
+    );
     assert_eq!(read.records.len(), 1);
 
     assert_eq!(baseline_digest, digest(), "the core half hashes the canonical re-serialization of the validated record, so whitespace cannot move `source_digest`");
-    assert_eq!(baseline_scope, scope_status_carried_scenarios(&roots), "…and DuckDB parses the same JSON, so whitespace cannot move a mart either");
+    assert_eq!(
+        baseline_scope,
+        scope_status_carried_scenarios(&roots),
+        "…and DuckDB parses the same JSON, so whitespace cannot move a mart either"
+    );
 }

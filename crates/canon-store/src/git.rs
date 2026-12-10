@@ -92,7 +92,12 @@ pub const DIFF_SHAPE: [&str; 13] = [
 ];
 
 /// What `status --porcelain=v1 -z <SHAPE>` is given, for the same reason as [`DIFF_SHAPE`].
-pub const STATUS_SHAPE: [&str; 4] = ["--untracked-files=normal", "--find-renames", "--no-branch", "--ignore-submodules=none"];
+pub const STATUS_SHAPE: [&str; 4] = [
+    "--untracked-files=normal",
+    "--find-renames",
+    "--no-branch",
+    "--ignore-submodules=none",
+];
 
 /// What `diff --name-only -z --no-renames <SHAPE> <range>` is given: a submodule update is a change whatever
 /// `diff.ignoreSubmodules` says.
@@ -120,22 +125,45 @@ where
 pub enum GitError {
     /// The process did not start (no `git` on `PATH`, no such working directory).
     #[error("could not start `git {subcommand}`: {source}")]
-    Spawn { subcommand: String, #[source] source: io::Error },
+    Spawn {
+        subcommand: String,
+        #[source]
+        source: io::Error,
+    },
     /// The call ran past its deadline and the git child was killed.
     #[error("`git {subcommand}` did not finish within {deadline} and was stopped")]
-    Deadline { subcommand: String, deadline: String },
+    Deadline {
+        subcommand: String,
+        deadline: String,
+    },
     /// The call wrote past the output limit of a stream and the git child was killed.
     #[error("`git {subcommand}` wrote more than {limit} to {stream} and was stopped")]
-    OutputLimit { subcommand: String, stream: &'static str, limit: String },
+    OutputLimit {
+        subcommand: String,
+        stream: &'static str,
+        limit: String,
+    },
     /// Git ran and exited unsuccessfully. `stderr` is what it said.
     #[error("`git {subcommand}` failed{}", exit_detail(*.code, .stderr))]
-    Exit { subcommand: String, code: Option<i32>, stderr: Vec<u8> },
+    Exit {
+        subcommand: String,
+        code: Option<i32>,
+        stderr: Vec<u8>,
+    },
     /// Waiting for the child failed.
     #[error("`git {subcommand}`: {source}")]
-    Wait { subcommand: String, #[source] source: io::Error },
+    Wait {
+        subcommand: String,
+        #[source]
+        source: io::Error,
+    },
     /// The file that carries the call's stdin could not be made.
     #[error("could not prepare the stdin of `git {subcommand}`: {source}")]
-    Stdin { subcommand: String, #[source] source: io::Error },
+    Stdin {
+        subcommand: String,
+        #[source]
+        source: io::Error,
+    },
     /// The scratch index could not be prepared.
     #[error("could not prepare a scratch index: {0}")]
     Scratch(#[source] io::Error),
@@ -199,7 +227,11 @@ impl ScratchIndex {
     /// `index` is the temporary index file, `objects` the temporary object directory git writes to, and
     /// `alternates` the repository's own object directory and its alternates, joined as `GIT_ALTERNATE_OBJECT_DIRECTORIES`.
     pub fn new(index: PathBuf, objects: PathBuf, alternates: OsString) -> Self {
-        Self { index, objects, alternates }
+        Self {
+            index,
+            objects,
+            alternates,
+        }
     }
 
     /// The temporary index file.
@@ -210,13 +242,28 @@ impl ScratchIndex {
     /// The scratch of `repo` kept in `dir`: an index there and an object directory below it, reading the
     /// repository's objects (and the ones its `objects/info/alternates` lists) through the alternates.
     pub fn open(repo: &Path, dir: &Path) -> Result<Self, GitError> {
-        let real = GitCall::new(repo).args(["rev-parse", "--path-format=absolute", "--git-path", "objects"]).run()?.stdout_trimmed();
+        let real = GitCall::new(repo)
+            .args([
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-path",
+                "objects",
+            ])
+            .run()?
+            .stdout_trimmed();
         let real = PathBuf::from(real);
         let mut dirs = vec![real.clone()];
         if let Ok(listed) = std::fs::read_to_string(real.join("info/alternates")) {
-            dirs.extend(listed.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(|l| real.join(l)));
+            dirs.extend(
+                listed
+                    .lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                    .map(|l| real.join(l)),
+            );
         }
-        let alternates = std::env::join_paths(dirs).map_err(|e| GitError::Scratch(io::Error::other(e)))?;
+        let alternates =
+            std::env::join_paths(dirs).map_err(|e| GitError::Scratch(io::Error::other(e)))?;
         let objects = dir.join("objects");
         std::fs::create_dir_all(&objects).map_err(GitError::Scratch)?;
         Ok(Self::new(dir.join("index"), objects, alternates))
@@ -240,7 +287,16 @@ pub struct GitCall<'a> {
 impl<'a> GitCall<'a> {
     /// A call run in `repo` (the working directory; git finds the repository from there).
     pub fn new(repo: &'a Path) -> Self {
-        Self { repo, args: Vec::new(), stdin: None, scratch: None, no_lazy_fetch: false, output_limit: OUTPUT_LIMIT, deadline: deadline(), config: &[] }
+        Self {
+            repo,
+            args: Vec::new(),
+            stdin: None,
+            scratch: None,
+            no_lazy_fetch: false,
+            output_limit: OUTPUT_LIMIT,
+            deadline: deadline(),
+            config: &[],
+        }
     }
 
     /// Configuration the child reads from its environment (`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`,
@@ -266,7 +322,8 @@ impl<'a> GitCall<'a> {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        self.args.extend(args.into_iter().map(|arg| arg.as_ref().to_os_string()));
+        self.args
+            .extend(args.into_iter().map(|arg| arg.as_ref().to_os_string()));
         self
     }
 
@@ -304,21 +361,44 @@ impl<'a> GitCall<'a> {
     /// (`cat-file --batch`) starts from it too.
     pub fn command(&self) -> Command {
         let mut command = Command::new("git");
-        command.current_dir(self.repo).args(["--no-pager", "-c", "core.quotepath=false", "-c", "core.fsmonitor=false", "-c", "color.ui=false", "-c", "core.abbrev=auto", "-c", "diff.suppressBlankEmpty=false"]).args(&self.args);
+        command
+            .current_dir(self.repo)
+            .args([
+                "--no-pager",
+                "-c",
+                "core.quotepath=false",
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "color.ui=false",
+                "-c",
+                "core.abbrev=auto",
+                "-c",
+                "diff.suppressBlankEmpty=false",
+            ])
+            .args(&self.args);
         for name in env_to_remove(std::env::vars_os().map(|(name, _)| name)) {
             command.env_remove(name);
         }
-        command.env("LC_ALL", "C").env("GIT_OPTIONAL_LOCKS", "0").env("GIT_TERMINAL_PROMPT", "0");
+        command
+            .env("LC_ALL", "C")
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("GIT_TERMINAL_PROMPT", "0");
         if self.no_lazy_fetch {
             command.env("GIT_NO_LAZY_FETCH", "1");
         }
         if let Some(scratch) = self.scratch {
-            command.env("GIT_INDEX_FILE", &scratch.index).env("GIT_OBJECT_DIRECTORY", &scratch.objects).env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &scratch.alternates);
+            command
+                .env("GIT_INDEX_FILE", &scratch.index)
+                .env("GIT_OBJECT_DIRECTORY", &scratch.objects)
+                .env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &scratch.alternates);
         }
         if !self.config.is_empty() {
             command.env("GIT_CONFIG_COUNT", self.config.len().to_string());
             for (at, (key, value)) in self.config.iter().enumerate() {
-                command.env(format!("GIT_CONFIG_KEY_{at}"), key).env(format!("GIT_CONFIG_VALUE_{at}"), value);
+                command
+                    .env(format!("GIT_CONFIG_KEY_{at}"), key)
+                    .env(format!("GIT_CONFIG_VALUE_{at}"), value);
             }
         }
         command
@@ -329,11 +409,22 @@ impl<'a> GitCall<'a> {
         let subcommand = subcommand(&self.args);
         let mut command = self.command();
         let stdin = match self.stdin {
-            Some(bytes) => Stdio::from(crate::anon_file::from_bytes(bytes).map_err(|source| GitError::Stdin { subcommand: subcommand.clone(), source })?),
+            Some(bytes) => Stdio::from(crate::anon_file::from_bytes(bytes).map_err(|source| {
+                GitError::Stdin {
+                    subcommand: subcommand.clone(),
+                    source,
+                }
+            })?),
             None => Stdio::null(),
         };
-        command.stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = command.spawn().map_err(|source| GitError::Spawn { subcommand: subcommand.clone(), source })?;
+        command
+            .stdin(stdin)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().map_err(|source| GitError::Spawn {
+            subcommand: subcommand.clone(),
+            source,
+        })?;
         let started = Instant::now();
 
         let (events, inbox) = mpsc::channel();
@@ -350,25 +441,42 @@ impl<'a> GitCall<'a> {
         loop {
             let Some(left) = self.deadline.checked_sub(started.elapsed()) else {
                 stop(&mut child);
-                return Err(GitError::Deadline { subcommand, deadline: describe_duration(self.deadline) });
+                return Err(GitError::Deadline {
+                    subcommand,
+                    deadline: describe_duration(self.deadline),
+                });
             };
             match inbox.recv_timeout(left.min(POLL)) {
                 Ok(Event::Done(Stream::Stdout, bytes)) => stdout = Some(bytes),
                 Ok(Event::Done(Stream::Stderr, bytes)) => stderr = Some(bytes),
                 Ok(Event::Over(stream)) => {
                     stop(&mut child);
-                    return Err(GitError::OutputLimit { subcommand, stream: stream.name(), limit: describe_size(self.output_limit) });
+                    return Err(GitError::OutputLimit {
+                        subcommand,
+                        stream: stream.name(),
+                        limit: describe_size(self.output_limit),
+                    });
                 }
                 Err(_) => {}
             }
             if status.is_none() {
-                status = child.try_wait().map_err(|source| GitError::Wait { subcommand: subcommand.clone(), source })?;
+                status = child.try_wait().map_err(|source| GitError::Wait {
+                    subcommand: subcommand.clone(),
+                    source,
+                })?;
             }
             if let (Some(status), Some(stdout), Some(stderr)) = (status, &mut stdout, &mut stderr) {
                 return if status.success() {
-                    Ok(GitOutput { stdout: std::mem::take(stdout), stderr: std::mem::take(stderr) })
+                    Ok(GitOutput {
+                        stdout: std::mem::take(stdout),
+                        stderr: std::mem::take(stderr),
+                    })
                 } else {
-                    Err(GitError::Exit { subcommand, code: status.code(), stderr: std::mem::take(stderr) })
+                    Err(GitError::Exit {
+                        subcommand,
+                        code: status.code(),
+                        stderr: std::mem::take(stderr),
+                    })
                 };
             }
         }
@@ -397,7 +505,12 @@ enum Event {
 
 /// Read `pipe` to its end on a thread of its own, up to `limit` bytes. Detached: when the child is killed a
 /// grandchild may still hold the pipe, and the call does not wait for the thread.
-fn read_limited(stream: Stream, mut pipe: impl Read + Send + 'static, limit: usize, events: mpsc::Sender<Event>) {
+fn read_limited(
+    stream: Stream,
+    mut pipe: impl Read + Send + 'static,
+    limit: usize,
+    events: mpsc::Sender<Event>,
+) {
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
         let mut chunk = vec![0; 64 * 1024];
@@ -448,14 +561,21 @@ fn describe_duration(duration: Duration) -> String {
 }
 
 fn describe_size(bytes: usize) -> String {
-    if bytes.is_multiple_of(MIB) { format!("{} MiB", bytes / MIB) } else { format!("{bytes} bytes") }
+    if bytes.is_multiple_of(MIB) {
+        format!("{} MiB", bytes / MIB)
+    } else {
+        format!("{bytes} bytes")
+    }
 }
 
 /// The deadline of a one-shot call: [`DEADLINE`]. A debug build reads `CANON_TEST_GIT_DEADLINE_MS` (milliseconds)
 /// so a test can shorten it; a release build has no such variable.
 fn deadline() -> Duration {
     #[cfg(debug_assertions)]
-    if let Some(millis) = std::env::var("CANON_TEST_GIT_DEADLINE_MS").ok().and_then(|value| value.parse().ok()) {
+    if let Some(millis) = std::env::var("CANON_TEST_GIT_DEADLINE_MS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+    {
         return Duration::from_millis(millis);
     }
     DEADLINE
@@ -475,7 +595,15 @@ mod tests {
     }
 
     fn envs(command: &Command) -> BTreeMap<String, Option<String>> {
-        command.get_envs().map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|v| v.to_string_lossy().into_owned()))).collect()
+        command
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect()
     }
 
     fn here() -> PathBuf {
@@ -505,25 +633,66 @@ mod tests {
         let repo = here();
         let command = GitCall::new(&repo).args(["status"]).command();
         let envs = envs(&command);
-        assert_eq!(env_to_remove(REMOVED_BY_0_39).len(), 13, "the allow list lets none of the 0.39 names through");
+        assert_eq!(
+            env_to_remove(REMOVED_BY_0_39).len(),
+            13,
+            "the allow list lets none of the 0.39 names through"
+        );
         assert_eq!(envs["LC_ALL"].as_deref(), Some("C"));
         assert_eq!(envs["GIT_OPTIONAL_LOCKS"].as_deref(), Some("0"));
         assert_eq!(envs["GIT_TERMINAL_PROMPT"].as_deref(), Some("0"));
-        assert!(!envs.contains_key("GIT_NO_LAZY_FETCH"), "lazy fetch is left alone unless the call turns it off");
+        assert!(
+            !envs.contains_key("GIT_NO_LAZY_FETCH"),
+            "lazy fetch is left alone unless the call turns it off"
+        );
         for kept in ["HOME", "PATH", "SSH_AUTH_SOCK", "XDG_CONFIG_HOME"] {
             assert!(!envs.contains_key(kept), "{kept} is not touched");
         }
-        let args: Vec<String> = command.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
-        assert_eq!(args, ["--no-pager", "-c", "core.quotepath=false", "-c", "core.fsmonitor=false", "-c", "color.ui=false", "-c", "core.abbrev=auto", "-c", "diff.suppressBlankEmpty=false", "status"]);
+        let args: Vec<String> = command
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "--no-pager",
+                "-c",
+                "core.quotepath=false",
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "color.ui=false",
+                "-c",
+                "core.abbrev=auto",
+                "-c",
+                "diff.suppressBlankEmpty=false",
+                "status"
+            ]
+        );
     }
 
     /// gate.git-env.02 (F1): the name test keeps what the list names, drops every other `GIT_*` (one git does not know too) and leaves a name
     /// that is not `GIT_*` alone; the variables canon sets itself are set on the command whatever the process held.
     #[test]
     fn gate_git_env_02_the_allow_list_keeps_its_names_and_the_command_sets_canons_own_variables() {
-        let held = ["GIT_SSH_COMMAND", "GIT_CONFIG_GLOBAL", "GIT_CANON_TEST_UNKNOWN", "GIT_DIFF_OPTS", "PATH", "HOME", "SSH_AUTH_SOCK", "LC_ALL"];
+        let held = [
+            "GIT_SSH_COMMAND",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CANON_TEST_UNKNOWN",
+            "GIT_DIFF_OPTS",
+            "PATH",
+            "HOME",
+            "SSH_AUTH_SOCK",
+            "LC_ALL",
+        ];
         let removed = env_to_remove(held);
-        assert_eq!(removed, [OsString::from("GIT_CANON_TEST_UNKNOWN"), OsString::from("GIT_DIFF_OPTS")]);
+        assert_eq!(
+            removed,
+            [
+                OsString::from("GIT_CANON_TEST_UNKNOWN"),
+                OsString::from("GIT_DIFF_OPTS")
+            ]
+        );
         // The independent oracle: the names written out here, not read from the constant under test.
         let named = [
             "GIT_CONFIG_GLOBAL",
@@ -556,34 +725,90 @@ mod tests {
         written.sort_unstable();
         constant.sort_unstable();
         assert_eq!(written, constant, "the list is exactly the written names");
-        assert_eq!(env_to_remove(["GIT_CURL_VERBOSE", "GIT_ALLOW_PROTOCOL", "GIT_NO_LAZY_FETCH"]).len(), 3);
+        assert_eq!(
+            env_to_remove([
+                "GIT_CURL_VERBOSE",
+                "GIT_ALLOW_PROTOCOL",
+                "GIT_NO_LAZY_FETCH"
+            ])
+            .len(),
+            3
+        );
         // The names that matter are exact: a prefix of an allowed name is not allowed, and `GIT_CONFIG_COUNT` is not `GIT_CONFIG_GLOBAL`.
-        assert_eq!(env_to_remove(["GIT_SSH_COMMAND_EXTRA", "GIT_CONFIG", "GIT_CONFIG_COUNT", "git_dir"]).len(), 3, "lower case is a different name");
+        assert_eq!(
+            env_to_remove([
+                "GIT_SSH_COMMAND_EXTRA",
+                "GIT_CONFIG",
+                "GIT_CONFIG_COUNT",
+                "git_dir"
+            ])
+            .len(),
+            3,
+            "lower case is a different name"
+        );
         // What canon sets is set on the command, so it wins over a removal of the same name.
         let repo = here();
-        let scratch = ScratchIndex::new(PathBuf::from("/s/index"), PathBuf::from("/s/objects"), OsString::from("/r/objects"));
-        let set = envs(&GitCall::new(&repo).scratch(&scratch).no_lazy_fetch().command());
+        let scratch = ScratchIndex::new(
+            PathBuf::from("/s/index"),
+            PathBuf::from("/s/objects"),
+            OsString::from("/r/objects"),
+        );
+        let set = envs(
+            &GitCall::new(&repo)
+                .scratch(&scratch)
+                .no_lazy_fetch()
+                .command(),
+        );
         assert_eq!(set["GIT_OPTIONAL_LOCKS"].as_deref(), Some("0"));
         assert_eq!(set["GIT_TERMINAL_PROMPT"].as_deref(), Some("0"));
         assert_eq!(set["GIT_NO_LAZY_FETCH"].as_deref(), Some("1"));
         assert_eq!(set["GIT_INDEX_FILE"].as_deref(), Some("/s/index"));
         assert_eq!(set["GIT_OBJECT_DIRECTORY"].as_deref(), Some("/s/objects"));
-        assert_eq!(set["GIT_ALTERNATE_OBJECT_DIRECTORIES"].as_deref(), Some("/r/objects"));
+        assert_eq!(
+            set["GIT_ALTERNATE_OBJECT_DIRECTORIES"].as_deref(),
+            Some("/r/objects")
+        );
     }
 
     /// gate.git-env.03 (F1, failure path): a name off the list is removed whatever its value, and the thirteen names 0.39 removed
     /// (`GIT_DIR`, `GIT_INDEX_FILE`) are still removed. A child started under a polluted environment really sees none of them.
     #[test]
-    fn gate_git_env_03_a_name_off_the_list_is_removed_whatever_its_value_and_the_child_does_not_see_it() {
-        let polluted = ["GIT_DIFF_OPTS", "GIT_EXTERNAL_DIFF", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_PARAMETERS", "GIT_EXEC_PATH", "GIT_TRACE", "GIT_TRACE2", "GIT_PAGER", "GIT_EDITOR", "GIT_AUTHOR_NAME", "GIT_COMMITTER_EMAIL", "GIT_ATTR_SOURCE", "GIT_NO_REPLACE_OBJECTS", "GIT_DISCOVERY_ACROSS_FILESYSTEM", "GIT_QUARANTINE_PATH", "GIT_CANON_TEST_UNKNOWN"];
+    fn gate_git_env_03_a_name_off_the_list_is_removed_whatever_its_value_and_the_child_does_not_see_it(
+    ) {
+        let polluted = [
+            "GIT_DIFF_OPTS",
+            "GIT_EXTERNAL_DIFF",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_KEY_0",
+            "GIT_CONFIG_VALUE_0",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_EXEC_PATH",
+            "GIT_TRACE",
+            "GIT_TRACE2",
+            "GIT_PAGER",
+            "GIT_EDITOR",
+            "GIT_AUTHOR_NAME",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_ATTR_SOURCE",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+            "GIT_QUARANTINE_PATH",
+            "GIT_CANON_TEST_UNKNOWN",
+        ];
         assert_eq!(env_to_remove(polluted).len(), polluted.len());
         assert_eq!(env_to_remove(REMOVED_BY_0_39).len(), 13);
         assert_eq!(env_to_remove(["GIT_DIR", "GIT_INDEX_FILE"]).len(), 2);
 
         // The same through a real child: `env` run with the command's removals applied on top of a polluted environment.
         let mut probe = Command::new("env");
-        probe.env_clear().env("PATH", std::env::var_os("PATH").unwrap_or_default());
-        for name in polluted.iter().chain(REMOVED_BY_0_39.iter()).chain(ALLOWED_ENV.iter()) {
+        probe
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default());
+        for name in polluted
+            .iter()
+            .chain(REMOVED_BY_0_39.iter())
+            .chain(ALLOWED_ENV.iter())
+        {
             probe.env(name, "polluted");
         }
         for name in env_to_remove(probe.get_envs().map(|(name, _)| name)) {
@@ -591,24 +816,42 @@ mod tests {
         }
         let out = probe.output().expect("env runs");
         let text = String::from_utf8_lossy(&out.stdout);
-        let seen: Vec<&str> = text.lines().filter_map(|line| line.split('=').next()).filter(|name| name.starts_with("GIT_")).collect();
+        let seen: Vec<&str> = text
+            .lines()
+            .filter_map(|line| line.split('=').next())
+            .filter(|name| name.starts_with("GIT_"))
+            .collect();
         let mut allowed: Vec<&str> = ALLOWED_ENV.to_vec();
         let mut seen_sorted = seen.clone();
         seen_sorted.sort_unstable();
         allowed.sort_unstable();
-        assert_eq!(seen_sorted, allowed, "only the allowed names reach the child");
+        assert_eq!(
+            seen_sorted, allowed,
+            "only the allowed names reach the child"
+        );
     }
 
     #[test]
     fn gate_git_boundary_02_a_scratch_index_sets_the_three_variables_together_and_only_then() {
         let repo = here();
-        let scratch = ScratchIndex::new(PathBuf::from("/s/index"), PathBuf::from("/s/objects"), OsString::from("/r/objects"));
+        let scratch = ScratchIndex::new(
+            PathBuf::from("/s/index"),
+            PathBuf::from("/s/objects"),
+            OsString::from("/r/objects"),
+        );
         let with = envs(&GitCall::new(&repo).scratch(&scratch).command());
         assert_eq!(with["GIT_INDEX_FILE"].as_deref(), Some("/s/index"));
         assert_eq!(with["GIT_OBJECT_DIRECTORY"].as_deref(), Some("/s/objects"));
-        assert_eq!(with["GIT_ALTERNATE_OBJECT_DIRECTORIES"].as_deref(), Some("/r/objects"));
+        assert_eq!(
+            with["GIT_ALTERNATE_OBJECT_DIRECTORIES"].as_deref(),
+            Some("/r/objects")
+        );
         let without = envs(&GitCall::new(&repo).command());
-        for name in ["GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"] {
+        for name in [
+            "GIT_INDEX_FILE",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        ] {
             assert_ne!(without.get(name).map(Option::is_some), Some(true), "{name} is not set when no scratch index is handed over (it is removed when the process holds it: gate.git-env.03)");
         }
     }
@@ -616,35 +859,60 @@ mod tests {
     #[test]
     fn lazy_fetch_is_turned_off_only_when_the_call_asks() {
         let repo = here();
-        assert_eq!(envs(&GitCall::new(&repo).no_lazy_fetch().command())["GIT_NO_LAZY_FETCH"].as_deref(), Some("1"));
+        assert_eq!(
+            envs(&GitCall::new(&repo).no_lazy_fetch().command())["GIT_NO_LAZY_FETCH"].as_deref(),
+            Some("1")
+        );
     }
 
     #[test]
     fn a_call_returns_what_git_wrote() {
         let repo = here();
-        let out = GitCall::new(&repo).args(["hash-object", "--stdin"]).stdin(b"canon\n").run().expect("hash-object runs without a repository");
-        assert_eq!(out.stdout_trimmed(), "53080f637bc376cf32d160d3c66dc38482add9d8", "git read the whole payload from its start");
+        let out = GitCall::new(&repo)
+            .args(["hash-object", "--stdin"])
+            .stdin(b"canon\n")
+            .run()
+            .expect("hash-object runs without a repository");
+        assert_eq!(
+            out.stdout_trimmed(),
+            "53080f637bc376cf32d160d3c66dc38482add9d8",
+            "git read the whole payload from its start"
+        );
     }
 
     #[test]
     fn a_large_stdin_and_a_large_stdout_do_not_deadlock() {
         let repo = here();
         let input = vec![b'x'; 4 * MIB];
-        let hashed = GitCall::new(&repo).args(["hash-object", "--stdin"]).stdin(&input).run().expect("4 MiB of stdin is read by git");
-        assert_eq!(hashed.stdout_trimmed(), "f7497e5e580b6905eae88b10b339c73292fc313e", "git read all 4 MiB from the start");
+        let hashed = GitCall::new(&repo)
+            .args(["hash-object", "--stdin"])
+            .stdin(&input)
+            .run()
+            .expect("4 MiB of stdin is read by git");
+        assert_eq!(
+            hashed.stdout_trimmed(),
+            "f7497e5e580b6905eae88b10b339c73292fc313e",
+            "git read all 4 MiB from the start"
+        );
     }
 
     #[test]
     fn an_exit_status_is_an_exit_error_with_what_git_said() {
         let dir = tempfile::tempdir().expect("a temporary directory");
-        let err = GitCall::new(dir.path()).args(["rev-parse", "--verify", "no-such-revision^{commit}"]).run().expect_err("git does not know the revision");
+        let err = GitCall::new(dir.path())
+            .args(["rev-parse", "--verify", "no-such-revision^{commit}"])
+            .run()
+            .expect_err("git does not know the revision");
         assert!(err.is_exit() && !err.is_stopped(), "{err}");
     }
 
     #[test]
     fn a_missing_working_directory_is_a_start_failure_naming_the_subcommand() {
         let dir = tempfile::tempdir().expect("a temporary directory");
-        let err = GitCall::new(&dir.path().join("absent")).args(["rev-parse", "HEAD"]).run().expect_err("there is no such directory");
+        let err = GitCall::new(&dir.path().join("absent"))
+            .args(["rev-parse", "HEAD"])
+            .run()
+            .expect_err("there is no such directory");
         assert!(matches!(err, GitError::Spawn { .. }), "{err}");
         assert!(err.to_string().contains("`git rev-parse`"), "{err}");
     }
@@ -653,10 +921,18 @@ mod tests {
     fn gate_git_boundary_09_a_call_past_its_deadline_is_stopped() {
         let repo = here();
         let started = Instant::now();
-        let err = GitCall::new(&repo).args(["-c", "alias.nap=!sleep 30", "nap"]).within(Duration::from_secs(1)).run().expect_err("the alias sleeps 30 seconds");
+        let err = GitCall::new(&repo)
+            .args(["-c", "alias.nap=!sleep 30", "nap"])
+            .within(Duration::from_secs(1))
+            .run()
+            .expect_err("the alias sleeps 30 seconds");
         assert!(matches!(err, GitError::Deadline { .. }), "{err}");
         assert!(err.is_stopped());
-        assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     #[test]
@@ -664,18 +940,42 @@ mod tests {
         let repo = here();
         let started = Instant::now();
         // git -> sh -> sleep: killing git leaves the sleeps holding stdout and stderr.
-        let err = GitCall::new(&repo).args(["-c", "alias.nap=!sleep 30 & sleep 30", "nap"]).within(Duration::from_secs(1)).run().expect_err("the alias outlives the deadline");
+        let err = GitCall::new(&repo)
+            .args(["-c", "alias.nap=!sleep 30 & sleep 30", "nap"])
+            .within(Duration::from_secs(1))
+            .run()
+            .expect_err("the alias outlives the deadline");
         assert!(matches!(err, GitError::Deadline { .. }), "{err}");
-        assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     #[test]
     fn gate_git_boundary_09_nine_mib_is_past_the_default_limit_and_inside_the_tree_listing_limit() {
         let repo = here();
         let nine_mib = ["-c", "alias.big=!head -c 9437184 /dev/zero", "big"];
-        let err = GitCall::new(&repo).args(nine_mib).run().expect_err("9 MiB is past 8 MiB");
-        assert!(matches!(err, GitError::OutputLimit { stream: "stdout", .. }), "{err}");
-        let out = GitCall::new(&repo).args(nine_mib).tree_listing().run().expect("9 MiB is inside 64 MiB");
+        let err = GitCall::new(&repo)
+            .args(nine_mib)
+            .run()
+            .expect_err("9 MiB is past 8 MiB");
+        assert!(
+            matches!(
+                err,
+                GitError::OutputLimit {
+                    stream: "stdout",
+                    ..
+                }
+            ),
+            "{err}"
+        );
+        let out = GitCall::new(&repo)
+            .args(nine_mib)
+            .tree_listing()
+            .run()
+            .expect("9 MiB is inside 64 MiB");
         assert_eq!(out.stdout.len(), 9 * MIB);
     }
 
@@ -683,15 +983,35 @@ mod tests {
     fn gate_git_boundary_09_a_limit_applies_to_each_stream_and_exactly_the_limit_is_allowed() {
         let repo = here();
         let to_stderr = ["-c", "alias.loud=!head -c 2048 /dev/zero >&2", "loud"];
-        let err = GitCall::new(&repo).args(to_stderr).at_most(1024).run().expect_err("2048 bytes on stderr is past 1024");
-        assert!(matches!(err, GitError::OutputLimit { stream: "stderr", .. }), "{err}");
-        let exact = GitCall::new(&repo).args(["-c", "alias.exact=!head -c 1024 /dev/zero", "exact"]).at_most(1024).run().expect("exactly the limit is allowed");
+        let err = GitCall::new(&repo)
+            .args(to_stderr)
+            .at_most(1024)
+            .run()
+            .expect_err("2048 bytes on stderr is past 1024");
+        assert!(
+            matches!(
+                err,
+                GitError::OutputLimit {
+                    stream: "stderr",
+                    ..
+                }
+            ),
+            "{err}"
+        );
+        let exact = GitCall::new(&repo)
+            .args(["-c", "alias.exact=!head -c 1024 /dev/zero", "exact"])
+            .at_most(1024)
+            .run()
+            .expect("exactly the limit is allowed");
         assert_eq!(exact.stdout.len(), 1024);
     }
 
     #[test]
     fn the_subcommand_skips_options_and_the_values_of_c() {
-        let args: Vec<OsString> = ["--no-pager", "-c", "a=b", "-C", "dir", "log", "--oneline"].iter().map(OsString::from).collect();
+        let args: Vec<OsString> = ["--no-pager", "-c", "a=b", "-C", "dir", "log", "--oneline"]
+            .iter()
+            .map(OsString::from)
+            .collect();
         assert_eq!(subcommand(&args), "log");
         assert_eq!(subcommand(&[]), "");
     }

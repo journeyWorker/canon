@@ -69,4 +69,3 @@ pub struct SkillsDoctorArgs {
     #[arg(from_global)]
     pub json: bool,
 }
-

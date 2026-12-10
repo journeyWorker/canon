@@ -23,7 +23,9 @@
 //! The lines from a `---` on the first line to the next `---` line are YAML,
 //! not prose: [`Brief::lines`] holds them blank, so no sentence rule, length
 //! count or language detection reads them. The keys are `kind` (`chore`) and
-//! `waive` (a list of `rule`, `section`, `reason` and optionally `match`).
+//! `waive` (a list of `rule`, `section`, `reason` and optionally `match`) and `touches` (0.53: a list of
+//! `deletion`, `contact`, `hands`, `money`, what the brief says it deletes, whom it contacts, whose hands it needs, what it costs;
+//! `[]` declares none of the four, no key declares nothing).
 //! [`Brief::frontmatter`] reports what could not be read.
 //!
 //! # The old format
@@ -73,6 +75,13 @@ pub enum Kind {
 }
 
 impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Feature => "feature",
+            Kind::Chore => "chore",
+        }
+    }
+
     pub fn parse(raw: &str) -> Option<Kind> {
         match raw {
             "feature" => Some(Kind::Feature),
@@ -90,6 +99,32 @@ impl Kind {
     }
 }
 
+/// What a brief declares it touches in its `touches` frontmatter key (0.53): the four things a delegation can leave to a human.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Touch {
+    Deletion,
+    Contact,
+    Hands,
+    Money,
+}
+
+impl Touch {
+    pub const ALL: [Touch; 4] = [Touch::Deletion, Touch::Contact, Touch::Hands, Touch::Money];
+
+    pub fn parse(raw: &str) -> Option<Touch> {
+        Self::ALL.into_iter().find(|touch| touch.as_str() == raw)
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Touch::Deletion => "deletion",
+            Touch::Contact => "contact",
+            Touch::Hands => "hands",
+            Touch::Money => "money",
+        }
+    }
+}
+
 /// One section of a brief: its key, role, English heading (what readers
 /// find it by) and the Korean heading canon 0.30 and earlier shipped (what
 /// `canon migrate` translates).
@@ -103,27 +138,91 @@ pub struct SectionDef {
 
 /// The feature brief's sections, in the order a brief carries them.
 pub const FEATURE_SECTIONS: [SectionDef; 7] = [
-    SectionDef { key: "intent", role: Role::Context, heading: "Intent", shipped_ko_heading: "의도" },
-    SectionDef { key: "outcome", role: Role::Normative, heading: "Desired outcome", shipped_ko_heading: "원하는 결과" },
-    SectionDef { key: "flow", role: Role::Normative, heading: "User flow", shipped_ko_heading: "사용자 흐름" },
-    SectionDef { key: "detail", role: Role::Normative, heading: "Step detail", shipped_ko_heading: "단계 상세" },
-    SectionDef { key: "acceptance", role: Role::Normative, heading: "Acceptance", shipped_ko_heading: "인수 조건" },
-    SectionDef { key: "questions", role: Role::Question, heading: "Questions and assumptions", shipped_ko_heading: "질문과 가정" },
-    SectionDef { key: "out-of-scope", role: Role::Context, heading: "Out of scope", shipped_ko_heading: "범위 밖" },
+    SectionDef {
+        key: "intent",
+        role: Role::Context,
+        heading: "Intent",
+        shipped_ko_heading: "의도",
+    },
+    SectionDef {
+        key: "outcome",
+        role: Role::Normative,
+        heading: "Desired outcome",
+        shipped_ko_heading: "원하는 결과",
+    },
+    SectionDef {
+        key: "flow",
+        role: Role::Normative,
+        heading: "User flow",
+        shipped_ko_heading: "사용자 흐름",
+    },
+    SectionDef {
+        key: "detail",
+        role: Role::Normative,
+        heading: "Step detail",
+        shipped_ko_heading: "단계 상세",
+    },
+    SectionDef {
+        key: "acceptance",
+        role: Role::Normative,
+        heading: "Acceptance",
+        shipped_ko_heading: "인수 조건",
+    },
+    SectionDef {
+        key: "questions",
+        role: Role::Question,
+        heading: "Questions and assumptions",
+        shipped_ko_heading: "질문과 가정",
+    },
+    SectionDef {
+        key: "out-of-scope",
+        role: Role::Context,
+        heading: "Out of scope",
+        shipped_ko_heading: "범위 밖",
+    },
 ];
 
 /// The chore brief's sections, in order.
 pub const CHORE_SECTIONS: [SectionDef; 5] = [
-    SectionDef { key: "intent", role: Role::Context, heading: "Intent", shipped_ko_heading: "의도" },
-    SectionDef { key: "category", role: Role::Context, heading: "Category", shipped_ko_heading: "분류" },
-    SectionDef { key: "invariants", role: Role::Normative, heading: "Invariants", shipped_ko_heading: "불변 조건" },
-    SectionDef { key: "checks", role: Role::Normative, heading: "Checks", shipped_ko_heading: "검증" },
-    SectionDef { key: "out-of-scope", role: Role::Context, heading: "Out of scope", shipped_ko_heading: "범위 밖" },
+    SectionDef {
+        key: "intent",
+        role: Role::Context,
+        heading: "Intent",
+        shipped_ko_heading: "의도",
+    },
+    SectionDef {
+        key: "category",
+        role: Role::Context,
+        heading: "Category",
+        shipped_ko_heading: "분류",
+    },
+    SectionDef {
+        key: "invariants",
+        role: Role::Normative,
+        heading: "Invariants",
+        shipped_ko_heading: "불변 조건",
+    },
+    SectionDef {
+        key: "checks",
+        role: Role::Normative,
+        heading: "Checks",
+        shipped_ko_heading: "검증",
+    },
+    SectionDef {
+        key: "out-of-scope",
+        role: Role::Context,
+        heading: "Out of scope",
+        shipped_ko_heading: "범위 밖",
+    },
 ];
 
 /// Every known section, feature then chore (a heading both share is listed once).
 fn known() -> impl Iterator<Item = &'static SectionDef> {
-    FEATURE_SECTIONS.iter().chain(CHORE_SECTIONS.iter().filter(|chore| !FEATURE_SECTIONS.iter().any(|f| f.key == chore.key)))
+    FEATURE_SECTIONS.iter().chain(
+        CHORE_SECTIONS
+            .iter()
+            .filter(|chore| !FEATURE_SECTIONS.iter().any(|f| f.key == chore.key)),
+    )
 }
 
 /// The section whose English heading is `heading` (trimmed, case-sensitive).
@@ -203,8 +302,10 @@ pub struct Frontmatter {
     pub kind: Option<Kind>,
     /// The `waive` entries; empty when [`Self::problems`] is not.
     pub waivers: Vec<WaiverEntry>,
+    /// The `touches` it declares (0.53): `None` when the key is absent (nothing declared), `Some([])` for `touches: []` (none of the four).
+    pub touches: Option<Vec<Touch>>,
     /// `(line, message)`: YAML that does not parse, an unknown key, an
-    /// unknown kind, a `waive` that is not a list. Then no waiver is read.
+    /// unknown kind, a `waive` that is not a list, a `touches` that is not a list of the four values. Then no waiver is read.
     pub problems: Vec<(usize, String)>,
 }
 
@@ -226,7 +327,11 @@ impl OldFormat {
     /// What was found, in words: `3 canon:section comment(s), 2 shipped Korean heading(s)`.
     pub fn describe(&self) -> String {
         let count = |what: &str| self.markers.iter().filter(|m| m.what == what).count();
-        let mut parts: Vec<String> = ["canon:section", "canon:hint", "canon:waive", "canon:kind"].iter().filter(|w| count(w) > 0).map(|w| format!("{} `{w}` comment(s)", count(w))).collect();
+        let mut parts: Vec<String> = ["canon:section", "canon:hint", "canon:waive", "canon:kind"]
+            .iter()
+            .filter(|w| count(w) > 0)
+            .map(|w| format!("{} `{w}` comment(s)", count(w)))
+            .collect();
         if count("heading") > 0 {
             parts.push(format!("{} shipped Korean heading(s)", count("heading")));
         }
@@ -289,23 +394,37 @@ fn scan(text: &str, first_body_line: usize) -> (Vec<Line>, Vec<Comment>) {
     for (i, raw) in text.lines().enumerate() {
         let no = i + 1;
         if no < first_body_line {
-            lines.push(Line { no, text: String::new() });
+            lines.push(Line {
+                no,
+                text: String::new(),
+            });
             continue;
         }
         if open.is_none() {
             match (fence, crate::markdown::fence_of(raw)) {
                 (None, Some((ch, run, _))) => {
                     fence = Some((ch, run));
-                    lines.push(Line { no, text: String::new() });
+                    lines.push(Line {
+                        no,
+                        text: String::new(),
+                    });
                     continue;
                 }
-                (Some((open_ch, open_run)), Some((ch, run, true))) if ch == open_ch && run >= open_run => {
+                (Some((open_ch, open_run)), Some((ch, run, true)))
+                    if ch == open_ch && run >= open_run =>
+                {
                     fence = None;
-                    lines.push(Line { no, text: String::new() });
+                    lines.push(Line {
+                        no,
+                        text: String::new(),
+                    });
                     continue;
                 }
                 (Some(_), _) => {
-                    lines.push(Line { no, text: String::new() });
+                    lines.push(Line {
+                        no,
+                        text: String::new(),
+                    });
                     continue;
                 }
                 (None, None) => {}
@@ -315,27 +434,45 @@ fn scan(text: &str, first_body_line: usize) -> (Vec<Line>, Vec<Comment>) {
         let mut rest = raw;
         loop {
             match open.take() {
-                Some(mut comment) => if let Some(at) = rest.find("-->") {
-                    comment.body.push_str(&rest[..at]);
-                    rest = &rest[at + 3..];
-                    comments.push(Comment { line: comment.line, end_line: no, whole_line: comment.starts_clean && rest.trim().is_empty(), body: comment.body.trim().to_string() });
-                } else {
-                    comment.body.push_str(rest);
-                    comment.body.push(' ');
-                    open = Some(comment);
-                    break;
+                Some(mut comment) => match rest.find("-->") {
+                    Some(at) => {
+                        comment.body.push_str(&rest[..at]);
+                        rest = &rest[at + 3..];
+                        comments.push(Comment {
+                            line: comment.line,
+                            end_line: no,
+                            whole_line: comment.starts_clean && rest.trim().is_empty(),
+                            body: comment.body.trim().to_string(),
+                        });
+                    }
+                    None => {
+                        comment.body.push_str(rest);
+                        comment.body.push(' ');
+                        open = Some(comment);
+                        break;
+                    }
                 },
-                None => if let Some(at) = rest.find("<!--") {
-                    out.push_str(&rest[..at]);
-                    open = Some(Open { line: no, starts_clean: out.trim().is_empty(), body: String::new() });
-                    rest = &rest[at + 4..];
-                } else {
-                    out.push_str(rest);
-                    break;
+                None => match rest.find("<!--") {
+                    Some(at) => {
+                        out.push_str(&rest[..at]);
+                        open = Some(Open {
+                            line: no,
+                            starts_clean: out.trim().is_empty(),
+                            body: String::new(),
+                        });
+                        rest = &rest[at + 4..];
+                    }
+                    None => {
+                        out.push_str(rest);
+                        break;
+                    }
                 },
             }
         }
-        lines.push(Line { no, text: out.trim_end().to_string() });
+        lines.push(Line {
+            no,
+            text: out.trim_end().to_string(),
+        });
     }
     (lines, comments)
 }
@@ -348,17 +485,28 @@ fn h2_text(line: &str) -> Option<&str> {
         return None;
     }
     let rest = trimmed[indent..].strip_prefix("##")?;
-    rest.strip_prefix(' ').or_else(|| rest.strip_prefix('\t')).map(str::trim)
+    rest.strip_prefix(' ')
+        .or_else(|| rest.strip_prefix('\t'))
+        .map(str::trim)
 }
 
 fn parse_frontmatter(text: &str, end_line: usize) -> Frontmatter {
-    let inner: String = text.lines().skip(1).take(end_line.saturating_sub(2)).map(|l| format!("{l}\n")).collect();
-    let mut out = Frontmatter { end_line, ..Frontmatter::default() };
+    let inner: String = text
+        .lines()
+        .skip(1)
+        .take(end_line.saturating_sub(2))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let mut out = Frontmatter {
+        end_line,
+        ..Frontmatter::default()
+    };
     let value: Value = match serde_yaml::from_str(&inner) {
         Ok(value) => value,
         Err(e) => {
             let line = e.location().map_or(1, |at| at.line() + 1);
-            out.problems.push((line, format!("the frontmatter is not YAML: {e}")));
+            out.problems
+                .push((line, format!("the frontmatter is not YAML: {e}")));
             return out;
         }
     };
@@ -366,18 +514,30 @@ fn parse_frontmatter(text: &str, end_line: usize) -> Frontmatter {
         Value::Null => return out,
         Value::Mapping(map) => map,
         _ => {
-            out.problems.push((1, "the frontmatter is not a mapping of keys".to_string()));
+            out.problems
+                .push((1, "the frontmatter is not a mapping of keys".to_string()));
             return out;
         }
     };
-    let waive_line = text.lines().position(|l| l.starts_with("waive:")).map_or(1, |i| i + 1);
-    let mut item_lines =
-        text.lines().enumerate().skip(waive_line).take(end_line.saturating_sub(waive_line + 1)).filter(|(_, l)| l.trim_start().starts_with("- ") || l.trim() == "-").map(|(i, _)| i + 1);
+    let waive_line = text
+        .lines()
+        .position(|l| l.starts_with("waive:"))
+        .map_or(1, |i| i + 1);
+    let mut item_lines = text
+        .lines()
+        .enumerate()
+        .skip(waive_line)
+        .take(end_line.saturating_sub(waive_line + 1))
+        .filter(|(_, l)| l.trim_start().starts_with("- ") || l.trim() == "-")
+        .map(|(i, _)| i + 1);
     for (key, value) in &map {
         match key.as_str() {
             Some("kind") => match value.as_str().and_then(Kind::parse) {
                 Some(kind) => out.kind = Some(kind),
-                None => out.problems.push((1, "`kind` must be `chore` (a feature brief has no `kind`)".to_string())),
+                None => out.problems.push((
+                    1,
+                    "`kind` must be `chore` (a feature brief has no `kind`)".to_string(),
+                )),
             },
             Some("waive") => match value.as_sequence() {
                 Some(items) => {
@@ -386,10 +546,37 @@ fn parse_frontmatter(text: &str, end_line: usize) -> Frontmatter {
                         out.waivers.push(waiver_entry(item, line));
                     }
                 }
-                None => out.problems.push((waive_line, "`waive` must be a list of entries with `rule`, `section`, `reason`".to_string())),
+                None => out.problems.push((
+                    waive_line,
+                    "`waive` must be a list of entries with `rule`, `section`, `reason`"
+                        .to_string(),
+                )),
             },
-            Some(other) => out.problems.push((1, format!("unknown frontmatter key `{other}`; the keys are `kind` and `waive`"))),
-            None => out.problems.push((1, "a frontmatter key that is not text".to_string())),
+            Some("touches") => {
+                let touches_line = text
+                    .lines()
+                    .position(|l| l.starts_with("touches:"))
+                    .map_or(1, |i| i + 1);
+                let listed: Option<Vec<Touch>> = value.as_sequence().and_then(|items| {
+                    items
+                        .iter()
+                        .map(|item| item.as_str().and_then(Touch::parse))
+                        .collect()
+                });
+                match listed {
+                    Some(touches) => out.touches = Some(touches),
+                    None => out.problems.push((touches_line, "`touches` must be a list of `deletion`, `contact`, `hands`, `money` (`[]` for none of them)".to_string())),
+                }
+            }
+            Some(other) => out.problems.push((
+                1,
+                format!(
+                    "unknown frontmatter key `{other}`; the keys are `kind`, `waive` and `touches`"
+                ),
+            )),
+            None => out
+                .problems
+                .push((1, "a frontmatter key that is not text".to_string())),
         }
     }
     if !out.problems.is_empty() {
@@ -399,9 +586,14 @@ fn parse_frontmatter(text: &str, end_line: usize) -> Frontmatter {
 }
 
 fn waiver_entry(item: &Value, line: usize) -> WaiverEntry {
-    let mut entry = WaiverEntry { line, ..WaiverEntry::default() };
+    let mut entry = WaiverEntry {
+        line,
+        ..WaiverEntry::default()
+    };
     let Some(map) = item.as_mapping() else {
-        entry.unknown_keys.push("(the entry is not a mapping)".to_string());
+        entry
+            .unknown_keys
+            .push("(the entry is not a mapping)".to_string());
         return entry;
     };
     for (key, value) in map {
@@ -435,7 +627,15 @@ pub fn parse(text: &str) -> Brief {
     // hides it from a reader that expects it on the first byte: both are reported, never silently read as prose.
     let opens = text.lines().next().is_some_and(is_frontmatter_fence);
     if opens && fm_end.is_none() {
-        frontmatter = Some(Frontmatter { end_line: 1, problems: vec![(1, "the frontmatter opened by `---` on line 1 is never closed by a `---` line".to_string())], ..Frontmatter::default() });
+        frontmatter = Some(Frontmatter {
+            end_line: 1,
+            problems: vec![(
+                1,
+                "the frontmatter opened by `---` on line 1 is never closed by a `---` line"
+                    .to_string(),
+            )],
+            ..Frontmatter::default()
+        });
     }
     if had_bom && opens {
         if let Some(front) = frontmatter.as_mut() {
@@ -447,8 +647,14 @@ pub fn parse(text: &str) -> Brief {
     let mut old = OldFormat::default();
     for comment in &comments {
         let first = comment.body.split_whitespace().next().unwrap_or_default();
-        if let Some(what) = ["canon:section", "canon:hint", "canon:waive", "canon:kind"].into_iter().find(|w| *w == first) {
-            old.markers.push(OldMarker { line: comment.line, what });
+        if let Some(what) = ["canon:section", "canon:hint", "canon:waive", "canon:kind"]
+            .into_iter()
+            .find(|w| *w == first)
+        {
+            old.markers.push(OldMarker {
+                line: comment.line,
+                what,
+            });
         }
     }
 
@@ -461,13 +667,20 @@ pub fn parse(text: &str) -> Brief {
         if let Some(def) = def_of_heading(heading) {
             heads.push((index, def, heading.to_string()));
         } else if let Some(def) = def_of_shipped_ko_heading(heading) {
-            old.markers.push(OldMarker { line: line.no, what: "heading" });
+            old.markers.push(OldMarker {
+                line: line.no,
+                what: "heading",
+            });
             heads.push((index, def, heading.to_string()));
         } else {
             other_h2.push((line.no, heading.to_string()));
         }
     }
-    let distinct = heads.iter().enumerate().filter(|(i, (_, def, _))| !heads[..*i].iter().any(|(_, other, _)| other.key == def.key)).count();
+    let distinct = heads
+        .iter()
+        .enumerate()
+        .filter(|(i, (_, def, _))| !heads[..*i].iter().any(|(_, other, _)| other.key == def.key))
+        .count();
     let sections: Vec<Section> = if distinct < 2 {
         Vec::new()
     } else {
@@ -486,12 +699,26 @@ pub fn parse(text: &str) -> Brief {
     };
     old.markers.sort_by_key(|m| m.line);
     let old_format = (!old.markers.is_empty()).then_some(old);
-    let legacy_chore = old_format.as_ref().is_some_and(|_| comments.iter().any(|c| {
-        let mut tokens = c.body.split_whitespace();
-        tokens.next() == Some("canon:kind") && tokens.next() == Some("chore")
-    }));
-    let kind = if frontmatter.as_ref().and_then(|f| f.kind) == Some(Kind::Chore) || legacy_chore { Kind::Chore } else { Kind::Feature };
-    Brief { lines, comments, frontmatter, sections, other_h2, kind, old_format }
+    let legacy_chore = old_format.as_ref().is_some_and(|_| {
+        comments.iter().any(|c| {
+            let mut tokens = c.body.split_whitespace();
+            tokens.next() == Some("canon:kind") && tokens.next() == Some("chore")
+        })
+    });
+    let kind = if frontmatter.as_ref().and_then(|f| f.kind) == Some(Kind::Chore) || legacy_chore {
+        Kind::Chore
+    } else {
+        Kind::Feature
+    };
+    Brief {
+        lines,
+        comments,
+        frontmatter,
+        sections,
+        other_h2,
+        kind,
+        old_format,
+    }
 }
 
 /// Whether `text` is a chore brief.
@@ -508,7 +735,9 @@ pub fn edit_distance(a: &str, b: &str) -> usize {
         row[0] = i + 1;
         for (j, cb) in b.iter().enumerate() {
             let above = row[j + 1];
-            row[j + 1] = (diagonal + usize::from(ca != cb)).min(row[j] + 1).min(above + 1);
+            row[j + 1] = (diagonal + usize::from(ca != cb))
+                .min(row[j] + 1)
+                .min(above + 1);
             diagonal = above;
         }
     }
@@ -517,11 +746,18 @@ pub fn edit_distance(a: &str, b: &str) -> usize {
 
 /// The `##` heading among `candidates` (line, text) closest to `expected`,
 /// when it differs by case or by at most two characters.
-pub fn near_miss<'a>(expected: &str, candidates: &'a [(usize, String)]) -> Option<&'a (usize, String)> {
+pub fn near_miss<'a>(
+    expected: &str,
+    candidates: &'a [(usize, String)],
+) -> Option<&'a (usize, String)> {
     candidates
         .iter()
         .filter_map(|c| {
-            let distance = if c.1.to_lowercase() == expected.to_lowercase() { 0 } else { edit_distance(&c.1, expected) };
+            let distance = if c.1.to_lowercase() == expected.to_lowercase() {
+                0
+            } else {
+                edit_distance(&c.1, expected)
+            };
             (distance <= 2).then_some((distance, c))
         })
         .min_by_key(|(distance, _)| *distance)
@@ -562,8 +798,19 @@ mod tests {
     #[test]
     fn sections_are_found_by_their_english_heading_with_key_and_role() {
         let brief = parse(FEATURE);
-        let found: Vec<(&str, &str, usize)> = brief.sections.iter().map(|s| (s.key, s.role.as_str(), s.line)).collect();
-        assert_eq!(found, vec![("intent", "context", 3), ("outcome", "normative", 7), ("flow", "normative", 11)]);
+        let found: Vec<(&str, &str, usize)> = brief
+            .sections
+            .iter()
+            .map(|s| (s.key, s.role.as_str(), s.line))
+            .collect();
+        assert_eq!(
+            found,
+            vec![
+                ("intent", "context", 3),
+                ("outcome", "normative", 7),
+                ("flow", "normative", 11)
+            ]
+        );
         assert!(brief.old_format.is_none() && brief.frontmatter.is_none());
     }
 
@@ -572,7 +819,11 @@ mod tests {
         let text = "# t\n\n## Intent\n\nx\n\n## Desired Outcome\n\ny\n\n```\n## User flow\n```\n\n## Step detail\n\nz\n";
         let brief = parse(text);
         let keys: Vec<&str> = brief.sections.iter().map(|s| s.key).collect();
-        assert_eq!(keys, vec!["intent", "detail"], "the wrong case and the fenced line are body text");
+        assert_eq!(
+            keys,
+            vec!["intent", "detail"],
+            "the wrong case and the fenced line are body text"
+        );
         assert_eq!(brief.other_h2, vec![(7, "Desired Outcome".to_string())]);
     }
 
@@ -591,7 +842,14 @@ mod tests {
         assert_eq!(brief.sections[0].line, 11);
         let fm = brief.frontmatter.unwrap();
         assert_eq!(fm.waivers.len(), 1);
-        assert_eq!((fm.waivers[0].line, fm.waivers[0].rule.as_deref(), fm.waivers[0].reason.as_deref()), (4, Some("prose.length"), Some("long")));
+        assert_eq!(
+            (
+                fm.waivers[0].line,
+                fm.waivers[0].rule.as_deref(),
+                fm.waivers[0].reason.as_deref()
+            ),
+            (4, Some("prose.length"), Some("long"))
+        );
         assert!(fm.problems.is_empty());
     }
 
@@ -599,12 +857,60 @@ mod tests {
     fn a_broken_frontmatter_reads_no_waiver_and_says_why() {
         for (text, want) in [
             ("---\nwaive: [\n---\n# t\n", "not YAML"),
-            ("---\nkinds: chore\n---\n# t\n", "unknown frontmatter key `kinds`"),
+            (
+                "---\nkinds: chore\n---\n# t\n",
+                "unknown frontmatter key `kinds`",
+            ),
             ("---\nkind: epic\n---\n# t\n", "`kind` must be"),
             ("---\nwaive: x\n---\n# t\n", "must be a list"),
         ] {
             let fm = parse(text).frontmatter.unwrap();
-            assert!(fm.waivers.is_empty() && fm.problems.iter().any(|(_, m)| m.contains(want)), "{text:?}: {:?}", fm.problems);
+            assert!(
+                fm.waivers.is_empty() && fm.problems.iter().any(|(_, m)| m.contains(want)),
+                "{text:?}: {:?}",
+                fm.problems
+            );
+        }
+    }
+
+    #[test]
+    fn touches_is_none_when_absent_empty_when_declared_empty_and_a_problem_when_it_holds_anything_else(
+    ) {
+        let read = |text: &str| parse(text).frontmatter.unwrap();
+        assert_eq!(
+            parse("# t\n").frontmatter.map(|fm| fm.touches),
+            None,
+            "no frontmatter declares nothing"
+        );
+        assert_eq!(
+            read("---\nkind: chore\n---\n# t\n").touches,
+            None,
+            "no key declares nothing"
+        );
+        let empty = read("---\ntouches: []\n---\n# t\n");
+        assert_eq!(
+            (empty.touches, empty.problems.is_empty()),
+            (Some(Vec::new()), true)
+        );
+        let some = read("---\ntouches: [money, deletion]\n---\n# t\n");
+        assert_eq!(some.touches, Some(vec![Touch::Money, Touch::Deletion]));
+        for bad in [
+            "touches: [tax]",
+            "touches: deletion",
+            "touches: [deletion, 3]",
+            "touches:",
+            "touches: {a: 1}",
+        ] {
+            let fm = read(&format!("---\n{bad}\n---\n# t\n"));
+            assert!(
+                fm.touches.is_none()
+                    && fm
+                        .problems
+                        .iter()
+                        .any(|(line, m)| *line == 2 && m.contains("`touches` must be a list")),
+                "{bad}: {:?}",
+                fm.problems
+            );
         }
     }
 
@@ -613,18 +919,39 @@ mod tests {
         let marked = parse("# t\n\n<!-- canon:section intent role=context -->\n## Intent\n\nx\n\n<!-- canon:hint what -->\n");
         assert_eq!(marked.old_format.as_ref().unwrap().markers.len(), 2);
         let korean = parse("# t\n\n## 의도\n\nx\n\n## 원하는 결과\n\ny\n");
-        assert_eq!(korean.old_format.unwrap().markers.iter().map(|m| m.what).collect::<Vec<_>>(), vec!["heading", "heading"]);
+        assert_eq!(
+            korean
+                .old_format
+                .unwrap()
+                .markers
+                .iter()
+                .map(|m| m.what)
+                .collect::<Vec<_>>(),
+            vec!["heading", "heading"]
+        );
         let approval_note = parse("# t\n\n## Intent\n\nx\n\n## Out of scope\n\ny\n\n<!-- The human records their answer -->\n");
-        assert!(approval_note.old_format.is_none(), "an approval note is not a marker");
+        assert!(
+            approval_note.old_format.is_none(),
+            "an approval note is not a marker"
+        );
     }
 
     #[test]
     fn an_unclosed_or_bom_frontmatter_is_reported_not_ignored() {
         let unclosed = parse("---\nkind: chore\n\n# t\n\n## Intent\n\nx\n");
-        assert!(unclosed.frontmatter.as_ref().is_some_and(|f| !f.problems.is_empty()));
+        assert!(unclosed
+            .frontmatter
+            .as_ref()
+            .is_some_and(|f| !f.problems.is_empty()));
         let bom = parse("\u{feff}---\nkind: chore\n---\n# t\n");
-        assert!(bom.frontmatter.as_ref().is_some_and(|f| !f.problems.is_empty()));
-        assert!(parse("\u{feff}# t\n").frontmatter.is_none(), "a BOM alone is no frontmatter");
+        assert!(bom
+            .frontmatter
+            .as_ref()
+            .is_some_and(|f| !f.problems.is_empty()));
+        assert!(
+            parse("\u{feff}# t\n").frontmatter.is_none(),
+            "a BOM alone is no frontmatter"
+        );
     }
 
     #[test]
@@ -643,8 +970,14 @@ mod tests {
     #[test]
     fn a_near_miss_is_a_case_difference_or_two_edits() {
         let others = vec![(3, "Intnet".to_string()), (9, "Details".to_string())];
-        assert_eq!(near_miss("Intent", &others).map(|c| c.1.as_str()), Some("Intnet"));
-        assert_eq!(near_miss("Acceptance", &[(1, "acceptance".to_string())]).map(|c| c.0), Some(1));
+        assert_eq!(
+            near_miss("Intent", &others).map(|c| c.1.as_str()),
+            Some("Intnet")
+        );
+        assert_eq!(
+            near_miss("Acceptance", &[(1, "acceptance".to_string())]).map(|c| c.0),
+            Some(1)
+        );
         assert!(near_miss("Step detail", &others).is_none());
     }
 
@@ -660,7 +993,11 @@ mod tests {
     #[test]
     fn whole_line_comments_are_marked() {
         let brief = parse("# t\n\n<!-- a -->\ntext <!-- b --> more\n<!-- c\nd -->\n");
-        let whole: Vec<(usize, usize, bool)> = brief.comments.iter().map(|c| (c.line, c.end_line, c.whole_line)).collect();
+        let whole: Vec<(usize, usize, bool)> = brief
+            .comments
+            .iter()
+            .map(|c| (c.line, c.end_line, c.whole_line))
+            .collect();
         assert_eq!(whole, vec![(3, 3, true), (4, 4, false), (5, 6, true)]);
     }
 }

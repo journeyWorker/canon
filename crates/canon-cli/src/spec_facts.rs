@@ -56,7 +56,12 @@ pub struct LeafFacts {
 }
 
 const fn leaf(path: &'static str) -> LeafFacts {
-    LeafFacts { path, idempotency: None, outputs: &[], operands: &[] }
+    LeafFacts {
+        path,
+        idempotency: None,
+        outputs: &[],
+        operands: &[],
+    }
 }
 
 impl LeafFacts {
@@ -77,11 +82,21 @@ impl LeafFacts {
 }
 
 const fn report(report: &'static str) -> OutputMeta {
-    OutputMeta { kind: OutputKind::Report, report, media_type: None, when: None }
+    OutputMeta {
+        kind: OutputKind::Report,
+        report,
+        media_type: None,
+        when: None,
+    }
 }
 
 const fn artifact(media_type: &'static str, report: &'static str) -> OutputMeta {
-    OutputMeta { kind: OutputKind::Artifact, report, media_type: Some(media_type), when: None }
+    OutputMeta {
+        kind: OutputKind::Artifact,
+        report,
+        media_type: Some(media_type),
+        when: None,
+    }
 }
 
 const fn when(mut output: OutputMeta, when: &'static str) -> OutputMeta {
@@ -216,18 +231,28 @@ pub fn check_facts(root: &Command) -> Vec<String> {
     let mut seen: Vec<&str> = Vec::new();
     for facts in FACTS {
         if !leaves.iter().any(|l| l == facts.path) {
-            problems.push(format!("spec facts row `{}` names no clap leaf command", facts.path));
+            problems.push(format!(
+                "spec facts row `{}` names no clap leaf command",
+                facts.path
+            ));
         }
         if seen.contains(&facts.path) {
             problems.push(format!("spec facts row `{}` appears twice", facts.path));
         }
         seen.push(facts.path);
         if facts.outputs.is_empty() {
-            problems.push(format!("spec facts row `{}` declares no output", facts.path));
+            problems.push(format!(
+                "spec facts row `{}` declares no output",
+                facts.path
+            ));
         }
-        let is_read = crate::schema::meta_for(facts.path).is_some_and(|m| m.effect == crate::schema::Effect::Read);
+        let is_read = crate::schema::meta_for(facts.path)
+            .is_some_and(|m| m.effect == crate::schema::Effect::Read);
         if !is_read && facts.idempotency.is_none() {
-            problems.push(format!("writing leaf `{}` declares no idempotency", facts.path));
+            problems.push(format!(
+                "writing leaf `{}` declares no idempotency",
+                facts.path
+            ));
         }
     }
     problems

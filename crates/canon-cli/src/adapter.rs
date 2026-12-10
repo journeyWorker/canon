@@ -147,7 +147,10 @@ pub enum AdapterError {
         source: chrono::ParseError,
     },
     #[error("cannot read adapter response `{path}`: {source}")]
-    Io { path: String, source: std::io::Error },
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
     /// `authorize` only: `.canon/policy.yaml` does not parse or its `adapter_capabilities` is malformed.
     #[error("adapter authorization failed: {0}")]
     Policy(String),
@@ -167,7 +170,9 @@ impl AdapterError {
                 Cause::WrongPath | Cause::Other => ("ADAPTER_FILE_INVALID", None),
             },
             AdapterError::Policy(_) => ("CONFIG_INVALID", Some("POLICY")),
-            AdapterError::Json(_) | AdapterError::Validation(_) | AdapterError::Timestamp { .. } => ("ADAPTER_FILE_INVALID", None),
+            AdapterError::Json(_)
+            | AdapterError::Validation(_)
+            | AdapterError::Timestamp { .. } => ("ADAPTER_FILE_INVALID", None),
         }
     }
 }
@@ -222,10 +227,14 @@ impl TryFrom<RawAdapterResponse> for AdapterResponse {
 
 fn validate_required(label: &str, value: &str) -> Result<(), AdapterError> {
     if value.trim().is_empty() {
-        return Err(AdapterError::Validation(format!("{label} must be non-empty")));
+        return Err(AdapterError::Validation(format!(
+            "{label} must be non-empty"
+        )));
     }
     if value.chars().any(char::is_control) {
-        return Err(AdapterError::Validation(format!("{label} contains a control character")));
+        return Err(AdapterError::Validation(format!(
+            "{label} contains a control character"
+        )));
     }
     Ok(())
 }
@@ -245,8 +254,14 @@ fn validate_provider(provider: &str) -> Result<(), AdapterError> {
 fn valid_slug(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
-        && value.as_bytes().first().is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-        && value.as_bytes().last().is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        && value
+            .as_bytes()
+            .first()
+            .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        && value
+            .as_bytes()
+            .last()
+            .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
         && value
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
@@ -282,9 +297,9 @@ fn validate_evidence(index: usize, evidence: &RawEvidenceRef) -> Result<(), Adap
 
 fn valid_kind(value: &str) -> bool {
     value.len() <= 128
-        && value.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b':')
-        })
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b':'))
 }
 
 fn safe_reference(value: &str) -> bool {
@@ -315,7 +330,10 @@ fn validate_telemetry(telemetry: &AdapterTelemetry) -> Result<(), AdapterError> 
             "telemetry.ended_at must be greater than or equal to telemetry.started_at".to_string(),
         ));
     }
-    if telemetry.cost_usd.is_some_and(|cost| !cost.is_finite() || cost < 0.0) {
+    if telemetry
+        .cost_usd
+        .is_some_and(|cost| !cost.is_finite() || cost < 0.0)
+    {
         return Err(AdapterError::Validation(
             "telemetry.cost_usd must be finite and nonnegative".to_string(),
         ));
@@ -324,8 +342,10 @@ fn validate_telemetry(telemetry: &AdapterTelemetry) -> Result<(), AdapterError> 
 }
 
 fn parse_timestamp(label: &str, value: &str) -> Result<DateTime<FixedOffset>, AdapterError> {
-    DateTime::parse_from_rfc3339(value)
-        .map_err(|source| AdapterError::Timestamp { label: label.to_string(), source })
+    DateTime::parse_from_rfc3339(value).map_err(|source| AdapterError::Timestamp {
+        label: label.to_string(),
+        source,
+    })
 }
 
 /// Parse and validate an adapter response from UTF-8 JSON.
@@ -460,30 +480,110 @@ struct CapabilityPolicy {
     #[serde(default = "default_none")]
     secrets: String,
 }
-fn default_none() -> String { "none".into() }
+fn default_none() -> String {
+    "none".into()
+}
 
 /// Authorize a validated response against `.canon/policy.yaml`; this never executes anything.
-pub fn authorize_response<P: AsRef<Path>, R: AsRef<Path>>(response_path: P, repo: R) -> Result<AuthorizationResult, AdapterError> {
-    let response = parse_response(canon_store::eio::read(response_path.as_ref()).map_err(|source| AdapterError::Io { path: response_path.as_ref().display().to_string(), source })?)?;
+pub fn authorize_response<P: AsRef<Path>, R: AsRef<Path>>(
+    response_path: P,
+    repo: R,
+) -> Result<AuthorizationResult, AdapterError> {
+    let response = parse_response(canon_store::eio::read(response_path.as_ref()).map_err(
+        |source| AdapterError::Io {
+            path: response_path.as_ref().display().to_string(),
+            source,
+        },
+    )?)?;
     let policy_path = repo.as_ref().join(".canon/policy.yaml");
     let text = fs::read_to_string(&policy_path).unwrap_or_default();
-    let root: serde_yaml::Value = serde_yaml::from_str(&text).map_err(|e| AdapterError::Policy(format!("malformed policy: {e}")))?;
-    let root = if root.is_null() { serde_yaml::Value::Mapping(serde_yaml::Mapping::default()) } else { root };
-    let root = root.as_mapping().ok_or_else(|| AdapterError::Policy("malformed policy: expected mapping".into()))?;
-    let policy = root.get(serde_yaml::Value::String("adapter_capabilities".into())).cloned().unwrap_or_else(|| serde_yaml::Value::Mapping(serde_yaml::Mapping::default()));
-    let policy: CapabilityPolicy = serde_yaml::from_value(policy).map_err(|e| AdapterError::Policy(format!("malformed adapter_capabilities policy: {e}")))?;
+    let root: serde_yaml::Value = serde_yaml::from_str(&text)
+        .map_err(|e| AdapterError::Policy(format!("malformed policy: {e}")))?;
+    let root = if root.is_null() {
+        serde_yaml::Value::Mapping(Default::default())
+    } else {
+        root
+    };
+    let root = root
+        .as_mapping()
+        .ok_or_else(|| AdapterError::Policy("malformed policy: expected mapping".into()))?;
+    let policy = root
+        .get(serde_yaml::Value::String("adapter_capabilities".into()))
+        .cloned()
+        .unwrap_or_else(|| serde_yaml::Value::Mapping(Default::default()));
+    let policy: CapabilityPolicy = serde_yaml::from_value(policy)
+        .map_err(|e| AdapterError::Policy(format!("malformed adapter_capabilities policy: {e}")))?;
     let mut reasons = Vec::new();
-    if !policy.runtime_enforced { reasons.push("runtime_enforced=false; no enforcement adapter is available".into()); }
-    let fs_rank = |v: FilesystemCapability| match v { FilesystemCapability::None => 0, FilesystemCapability::ReadOnly => 1, FilesystemCapability::WorkspaceWrite => 2 };
-    let net_rank = |v: NetworkCapability| match v { NetworkCapability::None => 0, NetworkCapability::Allowlisted => 1, NetworkCapability::Full => 2 };
-    let sec_rank = |v: SecretsCapability| match v { SecretsCapability::None => 0, SecretsCapability::Brokered => 1, SecretsCapability::Direct => 2 };
-    let fs_policy = match policy.filesystem.as_str() { "none" => 0, "read-only" => 1, "workspace-write" => 2, _ => { reasons.push("filesystem: invalid policy level".into()); 99 } };
-    let net_policy = match policy.network.as_str() { "none" => 0, "allowlisted" => 1, "full" => 2, _ => { reasons.push("network: invalid policy level".into()); 99 } };
-    let sec_policy = match policy.secrets.as_str() { "none" => 0, "brokered" => 1, "direct" => 2, _ => { reasons.push("secrets: invalid policy level".into()); 99 } };
-    if fs_rank(response.capabilities.filesystem) > fs_policy { reasons.push(format!("filesystem: declared capability exceeds policy budget ({})", policy.filesystem)); }
-    if net_rank(response.capabilities.network) > net_policy { reasons.push(format!("network: declared capability exceeds policy budget ({})", policy.network)); }
-    if sec_rank(response.capabilities.secrets) > sec_policy { reasons.push(format!("secrets: declared capability exceeds policy budget ({})", policy.secrets)); }
-    Ok(AuthorizationResult { execution_authorized: reasons.is_empty(), execution_performed: false, sandbox_enforced: false, reasons, capabilities: response.capabilities })
+    if !policy.runtime_enforced {
+        reasons.push("runtime_enforced=false; no enforcement adapter is available".into());
+    }
+    let fs_rank = |v: FilesystemCapability| match v {
+        FilesystemCapability::None => 0,
+        FilesystemCapability::ReadOnly => 1,
+        FilesystemCapability::WorkspaceWrite => 2,
+    };
+    let net_rank = |v: NetworkCapability| match v {
+        NetworkCapability::None => 0,
+        NetworkCapability::Allowlisted => 1,
+        NetworkCapability::Full => 2,
+    };
+    let sec_rank = |v: SecretsCapability| match v {
+        SecretsCapability::None => 0,
+        SecretsCapability::Brokered => 1,
+        SecretsCapability::Direct => 2,
+    };
+    let fs_policy = match policy.filesystem.as_str() {
+        "none" => 0,
+        "read-only" => 1,
+        "workspace-write" => 2,
+        _ => {
+            reasons.push("filesystem: invalid policy level".into());
+            99
+        }
+    };
+    let net_policy = match policy.network.as_str() {
+        "none" => 0,
+        "allowlisted" => 1,
+        "full" => 2,
+        _ => {
+            reasons.push("network: invalid policy level".into());
+            99
+        }
+    };
+    let sec_policy = match policy.secrets.as_str() {
+        "none" => 0,
+        "brokered" => 1,
+        "direct" => 2,
+        _ => {
+            reasons.push("secrets: invalid policy level".into());
+            99
+        }
+    };
+    if fs_rank(response.capabilities.filesystem) > fs_policy {
+        reasons.push(format!(
+            "filesystem: declared capability exceeds policy budget ({})",
+            policy.filesystem
+        ));
+    }
+    if net_rank(response.capabilities.network) > net_policy {
+        reasons.push(format!(
+            "network: declared capability exceeds policy budget ({})",
+            policy.network
+        ));
+    }
+    if sec_rank(response.capabilities.secrets) > sec_policy {
+        reasons.push(format!(
+            "secrets: declared capability exceeds policy budget ({})",
+            policy.secrets
+        ));
+    }
+    Ok(AuthorizationResult {
+        execution_authorized: reasons.is_empty(),
+        execution_performed: false,
+        sandbox_enforced: false,
+        reasons,
+        capabilities: response.capabilities,
+    })
 }
 
 #[cfg(test)]
@@ -495,18 +595,37 @@ mod tests {
     #[test]
     fn atip_codestored_11_a_response_file_the_system_fails_to_read_is_unavailable() {
         use crate::cli_error::CliErrorExt as _;
-        let io = |source: std::io::Error| AdapterError::Io { path: "response.json".to_string(), source };
+        let io = |source: std::io::Error| AdapterError::Io {
+            path: "response.json".to_string(),
+            source,
+        };
         for (source, code) in [
-            (std::io::Error::from_raw_os_error(5), "ADAPTER_FILE_UNAVAILABLE"),
-            (std::io::Error::from(std::io::ErrorKind::TimedOut), "ADAPTER_FILE_UNAVAILABLE"),
+            (
+                std::io::Error::from_raw_os_error(5),
+                "ADAPTER_FILE_UNAVAILABLE",
+            ),
+            (
+                std::io::Error::from(std::io::ErrorKind::TimedOut),
+                "ADAPTER_FILE_UNAVAILABLE",
+            ),
             (std::io::Error::from_raw_os_error(13), "ADAPTER_FILE_DENIED"),
-            (std::io::Error::from(std::io::ErrorKind::NotFound), "ADAPTER_FILE_NOT_FOUND"),
-            (std::io::Error::from(std::io::ErrorKind::IsADirectory), "ADAPTER_FILE_INVALID"),
+            (
+                std::io::Error::from(std::io::ErrorKind::NotFound),
+                "ADAPTER_FILE_NOT_FOUND",
+            ),
+            (
+                std::io::Error::from(std::io::ErrorKind::IsADirectory),
+                "ADAPTER_FILE_INVALID",
+            ),
         ] {
             let error = io(source);
             assert_eq!(error.refusal_code(), (code, None), "{error}");
             let refused = crate::cli_error::refused(code, error.to_string());
-            assert_eq!((refused.exit(), refused.retryable()), (2, code == "ADAPTER_FILE_UNAVAILABLE"), "{code}");
+            assert_eq!(
+                (refused.exit(), refused.retryable()),
+                (2, code == "ADAPTER_FILE_UNAVAILABLE"),
+                "{code}"
+            );
         }
     }
 
@@ -533,7 +652,13 @@ mod tests {
 
     #[test]
     fn absent_capability_policy_defaults_to_denial() {
-        for policy in [None, Some(""), Some(" \n# no policy\n"), Some("null\n"), Some("~\n")] {
+        for policy in [
+            None,
+            Some(""),
+            Some(" \n# no policy\n"),
+            Some("null\n"),
+            Some("~\n"),
+        ] {
             let repo = tempfile::tempdir().unwrap();
             let response_path = repo.path().join("response.json");
             fs::write(&response_path, response().to_string()).unwrap();
@@ -546,7 +671,10 @@ mod tests {
             assert!(!result.execution_authorized);
             assert!(!result.execution_performed);
             assert!(!result.sandbox_enforced);
-            assert!(result.reasons.iter().any(|reason| reason.contains("runtime_enforced=false")));
+            assert!(result
+                .reasons
+                .iter()
+                .any(|reason| reason.contains("runtime_enforced=false")));
         }
     }
 

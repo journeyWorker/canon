@@ -63,9 +63,9 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::cli_error::{CliError, CliErrorExt as _};
-use crate::reports::Report;
 use crate::context::resolve_repo_root;
 use crate::inventory::{SpecRoot, SyncCtx};
+use crate::reports::Report;
 
 /// `<area>.<surface>` — `canon features create`'s own tag shape. No
 /// [`ScenarioId`]-like newtype exists for this bare 2-segment grammar
@@ -80,7 +80,9 @@ pub struct AreaSurface {
 }
 
 fn is_segment(s: &str) -> bool {
-    !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 /// A `canon features create` / `canon scenarios create` operand that no parser accepts.
@@ -106,7 +108,10 @@ impl AreaSurface {
         if !is_segment(area) || !is_segment(surface) {
             return Err(ScaffoldArgError::AreaSurfaceSegment(s.to_string()));
         }
-        Ok(Self { area: (*area).to_string(), surface: (*surface).to_string() })
+        Ok(Self {
+            area: (*area).to_string(),
+            surface: (*surface).to_string(),
+        })
     }
 }
 
@@ -123,7 +128,6 @@ pub fn parse_scenario_tag(s: &str) -> Result<ScenarioId, canon_model::ids::JoinK
     ScenarioId::parse(s.strip_prefix('@').unwrap_or(s))
 }
 
-
 /// `<surface>`'s `clap` value parser (`canon features create`).
 pub fn parse_area_surface(s: &str) -> Result<AreaSurface, ScaffoldArgError> {
     AreaSurface::parse(s)
@@ -135,7 +139,8 @@ pub fn parse_lane_slug(s: &str) -> Result<String, ScaffoldArgError> {
     let valid = !s.is_empty()
         && !s.starts_with('-')
         && !s.ends_with('-')
-        && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && s.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         && !s.contains("--");
     if valid {
         Ok(s.to_string())
@@ -163,7 +168,9 @@ fn provenance_line(at: DateTime<Utc>, actor: &Actor) -> String {
 fn corpus_tags(root: &Path) -> BTreeSet<String> {
     let mut tags = BTreeSet::new();
     for path in canon_fmt::util::feature_files(root) {
-        let Ok(text) = fs::read_to_string(&path) else { continue };
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
         tags.extend(canon_fmt::gherkin::scan(&text).scenario_ids);
     }
     tags
@@ -184,16 +191,29 @@ pub struct ScenarioAxes<'a> {
 /// Append one scenario block. Provenance leads the block, followed by
 /// the optional subject/lane/case/flow tags in that order, then the id tag
 /// and header.
-fn append_scenario_block(existing: &str, tag: &str, title: &str, prov_line: &str, axes: ScenarioAxes<'_>) -> String {
+fn append_scenario_block(
+    existing: &str,
+    tag: &str,
+    title: &str,
+    prov_line: &str,
+    axes: ScenarioAxes<'_>,
+) -> String {
     let mut block = String::new();
     block.push_str(prov_line);
     block.push('\n');
-    for (axis, value) in [("subject", axes.subject), ("lane", axes.lane), ("case", axes.case), ("flow", axes.flow)] {
+    for (axis, value) in [
+        ("subject", axes.subject),
+        ("lane", axes.lane),
+        ("case", axes.case),
+        ("flow", axes.flow),
+    ] {
         if let Some(value) = value {
             block.push_str(&format!("  @{axis}:{value}\n"));
         }
     }
-    block.push_str(&format!("  @{tag}\n  Scenario: {title}\n    Given a step\n"));
+    block.push_str(&format!(
+        "  @{tag}\n  Scenario: {title}\n    Given a step\n"
+    ));
     let trimmed = existing.trim_end_matches('\n');
     let mut out = String::with_capacity(trimmed.len() + block.len() + 2);
     out.push_str(trimmed);
@@ -205,7 +225,10 @@ fn append_scenario_block(existing: &str, tag: &str, title: &str, prov_line: &str
 /// `<root>/kind=feature/area=<area>/<surface>.feature` (0.17 D1), the
 /// directory [`FamilyKind::Feature`]'s descriptor declares.
 pub fn resolve_feature_path(root: &SpecRoot, area: &str, surface: &str) -> PathBuf {
-    root.root.join(FamilyKind::Feature.layout_descriptor().corpus_dir()).join(format!("area={area}")).join(format!("{surface}.feature"))
+    root.root
+        .join(FamilyKind::Feature.layout_descriptor().corpus_dir())
+        .join(format!("area={area}"))
+        .join(format!("{surface}.feature"))
 }
 
 /// Refuse a scaffold write under a root still on the pre-0.17 layout
@@ -287,11 +310,21 @@ fn canonicalize_best_effort(path: &Path) -> PathBuf {
 /// directory bypass is `canon inventory sync --spec-root`'s
 /// deliberately DIFFERENT job (an ad hoc root OUTSIDE config, whose id
 /// is immaterial to a read-and-validate pass), never this one's.
-fn resolve_spec_root<'a>(command: &str, roots: &'a [SpecRoot], project: Option<&ProjectId>) -> Result<&'a SpecRoot, String> {
+fn resolve_spec_root<'a>(
+    command: &str,
+    roots: &'a [SpecRoot],
+    project: Option<&ProjectId>,
+) -> Result<&'a SpecRoot, String> {
     // Every refusal below names the full configured set: the operator
     // who got the id wrong, or didn't know one was needed, learns the
     // exact accepted values from the refusal itself.
-    let configured = || roots.iter().map(|r| r.id.as_str()).collect::<Vec<_>>().join(", ");
+    let configured = || {
+        roots
+            .iter()
+            .map(|r| r.id.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     match (project, roots) {
         (Some(id), _) => roots.iter().find(|r| &r.id == id).ok_or_else(|| {
             format!("`--project {}` names no configured `specs.roots[]` entry (configured ids: {})", id.as_str(), configured())
@@ -349,9 +382,16 @@ struct Planner {
 
 impl Planner {
     fn new(repo_root: &Path) -> Result<Self, CliError> {
-        let roots = SyncCtx::from_repo(repo_root).and_then(|ctx| ctx.spec_roots(None)).map_err(|e| crate::read_cause::config_error(e.to_string()))?;
+        let roots = SyncCtx::from_repo(repo_root)
+            .and_then(|ctx| ctx.spec_roots(None))
+            .map_err(|e| crate::read_cause::config_error(e.to_string()))?;
         let corpus = roots.iter().map(|root| corpus_tags(&root.root)).collect();
-        Ok(Self { repo_root: repo_root.to_path_buf(), roots, corpus, flows: HashMap::new() })
+        Ok(Self {
+            repo_root: repo_root.to_path_buf(),
+            roots,
+            corpus,
+            flows: HashMap::new(),
+        })
     }
 
     /// Every check a single `scenarios create` makes, in its order; nothing is written.
@@ -360,12 +400,37 @@ impl Planner {
             None => None,
             Some(flow) => {
                 // A deferred or dropped change (`canon changes defer|drop`) takes no new flow-tagged scenario (0.42).
-                if let Some(error) = spec.change.as_ref().and_then(|change| crate::change_state::closed_refusal(&self.repo_root, change)) {
+                if let Some(error) = spec
+                    .change
+                    .as_ref()
+                    .and_then(|change| crate::change_state::closed_refusal(&self.repo_root, change))
+                {
                     return Err(error.field("--change"));
                 }
-                let key = (spec.subject.as_ref().map(|s| s.as_str().to_string()), spec.change.as_ref().map(|c| c.as_str().to_string()), flow.clone());
+                let key = (
+                    spec.subject.as_ref().map(|s| s.as_str().to_string()),
+                    spec.change.as_ref().map(|c| c.as_str().to_string()),
+                    flow.clone(),
+                );
                 let repo_root = &self.repo_root;
-                let found = self.flows.entry(key).or_insert_with(|| crate::brief_check::flow_tag_value(repo_root, spec.subject.as_ref(), spec.change.as_ref(), flow).map_err(|e| (matches!(e, crate::brief_check::FlowError::OldFormat { .. }), e.to_string()))).clone();
+                let found = self
+                    .flows
+                    .entry(key)
+                    .or_insert_with(|| {
+                        crate::brief_check::flow_tag_value(
+                            repo_root,
+                            spec.subject.as_ref(),
+                            spec.change.as_ref(),
+                            flow,
+                        )
+                        .map_err(|e| {
+                            (
+                                matches!(e, crate::brief_check::FlowError::OldFormat { .. }),
+                                e.to_string(),
+                            )
+                        })
+                    })
+                    .clone();
                 Some(found.map_err(|(old, e)| {
                     if old {
                         crate::cli_error::refused(crate::old_briefs::CODE, e).hint(atip::Hint::text("run `canon migrate --json` to preview the rewrite, then the human runs `canon migrate --commit --plan-digest <digest>` when it re-binds an approval; nothing was written")).field("--flow")
@@ -375,9 +440,14 @@ impl Planner {
                 })?)
             }
         };
-        for (axis, value) in [("lane", spec.lane.as_deref()), ("case", spec.case.as_deref())] {
+        for (axis, value) in [
+            ("lane", spec.lane.as_deref()),
+            ("case", spec.case.as_deref()),
+        ] {
             if let Some(value) = value {
-                if let Some(violation) = crate::subject::enum_membership_violation(&self.repo_root, axis, value) {
+                if let Some(violation) =
+                    crate::subject::enum_membership_violation(&self.repo_root, axis, value)
+                {
                     return Err(crate::cli_error::refused("SCAFFOLD_ARGUMENT_INVALID", violation).hint(atip::Hint::text("`canon schema scenarios.create` lists the accepted arguments and their forms")).field(axis));
                 }
             }
@@ -401,7 +471,11 @@ impl Planner {
                 if let Some(project) = spec.project.as_ref() {
                     crate::inventory::check_spec_root(&self.roots, project)?;
                 }
-                let resolved: PathBuf = if feature.is_absolute() { feature.to_path_buf() } else { self.repo_root.join(feature) };
+                let resolved: PathBuf = if feature.is_absolute() {
+                    feature.to_path_buf()
+                } else {
+                    self.repo_root.join(feature)
+                };
                 if !path_under_any_root(&resolved, &self.roots) {
                     return Err(crate::cli_error::refused("FEATURE_PATH_INVALID", format!("`{}` does not resolve under any configured `specs.roots[]` entry ({}); never a silent orphan write outside the validated corpus",
                         resolved.display(),
@@ -411,9 +485,19 @@ impl Planner {
                 resolved
             }
         };
-        for root in self.roots.iter().filter(|root| path_under_root(&feature_path, &root.root)) {
+        for root in self
+            .roots
+            .iter()
+            .filter(|root| path_under_root(&feature_path, &root.root))
+        {
             if let Err(msg) = refuse_pre_0_17(&self.repo_root, root) {
-                return Err(crate::cli_error::refused("LAYOUT_MIGRATION_REQUIRED", msg).hint(atip::Hint::text("run `canon migrate` to move the repository to the current layout")));
+                return Err(
+                    crate::cli_error::refused("LAYOUT_MIGRATION_REQUIRED", msg).hint(
+                        atip::Hint::text(
+                            "run `canon migrate` to move the repository to the current layout",
+                        ),
+                    ),
+                );
             }
         }
 
@@ -437,10 +521,18 @@ impl Planner {
         // literal duplicate-tag scenario is "runs a second time against a
         // `.feature` file that already carries" the tag, the SAME target
         // file, regardless of corpus-root config.
-        if canon_fmt::gherkin::scan(&existing).scenario_ids.iter().any(|t| t == tag.as_str()) {
+        if canon_fmt::gherkin::scan(&existing)
+            .scenario_ids
+            .iter()
+            .any(|t| t == tag.as_str())
+        {
             return Err(crate::cli_error::refused("SCENARIO_TAG_EXISTS", format!("`@{}` already exists in `{}`; never a silent duplicate", tag.as_str(), feature_path.display())).hint(atip::Hint::text("choose an unused scenario id; `canon inventory sync` refreshes the index of the existing ones")).field("/id"));
         }
-        Ok(Planned { feature_path, flow_tag, existing })
+        Ok(Planned {
+            feature_path,
+            flow_tag,
+            existing,
+        })
     }
 }
 
@@ -449,26 +541,60 @@ impl Planner {
 /// `--feature-title` flag exists on this command — `<area> <surface>`
 /// space-joined mirrors the one hand-authored fixture in this workspace.
 fn stage(pending: &mut Vec<Pending>, planned: Planned, spec: &ScenarioSpec, prov_line: &str) {
-    let axes = ScenarioAxes { subject: spec.subject.as_ref().map(SubjectId::as_str), lane: spec.lane.as_deref(), case: spec.case.as_deref(), flow: planned.flow_tag.as_deref() };
-    let at = if let Some(at) = pending.iter().position(|p| p.path == planned.feature_path) { at } else {
-        let content = if planned.existing.trim().is_empty() { format!("Feature: {} {}\n{prov_line}\n", spec.tag.area(), spec.tag.surface()) } else { planned.existing };
-        pending.push(Pending { path: planned.feature_path, content });
-        pending.len() - 1
+    let axes = ScenarioAxes {
+        subject: spec.subject.as_ref().map(SubjectId::as_str),
+        lane: spec.lane.as_deref(),
+        case: spec.case.as_deref(),
+        flow: planned.flow_tag.as_deref(),
     };
-    pending[at].content = append_scenario_block(&pending[at].content, spec.tag.as_str(), &spec.title, prov_line, axes);
+    let at = match pending.iter().position(|p| p.path == planned.feature_path) {
+        Some(at) => at,
+        None => {
+            let content = if planned.existing.trim().is_empty() {
+                format!(
+                    "Feature: {} {}\n{prov_line}\n",
+                    spec.tag.area(),
+                    spec.tag.surface()
+                )
+            } else {
+                planned.existing
+            };
+            pending.push(Pending {
+                path: planned.feature_path,
+                content,
+            });
+            pending.len() - 1
+        }
+    };
+    pending[at].content = append_scenario_block(
+        &pending[at].content,
+        spec.tag.as_str(),
+        &spec.title,
+        prov_line,
+        axes,
+    );
 }
 
 /// Write every pending file, creating its directory. Every target is checked
 /// before the first write, so an unwritable one refuses with nothing written.
 fn write_pending(pending: &[Pending]) -> Result<(), CliError> {
     for file in pending {
-        crate::write_mode::check_writable(&file.path).map_err(|e| crate::write_mode::unwritable(&file.path, &e))?;
+        crate::write_mode::check_writable(&file.path)
+            .map_err(|e| crate::write_mode::unwritable(&file.path, &e))?;
     }
     for file in pending {
         if let Some(parent) = file.path.parent() {
             fs::create_dir_all(parent).map_err(|e| crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", parent.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")))?;
         }
-        fs::write(&file.path, &file.content).map_err(|e| crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", file.path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")))?;
+        fs::write(&file.path, &file.content).map_err(|e| {
+            crate::cli_error::refused(
+                "WRITE_FAILED",
+                format!("failed to write `{}`: {e}", file.path.display()),
+            )
+            .hint(atip::Hint::text(
+                "check that the path is writable and the disk has room, then run the command again",
+            ))
+        })?;
     }
     Ok(())
 }
@@ -528,7 +654,13 @@ impl Report for FeatureNewReport<'_> {
 /// `spec.project` is `--project <id>`: which configured `specs.roots[]`
 /// entry the DERIVED path lands under, selected by the root's `id`
 /// exactly as [`run_feature_new`] selects it ([`resolve_spec_root`]).
-pub fn run_scenario_new(repo: &Path, spec: &ScenarioSpec, actor: &Actor, at: DateTime<Utc>, json: bool) -> u8 {
+pub fn run_scenario_new(
+    repo: &Path,
+    spec: &ScenarioSpec,
+    actor: &Actor,
+    at: DateTime<Utc>,
+    json: bool,
+) -> u8 {
     let repo_root = resolve_repo_root(repo);
     let planned = match Planner::new(&repo_root).and_then(|mut planner| planner.plan(spec)) {
         Ok(planned) => planned,
@@ -541,10 +673,28 @@ pub fn run_scenario_new(repo: &Path, spec: &ScenarioSpec, actor: &Actor, at: Dat
         return e.emit("canon scenarios create", json);
     }
     let tag = &spec.tag;
-    crate::say!(json, "canon scenarios create: wrote `@{}` to {} — {}", tag.as_str(), feature_path.display(), crate::write_mode::DIRECT);
+    crate::say!(
+        json,
+        "canon scenarios create: wrote `@{}` to {} — {}",
+        tag.as_str(),
+        feature_path.display(),
+        crate::write_mode::DIRECT
+    );
     crate::say!(json, "canon scenarios create: {PROVENANCE_NOTE}");
     let scope = crate::next::Scope::Scenarios(vec![tag.as_str().to_string()]);
-    crate::next::finish(&repo_root, "scenarios create", &scope, false, json, &ScenarioNewReport { id: tag.as_str(), scenario_id: tag.as_str(), feature: feature_path.display().to_string(), note: PROVENANCE_NOTE });
+    crate::next::finish(
+        &repo_root,
+        "scenarios create",
+        &scope,
+        false,
+        json,
+        &ScenarioNewReport {
+            id: tag.as_str(),
+            scenario_id: tag.as_str(),
+            feature: feature_path.display().to_string(),
+            note: PROVENANCE_NOTE,
+        },
+    );
     0
 }
 
@@ -597,18 +747,23 @@ pub fn run_feature_new(
     let roots = match SyncCtx::from_repo(&repo_root).and_then(|ctx| ctx.spec_roots(None)) {
         Ok(roots) => roots,
         Err(e) => {
-            return crate::read_cause::config_error(e.to_string()).emit("canon features create", json);
+            return crate::read_cause::config_error(e.to_string())
+                .emit("canon features create", json);
         }
     };
     let root = match resolve_spec_root("canon features create", &roots, project) {
         Ok(root) => root,
         Err(msg) => {
-            return crate::cli_error::refused("SPEC_ROOT_REQUIRED", msg).hint(atip::Hint::text("pass --project <id> naming a configured spec root (`specs.roots[]` in canon.yaml)")).emit("canon features create", json);
+            return crate::cli_error::refused("SPEC_ROOT_REQUIRED", msg.clone()).hint(atip::Hint::text("pass --project <id> naming a configured spec root (`specs.roots[]` in canon.yaml)")).emit("canon features create", json);
         }
     };
 
     if let Err(msg) = refuse_pre_0_17(&repo_root, root) {
-        return crate::cli_error::refused("LAYOUT_MIGRATION_REQUIRED", msg).hint(atip::Hint::text("run `canon migrate` to move the repository to the current layout")).emit("canon features create", json);
+        return crate::cli_error::refused("LAYOUT_MIGRATION_REQUIRED", msg.clone())
+            .hint(atip::Hint::text(
+                "run `canon migrate` to move the repository to the current layout",
+            ))
+            .emit("canon features create", json);
     }
 
     let feature_path = resolve_feature_path(root, &area_surface.area, &area_surface.surface);
@@ -617,47 +772,100 @@ pub fn run_feature_new(
     // gap"), so it carries `--project` exactly when a bare `canon
     // scenarios create` would refuse for ambiguity — echoing the root just
     // resolved rather than making the operator re-derive it.
-    let project_hint = if roots.len() > 1 { format!(" --project {}", root.id.as_str()) } else { String::new() };
+    let project_hint = if roots.len() > 1 {
+        format!(" --project {}", root.id.as_str())
+    } else {
+        String::new()
+    };
 
     if !feature_path.exists() {
-        if let Some(code) = crate::write_mode::refuse_unwritable(&[&feature_path], "canon features create", json) {
+        if let Some(code) =
+            crate::write_mode::refuse_unwritable(&[&feature_path], "canon features create", json)
+        {
             return code;
         }
     }
     if let Some(parent) = feature_path.parent() {
         if let Err(e) = fs::create_dir_all(parent) {
-            return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", parent.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon features create", json);
+            return crate::cli_error::refused(
+                "WRITE_FAILED",
+                format!("failed to create `{}`: {e}", parent.display()),
+            )
+            .hint(atip::Hint::text(
+                "check that the path is writable and the disk has room, then run the command again",
+            ))
+            .emit("canon features create", json);
         }
     }
 
     let content = format!("Feature: {title}\n{}\n", provenance_line(at, actor));
-    match fs::OpenOptions::new().write(true).create_new(true).open(&feature_path) {
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&feature_path)
+    {
         Ok(mut file) => match file.write_all(content.as_bytes()) {
             Ok(()) => {
                 let next = format!("canon scenarios create --id {}.{}.01 --title '<label>'{project_hint} [--feature <path>]", area_surface.area, area_surface.surface);
-                crate::say!(json, "canon features create: wrote {} — {}", feature_path.display(), crate::write_mode::DIRECT);
-                crate::say!(json, "canon features create: next: `{next}` to make it fmt-clean");
+                crate::say!(
+                    json,
+                    "canon features create: wrote {} — {}",
+                    feature_path.display(),
+                    crate::write_mode::DIRECT
+                );
+                crate::say!(
+                    json,
+                    "canon features create: next: `{next}` to make it fmt-clean"
+                );
                 if json {
                     let step = crate::status::NextStep {
                         command: next.clone(),
-                        why: "the stub holds no scenario yet, so it is not fmt-clean; add the first".into(),
+                        why:
+                            "the stub holds no scenario yet, so it is not fmt-clean; add the first"
+                                .into(),
                         actor: crate::status::StepActor::Agent,
                         role: Some(crate::role::Role::Planner),
                     };
-                    crate::json_out::data_with_next("features create", &FeatureNewReport { id: format!("{}.{}", area_surface.area, area_surface.surface), feature: feature_path.display().to_string(), next: &next }, &crate::next::After::fixed(vec![step]));
+                    crate::json_out::data_with_next(
+                        "features create",
+                        &FeatureNewReport {
+                            id: format!("{}.{}", area_surface.area, area_surface.surface),
+                            feature: feature_path.display().to_string(),
+                            next: &next,
+                        },
+                        &crate::next::After::fixed(vec![step]),
+                    );
                 }
                 0
             }
-            Err(e) => {
-                crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", feature_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon features create", json)
-            }
+            Err(e) => crate::cli_error::refused(
+                "WRITE_FAILED",
+                format!("failed to write `{}`: {e}", feature_path.display()),
+            )
+            .hint(atip::Hint::text(
+                "check that the path is writable and the disk has room, then run the command again",
+            ))
+            .emit("canon features create", json),
         },
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            crate::cli_error::refused("FEATURE_EXISTS", format!("`{}` already exists; never overwriting an existing feature file", feature_path.display())).hint(atip::Hint::text("choose another area.surface, or edit the existing feature file")).emit("canon features create", json)
-        }
-        Err(e) => {
-            crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", feature_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon features create", json)
-        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => crate::cli_error::refused(
+            "FEATURE_EXISTS",
+            format!(
+                "`{}` already exists; never overwriting an existing feature file",
+                feature_path.display()
+            ),
+        )
+        .hint(atip::Hint::text(
+            "choose another area.surface, or edit the existing feature file",
+        ))
+        .emit("canon features create", json),
+        Err(e) => crate::cli_error::refused(
+            "WRITE_FAILED",
+            format!("failed to create `{}`: {e}", feature_path.display()),
+        )
+        .hint(atip::Hint::text(
+            "check that the path is writable and the disk has room, then run the command again",
+        ))
+        .emit("canon features create", json),
     }
 }
 
@@ -676,7 +884,13 @@ mod tests {
     #[test]
     fn area_surface_parses_a_well_formed_two_segment_tag() {
         let parsed = AreaSurface::parse("world.hotdeal").unwrap();
-        assert_eq!(parsed, AreaSurface { area: "world".to_string(), surface: "hotdeal".to_string() });
+        assert_eq!(
+            parsed,
+            AreaSurface {
+                area: "world".to_string(),
+                surface: "hotdeal".to_string()
+            }
+        );
     }
 
     #[test]
@@ -719,20 +933,35 @@ mod tests {
     }
 
     #[test]
-    fn append_scenario_block_inserts_exactly_one_blank_line_regardless_of_existing_trailing_newlines() {
+    fn append_scenario_block_inserts_exactly_one_blank_line_regardless_of_existing_trailing_newlines(
+    ) {
         let prov = "  # canon: {}";
         let no_trailing = "Feature: x";
         let one_trailing = "Feature: x\n";
         let blank_trailing = "Feature: x\n\n";
         let expected = "Feature: x\n\n  # canon: {}\n  @a.b.01\n  Scenario: t\n    Given a step\n";
-        assert_eq!(append_scenario_block(no_trailing, "a.b.01", "t", prov, ScenarioAxes::default()), expected);
-        assert_eq!(append_scenario_block(one_trailing, "a.b.01", "t", prov, ScenarioAxes::default()), expected);
-        assert_eq!(append_scenario_block(blank_trailing, "a.b.01", "t", prov, ScenarioAxes::default()), expected);
+        assert_eq!(
+            append_scenario_block(no_trailing, "a.b.01", "t", prov, ScenarioAxes::default()),
+            expected
+        );
+        assert_eq!(
+            append_scenario_block(one_trailing, "a.b.01", "t", prov, ScenarioAxes::default()),
+            expected
+        );
+        assert_eq!(
+            append_scenario_block(blank_trailing, "a.b.01", "t", prov, ScenarioAxes::default()),
+            expected
+        );
     }
 
     #[test]
     fn axis_tags_are_written_subject_lane_case_flow_above_the_id_tag() {
-        let axes = ScenarioAxes { subject: Some("cart"), lane: Some("behavior"), case: Some("failure"), flow: Some("add-cart.F1") };
+        let axes = ScenarioAxes {
+            subject: Some("cart"),
+            lane: Some("behavior"),
+            case: Some("failure"),
+            flow: Some("add-cart.F1"),
+        };
         let out = append_scenario_block("Feature: x\n", "a.b.01", "t", "  # canon: {}", axes);
         assert!(out.ends_with("  @subject:cart\n  @lane:behavior\n  @case:failure\n  @flow:add-cart.F1\n  @a.b.01\n  Scenario: t\n    Given a step\n"), "{out}");
     }
@@ -753,7 +982,10 @@ mod tests {
     }
 
     fn spec_roots_of(dir: &tempfile::TempDir) -> Vec<SpecRoot> {
-        SyncCtx::from_repo(dir.path()).unwrap().spec_roots(None).unwrap()
+        SyncCtx::from_repo(dir.path())
+            .unwrap()
+            .spec_roots(None)
+            .unwrap()
     }
 
     fn project(id: &str) -> ProjectId {
@@ -782,18 +1014,32 @@ mod tests {
         // roots the repo it runs against happens to configure.
         let one = repo_with_spec_roots(1);
         let one_roots = spec_roots_of(&one);
-        assert_eq!(resolve_spec_root("canon features create", &one_roots, Some(&project("p0"))).unwrap().id.as_str(), "p0");
+        assert_eq!(
+            resolve_spec_root("canon features create", &one_roots, Some(&project("p0")))
+                .unwrap()
+                .id
+                .as_str(),
+            "p0"
+        );
 
         let three = repo_with_spec_roots(3);
         let three_roots = spec_roots_of(&three);
-        assert_eq!(resolve_spec_root("canon features create", &three_roots, Some(&project("p1"))).unwrap().id.as_str(), "p1");
+        assert_eq!(
+            resolve_spec_root("canon features create", &three_roots, Some(&project("p1")))
+                .unwrap()
+                .id
+                .as_str(),
+            "p1"
+        );
     }
 
     #[test]
-    fn resolve_spec_root_refuses_a_project_id_no_configured_root_carries_and_lists_the_ones_that_exist() {
+    fn resolve_spec_root_refuses_a_project_id_no_configured_root_carries_and_lists_the_ones_that_exist(
+    ) {
         let dir = repo_with_spec_roots(2);
         let roots = spec_roots_of(&dir);
-        let err = resolve_spec_root("canon features create", &roots, Some(&project("nope"))).unwrap_err();
+        let err =
+            resolve_spec_root("canon features create", &roots, Some(&project("nope"))).unwrap_err();
         assert!(err.contains("`--project nope`"), "{err}");
         assert!(err.contains("configured ids: p0, p1"), "{err}");
     }
@@ -813,24 +1059,66 @@ mod tests {
         // The single-root repo never has to learn the flag exists.
         let dir = repo_with_spec_roots(1);
         let surface = AreaSurface::parse("world.hotdeal").unwrap();
-        assert_eq!(run_feature_new(dir.path(), &surface, "Hot deals", None, &actor(), at(), false), 0);
-        assert!(dir.path().join("specs-p0/kind=feature/area=world/hotdeal.feature").is_file());
+        assert_eq!(
+            run_feature_new(
+                dir.path(),
+                &surface,
+                "Hot deals",
+                None,
+                &actor(),
+                at(),
+                false
+            ),
+            0
+        );
+        assert!(dir
+            .path()
+            .join("specs-p0/kind=feature/area=world/hotdeal.feature")
+            .is_file());
     }
 
     #[test]
     fn feature_new_writes_under_the_project_named_root_when_several_are_configured() {
         let dir = repo_with_spec_roots(2);
         let surface = AreaSurface::parse("world.hotdeal").unwrap();
-        assert_eq!(run_feature_new(dir.path(), &surface, "Hot deals", Some(&project("p1")), &actor(), at(), false), 0);
-        assert!(dir.path().join("specs-p1/kind=feature/area=world/hotdeal.feature").is_file());
-        assert!(!dir.path().join("specs-p0").exists(), "the unnamed root must be left entirely alone");
+        assert_eq!(
+            run_feature_new(
+                dir.path(),
+                &surface,
+                "Hot deals",
+                Some(&project("p1")),
+                &actor(),
+                at(),
+                false
+            ),
+            0
+        );
+        assert!(dir
+            .path()
+            .join("specs-p1/kind=feature/area=world/hotdeal.feature")
+            .is_file());
+        assert!(
+            !dir.path().join("specs-p0").exists(),
+            "the unnamed root must be left entirely alone"
+        );
     }
 
     #[test]
     fn feature_new_refuses_an_unknown_project_id_with_zero_bytes_written() {
         let dir = repo_with_spec_roots(2);
         let surface = AreaSurface::parse("world.hotdeal").unwrap();
-        assert_eq!(run_feature_new(dir.path(), &surface, "Hot deals", Some(&project("p9")), &actor(), at(), false), 2);
+        assert_eq!(
+            run_feature_new(
+                dir.path(),
+                &surface,
+                "Hot deals",
+                Some(&project("p9")),
+                &actor(),
+                at(),
+                false
+            ),
+            2
+        );
         assert!(!dir.path().join("specs-p0").exists());
         assert!(!dir.path().join("specs-p1").exists());
     }
@@ -839,7 +1127,18 @@ mod tests {
     fn feature_new_refuses_several_configured_roots_with_no_project_flag() {
         let dir = repo_with_spec_roots(2);
         let surface = AreaSurface::parse("world.hotdeal").unwrap();
-        assert_eq!(run_feature_new(dir.path(), &surface, "Hot deals", None, &actor(), at(), false), 2);
+        assert_eq!(
+            run_feature_new(
+                dir.path(),
+                &surface,
+                "Hot deals",
+                None,
+                &actor(),
+                at(),
+                false
+            ),
+            2
+        );
         assert!(!dir.path().join("specs-p0").exists());
         assert!(!dir.path().join("specs-p1").exists());
     }

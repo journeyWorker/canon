@@ -39,7 +39,9 @@ use std::path::{Path, PathBuf};
 use canon_fmt::Violation;
 use canon_gate::{GateContext, GateCtx};
 use canon_model::ids::SpecDigest;
-use canon_model::{paths, Actor, Envelope, ProjectId, RecordKind, Scenario, ScenarioId, ScenarioStep, SubjectId};
+use canon_model::{
+    paths, Actor, Envelope, ProjectId, RecordKind, Scenario, ScenarioId, ScenarioStep, SubjectId,
+};
 use canon_store::file_lock::{FileLock, FileLockError};
 use canon_store::fold_latest_by_key;
 use canon_store::git_tier::GitTier;
@@ -58,7 +60,8 @@ const DEFAULT_SPEC_ROOT_ID: &str = "root";
 const DEFAULT_SPEC_ROOT_DIR: &str = paths::SPECS_DIR;
 
 fn default_root_id() -> ProjectId {
-    ProjectId::parse(DEFAULT_SPEC_ROOT_ID).expect("literal default spec-root id is a valid ProjectId")
+    ProjectId::parse(DEFAULT_SPEC_ROOT_ID)
+        .expect("literal default spec-root id is a valid ProjectId")
 }
 
 /// One resolved `specs.roots[]` entry (design D3): `id` is a stable,
@@ -127,7 +130,10 @@ struct RawSpecRoot {
 }
 
 fn default_root(repo_root: &Path) -> SpecRoot {
-    SpecRoot { id: default_root_id(), root: repo_root.join(DEFAULT_SPEC_ROOT_DIR) }
+    SpecRoot {
+        id: default_root_id(),
+        root: repo_root.join(DEFAULT_SPEC_ROOT_DIR),
+    }
 }
 
 /// `canon.yaml`'s `specs.roots[]` (design D3, task 3.1). Reuses ONLY
@@ -138,17 +144,26 @@ fn default_root(repo_root: &Path) -> SpecRoot {
 /// itself is new here, not a copy of ingest's per-source `roots`
 /// override.
 pub fn load_spec_roots(canon_yaml: &Path) -> Result<Vec<SpecRoot>, InventoryError> {
-    Ok(load_spec_roots_with_former(canon_yaml)?.into_iter().map(|(root, _)| root).collect())
+    Ok(load_spec_roots_with_former(canon_yaml)?
+        .into_iter()
+        .map(|(root, _)| root)
+        .collect())
 }
 
 /// [`load_spec_roots`], each root with its `former_roots` resolved the
 /// same way as `root` (relative entries joined against `canon.yaml`'s
 /// directory).
-fn load_spec_roots_with_former(canon_yaml: &Path) -> Result<Vec<(SpecRoot, Vec<PathBuf>)>, InventoryError> {
+fn load_spec_roots_with_former(
+    canon_yaml: &Path,
+) -> Result<Vec<(SpecRoot, Vec<PathBuf>)>, InventoryError> {
     let repo_root = canon_yaml.parent().unwrap_or_else(|| Path::new("."));
     let resolve = |dir: &str| {
         let path = Path::new(dir);
-        if path.is_absolute() { path.to_path_buf() } else { repo_root.join(path) }
+        if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            repo_root.join(path)
+        }
     };
 
     // Missing / unreadable canon.yaml: fail-soft (no config at all is
@@ -186,8 +201,12 @@ fn load_spec_roots_with_former(canon_yaml: &Path) -> Result<Vec<(SpecRoot, Vec<P
 
     let mut roots = Vec::with_capacity(specs.roots.len());
     for raw in specs.roots {
-        let id = ProjectId::parse(&raw.id)
-            .map_err(|e| InventoryError::Config(format!("canon.yaml `specs.roots[]` entry `id: {}` is not a valid ProjectId: {e}", raw.id)))?;
+        let id = ProjectId::parse(&raw.id).map_err(|e| {
+            InventoryError::Config(format!(
+                "canon.yaml `specs.roots[]` entry `id: {}` is not a valid ProjectId: {e}",
+                raw.id
+            ))
+        })?;
         let root = resolve(raw.root.as_deref().unwrap_or(DEFAULT_SPEC_ROOT_DIR));
         let former = raw.former_roots.iter().map(|dir| resolve(dir)).collect();
         roots.push((SpecRoot { id, root }, former));
@@ -204,23 +223,35 @@ fn load_spec_roots_with_former(canon_yaml: &Path) -> Result<Vec<(SpecRoot, Vec<P
 /// An unreadable `canon.yaml` is `CONFIG_INVALID`, as everywhere else.
 /// Read-only queries are not checked: a filter on an id no root carries
 /// matches nothing and writes nothing.
-pub fn require_spec_root(repo: &Path, project_id: &ProjectId) -> Result<(), crate::cli_error::CliError> {
-    let roots = load_spec_roots(&repo.join("canon.yaml")).map_err(|e| {
-        crate::read_cause::config_error(e.to_string())
-    })?;
+pub fn require_spec_root(
+    repo: &Path,
+    project_id: &ProjectId,
+) -> Result<(), crate::cli_error::CliError> {
+    let roots = load_spec_roots(&repo.join("canon.yaml"))
+        .map_err(|e| crate::read_cause::config_error(e.to_string()))?;
     check_spec_root(&roots, project_id)
 }
 
 /// [`require_spec_root`] over roots already loaded.
-pub fn check_spec_root(roots: &[SpecRoot], project_id: &ProjectId) -> Result<(), crate::cli_error::CliError> {
-    
+pub fn check_spec_root(
+    roots: &[SpecRoot],
+    project_id: &ProjectId,
+) -> Result<(), crate::cli_error::CliError> {
     if roots.iter().any(|root| &root.id == project_id) {
         return Ok(());
     }
     let ids: Vec<&str> = roots.iter().map(|root| root.id.as_str()).collect();
     let hint = match ids.as_slice() {
-        [one] => format!("the only spec root canon.yaml configures is `{one}`; pass `--project {one}`"),
-        many => format!("canon.yaml configures the spec roots {}; pass `--project <one of them>`", many.iter().map(|id| format!("`{id}`")).collect::<Vec<_>>().join(", ")),
+        [one] => {
+            format!("the only spec root canon.yaml configures is `{one}`; pass `--project {one}`")
+        }
+        many => format!(
+            "canon.yaml configures the spec roots {}; pass `--project <one of them>`",
+            many.iter()
+                .map(|id| format!("`{id}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     };
     Err(crate::cli_error::refused(
         "SPEC_ROOT_NOT_FOUND",
@@ -234,7 +265,13 @@ pub fn check_spec_root(roots: &[SpecRoot], project_id: &ProjectId) -> Result<(),
 /// the one given, else the only root `canon.yaml` configures. With several
 /// roots and none given the leaf refuses with `code`, naming the roots. The
 /// id given is not checked here ([`require_spec_root`] does that).
-pub fn resolve_project_id(repo: &Path, given: Option<&ProjectId>, code: &'static str, command: &str, json: bool) -> Result<ProjectId, u8> {
+pub fn resolve_project_id(
+    repo: &Path,
+    given: Option<&ProjectId>,
+    code: &'static str,
+    command: &str,
+    json: bool,
+) -> Result<ProjectId, u8> {
     use crate::cli_error::CliErrorExt as _;
     if let Some(id) = given {
         return Ok(id.clone());
@@ -250,10 +287,21 @@ pub fn resolve_project_id(repo: &Path, given: Option<&ProjectId>, code: &'static
         [one] => Ok(one.id.clone()),
         many => {
             let ids: Vec<&str> = many.iter().map(|root| root.id.as_str()).collect();
-            Err(crate::cli_error::refused(code, format!("canon.yaml configures {} spec roots ({}); `--project` names the one to use", ids.len(), ids.join(", "))).hint(atip::Hint::text(format!("pass `--project <one of {}>`", ids.join(", "))))
-                .field("--project")
-                .expected(ids)
-                .emit(command, json))
+            Err(crate::cli_error::refused(
+                code,
+                format!(
+                    "canon.yaml configures {} spec roots ({}); `--project` names the one to use",
+                    ids.len(),
+                    ids.join(", ")
+                ),
+            )
+            .hint(atip::Hint::text(format!(
+                "pass `--project <one of {}>`",
+                ids.join(", ")
+            )))
+            .field("--project")
+            .expected(ids)
+            .emit(command, json))
         }
     }
 }
@@ -289,7 +337,10 @@ impl SyncCtx {
         if canon_yaml.exists() {
             crate::stores::read_storage(&canon_yaml)?;
         }
-        Ok(Self { repo: gate_ctx.repo, ledger_root: gate_ctx.ledger_root })
+        Ok(Self {
+            repo: gate_ctx.repo,
+            ledger_root: gate_ctx.ledger_root,
+        })
     }
 
     /// Fixture binding (spec-ledger-selftest Req 2's "fixture constructor
@@ -304,7 +355,10 @@ impl SyncCtx {
     /// case.
     pub fn from_fixture(fixture_dir: impl Into<PathBuf>) -> Self {
         let gate_ctx = GateCtx::from_fixture(fixture_dir);
-        Self { repo: gate_ctx.repo, ledger_root: gate_ctx.ledger_root }
+        Self {
+            repo: gate_ctx.repo,
+            ledger_root: gate_ctx.ledger_root,
+        }
     }
 
     /// Resolve this ctx's `specs.roots[]` (design D3) — the SAME
@@ -313,11 +367,21 @@ impl SyncCtx {
     /// resolution ENTIRELY (matching `canon inventory sync
     /// --spec-root`'s existing CLI contract) before it ever reads
     /// `canon.yaml`.
-    pub fn spec_roots(&self, spec_root_override: Option<&Path>) -> Result<Vec<SpecRoot>, InventoryError> {
+    pub fn spec_roots(
+        &self,
+        spec_root_override: Option<&Path>,
+    ) -> Result<Vec<SpecRoot>, InventoryError> {
         match spec_root_override {
             Some(dir) => {
-                let root = if dir.is_absolute() { dir.to_path_buf() } else { self.repo.join(dir) };
-                Ok(vec![SpecRoot { id: default_root_id(), root }])
+                let root = if dir.is_absolute() {
+                    dir.to_path_buf()
+                } else {
+                    self.repo.join(dir)
+                };
+                Ok(vec![SpecRoot {
+                    id: default_root_id(),
+                    root,
+                }])
             }
             None => load_spec_roots(&self.repo.join("canon.yaml")),
         }
@@ -421,20 +485,34 @@ pub fn preview_sync(repo: &Path, spec_root: Option<&Path>) -> Result<SyncOutcome
     sync_repo(repo, spec_root, true)
 }
 
-fn sync_repo(repo: &Path, spec_root: Option<&Path>, dry_run: bool) -> Result<SyncOutcome, InventoryError> {
+fn sync_repo(
+    repo: &Path,
+    spec_root: Option<&Path>,
+    dry_run: bool,
+) -> Result<SyncOutcome, InventoryError> {
     let repo = resolve_repo_root(repo);
     let ctx = SyncCtx::from_repo(&repo)?;
     if !dry_run {
         // The first things a sync writes: the index lock, then the scenario records. Refused before either.
-        for target in [ctx.repo.join(paths::SCENARIO_INDEX_LOCK_FILE), ctx.ledger_root.join(format!("kind={}", RecordKind::Scenario.as_str()))] {
-            crate::write_mode::check_writable(&target).map_err(|cause| InventoryError::Unavailable(crate::write_mode::unwritable(&target, &cause)))?;
+        for target in [
+            ctx.repo.join(paths::SCENARIO_INDEX_LOCK_FILE),
+            ctx.ledger_root
+                .join(format!("kind={}", RecordKind::Scenario.as_str())),
+        ] {
+            crate::write_mode::check_writable(&target).map_err(|cause| {
+                InventoryError::Unavailable(crate::write_mode::unwritable(&target, &cause))
+            })?;
         }
     }
     // A `specs:` section that is wrong is refused before the lock file exists: a refused call writes nothing. The roots are read again under the lock.
     if !dry_run {
         ctx.spec_roots(spec_root)?;
     }
-    let _lock = if dry_run { None } else { Some(lock_index(&ctx.repo)?) };
+    let _lock = if dry_run {
+        None
+    } else {
+        Some(lock_index(&ctx.repo)?)
+    };
     sync_with_ctx(&ctx, spec_root, dry_run)
 }
 
@@ -445,11 +523,18 @@ fn sync_repo(repo: &Path, spec_root: Option<&Path>, dry_run: bool) -> Result<Syn
 /// both call this exact function, unconditionally. Takes no lock itself:
 /// a fixture run owns its fresh scratch directory, and [`run_sync`]
 /// holds the lock around this call.
-pub fn run_sync_with_ctx(ctx: &SyncCtx, spec_root_override: Option<&Path>) -> Result<SyncOutcome, InventoryError> {
+pub fn run_sync_with_ctx(
+    ctx: &SyncCtx,
+    spec_root_override: Option<&Path>,
+) -> Result<SyncOutcome, InventoryError> {
     sync_with_ctx(ctx, spec_root_override, false)
 }
 
-fn sync_with_ctx(ctx: &SyncCtx, spec_root_override: Option<&Path>, dry_run: bool) -> Result<SyncOutcome, InventoryError> {
+fn sync_with_ctx(
+    ctx: &SyncCtx,
+    spec_root_override: Option<&Path>,
+    dry_run: bool,
+) -> Result<SyncOutcome, InventoryError> {
     let roots = ctx.spec_roots(spec_root_override)?;
     let tier = GitTier::new(&ctx.ledger_root);
     // Never an agent-authored attestation — a deterministic
@@ -457,31 +542,63 @@ fn sync_with_ctx(ctx: &SyncCtx, spec_root_override: Option<&Path>, dry_run: bool
     // `canon-gate`'s own `Actor::new_unattributed("canon-gate")` for
     // its typed-task compile path (never an agent-authored record).
     let actor = Actor::new_unattributed("canon-inventory-sync");
-    let scans: Vec<Vec<ScannedScenario>> = roots.iter().map(|root| scan_feature_corpus_detailed(&root.root)).collect();
+    let scans: Vec<Vec<ScannedScenario>> = roots
+        .iter()
+        .map(|root| scan_feature_corpus_detailed(&root.root))
+        .collect();
     let corpus = corpus_ids(&roots, &scans);
 
     let mut outcomes = Vec::with_capacity(roots.len());
     for (index, (spec_root, scanned)) in roots.iter().zip(&scans).enumerate() {
         // `inventory-second-root` (a debug build's test seam, `incomplete::injected_stop`): the store fails while the second root is indexed.
-        let injected = (!dry_run && index == 1).then(|| crate::incomplete::injected_stop("inventory-second-root")).flatten();
+        let injected = (!dry_run && index == 1)
+            .then(|| crate::incomplete::injected_stop("inventory-second-root"))
+            .flatten();
         let result = if let Some(stop) = injected {
             Err(InventoryError::Store(StoreError::Io(stop)))
         } else if dry_run {
-            plan_one_root(|| latest_index(&tier).map(std::borrow::Cow::Owned), &ctx.repo, spec_root, scanned, &corpus[&spec_root.id], &actor, None).map(|plan| plan.outcome)
+            plan_one_root(
+                || latest_index(&tier).map(std::borrow::Cow::Owned),
+                &ctx.repo,
+                spec_root,
+                scanned,
+                &corpus[&spec_root.id],
+                &actor,
+                None,
+            )
+            .map(|plan| plan.outcome)
         } else {
-            sync_one_root(&tier, &ctx.repo, spec_root, scanned, &corpus[&spec_root.id], &actor, None)
+            sync_one_root(
+                &tier,
+                &ctx.repo,
+                spec_root,
+                scanned,
+                &corpus[&spec_root.id],
+                &actor,
+                None,
+            )
         };
         let outcome = match result {
             Ok(outcome) => outcome,
             // A store error after an earlier root was indexed: the sync stopped part-way, and what it wrote stays.
-            Err(InventoryError::Store(cause)) if outcomes.iter().any(|done: &RootSyncOutcome| done.written > 0) => {
-                return Err(InventoryError::Stopped { indexed: outcomes.iter().map(|done| done.written).sum(), cause: cause.to_string() });
+            Err(InventoryError::Store(cause))
+                if outcomes
+                    .iter()
+                    .any(|done: &RootSyncOutcome| done.written > 0) =>
+            {
+                return Err(InventoryError::Stopped {
+                    indexed: outcomes.iter().map(|done| done.written).sum(),
+                    cause: cause.to_string(),
+                });
             }
             Err(other) => return Err(other),
         };
         outcomes.push(outcome);
     }
-    Ok(SyncOutcome { roots: outcomes, dry_run })
+    Ok(SyncOutcome {
+        roots: outcomes,
+        dry_run,
+    })
 }
 
 /// Every scenario id the `.feature` corpus declares, per project, over
@@ -489,10 +606,15 @@ fn sync_with_ctx(ctx: &SyncCtx, spec_root_override: Option<&Path>, dry_run: bool
 /// roots that share one id, so two roots misconfigured under one
 /// `project_id` never mark each other's scenarios removed. `scans[i]` is
 /// `roots[i]`'s scan.
-fn corpus_ids(roots: &[SpecRoot], scans: &[Vec<ScannedScenario>]) -> BTreeMap<ProjectId, BTreeSet<ScenarioId>> {
+fn corpus_ids(
+    roots: &[SpecRoot],
+    scans: &[Vec<ScannedScenario>],
+) -> BTreeMap<ProjectId, BTreeSet<ScenarioId>> {
     let mut ids: BTreeMap<ProjectId, BTreeSet<ScenarioId>> = BTreeMap::new();
     for (root, scanned) in roots.iter().zip(scans) {
-        ids.entry(root.id.clone()).or_default().extend(scanned.iter().map(|s| s.scenario_id.clone()));
+        ids.entry(root.id.clone())
+            .or_default()
+            .extend(scanned.iter().map(|s| s.scenario_id.clone()));
     }
     ids
 }
@@ -508,12 +630,18 @@ fn corpus_ids(roots: &[SpecRoot], scans: &[Vec<ScannedScenario>]) -> BTreeMap<Pr
 /// `at`; `s38-evidence-bearing-memory`: an equal-`at` tie is decided by
 /// `envelope.schema` FIRST) — `content_digest` over the record's raw
 /// JSON, the same digest `GitTier`/`PgTier` writes already compute.
-fn latest_index(tier: &GitTier) -> Result<BTreeMap<(ProjectId, ScenarioId), Scenario>, InventoryError> {
+fn latest_index(
+    tier: &GitTier,
+) -> Result<BTreeMap<(ProjectId, ScenarioId), Scenario>, InventoryError> {
     let existing = tier.read(&TierQuery::kind(RecordKind::Scenario))?;
     let indexed: Vec<(Scenario, String)> = existing
         .records
         .iter()
-        .filter_map(|raw| serde_json::from_value::<Scenario>(raw.0.clone()).ok().map(|scenario| (scenario, canon_store::partition::content_digest(&raw.0))))
+        .filter_map(|raw| {
+            serde_json::from_value::<Scenario>(raw.0.clone())
+                .ok()
+                .map(|scenario| (scenario, canon_store::partition::content_digest(&raw.0)))
+        })
         .collect();
     Ok(fold_latest_by_key(
         indexed,
@@ -530,8 +658,19 @@ fn latest_index(tier: &GitTier) -> Result<BTreeMap<(ProjectId, ScenarioId), Scen
 /// The scenarios of project `id` the index still holds live (latest
 /// generation not removed) but `corpus` no longer declares: what a sync
 /// of that project marks removed.
-fn removed_from_corpus<'a>(latest: &'a BTreeMap<(ProjectId, ScenarioId), Scenario>, id: &ProjectId, corpus: &BTreeSet<ScenarioId>) -> Vec<&'a Scenario> {
-    latest.values().filter(|scenario| &scenario.project_id == id && !scenario.removed && !corpus.contains(&scenario.scenario_id)).collect()
+fn removed_from_corpus<'a>(
+    latest: &'a BTreeMap<(ProjectId, ScenarioId), Scenario>,
+    id: &ProjectId,
+    corpus: &BTreeSet<ScenarioId>,
+) -> Vec<&'a Scenario> {
+    latest
+        .values()
+        .filter(|scenario| {
+            &scenario.project_id == id
+                && !scenario.removed
+                && !corpus.contains(&scenario.scenario_id)
+        })
+        .collect()
 }
 
 /// How long a writer of the scenario index waits for another one to
@@ -542,7 +681,10 @@ const INDEX_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 /// (the tests' way to reach the end of the wait without waiting thirty seconds).
 fn index_lock_wait() -> std::time::Duration {
     #[cfg(debug_assertions)]
-    if let Some(millis) = std::env::var("CANON_TEST_INDEX_LOCK_WAIT_MS").ok().and_then(|text| text.parse::<u64>().ok()) {
+    if let Some(millis) = std::env::var("CANON_TEST_INDEX_LOCK_WAIT_MS")
+        .ok()
+        .and_then(|text| text.parse::<u64>().ok())
+    {
         return std::time::Duration::from_millis(millis);
     }
     INDEX_LOCK_WAIT
@@ -622,7 +764,9 @@ pub struct ScannedScenario {
 pub fn scan_feature_corpus_detailed(root: &Path) -> Vec<ScannedScenario> {
     let mut scanned = Vec::new();
     for path in canon_fmt::util::feature_files(root) {
-        let Some(file) = feature_file_scan(&path) else { continue };
+        let Some(file) = feature_file_scan(&path) else {
+            continue;
+        };
         for candidate in &file.scan.scenarios {
             if let Ok(scenario_id) = ScenarioId::parse(&candidate.scenario_id) {
                 scanned.push(ScannedScenario {
@@ -635,7 +779,13 @@ pub fn scan_feature_corpus_detailed(root: &Path) -> Vec<ScannedScenario> {
                     lane_tags: candidate.lane_tags.clone(),
                     case_tags: candidate.case_tags.clone(),
                     unknown_namespace_tags: candidate.unknown_namespace_tags.clone(),
-                    steps: file.steps.as_ref().ok().and_then(|steps| steps.get(&candidate.scenario_id)).cloned().unwrap_or_default(),
+                    steps: file
+                        .steps
+                        .as_ref()
+                        .ok()
+                        .and_then(|steps| steps.get(&candidate.scenario_id))
+                        .cloned()
+                        .unwrap_or_default(),
                     steps_error: file.steps.as_ref().err().map(ToString::to_string),
                 });
             }
@@ -662,14 +812,21 @@ pub struct FeatureFileScan {
 static FEATURE_MEMO: std::sync::LazyLock<std::sync::Mutex<BTreeMap<PathBuf, MemoEntry>>> =
     std::sync::LazyLock::new(Default::default);
 
-type MemoEntry = (canon_store::git_tier::FileStamp, std::sync::Arc<FeatureFileScan>);
+type MemoEntry = (
+    canon_store::git_tier::FileStamp,
+    std::sync::Arc<FeatureFileScan>,
+);
 
 /// The scan of the `.feature` file at `path`; `None` when it cannot be
 /// read or is not UTF-8 (the file holds no scenario).
 pub fn feature_file_scan(path: &Path) -> Option<std::sync::Arc<FeatureFileScan>> {
-    let stamp = std::fs::metadata(path).ok().and_then(|metadata| canon_store::git_tier::FileStamp::of(&metadata));
+    let stamp = std::fs::metadata(path)
+        .ok()
+        .and_then(|metadata| canon_store::git_tier::FileStamp::of(&metadata));
     if let Some(stamp) = stamp {
-        let memo = FEATURE_MEMO.lock().expect("feature-file memo lock poisoned");
+        let memo = FEATURE_MEMO
+            .lock()
+            .expect("feature-file memo lock poisoned");
         if let Some((_, file)) = memo.get(path).filter(|(seen, _)| *seen == stamp) {
             return Some(std::sync::Arc::clone(file));
         }
@@ -683,7 +840,10 @@ pub fn feature_file_scan(path: &Path) -> Option<std::sync::Arc<FeatureFileScan>>
         steps: canon_fmt::steps::scenario_steps(text),
     });
     if let Some(stamp) = stamp {
-        FEATURE_MEMO.lock().expect("feature-file memo lock poisoned").insert(path.to_path_buf(), (stamp, std::sync::Arc::clone(&file)));
+        FEATURE_MEMO
+            .lock()
+            .expect("feature-file memo lock poisoned")
+            .insert(path.to_path_buf(), (stamp, std::sync::Arc::clone(&file)));
     }
     Some(file)
 }
@@ -697,14 +857,24 @@ pub fn feature_file_scan(path: &Path) -> Option<std::sync::Arc<FeatureFileScan>>
 /// only by `canon migrate`'s review pinning ([`crate::migrate_pins`]).
 pub(crate) fn spec_sources(repo: &Path) -> SpecSources {
     let mut sources = SpecSources::default();
-    let Ok(roots) = load_spec_roots_with_former(&repo.join("canon.yaml")) else { return sources };
+    let Ok(roots) = load_spec_roots_with_former(&repo.join("canon.yaml")) else {
+        return sources;
+    };
     for (root, former) in roots {
-        let Ok(relative) = root.root.strip_prefix(repo) else { continue };
-        let dirs = std::iter::once(relative.to_path_buf()).chain(former.iter().filter_map(|dir| dir.strip_prefix(repo).ok().map(Path::to_path_buf)));
+        let Ok(relative) = root.root.strip_prefix(repo) else {
+            continue;
+        };
+        let dirs = std::iter::once(relative.to_path_buf()).chain(
+            former
+                .iter()
+                .filter_map(|dir| dir.strip_prefix(repo).ok().map(Path::to_path_buf)),
+        );
         sources.roots.insert(root.id.clone(), dirs.collect());
         for scanned in scan_feature_corpus_detailed(&root.root) {
             if let Ok(file) = scanned.path.strip_prefix(repo) {
-                sources.files.insert((root.id.clone(), scanned.scenario_id), file.to_path_buf());
+                sources
+                    .files
+                    .insert((root.id.clone(), scanned.scenario_id), file.to_path_buf());
             }
         }
     }
@@ -719,7 +889,11 @@ pub(crate) fn spec_sources(repo: &Path) -> SpecSources {
 /// without the join. Two-or-more tags → a counted "first wins"
 /// diagnostic, then the FIRST tag is resolved as above. Never aborts;
 /// only the join is dropped.
-fn resolve_subject_tag(scanned: &ScannedScenario, root_id: &ProjectId, diagnostics: &mut Vec<String>) -> Option<SubjectId> {
+fn resolve_subject_tag(
+    scanned: &ScannedScenario,
+    root_id: &ProjectId,
+    diagnostics: &mut Vec<String>,
+) -> Option<SubjectId> {
     let first = scanned.subject_tags.first()?;
     if scanned.subject_tags.len() > 1 {
         diagnostics.push(format!(
@@ -751,11 +925,15 @@ struct VocabEnums<'a> {
 
 impl<'a> VocabEnums<'a> {
     fn lazy(repo: &'a Path) -> Self {
-        Self { repo, enums: std::cell::OnceCell::new() }
+        Self {
+            repo,
+            enums: std::cell::OnceCell::new(),
+        }
     }
 
     fn get(&self) -> &BTreeMap<String, Vec<String>> {
-        self.enums.get_or_init(|| canon_vocab::resolve_snapshot(self.repo, None).0.enums)
+        self.enums
+            .get_or_init(|| canon_vocab::resolve_snapshot(self.repo, None).0.enums)
     }
 }
 
@@ -765,7 +943,14 @@ impl<'a> VocabEnums<'a> {
 /// vocabulary enum it is checked against. The first tag wins; a
 /// malformed shape or a value outside the repo's activated enum drops
 /// only that classification, with a counted diagnostic.
-fn resolve_axis_tag(axis: &str, tags: &[String], scenario_id: &ScenarioId, root_id: &ProjectId, enums: &VocabEnums, diagnostics: &mut Vec<String>) -> Option<String> {
+fn resolve_axis_tag(
+    axis: &str,
+    tags: &[String],
+    scenario_id: &ScenarioId,
+    root_id: &ProjectId,
+    enums: &VocabEnums,
+    diagnostics: &mut Vec<String>,
+) -> Option<String> {
     let first = tags.first()?;
     if tags.len() > 1 {
         diagnostics.push(format!(
@@ -808,7 +993,10 @@ fn resolve_axis_tag(axis: &str, tags: &[String], scenario_id: &ScenarioId, root_
 /// roots and mis-map to the exit-2 config lane instead of the exit-1
 /// root-abort lane). [`sync_one_root`] and [`unrefreshable_roots`] both
 /// decide through this one function.
-fn root_refusal(spec_root: &SpecRoot, scanned: &[ScannedScenario]) -> (Vec<Violation>, Vec<String>) {
+fn root_refusal(
+    spec_root: &SpecRoot,
+    scanned: &[ScannedScenario],
+) -> (Vec<Violation>, Vec<String>) {
     let report = canon_fmt::check(&spec_root.root);
     if !report.is_clean() {
         return (report.violations, Vec::new());
@@ -863,7 +1051,10 @@ struct RootPlan {
 /// (`folded`, read only when the root is not refused), without writing.
 /// [`sync_one_root`] writes it; [`overlay_stale_index`] only reads it.
 fn plan_one_root<'f>(
-    folded: impl FnOnce() -> Result<std::borrow::Cow<'f, BTreeMap<(ProjectId, ScenarioId), Scenario>>, InventoryError>,
+    folded: impl FnOnce() -> Result<
+        std::borrow::Cow<'f, BTreeMap<(ProjectId, ScenarioId), Scenario>>,
+        InventoryError,
+    >,
     repo: &Path,
     spec_root: &SpecRoot,
     scanned: &[ScannedScenario],
@@ -876,14 +1067,21 @@ fn plan_one_root<'f>(
         let outcome = RootSyncOutcome {
             id: spec_root.id.clone(),
             root: spec_root.root.clone(),
-            scanned: if violations.is_empty() { scanned.len() } else { 0 },
+            scanned: if violations.is_empty() {
+                scanned.len()
+            } else {
+                0
+            },
             written: 0,
             removed: 0,
             violations,
             sync_errors,
             tag_diagnostics: Vec::new(),
         };
-        return Ok(RootPlan { outcome, records: Vec::new() });
+        return Ok(RootPlan {
+            outcome,
+            records: Vec::new(),
+        });
     }
 
     let folded = folded()?;
@@ -893,13 +1091,30 @@ fn plan_one_root<'f>(
     // never abort it (see `RootSyncOutcome::tag_diagnostics`).
     let mut tag_diagnostics = Vec::new();
     let enums = VocabEnums::lazy(repo);
-    for candidate in scanned.iter().filter(|candidate| only.is_none_or(|only| only.contains(&candidate.path))) {
+    for candidate in scanned
+        .iter()
+        .filter(|candidate| only.is_none_or(|only| only.contains(&candidate.path)))
+    {
         // Resolve BEFORE the idempotence check so a persistently
         // malformed/duplicate tag is reported on EVERY sync run, not
         // just the write that first introduced it.
         let subject_id = resolve_subject_tag(candidate, &spec_root.id, &mut tag_diagnostics);
-        let lane = resolve_axis_tag("lane", &candidate.lane_tags, &candidate.scenario_id, &spec_root.id, &enums, &mut tag_diagnostics);
-        let case = resolve_axis_tag("case", &candidate.case_tags, &candidate.scenario_id, &spec_root.id, &enums, &mut tag_diagnostics);
+        let lane = resolve_axis_tag(
+            "lane",
+            &candidate.lane_tags,
+            &candidate.scenario_id,
+            &spec_root.id,
+            &enums,
+            &mut tag_diagnostics,
+        );
+        let case = resolve_axis_tag(
+            "case",
+            &candidate.case_tags,
+            &candidate.scenario_id,
+            &spec_root.id,
+            &enums,
+            &mut tag_diagnostics,
+        );
         let mut namespaces = std::collections::BTreeSet::new();
         for namespace in &candidate.unknown_namespace_tags {
             namespaces.insert(namespace);
@@ -913,7 +1128,12 @@ fn plan_one_root<'f>(
             ));
         }
         if let Some(error) = &candidate.steps_error {
-            let shown = candidate.path.strip_prefix(repo).unwrap_or(&candidate.path).display().to_string();
+            let shown = candidate
+                .path
+                .strip_prefix(repo)
+                .unwrap_or(&candidate.path)
+                .display()
+                .to_string();
             let diagnostic = format!("`{shown}` was refused by the Gherkin parser ({error}); its scenarios are indexed without steps");
             if !tag_diagnostics.contains(&diagnostic) {
                 tag_diagnostics.push(diagnostic);
@@ -983,7 +1203,15 @@ fn sync_one_root(
     actor: &Actor,
     only: Option<&BTreeSet<PathBuf>>,
 ) -> Result<RootSyncOutcome, InventoryError> {
-    let plan = plan_one_root(|| latest_index(tier).map(std::borrow::Cow::Owned), repo, spec_root, scanned, project_corpus, actor, only)?;
+    let plan = plan_one_root(
+        || latest_index(tier).map(std::borrow::Cow::Owned),
+        repo,
+        spec_root,
+        scanned,
+        project_corpus,
+        actor,
+        only,
+    )?;
     for record in &plan.records {
         tier.write(record)?;
     }
@@ -1004,16 +1232,38 @@ pub fn overlay_stale_index(ctx: &mut GateContext) {
 
 fn overlay_index_only(ctx: &mut GateContext) {
     let repo = ctx.ctx.repo.clone();
-    let Ok(sync) = SyncCtx::from_repo(&repo) else { return };
-    let Ok(roots) = sync.spec_roots(None) else { return };
+    let Ok(sync) = SyncCtx::from_repo(&repo) else {
+        return;
+    };
+    let Ok(roots) = sync.spec_roots(None) else {
+        return;
+    };
     let (_, roots) = split_pre_0_17(&sync.repo, roots);
     let tier = GitTier::new(&sync.ledger_root);
-    let Ok(folded) = latest_index(&tier) else { return };
+    let Ok(folded) = latest_index(&tier) else {
+        return;
+    };
     let (stale, corpus) = stale_roots_against(&folded, &roots);
     let actor = Actor::new_unattributed("canon-inventory-sync");
     let mut written: Vec<Scenario> = Vec::new();
-    for StaleRoot { root, scanned, files, .. } in &stale {
-        let Ok(plan) = plan_one_root(|| Ok(std::borrow::Cow::Borrowed(&folded)), &repo, root, scanned, &corpus[&root.id], &actor, Some(files)) else { continue };
+    for StaleRoot {
+        root,
+        scanned,
+        files,
+        ..
+    } in &stale
+    {
+        let Ok(plan) = plan_one_root(
+            || Ok(std::borrow::Cow::Borrowed(&folded)),
+            &repo,
+            root,
+            scanned,
+            &corpus[&root.id],
+            &actor,
+            Some(files),
+        ) else {
+            continue;
+        };
         if !plan.outcome.is_clean() {
             continue;
         }
@@ -1022,11 +1272,22 @@ fn overlay_index_only(ctx: &mut GateContext) {
     // One pass: a plan holds one record per `(project_id, scenario_id)`
     // (D5), so replacing every replaced key at once equals replacing them
     // one record at a time, and the pushes keep the plans' order.
-    let replaced: BTreeSet<(&ProjectId, &ScenarioId)> = written.iter().map(|r| (&r.project_id, &r.scenario_id)).collect();
-    ctx.scenarios.retain(|s| !replaced.contains(&(&s.project_id, &s.scenario_id)));
-    ctx.tombstoned_scenarios.retain(|key| !replaced.contains(&(&key.0, &key.1)));
-    ctx.tombstoned_scenarios.extend(written.iter().filter(|r| r.removed).map(|r| (r.project_id.clone(), r.scenario_id.clone())));
-    ctx.scenarios.extend(written.into_iter().filter(|r| !r.removed));
+    let replaced: BTreeSet<(&ProjectId, &ScenarioId)> = written
+        .iter()
+        .map(|r| (&r.project_id, &r.scenario_id))
+        .collect();
+    ctx.scenarios
+        .retain(|s| !replaced.contains(&(&s.project_id, &s.scenario_id)));
+    ctx.tombstoned_scenarios
+        .retain(|key| !replaced.contains(&(&key.0, &key.1)));
+    ctx.tombstoned_scenarios.extend(
+        written
+            .iter()
+            .filter(|r| r.removed)
+            .map(|r| (r.project_id.clone(), r.scenario_id.clone())),
+    );
+    ctx.scenarios
+        .extend(written.into_iter().filter(|r| !r.removed));
     // The overlay normally runs before any derived read; invalidating keeps
     // that an optimisation, not a precondition (0.29 D2).
     ctx.invalidate_derived();
@@ -1037,8 +1298,19 @@ pub fn format_human(outcome: &SyncOutcome) -> String {
     let mut out = String::new();
     for root in &outcome.roots {
         if root.is_clean() {
-            let removed = if root.removed > 0 { format!(" ({} marking scenario(s) no longer in any feature file as removed)", root.removed) } else { String::new() };
-            let verb = if outcome.dry_run { "would be written" } else { "written" };
+            let removed = if root.removed > 0 {
+                format!(
+                    " ({} marking scenario(s) no longer in any feature file as removed)",
+                    root.removed
+                )
+            } else {
+                String::new()
+            };
+            let verb = if outcome.dry_run {
+                "would be written"
+            } else {
+                "written"
+            };
             out.push_str(&format!(
                 "canon inventory sync: root `{}` ({}) — {} scenario(s) scanned, {} record(s) {verb}{removed}\n",
                 root.id,
@@ -1055,7 +1327,12 @@ pub fn format_human(outcome: &SyncOutcome) -> String {
                 root.sync_errors.len()
             ));
             for v in &root.violations {
-                out.push_str(&format!("  [{}] {} — {}\n", v.class.as_str(), v.path.display(), v.detail));
+                out.push_str(&format!(
+                    "  [{}] {} — {}\n",
+                    v.class.as_str(),
+                    v.path.display(),
+                    v.detail
+                ));
             }
             for e in &root.sync_errors {
                 out.push_str(&format!("  [duplicate-scenario] {e}\n"));
@@ -1112,12 +1389,21 @@ pub fn format_json(outcome: &SyncOutcome) -> InventorySyncReport<'_> {
             scanned: root.scanned,
             written: root.written,
             removed: root.removed,
-            violations: root.violations.iter().map(crate::fmt::ViolationEntry::of).collect(),
+            violations: root
+                .violations
+                .iter()
+                .map(crate::fmt::ViolationEntry::of)
+                .collect(),
             sync_errors: root.sync_errors.clone(),
             tag_diagnostics: root.tag_diagnostics.clone(),
         })
         .collect();
-    InventorySyncReport { dry_run: outcome.dry_run, clean: outcome.is_clean(), total_written: outcome.total_written(), roots }
+    InventorySyncReport {
+        dry_run: outcome.dry_run,
+        clean: outcome.is_clean(),
+        total_written: outcome.total_written(),
+        roots,
+    }
 }
 
 /// One root's stale part of the scenario index ([`stale_roots`]).
@@ -1152,8 +1438,14 @@ fn stale_roots(tier: &GitTier, roots: &[SpecRoot]) -> Result<StaleScan, Inventor
 type StaleScan = (Vec<StaleRoot>, BTreeMap<ProjectId, BTreeSet<ScenarioId>>);
 
 /// [`stale_roots`] against an index already folded ([`latest_index`]).
-fn stale_roots_against(latest: &BTreeMap<(ProjectId, ScenarioId), Scenario>, roots: &[SpecRoot]) -> (Vec<StaleRoot>, BTreeMap<ProjectId, BTreeSet<ScenarioId>>) {
-    let scans: Vec<Vec<ScannedScenario>> = roots.iter().map(|root| scan_feature_corpus_detailed(&root.root)).collect();
+fn stale_roots_against(
+    latest: &BTreeMap<(ProjectId, ScenarioId), Scenario>,
+    roots: &[SpecRoot],
+) -> (Vec<StaleRoot>, BTreeMap<ProjectId, BTreeSet<ScenarioId>>) {
+    let scans: Vec<Vec<ScannedScenario>> = roots
+        .iter()
+        .map(|root| scan_feature_corpus_detailed(&root.root))
+        .collect();
     let corpus = corpus_ids(roots, &scans);
 
     let mut stale = Vec::new();
@@ -1163,13 +1455,26 @@ fn stale_roots_against(latest: &BTreeMap<(ProjectId, ScenarioId), Scenario>, roo
             .filter(|candidate| {
                 !latest
                     .get(&(root.id.clone(), candidate.scenario_id.clone()))
-                    .is_some_and(|record| !record.removed && record.source_digest == candidate.source_digest && record.scenario_digest == candidate.scenario_digest && record.steps == candidate.steps)
+                    .is_some_and(|record| {
+                        !record.removed
+                            && record.source_digest == candidate.source_digest
+                            && record.scenario_digest == candidate.scenario_digest
+                            && record.steps == candidate.steps
+                    })
             })
             .map(|candidate| candidate.path.clone())
             .collect();
-        let removed: Vec<ScenarioId> = removed_from_corpus(latest, &root.id, &corpus[&root.id]).into_iter().map(|scenario| scenario.scenario_id.clone()).collect();
+        let removed: Vec<ScenarioId> = removed_from_corpus(latest, &root.id, &corpus[&root.id])
+            .into_iter()
+            .map(|scenario| scenario.scenario_id.clone())
+            .collect();
         if !files.is_empty() || !removed.is_empty() {
-            stale.push(StaleRoot { root: root.clone(), scanned, files, removed });
+            stale.push(StaleRoot {
+                root: root.clone(),
+                scanned,
+                files,
+                removed,
+            });
         }
     }
     (stale, corpus)
@@ -1227,17 +1532,27 @@ pub fn refresh_stale_index(repo: &Path, command: &str) {
     if !repo.join("canon.yaml").is_file() {
         return;
     }
-    let Ok(ctx) = SyncCtx::from_repo(&repo) else { return };
-    let Ok(roots) = ctx.spec_roots(None) else { return };
+    let Ok(ctx) = SyncCtx::from_repo(&repo) else {
+        return;
+    };
+    let Ok(roots) = ctx.spec_roots(None) else {
+        return;
+    };
     let (old, roots) = split_pre_0_17(&ctx.repo, roots);
     for (_, detail) in &old {
-        crate::warn_err!("LAYOUT_MIGRATION_REQUIRED", "{command}: {detail}; its scenario index is NOT refreshed");
+        crate::warn_err!(
+            "LAYOUT_MIGRATION_REQUIRED",
+            "{command}: {detail}; its scenario index is NOT refreshed"
+        );
     }
     let tier = GitTier::new(&ctx.ledger_root);
     let checked = |tier: &GitTier| match stale_roots(tier, &roots) {
         Ok(stale) => Some(stale),
         Err(e) => {
-            crate::warn_err!("SCENARIO_INDEX_CHECK_FAILED", "{command}: could not check the scenario index for staleness: {e}");
+            crate::warn_err!(
+                "SCENARIO_INDEX_CHECK_FAILED",
+                "{command}: could not check the scenario index for staleness: {e}"
+            );
             None
         }
     };
@@ -1249,18 +1564,27 @@ pub fn refresh_stale_index(repo: &Path, command: &str) {
     let _repo_lock = match crate::write_lock::hold(&ctx.repo) {
         Ok(lock) => lock,
         Err(e) => {
-            crate::warn_err!("SCENARIO_INDEX_NOT_REFRESHED", "{command}: the scenario index is stale but was not refreshed: {}", e.message());
+            crate::warn_err!(
+                "SCENARIO_INDEX_NOT_REFRESHED",
+                "{command}: the scenario index is stale but was not refreshed: {}",
+                e.message()
+            );
             return;
         }
     };
     let _lock = match lock_index(&ctx.repo) {
         Ok(lock) => lock,
         Err(e) => {
-            crate::warn_err!("SCENARIO_INDEX_NOT_REFRESHED", "{command}: the scenario index is stale but was not refreshed: {e}");
+            crate::warn_err!(
+                "SCENARIO_INDEX_NOT_REFRESHED",
+                "{command}: the scenario index is stale but was not refreshed: {e}"
+            );
             return;
         }
     };
-    let Some((stale, corpus)) = checked(&tier) else { return };
+    let Some((stale, corpus)) = checked(&tier) else {
+        return;
+    };
     if stale.is_empty() {
         return;
     }
@@ -1268,33 +1592,76 @@ pub fn refresh_stale_index(repo: &Path, command: &str) {
     let files: Vec<String> = stale
         .iter()
         .flat_map(|stale| stale.files.iter())
-        .map(|path| path.strip_prefix(&ctx.repo).unwrap_or(path).display().to_string())
+        .map(|path| {
+            path.strip_prefix(&ctx.repo)
+                .unwrap_or(path)
+                .display()
+                .to_string()
+        })
         .collect();
-    let removed: Vec<String> =
-        stale.iter().flat_map(|stale| stale.removed.iter().map(|id| id.as_str().to_string())).collect::<BTreeSet<_>>().into_iter().collect();
+    let removed: Vec<String> = stale
+        .iter()
+        .flat_map(|stale| stale.removed.iter().map(|id| id.as_str().to_string()))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
 
     let actor = Actor::new_unattributed("canon-inventory-sync");
     let (mut written, mut diagnostics, mut refused) = (0usize, 0usize, Vec::new());
-    for StaleRoot { root, scanned, files, .. } in &stale {
-        match sync_one_root(&tier, &ctx.repo, root, scanned, &corpus[&root.id], &actor, Some(files)) {
+    for StaleRoot {
+        root,
+        scanned,
+        files,
+        ..
+    } in &stale
+    {
+        match sync_one_root(
+            &tier,
+            &ctx.repo,
+            root,
+            scanned,
+            &corpus[&root.id],
+            &actor,
+            Some(files),
+        ) {
             Ok(outcome) if outcome.is_clean() => {
                 written += outcome.written;
                 diagnostics += outcome.tag_diagnostics.len();
             }
-            Ok(outcome) => refused.push(format!("root `{}` ({} format violation(s), {} sync error(s))", outcome.id, outcome.violations.len(), outcome.sync_errors.len())),
+            Ok(outcome) => refused.push(format!(
+                "root `{}` ({} format violation(s), {} sync error(s))",
+                outcome.id,
+                outcome.violations.len(),
+                outcome.sync_errors.len()
+            )),
             Err(e) => refused.push(format!("root `{}` ({e})", root.id)),
         }
     }
 
     let mut what = Vec::new();
     if !files.is_empty() {
-        what.push(format!("{} changed feature file(s) ({})", files.len(), first_three(&files)));
+        what.push(format!(
+            "{} changed feature file(s) ({})",
+            files.len(),
+            first_three(&files)
+        ));
     }
     if !removed.is_empty() {
-        what.push(format!("{} scenario(s) no longer in any feature file ({})", removed.len(), first_three(&removed)));
+        what.push(format!(
+            "{} scenario(s) no longer in any feature file ({})",
+            removed.len(),
+            first_three(&removed)
+        ));
     }
-    let verb = if refused.len() == stale.len() { "found the scenario index stale for" } else { "refreshed the scenario index from" };
-    let mut line = format!("{command}: {verb} {}: {written} record(s) written", what.join(" and "));
+    let verb = if refused.len() == stale.len() {
+        "found the scenario index stale for"
+    } else {
+        "refreshed the scenario index from"
+    };
+    let mut line = format!(
+        "{command}: {verb} {}: {written} record(s) written",
+        what.join(" and ")
+    );
     if diagnostics > 0 {
         line.push_str(&format!(", {diagnostics} tag diagnostic(s)"));
     }
@@ -1346,7 +1713,11 @@ impl UnrefreshableRoot {
                 self.sync_errors
             ),
         };
-        canon_gate::Violation::new(canon_gate::FailureClass::UncoveredCell, self.id.as_str(), detail)
+        canon_gate::Violation::new(
+            canon_gate::FailureClass::UncoveredCell,
+            self.id.as_str(),
+            detail,
+        )
     }
 }
 
@@ -1357,7 +1728,10 @@ impl UnrefreshableRoot {
 pub fn pre_0_17_detail(repo: &Path, root: &SpecRoot) -> Option<String> {
     let first = canon_fmt::util::pre_0_17_feature_file(&root.root)?;
     let shown = root.root.strip_prefix(repo).unwrap_or(&root.root);
-    Some(canon_fmt::util::pre_0_17_layout_detail(&format!("`{}` (`{}`)", root.id.as_str(), shown.display()), &first))
+    Some(canon_fmt::util::pre_0_17_layout_detail(
+        &format!("`{}` (`{}`)", root.id.as_str(), shown.display()),
+        &first,
+    ))
 }
 
 /// `roots` split into those on the pre-0.17 layout (with
@@ -1390,16 +1764,33 @@ pub fn unrefreshable_roots(repo: &Path) -> Vec<UnrefreshableRoot> {
     if !repo.join("canon.yaml").is_file() {
         return Vec::new();
     }
-    let Ok(ctx) = SyncCtx::from_repo(&repo) else { return Vec::new() };
-    let Ok(roots) = ctx.spec_roots(None) else { return Vec::new() };
+    let Ok(ctx) = SyncCtx::from_repo(&repo) else {
+        return Vec::new();
+    };
+    let Ok(roots) = ctx.spec_roots(None) else {
+        return Vec::new();
+    };
     let (old, roots) = split_pre_0_17(&ctx.repo, roots);
-    let mut refused: Vec<UnrefreshableRoot> =
-        old.into_iter().map(|(root, detail)| UnrefreshableRoot { id: root.id, violations: 0, sync_errors: 0, pre_0_17: Some(detail) }).collect();
-    let Ok((stale, _)) = stale_roots(&GitTier::new(&ctx.ledger_root), &roots) else { return refused };
+    let mut refused: Vec<UnrefreshableRoot> = old
+        .into_iter()
+        .map(|(root, detail)| UnrefreshableRoot {
+            id: root.id,
+            violations: 0,
+            sync_errors: 0,
+            pre_0_17: Some(detail),
+        })
+        .collect();
+    let Ok((stale, _)) = stale_roots(&GitTier::new(&ctx.ledger_root), &roots) else {
+        return refused;
+    };
     refused.extend(stale.iter().filter_map(|stale| {
         let (violations, sync_errors) = root_refusal(&stale.root, &stale.scanned);
-        (!violations.is_empty() || !sync_errors.is_empty())
-            .then(|| UnrefreshableRoot { id: stale.root.id.clone(), violations: violations.len(), sync_errors: sync_errors.len(), pre_0_17: None })
+        (!violations.is_empty() || !sync_errors.is_empty()).then(|| UnrefreshableRoot {
+            id: stale.root.id.clone(),
+            violations: violations.len(),
+            sync_errors: sync_errors.len(),
+            pre_0_17: None,
+        })
     }));
     refused
 }
@@ -1428,18 +1819,33 @@ mod tests {
             "Feature: {area} {surface}\n{prov}\n\n  @{area}.{surface}.{nn}\n  Scenario: {title}\n{prov}\n    Given a precondition\n",
             prov = provenance_comment()
         );
-        write(root, &format!("kind=feature/area={area}/{surface}.feature"), &text);
+        write(
+            root,
+            &format!("kind=feature/area={area}/{surface}.feature"),
+            &text,
+        );
     }
 
     /// Like [`write_clean_feature`] but appends `extra_tags` (e.g.
     /// `@subject:payments-core`) to the scenario's tag line (s36 task
     /// 6.2).
-    fn write_feature_with_tags(root: &Path, area: &str, surface: &str, nn: &str, title: &str, extra_tags: &str) {
+    fn write_feature_with_tags(
+        root: &Path,
+        area: &str,
+        surface: &str,
+        nn: &str,
+        title: &str,
+        extra_tags: &str,
+    ) {
         let text = format!(
             "Feature: {area} {surface}\n{prov}\n\n  @{area}.{surface}.{nn} {extra_tags}\n  Scenario: {title}\n{prov}\n    Given a precondition\n",
             prov = provenance_comment()
         );
-        write(root, &format!("kind=feature/area={area}/{surface}.feature"), &text);
+        write(
+            root,
+            &format!("kind=feature/area={area}/{surface}.feature"),
+            &text,
+        );
     }
 
     /// A `.feature` file scanned twice in one process is read again when
@@ -1449,22 +1855,39 @@ mod tests {
         let dir = TempDir::new().unwrap();
         write_clean_feature(dir.path(), "game", "art", "01", "First title");
         let path = dir.path().join("kind=feature/area=game/art.feature");
-        let age = |secs: u64| std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(secs)).unwrap();
+        let age = |secs: u64| {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(secs))
+                .unwrap();
+        };
         age(3600);
         let before = scan_feature_corpus_detailed(dir.path());
-        assert_eq!(before.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["First title"]);
+        assert_eq!(
+            before.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(),
+            ["First title"]
+        );
 
         write_clean_feature(dir.path(), "game", "art", "01", "Other title");
         age(3595);
         let after = scan_feature_corpus_detailed(dir.path());
-        assert_eq!(after.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Other title"]);
+        assert_eq!(
+            after.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(),
+            ["Other title"]
+        );
     }
 
     fn only_scenario(repo: &Path) -> Scenario {
         let gate_ctx = GateCtx::from_repo(repo);
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
-        assert_eq!(result.records.len(), 1, "expected exactly one Scenario record");
+        assert_eq!(
+            result.records.len(),
+            1,
+            "expected exactly one Scenario record"
+        );
         serde_json::from_value(result.records[0].0.clone()).unwrap()
     }
 
@@ -1472,7 +1895,11 @@ mod tests {
         let gate_ctx = GateCtx::from_repo(repo);
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
-        assert_eq!(result.records.len(), 1, "expected exactly one Scenario record");
+        assert_eq!(
+            result.records.len(),
+            1,
+            "expected exactly one Scenario record"
+        );
         result.records[0].0.clone()
     }
 
@@ -1481,23 +1908,43 @@ mod tests {
     #[test]
     fn missing_specs_key_resolves_the_default_single_root() {
         let dir = TempDir::new().unwrap();
-        write(dir.path(), "canon.yaml", "storage:\n  mode: local\n  attachments: git\n");
+        write(
+            dir.path(),
+            "canon.yaml",
+            "storage:\n  mode: local\n  attachments: git\n",
+        );
         let roots = load_spec_roots(&dir.path().join("canon.yaml")).unwrap();
-        assert_eq!(roots, vec![SpecRoot { id: ProjectId::parse("root").unwrap(), root: dir.path().join(paths::SPECS_DIR) }]);
+        assert_eq!(
+            roots,
+            vec![SpecRoot {
+                id: ProjectId::parse("root").unwrap(),
+                root: dir.path().join(paths::SPECS_DIR)
+            }]
+        );
     }
 
     #[test]
     fn missing_canon_yaml_also_resolves_the_default_single_root() {
         let dir = TempDir::new().unwrap();
         let roots = load_spec_roots(&dir.path().join("canon.yaml")).unwrap();
-        assert_eq!(roots, vec![SpecRoot { id: ProjectId::parse("root").unwrap(), root: dir.path().join(paths::SPECS_DIR) }]);
+        assert_eq!(
+            roots,
+            vec![SpecRoot {
+                id: ProjectId::parse("root").unwrap(),
+                root: dir.path().join(paths::SPECS_DIR)
+            }]
+        );
     }
 
     #[test]
     fn a_malformed_specs_roots_entry_fails_loud_never_defaults() {
         let dir = TempDir::new().unwrap();
         // A `roots` entry missing its required `id` field.
-        write(dir.path(), "canon.yaml", "specs:\n  roots:\n    - root: apps/a/specs\n");
+        write(
+            dir.path(),
+            "canon.yaml",
+            "specs:\n  roots:\n    - root: apps/a/specs\n",
+        );
         let err = load_spec_roots(&dir.path().join("canon.yaml")).unwrap_err();
         assert!(matches!(err, InventoryError::Config(_)));
     }
@@ -1519,7 +1966,10 @@ mod tests {
             let dir = TempDir::new().unwrap();
             write(dir.path(), "canon.yaml", yaml);
             let err = load_spec_roots(&dir.path().join("canon.yaml")).unwrap_err();
-            assert!(matches!(err, InventoryError::Config(_)), "present-but-empty `specs:` (`{yaml}`) must fail loud, not default");
+            assert!(
+                matches!(err, InventoryError::Config(_)),
+                "present-but-empty `specs:` (`{yaml}`) must fail loud, not default"
+            );
         }
     }
 
@@ -1531,8 +1981,14 @@ mod tests {
         assert_eq!(
             roots,
             vec![
-                SpecRoot { id: ProjectId::parse("app-a").unwrap(), root: dir.path().join("apps/a/specs") },
-                SpecRoot { id: ProjectId::parse("app-b").unwrap(), root: dir.path().join("apps/b/specs") },
+                SpecRoot {
+                    id: ProjectId::parse("app-a").unwrap(),
+                    root: dir.path().join("apps/a/specs")
+                },
+                SpecRoot {
+                    id: ProjectId::parse("app-b").unwrap(),
+                    root: dir.path().join("apps/b/specs")
+                },
             ]
         );
     }
@@ -1540,9 +1996,19 @@ mod tests {
     #[test]
     fn per_entry_root_defaults_to_specs_when_omitted() {
         let dir = TempDir::new().unwrap();
-        write(dir.path(), "canon.yaml", "specs:\n  roots:\n    - id: app-a\n");
+        write(
+            dir.path(),
+            "canon.yaml",
+            "specs:\n  roots:\n    - id: app-a\n",
+        );
         let roots = load_spec_roots(&dir.path().join("canon.yaml")).unwrap();
-        assert_eq!(roots, vec![SpecRoot { id: ProjectId::parse("app-a").unwrap(), root: dir.path().join(paths::SPECS_DIR) }]);
+        assert_eq!(
+            roots,
+            vec![SpecRoot {
+                id: ProjectId::parse("app-a").unwrap(),
+                root: dir.path().join(paths::SPECS_DIR)
+            }]
+        );
     }
 
     #[test]
@@ -1555,8 +2021,14 @@ mod tests {
 
         let roots_one = load_spec_roots(&clone_one.path().join("canon.yaml")).unwrap();
         let roots_two = load_spec_roots(&clone_two.path().join("canon.yaml")).unwrap();
-        assert_eq!(roots_one[0].id, roots_two[0].id, "the SAME canon.yaml content must resolve the SAME id regardless of checkout path");
-        assert_ne!(roots_one[0].root, roots_two[0].root, "only the resolved directory differs across checkouts, never the id");
+        assert_eq!(
+            roots_one[0].id, roots_two[0].id,
+            "the SAME canon.yaml content must resolve the SAME id regardless of checkout path"
+        );
+        assert_ne!(
+            roots_one[0].root, roots_two[0].root,
+            "only the resolved directory differs across checkouts, never the id"
+        );
     }
 
     // ---- sync (tasks 3.4/3.5) ----
@@ -1564,7 +2036,13 @@ mod tests {
     #[test]
     fn a_clean_root_materializes_one_scenario_per_scenario_id_with_correct_digest_and_title() {
         let repo = TempDir::new().unwrap();
-        write_clean_feature(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay");
+        write_clean_feature(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+        );
 
         let outcome = run_sync(repo.path(), None).unwrap();
         assert!(outcome.is_clean());
@@ -1576,9 +2054,16 @@ mod tests {
         assert_eq!(result.records.len(), 1);
         let record: Scenario = serde_json::from_value(result.records[0].0.clone()).unwrap();
         assert_eq!(record.project_id, ProjectId::parse("root").unwrap());
-        assert_eq!(record.scenario_id, ScenarioId::parse("world.hotdeal.01").unwrap());
+        assert_eq!(
+            record.scenario_id,
+            ScenarioId::parse("world.hotdeal.01").unwrap()
+        );
         assert_eq!(record.title, "Opening the hotdeal overlay");
-        let bytes = std::fs::read(repo.path().join(".canon/specs/kind=feature/area=world/hotdeal.feature")).unwrap();
+        let bytes = std::fs::read(
+            repo.path()
+                .join(".canon/specs/kind=feature/area=world/hotdeal.feature"),
+        )
+        .unwrap();
         assert_eq!(record.source_digest, SpecDigest::of(&bytes));
     }
 
@@ -1597,15 +2082,28 @@ mod tests {
         let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
-        assert!(result.records.is_empty(), "an aborted root must write zero Scenario records");
+        assert!(
+            result.records.is_empty(),
+            "an aborted root must write zero Scenario records"
+        );
     }
 
     /// Write `<repo>/canon.yaml` naming one root `root: specs`, with a
     /// clean feature under its pre-0.17 `features/kind=feature/` dir.
     fn pre_0_17_repo() -> TempDir {
         let repo = TempDir::new().unwrap();
-        write(repo.path(), "canon.yaml", "specs:\n  roots:\n    - id: app\n      root: specs\n");
-        write_clean_feature(&repo.path().join("specs/features"), "world", "hotdeal", "01", "Opening the hotdeal overlay");
+        write(
+            repo.path(),
+            "canon.yaml",
+            "specs:\n  roots:\n    - id: app\n      root: specs\n",
+        );
+        write_clean_feature(
+            &repo.path().join("specs/features"),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+        );
         repo
     }
 
@@ -1617,8 +2115,15 @@ mod tests {
         assert_eq!(outcome.total_written(), 0);
         let violations = &outcome.roots[0].violations;
         assert_eq!(violations.len(), 1, "{violations:?}");
-        assert_eq!(violations[0].class, canon_fmt::FmtFailureClass::LayoutGrammar);
-        assert!(violations[0].detail.contains("`canon migrate`"), "{}", violations[0].detail);
+        assert_eq!(
+            violations[0].class,
+            canon_fmt::FmtFailureClass::LayoutGrammar
+        );
+        assert!(
+            violations[0].detail.contains("`canon migrate`"),
+            "{}",
+            violations[0].detail
+        );
     }
 
     #[test]
@@ -1626,66 +2131,140 @@ mod tests {
         let repo = pre_0_17_repo();
         let refused = unrefreshable_roots(repo.path());
         assert_eq!(refused.len(), 1, "{refused:?}");
-        let detail = refused[0].pre_0_17.as_deref().expect("refused for its layout");
-        assert!(detail.contains("`app`") && detail.contains("`specs`"), "{detail}");
+        let detail = refused[0]
+            .pre_0_17
+            .as_deref()
+            .expect("refused for its layout");
+        assert!(
+            detail.contains("`app`") && detail.contains("`specs`"),
+            "{detail}"
+        );
         let violation = refused[0].violation("");
         assert_eq!(violation.class, canon_gate::FailureClass::UncoveredCell);
-        assert!(violation.detail.contains("`canon migrate`"), "{}", violation.detail);
+        assert!(
+            violation.detail.contains("`canon migrate`"),
+            "{}",
+            violation.detail
+        );
     }
 
     #[test]
     fn a_root_moved_back_to_the_pre_0_17_layout_is_never_tombstoned_by_a_refresh() {
         let repo = TempDir::new().unwrap();
-        write(repo.path(), "canon.yaml", "specs:\n  roots:\n    - id: app\n      root: specs\n");
-        write_clean_feature(&repo.path().join("specs"), "world", "hotdeal", "01", "Opening the hotdeal overlay");
+        write(
+            repo.path(),
+            "canon.yaml",
+            "specs:\n  roots:\n    - id: app\n      root: specs\n",
+        );
+        write_clean_feature(
+            &repo.path().join("specs"),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+        );
         assert_eq!(run_sync(repo.path(), None).unwrap().total_written(), 1);
         std::fs::create_dir_all(repo.path().join("specs/features")).unwrap();
-        std::fs::rename(repo.path().join("specs/kind=feature"), repo.path().join("specs/features/kind=feature")).unwrap();
+        std::fs::rename(
+            repo.path().join("specs/kind=feature"),
+            repo.path().join("specs/features/kind=feature"),
+        )
+        .unwrap();
 
         refresh_stale_index(repo.path(), "canon test");
         let tier = GitTier::new(&GateCtx::from_repo(repo.path()).ledger_root);
         let latest = latest_index(&tier).unwrap();
         assert_eq!(latest.len(), 1);
-        assert!(latest.values().all(|scenario| !scenario.removed), "a refused root writes no tombstone");
+        assert!(
+            latest.values().all(|scenario| !scenario.removed),
+            "a refused root writes no tombstone"
+        );
     }
 
     #[test]
     fn resync_of_an_unchanged_corpus_writes_zero_new_records() {
         let repo = TempDir::new().unwrap();
-        write_clean_feature(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay");
+        write_clean_feature(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+        );
 
         let first = run_sync(repo.path(), None).unwrap();
         assert_eq!(first.total_written(), 1);
         let second = run_sync(repo.path(), None).unwrap();
-        assert_eq!(second.total_written(), 0, "an unchanged corpus must re-sync as a no-op");
+        assert_eq!(
+            second.total_written(),
+            0,
+            "an unchanged corpus must re-sync as a no-op"
+        );
 
         let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
-        assert_eq!(result.records.len(), 1, "still exactly one record after two syncs");
+        assert_eq!(
+            result.records.len(),
+            1,
+            "still exactly one record after two syncs"
+        );
     }
 
     #[test]
     fn a_changed_feature_file_produces_exactly_one_new_record() {
         let repo = TempDir::new().unwrap();
-        write_clean_feature(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay");
+        write_clean_feature(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+        );
         run_sync(repo.path(), None).unwrap();
 
-        write_clean_feature(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay v2");
+        write_clean_feature(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay v2",
+        );
         let second = run_sync(repo.path(), None).unwrap();
-        assert_eq!(second.total_written(), 1, "a changed .feature file must append exactly one new record");
+        assert_eq!(
+            second.total_written(),
+            1,
+            "a changed .feature file must append exactly one new record"
+        );
 
         let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
-        assert_eq!(result.records.len(), 1, "the ledger holds one record per scenario: the new generation");
-        assert_eq!(tier.read_history(RecordKind::Scenario).unwrap().records.len(), 2, "the prior record is moved to the archive alongside, never overwritten");
+        assert_eq!(
+            result.records.len(),
+            1,
+            "the ledger holds one record per scenario: the new generation"
+        );
+        assert_eq!(
+            tier.read_history(RecordKind::Scenario)
+                .unwrap()
+                .records
+                .len(),
+            2,
+            "the prior record is moved to the archive alongside, never overwritten"
+        );
     }
 
     #[test]
     fn sync_derives_the_index_from_features_alone_ignoring_any_inventory_dir() {
         let repo = TempDir::new().unwrap();
-        write_clean_feature(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay");
+        write_clean_feature(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+        );
         // A present, WELL-FORMED `inventory/` dir carrying real
         // `covered_by` data -- sync must never read this to populate
         // the index.
@@ -1697,22 +2276,44 @@ mod tests {
 
         let outcome = run_sync(repo.path(), None).unwrap();
         assert!(outcome.is_clean());
-        assert_eq!(outcome.total_written(), 1, "the inventory/ file must not itself produce a Scenario record");
+        assert_eq!(
+            outcome.total_written(),
+            1,
+            "the inventory/ file must not itself produce a Scenario record"
+        );
 
         let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         assert_eq!(result.records.len(), 1);
         let obj = result.records[0].0.as_object().unwrap();
-        assert!(!obj.contains_key("covered"), "the core index must never carry a covered field");
-        assert!(!obj.contains_key("surface_ref"), "the core index must never carry a surface_ref field");
+        assert!(
+            !obj.contains_key("covered"),
+            "the core index must never carry a covered field"
+        );
+        assert!(
+            !obj.contains_key("surface_ref"),
+            "the core index must never carry a surface_ref field"
+        );
     }
 
     #[test]
     fn two_roots_sharing_a_scenario_id_stay_distinct() {
         let repo = TempDir::new().unwrap();
-        write_clean_feature(&repo.path().join("apps/a/specs"), "world", "hotdeal", "01", "App A's hotdeal");
-        write_clean_feature(&repo.path().join("apps/b/specs"), "world", "hotdeal", "01", "App B's hotdeal");
+        write_clean_feature(
+            &repo.path().join("apps/a/specs"),
+            "world",
+            "hotdeal",
+            "01",
+            "App A's hotdeal",
+        );
+        write_clean_feature(
+            &repo.path().join("apps/b/specs"),
+            "world",
+            "hotdeal",
+            "01",
+            "App B's hotdeal",
+        );
         write(
             repo.path(),
             "canon.yaml",
@@ -1727,8 +2328,15 @@ mod tests {
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         assert_eq!(result.records.len(), 2);
-        let project_ids: std::collections::BTreeSet<String> = result.records.iter().map(|r| r.0["project_id"].as_str().unwrap().to_string()).collect();
-        assert_eq!(project_ids, std::collections::BTreeSet::from(["app-a".to_string(), "app-b".to_string()]));
+        let project_ids: std::collections::BTreeSet<String> = result
+            .records
+            .iter()
+            .map(|r| r.0["project_id"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            project_ids,
+            std::collections::BTreeSet::from(["app-a".to_string(), "app-b".to_string()])
+        );
     }
 
     #[test]
@@ -1736,14 +2344,35 @@ mod tests {
         let repo = TempDir::new().unwrap();
         // A configured (but unused, since --spec-root overrides it)
         // root that would fail validation if it were ever read.
-        write(&repo.path().join("configured"), "kind=feature/world/broken.feature", "Feature: broken\n\n  @world.broken.01\n  Scenario: no provenance\n    Given x\n");
-        write(repo.path(), "canon.yaml", "specs:\n  roots:\n    - id: configured\n      root: configured\n");
-        write_clean_feature(&repo.path().join("ad-hoc"), "world", "hotdeal", "01", "Opening the hotdeal overlay");
+        write(
+            &repo.path().join("configured"),
+            "kind=feature/world/broken.feature",
+            "Feature: broken\n\n  @world.broken.01\n  Scenario: no provenance\n    Given x\n",
+        );
+        write(
+            repo.path(),
+            "canon.yaml",
+            "specs:\n  roots:\n    - id: configured\n      root: configured\n",
+        );
+        write_clean_feature(
+            &repo.path().join("ad-hoc"),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+        );
 
         let outcome = run_sync(repo.path(), Some(Path::new("ad-hoc"))).unwrap();
-        assert!(outcome.is_clean(), "the configured (broken) root must never be read when --spec-root overrides it");
+        assert!(
+            outcome.is_clean(),
+            "the configured (broken) root must never be read when --spec-root overrides it"
+        );
         assert_eq!(outcome.roots.len(), 1);
-        assert_eq!(outcome.roots[0].id, ProjectId::parse("root").unwrap(), "the override uses the same stable literal default id");
+        assert_eq!(
+            outcome.roots[0].id,
+            ProjectId::parse("root").unwrap(),
+            "the override uses the same stable literal default id"
+        );
         assert_eq!(outcome.total_written(), 1);
     }
 
@@ -1760,29 +2389,59 @@ mod tests {
         write(&dup_root, "kind=feature/area=world/hotdeal.feature", &format!("Feature: world hotdeal\n{prov}\n\n  @world.hotdeal.01\n  Scenario: First\n{prov}\n    Given x\n"));
         write(&dup_root, "kind=feature/area=world/hotdeal-again.feature", &format!("Feature: world hotdeal again\n{prov}\n\n  @world.hotdeal.01\n  Scenario: Second\n{prov}\n    Given y\n"));
         // Root `app-ok`: a clean, distinct root that must still materialize.
-        write_clean_feature(&repo.path().join("apps/ok/specs"), "world", "coupon", "02", "Applying the coupon");
+        write_clean_feature(
+            &repo.path().join("apps/ok/specs"),
+            "world",
+            "coupon",
+            "02",
+            "Applying the coupon",
+        );
         write(repo.path(), "canon.yaml", "specs:\n  roots:\n    - id: app-dup\n      root: apps/dup/specs\n    - id: app-ok\n      root: apps/ok/specs\n");
 
         // run_sync does NOT short-circuit (returns Ok, not Err): the
         // duplicate is a per-root abort, never a whole-sync InventoryError.
         let outcome = run_sync(repo.path(), None).unwrap();
-        assert!(!outcome.is_clean(), "a duplicate-key root makes the whole outcome unclean (CLI exit 1)");
+        assert!(
+            !outcome.is_clean(),
+            "a duplicate-key root makes the whole outcome unclean (CLI exit 1)"
+        );
 
-        let dup = outcome.roots.iter().find(|r| r.id == ProjectId::parse("app-dup").unwrap()).unwrap();
+        let dup = outcome
+            .roots
+            .iter()
+            .find(|r| r.id == ProjectId::parse("app-dup").unwrap())
+            .unwrap();
         assert!(!dup.is_clean());
-        assert!(dup.violations.is_empty(), "a duplicate scenario_id is NOT a frozen FmtFailureClass violation");
-        assert!(!dup.sync_errors.is_empty(), "the duplicate is reported as a per-root sync-level error");
+        assert!(
+            dup.violations.is_empty(),
+            "a duplicate scenario_id is NOT a frozen FmtFailureClass violation"
+        );
+        assert!(
+            !dup.sync_errors.is_empty(),
+            "the duplicate is reported as a per-root sync-level error"
+        );
         assert_eq!(dup.written, 0, "the aborted root writes zero records");
 
-        let ok = outcome.roots.iter().find(|r| r.id == ProjectId::parse("app-ok").unwrap()).unwrap();
-        assert!(ok.is_clean(), "the sibling clean root still materializes despite the other root's abort");
+        let ok = outcome
+            .roots
+            .iter()
+            .find(|r| r.id == ProjectId::parse("app-ok").unwrap())
+            .unwrap();
+        assert!(
+            ok.is_clean(),
+            "the sibling clean root still materializes despite the other root's abort"
+        );
         assert_eq!(ok.written, 1);
 
         // Only the clean sibling's single record persists in the tier.
         let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
-        assert_eq!(result.records.len(), 1, "only the clean sibling root's record is written");
+        assert_eq!(
+            result.records.len(),
+            1,
+            "only the clean sibling root's record is written"
+        );
         let record: Scenario = serde_json::from_value(result.records[0].0.clone()).unwrap();
         assert_eq!(record.project_id, ProjectId::parse("app-ok").unwrap());
     }
@@ -1792,21 +2451,44 @@ mod tests {
     #[test]
     fn a_tagged_scenario_round_trips_the_subject_join() {
         let repo = TempDir::new().unwrap();
-        write_feature_with_tags(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay", "@subject:payments-core");
+        write_feature_with_tags(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+            "@subject:payments-core",
+        );
 
         let outcome = run_sync(repo.path(), None).unwrap();
-        assert!(outcome.is_clean(), "a well-formed subject tag is never a violation");
-        assert!(outcome.roots[0].tag_diagnostics.is_empty(), "a well-formed single tag emits no diagnostic");
+        assert!(
+            outcome.is_clean(),
+            "a well-formed subject tag is never a violation"
+        );
+        assert!(
+            outcome.roots[0].tag_diagnostics.is_empty(),
+            "a well-formed single tag emits no diagnostic"
+        );
         assert_eq!(outcome.total_written(), 1);
 
         let record = only_scenario(repo.path());
-        assert_eq!(record.subject_id, Some(SubjectId::parse("payments-core").unwrap()), "the @subject: tag populates the join on the materialized record");
+        assert_eq!(
+            record.subject_id,
+            Some(SubjectId::parse("payments-core").unwrap()),
+            "the @subject: tag populates the join on the materialized record"
+        );
     }
 
     #[test]
     fn an_untagged_scenario_leaves_the_subject_join_unset() {
         let repo = TempDir::new().unwrap();
-        write_clean_feature(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay");
+        write_clean_feature(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+        );
 
         let outcome = run_sync(repo.path(), None).unwrap();
         assert!(outcome.is_clean());
@@ -1814,9 +2496,18 @@ mod tests {
         assert_eq!(outcome.total_written(), 1);
 
         let record = only_scenario(repo.path());
-        assert_eq!(record.subject_id, None, "an untagged scenario carries no subject join");
+        assert_eq!(
+            record.subject_id, None,
+            "an untagged scenario carries no subject join"
+        );
         // Additive-field guarantee: no spurious key on the wire.
-        assert!(!record_json(repo.path()).as_object().unwrap().contains_key("subject_id"), "an unset subject_id never reserializes a spurious key");
+        assert!(
+            !record_json(repo.path())
+                .as_object()
+                .unwrap()
+                .contains_key("subject_id"),
+            "an unset subject_id never reserializes a spurious key"
+        );
     }
 
     #[test]
@@ -1824,37 +2515,82 @@ mod tests {
         let repo = TempDir::new().unwrap();
         // `Bad_Slug` is a single whitespace token (so the scan pairs it)
         // but not a kebab-case subject slug (underscore + uppercase).
-        write_feature_with_tags(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay", "@subject:Bad_Slug");
+        write_feature_with_tags(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+            "@subject:Bad_Slug",
+        );
 
         let outcome = run_sync(repo.path(), None).unwrap();
-        assert!(outcome.is_clean(), "a malformed tag is fail-soft, never a whole-root abort");
+        assert!(
+            outcome.is_clean(),
+            "a malformed tag is fail-soft, never a whole-root abort"
+        );
         assert_eq!(outcome.total_written(), 1, "the scenario is still indexed");
-        assert_eq!(outcome.roots[0].tag_diagnostics.len(), 1, "the malformed tag is counted as one named diagnostic");
+        assert_eq!(
+            outcome.roots[0].tag_diagnostics.len(),
+            1,
+            "the malformed tag is counted as one named diagnostic"
+        );
         assert!(outcome.roots[0].tag_diagnostics[0].contains("Bad_Slug"));
 
         let record = only_scenario(repo.path());
-        assert_eq!(record.subject_id, None, "a malformed tag drops the join but keeps the record");
+        assert_eq!(
+            record.subject_id, None,
+            "a malformed tag drops the join but keeps the record"
+        );
     }
 
     #[test]
     fn two_subject_tags_on_one_scenario_first_wins_with_a_counted_diagnostic() {
         let repo = TempDir::new().unwrap();
-        write_feature_with_tags(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay", "@subject:first-subject @subject:second-subject");
+        write_feature_with_tags(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+            "@subject:first-subject @subject:second-subject",
+        );
 
         let outcome = run_sync(repo.path(), None).unwrap();
-        assert!(outcome.is_clean(), "multiple tags are fail-soft, never a whole-root abort");
+        assert!(
+            outcome.is_clean(),
+            "multiple tags are fail-soft, never a whole-root abort"
+        );
         assert_eq!(outcome.total_written(), 1);
-        assert_eq!(outcome.roots[0].tag_diagnostics.len(), 1, "the duplicate is counted once");
-        assert!(outcome.roots[0].tag_diagnostics[0].contains("first-subject"), "the diagnostic names the winning tag");
+        assert_eq!(
+            outcome.roots[0].tag_diagnostics.len(),
+            1,
+            "the duplicate is counted once"
+        );
+        assert!(
+            outcome.roots[0].tag_diagnostics[0].contains("first-subject"),
+            "the diagnostic names the winning tag"
+        );
 
         let record = only_scenario(repo.path());
-        assert_eq!(record.subject_id, Some(SubjectId::parse("first-subject").unwrap()), "the first @subject: tag wins");
+        assert_eq!(
+            record.subject_id,
+            Some(SubjectId::parse("first-subject").unwrap()),
+            "the first @subject: tag wins"
+        );
     }
 
     #[test]
     fn a_lane_tag_round_trips_the_lane_join() {
         let repo = TempDir::new().unwrap();
-        write_feature_with_tags(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay", "@lane:process");
+        write_feature_with_tags(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+            "@lane:process",
+        );
 
         let outcome = run_sync(repo.path(), None).unwrap();
         assert!(outcome.is_clean());
@@ -1866,7 +2602,14 @@ mod tests {
     #[test]
     fn two_lane_tags_first_wins_with_a_counted_diagnostic() {
         let repo = TempDir::new().unwrap();
-        write_feature_with_tags(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay", "@lane:behavior @lane:design");
+        write_feature_with_tags(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+            "@lane:behavior @lane:design",
+        );
 
         let outcome = run_sync(repo.path(), None).unwrap();
         assert_eq!(outcome.roots[0].tag_diagnostics.len(), 1);
@@ -1877,7 +2620,14 @@ mod tests {
     #[test]
     fn malformed_lane_is_dropped_with_a_counted_diagnostic() {
         let repo = TempDir::new().unwrap();
-        write_feature_with_tags(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay", "@lane:Bad_Lane");
+        write_feature_with_tags(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+            "@lane:Bad_Lane",
+        );
 
         let outcome = run_sync(repo.path(), None).unwrap();
         assert_eq!(outcome.roots[0].tag_diagnostics.len(), 1);
@@ -1894,37 +2644,79 @@ mod tests {
             "id: canon.core\nversion: \"0.1.0\"\nkind: core\nexports:\n  enums: enums.yaml\n",
         )
         .unwrap();
-        std::fs::write(repo.path().join(".canon/vocab/canon.core/enums.yaml"), "enums:\n  case: [happy, failure, edge]\n").unwrap();
+        std::fs::write(
+            repo.path().join(".canon/vocab/canon.core/enums.yaml"),
+            "enums:\n  case: [happy, failure, edge]\n",
+        )
+        .unwrap();
 
-        write_feature_with_tags(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay", "@case:failure");
+        write_feature_with_tags(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+            "@case:failure",
+        );
         let outcome = run_sync(repo.path(), None).unwrap();
-        assert!(outcome.roots[0].tag_diagnostics.is_empty(), "{:?}", outcome.roots[0].tag_diagnostics);
+        assert!(
+            outcome.roots[0].tag_diagnostics.is_empty(),
+            "{:?}",
+            outcome.roots[0].tag_diagnostics
+        );
         assert_eq!(only_scenario(repo.path()).case.as_deref(), Some("failure"));
 
         // A case the repo never declared must not count toward
         // `require_cases`: dropped, with a named diagnostic, and the
         // re-synced record no longer carries the old case.
-        write_feature_with_tags(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay", "@case:sad");
+        write_feature_with_tags(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+            "@case:sad",
+        );
         let outcome = run_sync(repo.path(), None).unwrap();
         assert_eq!(outcome.roots[0].tag_diagnostics.len(), 1);
-        assert!(outcome.roots[0].tag_diagnostics[0].contains("@case:sad"), "{}", outcome.roots[0].tag_diagnostics[0]);
+        assert!(
+            outcome.roots[0].tag_diagnostics[0].contains("@case:sad"),
+            "{}",
+            outcome.roots[0].tag_diagnostics[0]
+        );
         let gate_ctx = GateCtx::from_repo(repo.path());
-        let result = GitTier::new(&gate_ctx.ledger_root).read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
+        let result = GitTier::new(&gate_ctx.ledger_root)
+            .read(&TierQuery::kind(RecordKind::Scenario))
+            .unwrap();
         let latest = fold_latest_by_key(
-            result.records.iter().filter_map(|r| serde_json::from_value::<Scenario>(r.0.clone()).ok()).collect::<Vec<_>>(),
+            result
+                .records
+                .iter()
+                .filter_map(|r| serde_json::from_value::<Scenario>(r.0.clone()).ok())
+                .collect::<Vec<_>>(),
             |s: &Scenario| (s.project_id.clone(), s.scenario_id.clone()),
             |s: &Scenario| s.envelope.at,
             |s: &Scenario| s.envelope.schema,
             |_: &Scenario| "",
         );
-        let key = (ProjectId::parse("root").unwrap(), ScenarioId::parse("world.hotdeal.01").unwrap());
+        let key = (
+            ProjectId::parse("root").unwrap(),
+            ScenarioId::parse("world.hotdeal.01").unwrap(),
+        );
         assert_eq!(latest.get(&key).unwrap().case, None);
     }
 
     #[test]
     fn unknown_namespace_is_counted_once_per_scenario_and_namespace() {
         let repo = TempDir::new().unwrap();
-        write_feature_with_tags(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay", "@foo:bar @foo:baz @p2");
+        write_feature_with_tags(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+            "@foo:bar @foo:baz @p2",
+        );
 
         let outcome = run_sync(repo.path(), None).unwrap();
         assert_eq!(outcome.roots[0].tag_diagnostics.len(), 1);
@@ -1934,24 +2726,51 @@ mod tests {
     #[test]
     fn a_resync_after_adding_a_subject_tag_rewrites_the_record_to_carry_the_join() {
         let repo = TempDir::new().unwrap();
-        write_clean_feature(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay");
+        write_clean_feature(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+        );
         run_sync(repo.path(), None).unwrap();
 
-        write_feature_with_tags(&repo.path().join(paths::SPECS_DIR), "world", "hotdeal", "01", "Opening the hotdeal overlay", "@subject:payments-core");
+        write_feature_with_tags(
+            &repo.path().join(paths::SPECS_DIR),
+            "world",
+            "hotdeal",
+            "01",
+            "Opening the hotdeal overlay",
+            "@subject:payments-core",
+        );
         let second = run_sync(repo.path(), None).unwrap();
-        assert_eq!(second.total_written(), 1, "adding a subject tag changes the file bytes, so a new record is appended");
+        assert_eq!(
+            second.total_written(),
+            1,
+            "adding a subject tag changes the file bytes, so a new record is appended"
+        );
 
         let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         let latest = fold_latest_by_key(
-            result.records.iter().filter_map(|r| serde_json::from_value::<Scenario>(r.0.clone()).ok()).collect::<Vec<_>>(),
+            result
+                .records
+                .iter()
+                .filter_map(|r| serde_json::from_value::<Scenario>(r.0.clone()).ok())
+                .collect::<Vec<_>>(),
             |s: &Scenario| (s.project_id.clone(), s.scenario_id.clone()),
             |s: &Scenario| s.envelope.at,
             |s: &Scenario| s.envelope.schema,
             |_: &Scenario| "",
         );
-        let key = (ProjectId::parse("root").unwrap(), ScenarioId::parse("world.hotdeal.01").unwrap());
-        assert_eq!(latest.get(&key).unwrap().subject_id, Some(SubjectId::parse("payments-core").unwrap()));
+        let key = (
+            ProjectId::parse("root").unwrap(),
+            ScenarioId::parse("world.hotdeal.01").unwrap(),
+        );
+        assert_eq!(
+            latest.get(&key).unwrap().subject_id,
+            Some(SubjectId::parse("payments-core").unwrap())
+        );
     }
 }

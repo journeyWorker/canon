@@ -29,8 +29,12 @@ fn wildcard(pattern: &[char], text: &[char]) -> bool {
     match pattern.split_first() {
         None => text.is_empty(),
         Some(('*', rest)) => (0..=text.len()).any(|skip| wildcard(rest, &text[skip..])),
-        Some(('?', rest)) => text.split_first().is_some_and(|(_, more)| wildcard(rest, more)),
-        Some((literal, rest)) => text.split_first().is_some_and(|(first, more)| first == literal && wildcard(rest, more)),
+        Some(('?', rest)) => text
+            .split_first()
+            .is_some_and(|(_, more)| wildcard(rest, more)),
+        Some((literal, rest)) => text
+            .split_first()
+            .is_some_and(|(first, more)| first == literal && wildcard(rest, more)),
     }
 }
 
@@ -38,11 +42,19 @@ fn wildcard(pattern: &[char], text: &[char]) -> bool {
 pub fn check(path: &Path) -> io::Result<()> {
     #[cfg(debug_assertions)]
     {
-        if let Some(glob) = std::env::var("CANON_TEST_EIO").ok().filter(|glob| !glob.is_empty()) {
+        if let Some(glob) = std::env::var("CANON_TEST_EIO")
+            .ok()
+            .filter(|glob| !glob.is_empty())
+        {
             let pattern: Vec<char> = glob.chars().collect();
             let given = path.to_string_lossy();
-            let absolute = std::path::absolute(path).ok().map(|absolute| absolute.to_string_lossy().into_owned());
-            if std::iter::once(given.into_owned()).chain(absolute).any(|text| wildcard(&pattern, &text.chars().collect::<Vec<_>>())) {
+            let absolute = std::path::absolute(path)
+                .ok()
+                .map(|absolute| absolute.to_string_lossy().into_owned());
+            if std::iter::once(given.into_owned())
+                .chain(absolute)
+                .any(|text| wildcard(&pattern, &text.chars().collect::<Vec<_>>()))
+            {
                 return Err(injected_error());
             }
         }
@@ -67,14 +79,20 @@ pub mod tap {
 
     /// Starts recording, forgetting what an earlier tap held.
     pub fn start() {
-        SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+        SEEN.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
         ON.store(true, Ordering::SeqCst);
     }
 
     /// Stops recording and returns what was read: absolute path -> lowercase hex sha256 of the bytes read last.
     pub fn finish() -> BTreeMap<PathBuf, String> {
         ON.store(false, Ordering::SeqCst);
-        std::mem::take(&mut *SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+        std::mem::take(
+            &mut *SEEN
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 
     /// Records what a read returned while a tap is on; the readers in this module call it.
@@ -82,7 +100,9 @@ pub mod tap {
         if ON.load(Ordering::Relaxed) {
             let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
             let digest = format!("{:x}", Sha256::digest(bytes));
-            SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(absolute, digest);
+            SEEN.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(absolute, digest);
         }
     }
 }
@@ -120,14 +140,20 @@ mod tests {
     use super::wildcard;
 
     fn matches(pattern: &str, text: &str) -> bool {
-        wildcard(&pattern.chars().collect::<Vec<_>>(), &text.chars().collect::<Vec<_>>())
+        wildcard(
+            &pattern.chars().collect::<Vec<_>>(),
+            &text.chars().collect::<Vec<_>>(),
+        )
     }
 
     #[test]
     fn a_glob_matches_the_whole_path_with_star_and_question_mark() {
         assert!(matches("*/canon.yaml", "/tmp/repo/canon.yaml"));
         assert!(!matches("*/canon.yaml", "/tmp/repo/canon.yaml.bak"));
-        assert!(matches("*/.canon/ledger/*", "/tmp/r/.canon/ledger/kind=finding/a.json"));
+        assert!(matches(
+            "*/.canon/ledger/*",
+            "/tmp/r/.canon/ledger/kind=finding/a.json"
+        ));
         assert!(matches("/t?/x", "/tm/x"));
         assert!(!matches("/t?/x", "/t/x"));
         assert!(!matches("", "x") && matches("", ""));

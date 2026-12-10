@@ -339,13 +339,19 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use canon_ingest::artifact_adapter::{ArtifactEvent, ArtifactJoinKey, ArtifactSourceConfig, ArtifactSourceHandle};
+use canon_ingest::artifact_adapter::{
+    ArtifactEvent, ArtifactJoinKey, ArtifactSourceConfig, ArtifactSourceHandle,
+};
 use canon_ingest::artifact_registry::{ArtifactDispatchOutcome, ArtifactSourceKind};
 use canon_ingest::digest::content_digest;
-use canon_ingest::verdict::{VerdictRow, attach_regime_key, derive_native_divergence_verdict, derive_native_review_verdict, derive_verdict};
+use canon_ingest::verdict::{
+    attach_regime_key, derive_native_divergence_verdict, derive_native_review_verdict,
+    derive_verdict, VerdictRow,
+};
 use canon_learn::{
-    LearnConfig, LearnError, ParquetStrategyStore, ParquetTrajectoryStore, RewardRegistry, RoleRegistry, StrategyItem, StrategyStore, Trajectory,
-    TrajectoryId, TrajectoryStore, TrajectoryVerdict, VerdictOutcome, distill_namespace, mark_trajectory_verdict, store_trajectory,
+    distill_namespace, mark_trajectory_verdict, store_trajectory, LearnConfig, LearnError,
+    ParquetStrategyStore, ParquetTrajectoryStore, RewardRegistry, RoleRegistry, StrategyItem,
+    StrategyStore, Trajectory, TrajectoryId, TrajectoryStore, TrajectoryVerdict, VerdictOutcome,
 };
 use canon_model::envelope::RecordKind;
 use canon_model::evidence::RawRecord;
@@ -358,9 +364,9 @@ use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::json_out::Report;
 use crate::context::resolve_repo_root;
 use crate::dispatch::DispatchError;
+use crate::json_out::Report;
 use crate::stores::StoreCliError;
 
 #[derive(Debug, thiserror::Error)]
@@ -419,7 +425,11 @@ pub enum ArtifactIngestError {
     #[error(
         "--run `{run_id}`'s dispatch manifest at {path} is not a readable Run record ({detail}) — attribution is only ever taken from the manifest `canon runs create` wrote; repair or remove it, or omit --run to ingest without attribution"
     )]
-    UnreadableRunManifest { run_id: String, path: String, detail: String },
+    UnreadableRunManifest {
+        run_id: String,
+        path: String,
+        detail: String,
+    },
     /// `--run <RunId>` names a manifest whose OWN `run_id` is a
     /// different run — `crate::dispatch::read_dispatched_manifest`'s
     /// third rung, the same `DispatchError::RunIdMismatch` `canon
@@ -433,7 +443,11 @@ pub enum ArtifactIngestError {
     #[error(
         "--run `{run_id}`'s dispatch manifest at {path} records run_id `{found}` — the filename is that side-channel's only index, so admitting it would attribute every trajectory of this pass to a run you did not name"
     )]
-    MisfiledRunManifest { run_id: String, path: String, found: String },
+    MisfiledRunManifest {
+        run_id: String,
+        path: String,
+        found: String,
+    },
     /// `--run <RunId>` names a readable, correctly-filed manifest whose
     /// run was never DISPATCHED: `canon_model::records::RunStatus::
     /// Pending`, the one state that means no execution ever started.
@@ -638,7 +652,8 @@ struct ArtifactsSectionManifest {
 /// default posture for this same file. Every configured path is
 /// resolved relative to `repo` (never the process CWD).
 fn load_artifact_source_config(repo: &Path, canon_yaml_text: &str) -> ArtifactSourceConfig {
-    let parsed = serde_yaml::from_str::<ArtifactsSectionManifest>(canon_yaml_text).map_or_default(|m| m.artifacts);
+    let parsed = serde_yaml::from_str::<ArtifactsSectionManifest>(canon_yaml_text)
+        .map_or_default(|m| m.artifacts);
     ArtifactSourceConfig {
         ledger_root: parsed.ledger_root.map(|p| repo.join(p)),
         divergences_root: parsed.divergences_root.map(|p| repo.join(p)),
@@ -655,8 +670,14 @@ fn load_artifact_source_config(repo: &Path, canon_yaml_text: &str) -> ArtifactSo
 /// double-counting the same underlying evidence). [`run`] calls this
 /// immediately after [`load_artifact_source_config`], before touching
 /// any adapter.
-fn validate_artifact_source_config(config: &ArtifactSourceConfig) -> Result<(), ArtifactIngestError> {
-    if config.native_records && (config.ledger_root.is_some() || config.divergences_root.is_some() || config.openspec_root.is_some()) {
+fn validate_artifact_source_config(
+    config: &ArtifactSourceConfig,
+) -> Result<(), ArtifactIngestError> {
+    if config.native_records
+        && (config.ledger_root.is_some()
+            || config.divergences_root.is_some()
+            || config.openspec_root.is_some())
+    {
         return Err(ArtifactIngestError::ConfigXor(
             "artifacts.native_records: true is XOR-exclusive with ledger_root/divergences_root/openspec_root — set at most one of them".to_string(),
         ));
@@ -701,10 +722,18 @@ fn record_kind_for_records_adapter(adapter_id: &str) -> Result<RecordKind, Strin
 /// current ones. `review`/`divergence-native` are intentionally NOT
 /// folded — both are ledger kinds, multi-row-per-key BY DESIGN (S15 P4's
 /// native-verdict contract), the opposite of `handoff`'s contract.
-fn read_records_for(adapter_id: &str, store: Option<&Store>, missing_config_reason: Option<&str>) -> Result<Vec<RawRecord>, String> {
+fn read_records_for(
+    adapter_id: &str,
+    store: Option<&Store>,
+    missing_config_reason: Option<&str>,
+) -> Result<Vec<RawRecord>, String> {
     let kind = record_kind_for_records_adapter(adapter_id)?;
     let records = read_kind_records(kind, store, missing_config_reason)?;
-    Ok(if adapter_id == "handoff" { fold_handoff_records(kind, records) } else { records })
+    Ok(if adapter_id == "handoff" {
+        fold_handoff_records(kind, records)
+    } else {
+        records
+    })
 }
 
 /// The kind-level read core [`read_records_for`] is a thin,
@@ -716,11 +745,21 @@ fn read_records_for(adapter_id: &str, store: Option<&Store>, missing_config_reas
 /// every failure mode is documented on [`read_records_for`] above; the
 /// only thing that moved down here is the part that never depended on
 /// an `adapter_id` at all.
-fn read_kind_records(kind: RecordKind, store: Option<&Store>, missing_config_reason: Option<&str>) -> Result<Vec<RawRecord>, String> {
+fn read_kind_records(
+    kind: RecordKind,
+    store: Option<&Store>,
+    missing_config_reason: Option<&str>,
+) -> Result<Vec<RawRecord>, String> {
     let Some(store) = store else {
-        return Err(missing_config_reason.map_or_else(|| "canon.yaml is missing or unreadable".to_string(), str::to_string));
+        return Err(missing_config_reason.map_or_else(
+            || "canon.yaml is missing or unreadable".to_string(),
+            str::to_string,
+        ));
     };
-    store.query(&TierQuery::kind(kind)).map(|result| result.records).map_err(|e| e.to_string())
+    store
+        .query(&TierQuery::kind(kind))
+        .map(|result| result.records)
+        .map_err(|e| e.to_string())
 }
 
 /// The `handoff`-only fold [`read_records_for`] applies — see its own
@@ -745,13 +784,29 @@ fn fold_handoff_records(kind: RecordKind, records: Vec<RawRecord>) -> Vec<RawRec
         record: RawRecord,
     }
     let candidates = records.into_iter().map(|record| {
-        let key = canon_store::partition::resolve_partition(kind, &record.0).map_or_default(|p| p.natural_key);
+        let key = canon_store::partition::resolve_partition(kind, &record.0)
+            .map_or_default(|p| p.natural_key);
         let at = canon_store::tier::raw_record_at(&record);
         let schema = canon_store::tier::raw_record_schema(&record);
         let digest = canon_store::partition::content_digest(&record.0);
-        Candidate { key, at, schema, digest, record }
+        Candidate {
+            key,
+            at,
+            schema,
+            digest,
+            record,
+        }
     });
-    fold_latest_by_key(candidates, |c| c.key.clone(), |c| c.at, |c| c.schema, |c| c.digest.as_str()).into_values().map(|c| c.record).collect()
+    fold_latest_by_key(
+        candidates,
+        |c| c.key.clone(),
+        |c| c.at,
+        |c| c.schema,
+        |c| c.digest.as_str(),
+    )
+    .into_values()
+    .map(|c| c.record)
+    .collect()
 }
 
 /// The char cap [`ScenarioTitleIndex`] applies to an indexed scenario
@@ -896,7 +951,11 @@ impl ScenarioTitleIndex {
         let mut index = Self::default();
         for ((scenario_id, project_id), generation) in latest {
             if let Some(title) = generation.title {
-                index.titles.entry(scenario_id.to_string()).or_default().insert(project_id.to_string(), title);
+                index
+                    .titles
+                    .entry(scenario_id.to_string())
+                    .or_default()
+                    .insert(project_id.to_string(), title);
             }
         }
         index
@@ -911,7 +970,9 @@ impl ScenarioTitleIndex {
     /// [`RegimeEvidence::trajectory_text`] then emits its pre-s39 `task`
     /// byte for byte, so this whole join is purely additive.
     fn title_for(&self, join_key: &ArtifactJoinKey, project_id: Option<&str>) -> Option<&str> {
-        let ArtifactJoinKey::Scenario(scenario_id) = join_key else { return None };
+        let ArtifactJoinKey::Scenario(scenario_id) = join_key else {
+            return None;
+        };
         let by_project = self.titles.get(scenario_id.as_str())?;
         let title = match project_id {
             Some(project) => by_project.get(project)?,
@@ -932,7 +993,12 @@ impl ScenarioTitleIndex {
 /// fields, where a present-but-blank value must read exactly like an
 /// absent one.
 fn raw_field<'a>(record: &'a RawRecord, field: &str) -> Option<&'a str> {
-    record.0.get(field)?.as_str().map(str::trim).filter(|value| !value.is_empty())
+    record
+        .0
+        .get(field)?
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
 }
 
 /// A bare `RawRecord`'s `at`, or `DateTime::<Utc>::MIN_UTC` when it is
@@ -1024,7 +1090,12 @@ fn compact_scenario_title(raw: &str) -> String {
 /// `derive_verdict_for_event`'s `adapter_id` dispatch, nothing routes on
 /// it, and no verdict, reward, or trajectory identity depends on it.
 fn event_project_id(event: &ArtifactEvent) -> Option<&str> {
-    event.detail.get("project_id")?.as_str().map(str::trim).filter(|value| !value.is_empty())
+    event
+        .detail
+        .get("project_id")?
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
 }
 
 /// The resolved repo's `regime_key` `<repo>` segment — its directory
@@ -1032,7 +1103,10 @@ fn event_project_id(event: &ArtifactEvent) -> Option<&str> {
 /// itself (lowercased, whitespace/`/` collapsed to `-`), so this needs
 /// no normalization of its own.
 fn repo_label(repo: &Path) -> String {
-    repo.file_name().and_then(|s| s.to_str()).unwrap_or("repo").to_string()
+    repo.file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("repo")
+        .to_string()
 }
 
 /// The token an event identity uses in place of a scenario's
@@ -1144,7 +1218,9 @@ fn verdict_rows_json(verdicts: &[VerdictRow]) -> Vec<serde_json::Value> {
 /// recognize a row written by an older canon. Changing this shape would
 /// orphan every trajectory an upgrading user already holds.
 fn trajectory_derivation_key(regime_key: &RegimeKey, verdicts: &[VerdictRow]) -> String {
-    content_digest(&serde_json::json!({"regime_key": regime_key.as_str(), "verdicts": verdict_rows_json(verdicts)}))
+    content_digest(
+        &serde_json::json!({"regime_key": regime_key.as_str(), "verdicts": verdict_rows_json(verdicts)}),
+    )
 }
 
 /// The FULL identity of one regime showed trajectory — the identity
@@ -1165,7 +1241,12 @@ fn trajectory_derivation_key(regime_key: &RegimeKey, verdicts: &[VerdictRow]) ->
 /// `regime_key`: an unchanged corpus re-derives the identical identity
 /// (write-time idempotence), a changed corpus — or a changed RENDERER —
 /// a different one.
-fn trajectory_content_digest(regime_key: &RegimeKey, verdicts: &[VerdictRow], task: &str, context: &str) -> String {
+fn trajectory_content_digest(
+    regime_key: &RegimeKey,
+    verdicts: &[VerdictRow],
+    task: &str,
+    context: &str,
+) -> String {
     content_digest(&serde_json::json!({
         "identity_version": TRAJECTORY_IDENTITY_VERSION,
         "regime_key": regime_key.as_str(),
@@ -1324,7 +1405,16 @@ impl RegimeEvidence {
     /// Folds one [`DerivedVerdict`] in, keeping the running max
     /// timestamp and both first-seen-ordered dedup lists.
     fn absorb(&mut self, derived: DerivedVerdict) {
-        let DerivedVerdict { row, at, join_key, scenario_title, kind_label, evidence_line, antecedents, .. } = derived;
+        let DerivedVerdict {
+            row,
+            at,
+            join_key,
+            scenario_title,
+            kind_label,
+            evidence_line,
+            antecedents,
+            ..
+        } = derived;
         if self.rows.is_empty() {
             self.join_key = Some(join_key);
         } else {
@@ -1383,15 +1473,24 @@ impl RegimeEvidence {
             // already kept as an antecedent, or already rejected once is
             // the same sentence in every case, and the marker counts
             // DISTINCT omissions.
-            if self.evidence_lines.contains(&line) || self.antecedent_lines.contains(&line) || self.antecedents_omitted.contains(&line) {
+            if self.evidence_lines.contains(&line)
+                || self.antecedent_lines.contains(&line)
+                || self.antecedents_omitted.contains(&line)
+            {
                 continue;
             }
             // Recomputed rather than carried as a running field: at
             // `MAX_ANTECEDENT_LINES` entries this sums at most four
             // short strings, and a cached counter is one more piece of
             // state that can desync from the vector it describes.
-            let budget: usize = self.antecedent_lines.iter().map(|kept| kept.chars().count()).sum::<usize>() + line.chars().count();
-            if self.antecedent_lines.len() >= MAX_ANTECEDENT_LINES || budget > MAX_ANTECEDENT_CHARS {
+            let budget: usize = self
+                .antecedent_lines
+                .iter()
+                .map(|kept| kept.chars().count())
+                .sum::<usize>()
+                + line.chars().count();
+            if self.antecedent_lines.len() >= MAX_ANTECEDENT_LINES || budget > MAX_ANTECEDENT_CHARS
+            {
                 self.antecedents_omitted.push(line);
                 continue;
             }
@@ -1430,8 +1529,15 @@ impl RegimeEvidence {
     /// unchanged corpus produce byte-identical strings and
     /// [`trajectory_content_digest`]'s duplicate skip still fires.
     fn trajectory_text(&self, regime_key: &RegimeKey) -> (String, String) {
-        let subject = self.join_key.as_deref().unwrap_or_else(|| regime_key.as_str());
-        let labelled = if self.kind_labels.is_empty() { subject.to_string() } else { format!("{subject}: {}", self.kind_labels.join(", ")) };
+        let subject = self
+            .join_key
+            .as_deref()
+            .unwrap_or_else(|| regime_key.as_str());
+        let labelled = if self.kind_labels.is_empty() {
+            subject.to_string()
+        } else {
+            format!("{subject}: {}", self.kind_labels.join(", "))
+        };
         // One line, plain text: this lands in a distilled strategy's
         // title, which `canon retrieve` injects into a dispatched
         // agent's context — no markup to render, nothing to parse.
@@ -1450,7 +1556,10 @@ impl RegimeEvidence {
                 context.push_str(line);
             }
             if !self.antecedents_omitted.is_empty() {
-                context.push_str(&format!("\n  (+{} more omitted at the antecedent cap)", self.antecedents_omitted.len()));
+                context.push_str(&format!(
+                    "\n  (+{} more omitted at the antecedent cap)",
+                    self.antecedents_omitted.len()
+                ));
             }
         }
         (task, context)
@@ -1554,7 +1663,13 @@ fn index_antecedents(events: &[ArtifactEvent]) -> AntecedentIndex {
         if derive_verdict_for_event(event).is_some() || !event.has_salient_prose() {
             continue;
         }
-        index.entry(event_identity(event)).or_default().push(AntecedentEvent { at: event.at, line: event.evidence_line() });
+        index
+            .entry(event_identity(event))
+            .or_default()
+            .push(AntecedentEvent {
+                at: event.at,
+                line: event.evidence_line(),
+            });
     }
     for bucket in index.values_mut() {
         bucket.sort_by(|a, b| (a.at, &a.line).cmp(&(b.at, &b.line)));
@@ -1585,8 +1700,14 @@ fn index_antecedents(events: &[ArtifactEvent]) -> AntecedentIndex {
 /// set is a prefix and a `take_while` suffices — no re-sort, and no
 /// allocation at all for a key that has no antecedents.
 fn antecedents_before(index: &AntecedentIndex, identity: &str, at: DateTime<Utc>) -> Vec<String> {
-    let Some(bucket) = index.get(identity) else { return Vec::new() };
-    bucket.iter().take_while(|antecedent| antecedent.at <= at).map(|antecedent| antecedent.line.clone()).collect()
+    let Some(bucket) = index.get(identity) else {
+        return Vec::new();
+    };
+    bucket
+        .iter()
+        .take_while(|antecedent| antecedent.at <= at)
+        .map(|antecedent| antecedent.line.clone())
+        .collect()
 }
 
 /// Groups every derived verdict onto its `regime_key`
@@ -1612,7 +1733,10 @@ fn group_by_regime(mut derived: Vec<DerivedVerdict>) -> BTreeMap<RegimeKey, Regi
         // short `String`, and the alternative is a five-positional-
         // argument `absorb` whose call site invites exactly the
         // parameter mix-up `DerivedVerdict` exists to remove.
-        by_regime.entry(verdict.regime_key.clone()).or_default().absorb(verdict);
+        by_regime
+            .entry(verdict.regime_key.clone())
+            .or_default()
+            .absorb(verdict);
     }
     by_regime
 }
@@ -1649,10 +1773,16 @@ fn group_by_regime(mut derived: Vec<DerivedVerdict>) -> BTreeMap<RegimeKey, Regi
 /// skipped, never a fabricated role or status.
 fn derive_verdict_for_event(event: &ArtifactEvent) -> Option<VerdictRow> {
     match event.adapter_id {
-        "review" => event.authoring_role.as_ref().map(derive_native_review_verdict),
+        "review" => event
+            .authoring_role
+            .as_ref()
+            .map(derive_native_review_verdict),
         "divergence-native" => {
             let role = event.authoring_role.as_ref()?;
-            let status = event.detail.get("status").and_then(|v| serde_json::from_value::<DivergenceStatus>(v.clone()).ok())?;
+            let status = event
+                .detail
+                .get("status")
+                .and_then(|v| serde_json::from_value::<DivergenceStatus>(v.clone()).ok())?;
             derive_native_divergence_verdict(&status, role)
         }
         _ => derive_verdict(event.kind, event.authoring_role.as_ref()),
@@ -1739,7 +1869,9 @@ fn canonical_driver_row(existing: &[Trajectory], derivation: &str) -> Option<Tra
     existing
         .iter()
         .filter(|stored| stored.tags.iter().any(|tag| tag == ARTIFACT_INGEST_TAG))
-        .filter(|stored| trajectory_derivation_key(&stored.regime_key, &stored.verdicts) == derivation)
+        .filter(|stored| {
+            trajectory_derivation_key(&stored.regime_key, &stored.verdicts) == derivation
+        })
         .map(|stored| stored.id)
         .min()
 }
@@ -1778,7 +1910,12 @@ fn superseded_driver_ids(existing: &[Trajectory]) -> Vec<TrajectoryId> {
     existing
         .iter()
         .filter(|stored| stored.tags.iter().any(|tag| tag == ARTIFACT_INGEST_TAG))
-        .filter(|stored| canonical_driver_row(existing, &trajectory_derivation_key(&stored.regime_key, &stored.verdicts)) != Some(stored.id))
+        .filter(|stored| {
+            canonical_driver_row(
+                existing,
+                &trajectory_derivation_key(&stored.regime_key, &stored.verdicts),
+            ) != Some(stored.id)
+        })
         .map(|stored| stored.id)
         .collect()
 }
@@ -1814,8 +1951,15 @@ impl RowProvenance {
     fn of(row: &Trajectory) -> Self {
         // Exhaustive on purpose (see this type's doc) — never a
         // two-field pick that a new `Trajectory` field slips past.
-        let Trajectory { verdict_record, run_id, .. } = row;
-        Self { verdict_record: *verdict_record, run_id: *run_id }
+        let Trajectory {
+            verdict_record,
+            run_id,
+            ..
+        } = row;
+        Self {
+            verdict_record: *verdict_record,
+            run_id: *run_id,
+        }
     }
 
     /// Every claim `self` makes that `canonical` does not also make —
@@ -1845,7 +1989,9 @@ impl RowProvenance {
     /// source's, never a map's iteration.
     fn claims_beyond(&self, canonical: &Self) -> Vec<String> {
         let mut claims = Vec::new();
-        if self.verdict_record != TrajectoryVerdict::pending() && self.verdict_record != canonical.verdict_record {
+        if self.verdict_record != TrajectoryVerdict::pending()
+            && self.verdict_record != canonical.verdict_record
+        {
             claims.push(format!(
                 "verdict_record `{}` at reward {:.3}, where the canonical row records `{}` at reward {:.3}",
                 self.verdict_record.outcome, self.verdict_record.reward, canonical.verdict_record.outcome, canonical.verdict_record.reward
@@ -1853,9 +1999,13 @@ impl RowProvenance {
         }
         match (self.run_id, canonical.run_id) {
             (Some(mine), Some(theirs)) if mine != theirs => {
-                claims.push(format!("run_id `{mine}`, where the canonical row records `{theirs}`"));
+                claims.push(format!(
+                    "run_id `{mine}`, where the canonical row records `{theirs}`"
+                ));
             }
-            (Some(mine), None) => claims.push(format!("run_id `{mine}`, where the canonical row records no run")),
+            (Some(mine), None) => claims.push(format!(
+                "run_id `{mine}`, where the canonical row records no run"
+            )),
             // Agreeing ids, or no attribution of my own to lose.
             (Some(_), Some(_)) | (None, _) => {}
         }
@@ -1905,7 +2055,10 @@ impl RowProvenance {
 /// filesystem's: unsorted, the reported conflict lines would differ
 /// between two passes over identical bytes, and a partially-failed delete
 /// would leave a different survivor set each attempt.
-fn plan_raw_convergence(trajectory_store: &dyn TrajectoryStore, regime_key: &RegimeKey) -> Result<RawConvergence, LearnError> {
+fn plan_raw_convergence(
+    trajectory_store: &dyn TrajectoryStore,
+    regime_key: &RegimeKey,
+) -> Result<RawConvergence, LearnError> {
     let mut rows = trajectory_store.query_by_regime_key(regime_key)?;
     let superseded = superseded_driver_ids(&rows);
     let mut deletable = Vec::new();
@@ -1919,7 +2072,9 @@ fn plan_raw_convergence(trajectory_store: &dyn TrajectoryStore, regime_key: &Reg
         // because `rows` is store-supplied data, and the safe reading of
         // "I cannot find this row's canonical partner" is to leave the row
         // alone — it stays withheld from the distiller either way.
-        let Some(canonical) = canonical_driver_row(&rows, &derivation).and_then(|id| rows.iter().find(|row| row.id == id)) else {
+        let Some(canonical) = canonical_driver_row(&rows, &derivation)
+            .and_then(|id| rows.iter().find(|row| row.id == id))
+        else {
             continue;
         };
         let claims = RowProvenance::of(losing).claims_beyond(&RowProvenance::of(canonical));
@@ -1937,7 +2092,11 @@ fn plan_raw_convergence(trajectory_store: &dyn TrajectoryStore, regime_key: &Reg
     deletable.sort_unstable();
     conflicts.sort_by(|left, right| left.retained_id.cmp(&right.retained_id));
     rows.retain(|row| !superseded.contains(&row.id));
-    Ok(RawConvergence { retained: rows, deletable, conflicts })
+    Ok(RawConvergence {
+        retained: rows,
+        deletable,
+        conflicts,
+    })
 }
 
 /// What [`plan_raw_convergence`] decided, as a named triple rather than a
@@ -2054,7 +2213,11 @@ fn rebuild_namespace_converged(
     for id in &raw.deletable {
         trajectory_store.delete_by_id(regime_key, id)?;
     }
-    Ok(NamespaceConvergence { items, rows_deleted: raw.deletable.len(), conflicts: raw.conflicts })
+    Ok(NamespaceConvergence {
+        items,
+        rows_deleted: raw.deletable.len(),
+        conflicts: raw.conflicts,
+    })
 }
 
 /// Renders one regime group's text and decides how it lands in the
@@ -2137,13 +2300,21 @@ fn plan_trajectory(
 ) -> Result<PersistPlan, LearnError> {
     let (task, context) = evidence.trajectory_text(regime_key);
     let identity = trajectory_content_digest(regime_key, &evidence.rows, &task, &context);
-    let carries_identity =
-        |stored: &Trajectory| trajectory_content_digest(&stored.regime_key, &stored.verdicts, &stored.task, &stored.context) == identity;
+    let carries_identity = |stored: &Trajectory| {
+        trajectory_content_digest(
+            &stored.regime_key,
+            &stored.verdicts,
+            &stored.task,
+            &stored.context,
+        ) == identity
+    };
 
     let derivation = trajectory_derivation_key(regime_key, &evidence.rows);
     let canonical = canonical_driver_row(existing, &derivation);
     let already_persisted = match canonical {
-        Some(id) => existing.iter().any(|stored| stored.id == id && carries_identity(stored)),
+        Some(id) => existing
+            .iter()
+            .any(|stored| stored.id == id && carries_identity(stored)),
         None => existing.iter().any(carries_identity),
     };
     if already_persisted {
@@ -2161,7 +2332,11 @@ fn plan_trajectory(
         // whichever of a regime's groups notices the duplicates converges
         // all of them, and a group whose own set is clean pays one
         // `is_empty` check.
-        return Ok(if superseded_driver_ids(existing).is_empty() { PersistPlan::SkipDuplicate } else { PersistPlan::ConvergeDistilled });
+        return Ok(if superseded_driver_ids(existing).is_empty() {
+            PersistPlan::SkipDuplicate
+        } else {
+            PersistPlan::ConvergeDistilled
+        });
     }
 
     let trajectory = Trajectory::new(
@@ -2174,7 +2349,11 @@ fn plan_trajectory(
         vec![ARTIFACT_INGEST_TAG.to_string()],
     )?
     .with_run_id(run_id.copied());
-    Ok(if canonical.is_some() { PersistPlan::Supersede(trajectory) } else { PersistPlan::Fresh(trajectory) })
+    Ok(if canonical.is_some() {
+        PersistPlan::Supersede(trajectory)
+    } else {
+        PersistPlan::Fresh(trajectory)
+    })
 }
 
 /// Admits `--run <RunId>` (s42 (`close-the-open-loops`) task 3.2) by
@@ -2225,15 +2404,37 @@ fn plan_trajectory(
 /// degraded.
 fn resolve_dispatched_run(repo: &Path, run_id: Option<&RunId>) -> Result<(), ArtifactIngestError> {
     let Some(run_id) = run_id else { return Ok(()) };
-    let manifest_path = repo.join(crate::dispatch::DISPATCH_DIR).join(format!("{run_id}.json"));
+    let manifest_path = repo
+        .join(crate::dispatch::DISPATCH_DIR)
+        .join(format!("{run_id}.json"));
     let run = match crate::dispatch::read_dispatched_manifest(&manifest_path, *run_id) {
         Ok(run) => run,
-        Err(DispatchError::NoSuchRun { run_id: named, path }) => return Err(ArtifactIngestError::UnknownRun { run_id: named, path }),
-        Err(DispatchError::RunIdMismatch { path, expected, found }) => {
-            return Err(ArtifactIngestError::MisfiledRunManifest { run_id: expected, path, found });
+        Err(DispatchError::NoSuchRun {
+            run_id: named,
+            path,
+        }) => {
+            return Err(ArtifactIngestError::UnknownRun {
+                run_id: named,
+                path,
+            })
+        }
+        Err(DispatchError::RunIdMismatch {
+            path,
+            expected,
+            found,
+        }) => {
+            return Err(ArtifactIngestError::MisfiledRunManifest {
+                run_id: expected,
+                path,
+                found,
+            });
         }
         Err(DispatchError::Unreadable { path, detail }) => {
-            return Err(ArtifactIngestError::UnreadableRunManifest { run_id: run_id.to_string(), path, detail });
+            return Err(ArtifactIngestError::UnreadableRunManifest {
+                run_id: run_id.to_string(),
+                path,
+                detail,
+            });
         }
         // `Denied` and `ManifestUnavailable` — a permission failure, an error a
         // repeat can pass — plus, exhaustively, any variant
@@ -2249,7 +2450,10 @@ fn resolve_dispatched_run(repo: &Path, run_id: Option<&RunId>) -> Result<(), Art
         }
     };
     if run.status == RunStatus::Pending {
-        return Err(ArtifactIngestError::RunNeverDispatched { run_id: run_id.to_string(), path: manifest_path.display().to_string() });
+        return Err(ArtifactIngestError::RunNeverDispatched {
+            run_id: run_id.to_string(),
+            path: manifest_path.display().to_string(),
+        });
     }
     Ok(())
 }
@@ -2270,7 +2474,11 @@ fn resolve_dispatched_run(repo: &Path, run_id: Option<&RunId>) -> Result<(), Art
 /// joins to nothing — or, worse, one that joins to the wrong run.
 /// [`plan_trajectory`] states where the value lands and why it is outside
 /// both write-identity digests.
-fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<ArtifactIngestOutcome, ArtifactIngestError> {
+fn run_pass(
+    repo: &Path,
+    run_id: Option<&RunId>,
+    dry_run: bool,
+) -> Result<ArtifactIngestOutcome, ArtifactIngestError> {
     let repo = resolve_repo_root(repo);
     let canon_yaml_path = repo.join("canon.yaml");
     let canon_yaml_text = std::fs::read_to_string(&canon_yaml_path).unwrap_or_default();
@@ -2298,11 +2506,14 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
     // missing/unreadable degrades every `Records`-source adapter to
     // "unavailable" (the pre-existing "documented seam" posture). A
     // store opens on first use, so only the kinds a pass reads open one.
-    let (store, missing_config_reason): (Option<Store>, Option<String>) = match crate::stores::open_store_for_read(&canon_yaml_path) {
-        Ok(store) => (Some(store), None),
-        Err(StoreCliError::ReadCanonYaml { path, source }) => (None, Some(format!("reading `{path}`: {source}"))),
-        Err(other) => return Err(other.into()),
-    };
+    let (store, missing_config_reason): (Option<Store>, Option<String>) =
+        match crate::stores::open_store_for_read(&canon_yaml_path) {
+            Ok(store) => (Some(store), None),
+            Err(StoreCliError::ReadCanonYaml { path, source }) => {
+                (None, Some(format!("reading `{path}`: {source}")))
+            }
+            Err(other) => return Err(other.into()),
+        };
 
     // s39: ONE read of the `Scenario` ledger index for the whole pass —
     // never one per event — through the exact read path every
@@ -2320,43 +2531,49 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
     // would misreport a read no registry entry owns. A genuinely
     // MALFORMED `canon.yaml` still fails the whole command loud, above,
     // before this line is ever reached.
-    let scenario_titles = read_kind_records(RecordKind::Scenario, store.as_ref(), missing_config_reason.as_deref())
-        .map_or_default(|records| ScenarioTitleIndex::from_records(&records));
+    let scenario_titles = read_kind_records(
+        RecordKind::Scenario,
+        store.as_ref(),
+        missing_config_reason.as_deref(),
+    )
+    .map_or_default(|records| ScenarioTitleIndex::from_records(&records));
 
     let mut adapters = Vec::new();
     let mut all_events: Vec<ArtifactEvent> = Vec::new();
 
     for entry in canon_ingest::artifact_registry::registry() {
         match entry.source_kind {
-            ArtifactSourceKind::Path => match canon_ingest::artifact_registry::resolve_and_parse(entry, &artifact_config) {
-                ArtifactDispatchOutcome::Parsed(parsed) => {
-                    adapters.push(ArtifactAdapterSummary {
-                        adapter_id: entry.adapter_id(),
-                        source_kind: "path",
-                        status: "read",
-                        events_parsed: parsed.events.len(),
-                        malformed: parsed.skipped,
-                        unavailable_reason: None,
-                    });
-                    all_events.extend(parsed.events);
+            ArtifactSourceKind::Path => {
+                match canon_ingest::artifact_registry::resolve_and_parse(entry, &artifact_config) {
+                    ArtifactDispatchOutcome::Parsed(parsed) => {
+                        adapters.push(ArtifactAdapterSummary {
+                            adapter_id: entry.adapter_id(),
+                            source_kind: "path",
+                            status: "read",
+                            events_parsed: parsed.events.len(),
+                            malformed: parsed.skipped,
+                            unavailable_reason: None,
+                        });
+                        all_events.extend(parsed.events);
+                    }
+                    // Never reachable for a `Path`-kind entry today
+                    // (`resolve_and_parse` only returns this for
+                    // `Records`-kind entries) — handled anyway so a future
+                    // registry change can never silently regress into the
+                    // exact zero-events collapse this type exists to
+                    // prevent.
+                    ArtifactDispatchOutcome::UnsupportedSource { adapter_id, reason } => {
+                        adapters.push(ArtifactAdapterSummary {
+                            adapter_id,
+                            source_kind: "path",
+                            status: "unavailable",
+                            events_parsed: 0,
+                            malformed: 0,
+                            unavailable_reason: Some(reason.to_string()),
+                        });
+                    }
                 }
-                // Never reachable for a `Path`-kind entry today
-                // (`resolve_and_parse` only returns this for
-                // `Records`-kind entries) — handled anyway so a future
-                // registry change can never silently regress into the
-                // exact zero-events collapse this type exists to
-                // prevent.
-                ArtifactDispatchOutcome::UnsupportedSource { adapter_id, reason } => {
-                    adapters.push(ArtifactAdapterSummary {
-                        adapter_id,
-                        source_kind: "path",
-                        status: "unavailable",
-                        events_parsed: 0,
-                        malformed: 0,
-                        unavailable_reason: Some(reason.to_string()),
-                    });
-                }
-            },
+            }
             ArtifactSourceKind::Records => {
                 if entry.native_verdict && !artifact_config.native_records {
                     // A native-verdict adapter (`review`/`divergence-native`,
@@ -2373,7 +2590,11 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
                     });
                     continue;
                 }
-                match read_records_for(entry.adapter_id(), store.as_ref(), missing_config_reason.as_deref()) {
+                match read_records_for(
+                    entry.adapter_id(),
+                    store.as_ref(),
+                    missing_config_reason.as_deref(),
+                ) {
                     Ok(raws) => {
                         let parsed = entry.adapter.parse(&ArtifactSourceHandle::Records(raws));
                         adapters.push(ArtifactAdapterSummary {
@@ -2409,11 +2630,20 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
     let antecedent_index = index_antecedents(&all_events);
     let mut derived: Vec<DerivedVerdict> = Vec::new();
     for event in &all_events {
-        let Some(row) = derive_verdict_for_event(event) else { continue };
+        let Some(row) = derive_verdict_for_event(event) else {
+            continue;
+        };
         let area = event.area.clone().unwrap_or_else(|| "unscoped".to_string());
         let identity = event_identity(event);
         let hash = regime_hash(&identity);
-        let verdict = attach_regime_key(row, event.join_key.clone(), &label, &area, &hash, event.trust_level.clone())?;
+        let verdict = attach_regime_key(
+            row,
+            event.join_key.clone(),
+            &label,
+            &area,
+            &hash,
+            event.trust_level.clone(),
+        )?;
         derived.push(DerivedVerdict {
             regime_key: verdict.regime_key,
             row: verdict.row,
@@ -2421,7 +2651,9 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
             join_key: event.join_key.as_str().to_string(),
             // s39: resolved HERE, the one place holding both the
             // once-read index and the event's own `detail` `project_id`.
-            scenario_title: scenario_titles.title_for(&event.join_key, event_project_id(event)).map(str::to_string),
+            scenario_title: scenario_titles
+                .title_for(&event.join_key, event_project_id(event))
+                .map(str::to_string),
             kind_label: event.display_label(),
             evidence_line: event.evidence_line(),
             antecedents: antecedents_before(&antecedent_index, &identity, event.at),
@@ -2459,8 +2691,13 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
         let plan = plan_trajectory(&existing, &regime_key, &evidence, run_id)?;
         // The trajectory and strategy stores are local files: refused before the first write, nothing changed.
         if !dry_run && !matches!(plan, PersistPlan::SkipDuplicate) {
-            for target in [learn_root.join("trajectories"), learn_root.join("strategies")] {
-                crate::write_mode::check_writable(&target).map_err(|cause| ArtifactIngestError::Unavailable(crate::write_mode::unwritable(&target, &cause)))?;
+            for target in [
+                learn_root.join("trajectories"),
+                learn_root.join("strategies"),
+            ] {
+                crate::write_mode::check_writable(&target).map_err(|cause| {
+                    ArtifactIngestError::Unavailable(crate::write_mode::unwritable(&target, &cause))
+                })?;
             }
         }
         let (trajectory, superseded) = match plan {
@@ -2498,7 +2735,8 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
                 // on a registry the rows predate would strand exactly the
                 // upgraded namespaces this path exists for.
                 trajectories_skipped_duplicate += 1;
-                let converged = rebuild_namespace_converged(&trajectory_store, &strategy_store, &regime_key)?;
+                let converged =
+                    rebuild_namespace_converged(&trajectory_store, &strategy_store, &regime_key)?;
                 trajectories_converged_deleted += converged.rows_deleted;
                 convergence_conflicts.extend(converged.conflicts);
                 strategy_items_rebuilt += converged.items.len();
@@ -2508,10 +2746,20 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
             PersistPlan::Supersede(trajectory) => (trajectory, true),
         };
 
-        let stored = if dry_run { trajectory.role().and_then(|role| role_registry.validate(&role)) } else { store_trajectory(&role_registry, &trajectory_store, &trajectory) };
+        let stored = if dry_run {
+            trajectory
+                .role()
+                .and_then(|role| role_registry.validate(&role))
+        } else {
+            store_trajectory(&role_registry, &trajectory_store, &trajectory)
+        };
         match stored {
             Ok(()) => {
-                trajectories_persisted.push(PersistedTrajectory { regime_key: regime_key.as_str().to_string(), verdict_count, superseded });
+                trajectories_persisted.push(PersistedTrajectory {
+                    regime_key: regime_key.as_str().to_string(),
+                    verdict_count,
+                    superseded,
+                });
                 // Resolve the covering verdict+reward from the SAME
                 // `VerdictRow`(s) this trajectory was just built from,
                 // then write it back — closing S7 design D2's two-phase
@@ -2539,14 +2787,20 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
                         // rebuild must leave those bytes untouched
                         // (asserted by `parquet_trajectory`'s own
                         // round-trip test).
-                        mark_trajectory_verdict(&trajectory_store, &trajectory.id, outcome, reward)?;
+                        mark_trajectory_verdict(
+                            &trajectory_store,
+                            &trajectory.id,
+                            outcome,
+                            reward,
+                        )?;
                         trajectories_marked += 1;
                     }
                 }
                 if dry_run {
                     continue;
                 }
-                let converged = rebuild_namespace_converged(&trajectory_store, &strategy_store, &regime_key)?;
+                let converged =
+                    rebuild_namespace_converged(&trajectory_store, &strategy_store, &regime_key)?;
                 trajectories_converged_deleted += converged.rows_deleted;
                 convergence_conflicts.extend(converged.conflicts);
                 strategy_items_rebuilt += converged.items.len();
@@ -2577,9 +2831,16 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
 /// One `canon ingest-records` pass ([`run_pass`]); a pass that persisted,
 /// converged and marked nothing found the records already ingested and is
 /// marked unchanged ([`crate::json_out::mark_unchanged`]).
-pub fn run(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<ArtifactIngestOutcome, ArtifactIngestError> {
+pub fn run(
+    repo: &Path,
+    run_id: Option<&RunId>,
+    dry_run: bool,
+) -> Result<ArtifactIngestOutcome, ArtifactIngestError> {
     let outcome = run_pass(repo, run_id, dry_run)?;
-    if outcome.trajectories_persisted.is_empty() && outcome.trajectories_converged_deleted == 0 && outcome.trajectories_marked == 0 {
+    if outcome.trajectories_persisted.is_empty()
+        && outcome.trajectories_converged_deleted == 0
+        && outcome.trajectories_marked == 0
+    {
         crate::json_out::mark_unchanged();
     }
     Ok(outcome)
@@ -2604,24 +2865,56 @@ pub fn format_human(outcome: &ArtifactIngestOutcome) -> String {
                 "{} ({}): records source unavailable — {}\n",
                 adapter.adapter_id,
                 adapter.source_kind,
-                adapter.unavailable_reason.as_deref().unwrap_or("unknown reason")
+                adapter
+                    .unavailable_reason
+                    .as_deref()
+                    .unwrap_or("unknown reason")
             )),
         }
     }
     out.push_str(&format!("verdicts derived: {}\n", outcome.verdicts_derived));
-    let verb = if outcome.dry_run { "would be persisted" } else { "persisted" };
-    out.push_str(&format!("trajectories {verb}: {}\n", outcome.trajectories_persisted.len()));
+    let verb = if outcome.dry_run {
+        "would be persisted"
+    } else {
+        "persisted"
+    };
+    out.push_str(&format!(
+        "trajectories {verb}: {}\n",
+        outcome.trajectories_persisted.len()
+    ));
     for trajectory in &outcome.trajectories_persisted {
-        let how = if trajectory.superseded { ", superseded in place" } else { "" };
-        out.push_str(&format!("  - {} ({} verdict(s){how})\n", trajectory.regime_key, trajectory.verdict_count));
+        let how = if trajectory.superseded {
+            ", superseded in place"
+        } else {
+            ""
+        };
+        out.push_str(&format!(
+            "  - {} ({} verdict(s){how})\n",
+            trajectory.regime_key, trajectory.verdict_count
+        ));
     }
     // Derived from the rows above rather than carried as its own
     // counter, so the tally and the list it summarizes cannot disagree.
-    let superseded = outcome.trajectories_persisted.iter().filter(|t| t.superseded).count();
-    out.push_str(&format!("trajectories superseded (re-derived onto the existing row): {superseded}\n"));
-    out.push_str(&format!("trajectories skipped (unregistered role): {}\n", outcome.trajectories_skipped_unregistered_role));
-    out.push_str(&format!("trajectories skipped (duplicate, already persisted): {}\n", outcome.trajectories_skipped_duplicate));
-    out.push_str(&format!("trajectories deleted (superseded copies converged): {}\n", outcome.trajectories_converged_deleted));
+    let superseded = outcome
+        .trajectories_persisted
+        .iter()
+        .filter(|t| t.superseded)
+        .count();
+    out.push_str(&format!(
+        "trajectories superseded (re-derived onto the existing row): {superseded}\n"
+    ));
+    out.push_str(&format!(
+        "trajectories skipped (unregistered role): {}\n",
+        outcome.trajectories_skipped_unregistered_role
+    ));
+    out.push_str(&format!(
+        "trajectories skipped (duplicate, already persisted): {}\n",
+        outcome.trajectories_skipped_duplicate
+    ));
+    out.push_str(&format!(
+        "trajectories deleted (superseded copies converged): {}\n",
+        outcome.trajectories_converged_deleted
+    ));
     out.push_str(&format!(
         "trajectories retained (superseded copy carrying provenance the canonical row does not): {}\n",
         outcome.convergence_conflicts.len()
@@ -2633,16 +2926,28 @@ pub fn format_human(outcome: &ArtifactIngestOutcome) -> String {
     // field, so a row conflicting on both prints both.
     for conflict in &outcome.convergence_conflicts {
         for claim in &conflict.claims {
-            out.push_str(&format!("  - {} row {} records {}\n", conflict.regime_key, conflict.retained_id, claim));
+            out.push_str(&format!(
+                "  - {} row {} records {}\n",
+                conflict.regime_key, conflict.retained_id, claim
+            ));
         }
         out.push_str(&format!(
             "    kept beside canonical row {} and withheld from the distiller; remove the row you judge wrong to converge it\n",
             conflict.canonical_id
         ));
     }
-    out.push_str(&format!("strategy items rebuilt (distilled): {}\n", outcome.strategy_items_rebuilt));
-    out.push_str(&format!("trajectories marked (covering verdict resolved): {}\n", outcome.trajectories_marked));
-    out.push_str(&format!("trajectories left pending (awaiting a covering signal): {}\n", outcome.trajectories_left_pending));
+    out.push_str(&format!(
+        "strategy items rebuilt (distilled): {}\n",
+        outcome.strategy_items_rebuilt
+    ));
+    out.push_str(&format!(
+        "trajectories marked (covering verdict resolved): {}\n",
+        outcome.trajectories_marked
+    ));
+    out.push_str(&format!(
+        "trajectories left pending (awaiting a covering signal): {}\n",
+        outcome.trajectories_left_pending
+    ));
     out
 }
 
@@ -2669,9 +2974,15 @@ pub fn selftest() -> Result<usize, Vec<String>> {
     let mut passed = 0;
     let mut failures = Vec::new();
 
-    let scen_a = ArtifactJoinKey::Scenario(ScenarioId::parse("world.firstbuy-hotdeal.26").expect("valid scenario id"));
-    let scen_b = ArtifactJoinKey::Scenario(ScenarioId::parse("world.firstbuy-hotdeal.27").expect("valid scenario id"));
-    let ident = |key: &ArtifactJoinKey, project: Option<&str>| regime_hash(&join_key_identity(key, project));
+    let scen_a = ArtifactJoinKey::Scenario(
+        ScenarioId::parse("world.firstbuy-hotdeal.26").expect("valid scenario id"),
+    );
+    let scen_b = ArtifactJoinKey::Scenario(
+        ScenarioId::parse("world.firstbuy-hotdeal.27").expect("valid scenario id"),
+    );
+    let ident = |key: &ArtifactJoinKey, project: Option<&str>| {
+        regime_hash(&join_key_identity(key, project))
+    };
     let h = ident(&scen_a, Some("world"));
     if h.len() == 12
         && h == ident(&scen_a, Some("world"))
@@ -2683,12 +2994,31 @@ pub fn selftest() -> Result<usize, Vec<String>> {
     {
         passed += 1;
     } else {
-        failures.push("regime-hash: not a deterministic 12-hex digest sensitive to the full event identity".to_string());
+        failures.push(
+            "regime-hash: not a deterministic 12-hex digest sensitive to the full event identity"
+                .to_string(),
+        );
     }
 
-    let key = RegimeKey::parse(canon_model::ids::regime_key("dev", "acme-repo", "world", "abc123")).expect("valid regime key");
-    let key2 = RegimeKey::parse(canon_model::ids::regime_key("dev", "acme-repo", "world", "def456")).expect("valid regime key");
-    let vr = |role: &str, p: Polarity, b: Becomes| VerdictRow { role: RoleId::parse(role).expect("valid role"), polarity: p, becomes: b };
+    let key = RegimeKey::parse(canon_model::ids::regime_key(
+        "dev",
+        "acme-repo",
+        "world",
+        "abc123",
+    ))
+    .expect("valid regime key");
+    let key2 = RegimeKey::parse(canon_model::ids::regime_key(
+        "dev",
+        "acme-repo",
+        "world",
+        "def456",
+    ))
+    .expect("valid regime key");
+    let vr = |role: &str, p: Polarity, b: Becomes| VerdictRow {
+        role: RoleId::parse(role).expect("valid role"),
+        polarity: p,
+        becomes: b,
+    };
     let guardrail = || vec![vr("dev", Polarity::Failure, Becomes::GuardrailCandidate)];
     let strategy = || vec![vr("dev", Polarity::Success, Becomes::StrategyCandidate)];
 
@@ -2699,32 +3029,46 @@ pub fn selftest() -> Result<usize, Vec<String>> {
     let mut reversed = strategy();
     reversed.extend(guardrail());
 
-    if trajectory_content_digest(&key, &guard, "t", "c") == trajectory_content_digest(&key, &guard, "t", "c")
-        && trajectory_content_digest(&key, &guard, "t", "c") != trajectory_content_digest(&key2, &guard, "t", "c")
+    if trajectory_content_digest(&key, &guard, "t", "c")
+        == trajectory_content_digest(&key, &guard, "t", "c")
+        && trajectory_content_digest(&key, &guard, "t", "c")
+            != trajectory_content_digest(&key2, &guard, "t", "c")
     {
         passed += 1;
     } else {
-        failures.push("trajectory-digest-determinism: not deterministic or not regime show-sensitive".to_string());
+        failures.push(
+            "trajectory-digest-determinism: not deterministic or not regime show-sensitive"
+                .to_string(),
+        );
     }
 
-    let content_differs = trajectory_content_digest(&key, &guard, "t", "c") != trajectory_content_digest(&key, &strat, "t", "c");
-    let order_differs = trajectory_content_digest(&key, &both, "t", "c") != trajectory_content_digest(&key, &reversed, "t", "c");
+    let content_differs = trajectory_content_digest(&key, &guard, "t", "c")
+        != trajectory_content_digest(&key, &strat, "t", "c");
+    let order_differs = trajectory_content_digest(&key, &both, "t", "c")
+        != trajectory_content_digest(&key, &reversed, "t", "c");
     // The upgrade half (ReviewCore): a rebuild that changes ONLY the
     // rendered text must mint a different identity, or the stale row is
     // skipped as a duplicate and re-distilled forever.
-    let text_differs = trajectory_content_digest(&key, &guard, "t", "c") != trajectory_content_digest(&key, &guard, "t", "c2")
-        && trajectory_content_digest(&key, &guard, "t", "c") != trajectory_content_digest(&key, &guard, "t2", "c");
+    let text_differs = trajectory_content_digest(&key, &guard, "t", "c")
+        != trajectory_content_digest(&key, &guard, "t", "c2")
+        && trajectory_content_digest(&key, &guard, "t", "c")
+            != trajectory_content_digest(&key, &guard, "t2", "c");
     // …while the derivation key stays blind to it, which is what lets
     // the rebuild find the row it replaces.
-    let derivation_stable =
-        trajectory_derivation_key(&key, &guard) == trajectory_derivation_key(&key, &guard) && trajectory_derivation_key(&key, &guard) != trajectory_derivation_key(&key, &strat);
+    let derivation_stable = trajectory_derivation_key(&key, &guard)
+        == trajectory_derivation_key(&key, &guard)
+        && trajectory_derivation_key(&key, &guard) != trajectory_derivation_key(&key, &strat);
     if content_differs && order_differs && text_differs && derivation_stable {
         passed += 1;
     } else {
         failures.push("trajectory-digest-sensitivity: not sensitive to verdict content, order, or rendered text".to_string());
     }
 
-    if failures.is_empty() { Ok(passed) } else { Err(failures) }
+    if failures.is_empty() {
+        Ok(passed)
+    } else {
+        Err(failures)
+    }
 }
 
 #[cfg(test)]
@@ -2753,13 +3097,22 @@ mod tests {
     fn regime_hash_is_a_twelve_char_lowercase_hex_digest_and_is_deterministic() {
         let hash = identity_hash("world.firstbuy-hotdeal.26", Some("world"));
         assert_eq!(hash.len(), 12);
-        assert!(hash.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
-        assert_eq!(hash, identity_hash("world.firstbuy-hotdeal.26", Some("world")), "the same event identity must always hash to the same regime_key hash component");
+        assert!(hash
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+        assert_eq!(
+            hash,
+            identity_hash("world.firstbuy-hotdeal.26", Some("world")),
+            "the same event identity must always hash to the same regime_key hash component"
+        );
     }
 
     #[test]
     fn regime_hash_differs_across_distinct_join_keys() {
-        assert_ne!(identity_hash("world.firstbuy-hotdeal.26", Some("world")), identity_hash("world.firstbuy-hotdeal.27", Some("world")));
+        assert_ne!(
+            identity_hash("world.firstbuy-hotdeal.26", Some("world")),
+            identity_hash("world.firstbuy-hotdeal.27", Some("world"))
+        );
     }
 
     #[test]
@@ -2769,20 +3122,44 @@ mod tests {
         // id being defined by several projects. Keyed on the bare id,
         // project A's finding attached to project B's verdict.
         let key = scenario_key("platformer.moving.01");
-        assert_eq!(join_key_identity(&key, Some("platformer")), "scenario:platformer.moving.01@platformer");
-        assert_eq!(join_key_identity(&key, Some("world")), "scenario:platformer.moving.01@world");
-        assert_eq!(join_key_identity(&key, None), "scenario:platformer.moving.01@-");
+        assert_eq!(
+            join_key_identity(&key, Some("platformer")),
+            "scenario:platformer.moving.01@platformer"
+        );
+        assert_eq!(
+            join_key_identity(&key, Some("world")),
+            "scenario:platformer.moving.01@world"
+        );
+        assert_eq!(
+            join_key_identity(&key, None),
+            "scenario:platformer.moving.01@-"
+        );
         // `-` cannot begin a `ProjectId`, so the unknown form is
         // unreachable from any real project — and a project string that
         // is not a well-formed `ProjectId` reads as unknown rather than
         // being pasted in verbatim, which is what keeps the `@` split
         // total.
-        assert_eq!(join_key_identity(&key, Some("-")), join_key_identity(&key, None));
-        assert_eq!(join_key_identity(&key, Some("Not A Project")), join_key_identity(&key, None));
-        assert_eq!(join_key_identity(&key, Some("a@b")), join_key_identity(&key, None));
+        assert_eq!(
+            join_key_identity(&key, Some("-")),
+            join_key_identity(&key, None)
+        );
+        assert_eq!(
+            join_key_identity(&key, Some("Not A Project")),
+            join_key_identity(&key, None)
+        );
+        assert_eq!(
+            join_key_identity(&key, Some("a@b")),
+            join_key_identity(&key, None)
+        );
 
-        assert_ne!(identity_hash("platformer.moving.01", Some("platformer")), identity_hash("platformer.moving.01", Some("world")));
-        assert_ne!(identity_hash("platformer.moving.01", Some("platformer")), identity_hash("platformer.moving.01", None));
+        assert_ne!(
+            identity_hash("platformer.moving.01", Some("platformer")),
+            identity_hash("platformer.moving.01", Some("world"))
+        );
+        assert_ne!(
+            identity_hash("platformer.moving.01", Some("platformer")),
+            identity_hash("platformer.moving.01", None)
+        );
     }
 
     #[test]
@@ -2790,16 +3167,33 @@ mod tests {
         // A handoff- or task-keyed event names no project, so its
         // identity must be byte-identical whatever `detail` happens to
         // carry — otherwise s37/s40 handoff regimes would re-key.
-        let handoff = ArtifactJoinKey::Handoff(canon_model::ids::HandoffId::parse("20260710-1432-fix-a1b2").unwrap());
-        let task = ArtifactJoinKey::Task(canon_model::ids::TaskId::parse("frozen-fixture-change#1.4").unwrap());
-        assert_eq!(join_key_identity(&handoff, None), "handoff:20260710-1432-fix-a1b2");
-        assert_eq!(join_key_identity(&handoff, Some("platformer")), "handoff:20260710-1432-fix-a1b2");
-        assert_eq!(join_key_identity(&task, None), "task:frozen-fixture-change#1.4");
-        assert_eq!(join_key_identity(&task, Some("platformer")), "task:frozen-fixture-change#1.4");
+        let handoff = ArtifactJoinKey::Handoff(
+            canon_model::ids::HandoffId::parse("20260710-1432-fix-a1b2").unwrap(),
+        );
+        let task = ArtifactJoinKey::Task(
+            canon_model::ids::TaskId::parse("frozen-fixture-change#1.4").unwrap(),
+        );
+        assert_eq!(
+            join_key_identity(&handoff, None),
+            "handoff:20260710-1432-fix-a1b2"
+        );
+        assert_eq!(
+            join_key_identity(&handoff, Some("platformer")),
+            "handoff:20260710-1432-fix-a1b2"
+        );
+        assert_eq!(
+            join_key_identity(&task, None),
+            "task:frozen-fixture-change#1.4"
+        );
+        assert_eq!(
+            join_key_identity(&task, Some("platformer")),
+            "task:frozen-fixture-change#1.4"
+        );
     }
 
     #[test]
-    fn load_artifact_source_config_resolves_configured_paths_against_repo_and_leaves_others_unconfigured() {
+    fn load_artifact_source_config_resolves_configured_paths_against_repo_and_leaves_others_unconfigured(
+    ) {
         let repo = Path::new("/tmp/some-repo");
         let yaml = "artifacts:\n  ledger_root: fixtures/ledger\n";
         let config = load_artifact_source_config(repo, yaml);
@@ -2815,8 +3209,16 @@ mod tests {
         assert_eq!(config, ArtifactSourceConfig::default());
     }
 
-    fn verdict_row(role: &str, polarity: canon_ingest::verdict::Polarity, becomes: canon_ingest::verdict::Becomes) -> VerdictRow {
-        VerdictRow { role: canon_model::ids::RoleId::parse(role).unwrap(), polarity, becomes }
+    fn verdict_row(
+        role: &str,
+        polarity: canon_ingest::verdict::Polarity,
+        becomes: canon_ingest::verdict::Becomes,
+    ) -> VerdictRow {
+        VerdictRow {
+            role: canon_model::ids::RoleId::parse(role).unwrap(),
+            polarity,
+            becomes,
+        }
     }
 
     fn regime(area: &str, hash: &str) -> RegimeKey {
@@ -2825,36 +3227,72 @@ mod tests {
 
     /// The rendered `(task, context)` pair the digest tests hold
     /// constant while varying the verdict half.
-    const TEXT: (&str, &str) = ("platformer.moving.01: review attestation", "review attestation: 9c93d024b");
+    const TEXT: (&str, &str) = (
+        "platformer.moving.01: review attestation",
+        "review attestation: 9c93d024b",
+    );
 
     #[test]
     fn trajectory_content_digest_is_deterministic_for_identical_input() {
         let key = regime("world", "abc123");
-        let rows = vec![verdict_row("dev", canon_ingest::verdict::Polarity::Failure, canon_ingest::verdict::Becomes::GuardrailCandidate)];
-        assert_eq!(trajectory_content_digest(&key, &rows, TEXT.0, TEXT.1), trajectory_content_digest(&key, &rows, TEXT.0, TEXT.1));
+        let rows = vec![verdict_row(
+            "dev",
+            canon_ingest::verdict::Polarity::Failure,
+            canon_ingest::verdict::Becomes::GuardrailCandidate,
+        )];
+        assert_eq!(
+            trajectory_content_digest(&key, &rows, TEXT.0, TEXT.1),
+            trajectory_content_digest(&key, &rows, TEXT.0, TEXT.1)
+        );
     }
 
     #[test]
     fn trajectory_content_digest_differs_across_distinct_regime_keys() {
-        let rows = vec![verdict_row("dev", canon_ingest::verdict::Polarity::Failure, canon_ingest::verdict::Becomes::GuardrailCandidate)];
+        let rows = vec![verdict_row(
+            "dev",
+            canon_ingest::verdict::Polarity::Failure,
+            canon_ingest::verdict::Becomes::GuardrailCandidate,
+        )];
         let a = regime("world", "abc123");
         let b = regime("world", "def456");
-        assert_ne!(trajectory_content_digest(&a, &rows, TEXT.0, TEXT.1), trajectory_content_digest(&b, &rows, TEXT.0, TEXT.1));
+        assert_ne!(
+            trajectory_content_digest(&a, &rows, TEXT.0, TEXT.1),
+            trajectory_content_digest(&b, &rows, TEXT.0, TEXT.1)
+        );
     }
 
     #[test]
     fn trajectory_content_digest_differs_when_verdict_contents_differ() {
         let key = regime("world", "abc123");
-        let a = vec![verdict_row("dev", canon_ingest::verdict::Polarity::Failure, canon_ingest::verdict::Becomes::GuardrailCandidate)];
-        let b = vec![verdict_row("dev", canon_ingest::verdict::Polarity::Success, canon_ingest::verdict::Becomes::StrategyCandidate)];
-        assert_ne!(trajectory_content_digest(&key, &a, TEXT.0, TEXT.1), trajectory_content_digest(&key, &b, TEXT.0, TEXT.1));
+        let a = vec![verdict_row(
+            "dev",
+            canon_ingest::verdict::Polarity::Failure,
+            canon_ingest::verdict::Becomes::GuardrailCandidate,
+        )];
+        let b = vec![verdict_row(
+            "dev",
+            canon_ingest::verdict::Polarity::Success,
+            canon_ingest::verdict::Becomes::StrategyCandidate,
+        )];
+        assert_ne!(
+            trajectory_content_digest(&key, &a, TEXT.0, TEXT.1),
+            trajectory_content_digest(&key, &b, TEXT.0, TEXT.1)
+        );
     }
 
     #[test]
     fn trajectory_content_digest_is_sensitive_to_verdict_order() {
         let key = regime("world", "abc123");
-        let first = verdict_row("dev", canon_ingest::verdict::Polarity::Failure, canon_ingest::verdict::Becomes::GuardrailCandidate);
-        let second = verdict_row("dev", canon_ingest::verdict::Polarity::Success, canon_ingest::verdict::Becomes::StrategyCandidate);
+        let first = verdict_row(
+            "dev",
+            canon_ingest::verdict::Polarity::Failure,
+            canon_ingest::verdict::Becomes::GuardrailCandidate,
+        );
+        let second = verdict_row(
+            "dev",
+            canon_ingest::verdict::Polarity::Success,
+            canon_ingest::verdict::Becomes::StrategyCandidate,
+        );
         let forward = vec![first.clone(), second.clone()];
         let reversed = vec![second, first];
         assert_ne!(
@@ -2874,7 +3312,11 @@ mod tests {
         // as a duplicate, and re-distilled pre-s38 ingest-driver prose
         // forever.
         let key = regime("world", "abc123");
-        let rows = vec![verdict_row("dev", canon_ingest::verdict::Polarity::Failure, canon_ingest::verdict::Becomes::GuardrailCandidate)];
+        let rows = vec![verdict_row(
+            "dev",
+            canon_ingest::verdict::Polarity::Failure,
+            canon_ingest::verdict::Becomes::GuardrailCandidate,
+        )];
         let base = trajectory_content_digest(&key, &rows, TEXT.0, TEXT.1);
         assert_ne!(base, trajectory_content_digest(&key, &rows, TEXT.0, "review attestation: 9c93d024b\npreceded on this artifact by:\n  - open divergence: SHIP-BLOCKER"));
         assert_ne!(base, trajectory_content_digest(&key, &rows, "platformer.moving.01: review attestation — A moving platform carries the standing player", TEXT.1));
@@ -2886,11 +3328,28 @@ mod tests {
         // rebuild replaces must be blind to exactly the thing that
         // changed, or supersession could never match anything.
         let key = regime("world", "abc123");
-        let rows = vec![verdict_row("dev", canon_ingest::verdict::Polarity::Failure, canon_ingest::verdict::Becomes::GuardrailCandidate)];
-        let other = vec![verdict_row("dev", canon_ingest::verdict::Polarity::Success, canon_ingest::verdict::Becomes::StrategyCandidate)];
-        assert_eq!(trajectory_derivation_key(&key, &rows), trajectory_derivation_key(&key, &rows));
-        assert_ne!(trajectory_derivation_key(&key, &rows), trajectory_derivation_key(&key, &other));
-        assert_ne!(trajectory_derivation_key(&key, &rows), trajectory_derivation_key(&regime("world", "def456"), &rows));
+        let rows = vec![verdict_row(
+            "dev",
+            canon_ingest::verdict::Polarity::Failure,
+            canon_ingest::verdict::Becomes::GuardrailCandidate,
+        )];
+        let other = vec![verdict_row(
+            "dev",
+            canon_ingest::verdict::Polarity::Success,
+            canon_ingest::verdict::Becomes::StrategyCandidate,
+        )];
+        assert_eq!(
+            trajectory_derivation_key(&key, &rows),
+            trajectory_derivation_key(&key, &rows)
+        );
+        assert_ne!(
+            trajectory_derivation_key(&key, &rows),
+            trajectory_derivation_key(&key, &other)
+        );
+        assert_ne!(
+            trajectory_derivation_key(&key, &rows),
+            trajectory_derivation_key(&regime("world", "def456"), &rows)
+        );
     }
 
     #[test]
@@ -2903,7 +3362,9 @@ mod tests {
         // never silently dropped into the native (`None`-role) branch.
         let event = ArtifactEvent {
             adapter_id: "ledger",
-            join_key: ArtifactJoinKey::Scenario(canon_model::ids::ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap()),
+            join_key: ArtifactJoinKey::Scenario(
+                canon_model::ids::ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap(),
+            ),
             kind: canon_ingest::artifact_adapter::ArtifactEventKind::CodeReviewFinding,
             authoring_role: None,
             area: Some("world".to_string()),
@@ -2917,7 +3378,10 @@ mod tests {
             derive_verdict(canon_ingest::artifact_adapter::ArtifactEventKind::CodeReviewFinding, None),
             "a spoofed `native_kind` in S4 `detail` must NOT hijack dispatch — the frozen S4 table still applies"
         );
-        assert!(via_dispatch.is_some(), "the CodeReviewFinding verdict is derived, never silently skipped by the native branch");
+        assert!(
+            via_dispatch.is_some(),
+            "the CodeReviewFinding verdict is derived, never silently skipped by the native branch"
+        );
     }
 
     #[test]
@@ -2929,7 +3393,9 @@ mod tests {
         let role = canon_model::ids::RoleId::parse("content").unwrap();
         let event = ArtifactEvent {
             adapter_id: "review",
-            join_key: ArtifactJoinKey::Scenario(canon_model::ids::ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap()),
+            join_key: ArtifactJoinKey::Scenario(
+                canon_model::ids::ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap(),
+            ),
             kind: canon_ingest::artifact_adapter::ArtifactEventKind::NonVerdict,
             authoring_role: Some(role.clone()),
             area: Some("world".to_string()),
@@ -2937,18 +3403,32 @@ mod tests {
             at: Utc::now(),
             detail: serde_json::json!({"native_kind": "review"}),
         };
-        let row = derive_verdict_for_event(&event).expect("a native review event derives a verdict via adapter_id routing");
-        assert_eq!(row, derive_native_review_verdict(&role), "role is the record's actor.role, routed by adapter_id despite NonVerdict kind");
+        let row = derive_verdict_for_event(&event)
+            .expect("a native review event derives a verdict via adapter_id routing");
+        assert_eq!(
+            row,
+            derive_native_review_verdict(&role),
+            "role is the record's actor.role, routed by adapter_id despite NonVerdict kind"
+        );
     }
 
     /// One `DerivedVerdict` built the way [`run`] builds it — through a
     /// real `ArtifactEvent`, so these tests exercise the actual
     /// `join_key`/`display_label`/`evidence_line` accessors rather than
     /// hand-written strings.
-    fn derived_with(adapter_id: &'static str, regime: &RegimeKey, join_key: &str, kind: Kind, detail: serde_json::Value, at: &str) -> DerivedVerdict {
+    fn derived_with(
+        adapter_id: &'static str,
+        regime: &RegimeKey,
+        join_key: &str,
+        kind: Kind,
+        detail: serde_json::Value,
+        at: &str,
+    ) -> DerivedVerdict {
         let event = ArtifactEvent {
             adapter_id,
-            join_key: ArtifactJoinKey::Scenario(canon_model::ids::ScenarioId::parse(join_key.to_string()).unwrap()),
+            join_key: ArtifactJoinKey::Scenario(
+                canon_model::ids::ScenarioId::parse(join_key.to_string()).unwrap(),
+            ),
             kind,
             authoring_role: Some(canon_model::ids::RoleId::parse("dev").unwrap()),
             area: Some("world".to_string()),
@@ -2958,7 +3438,11 @@ mod tests {
         };
         DerivedVerdict {
             regime_key: regime.clone(),
-            row: verdict_row("dev", canon_ingest::verdict::Polarity::Failure, canon_ingest::verdict::Becomes::GuardrailCandidate),
+            row: verdict_row(
+                "dev",
+                canon_ingest::verdict::Polarity::Failure,
+                canon_ingest::verdict::Becomes::GuardrailCandidate,
+            ),
             at: event.at,
             join_key: event.join_key.as_str().to_string(),
             kind_label: event.display_label(),
@@ -2968,7 +3452,13 @@ mod tests {
         }
     }
 
-    fn derived(regime: &RegimeKey, join_key: &str, kind: Kind, detail: serde_json::Value, at: &str) -> DerivedVerdict {
+    fn derived(
+        regime: &RegimeKey,
+        join_key: &str,
+        kind: Kind,
+        detail: serde_json::Value,
+        at: &str,
+    ) -> DerivedVerdict {
         derived_with("ledger", regime, join_key, kind, detail, at)
     }
 
@@ -2981,12 +3471,30 @@ mod tests {
         let key = regime("world", "abc123");
         let scenario = "world.firstbuy-hotdeal.14";
         let group = group_by_regime(vec![
-            derived(&key, scenario, Kind::CodeReviewFinding, finding("reveal reads the client cart"), "2026-07-08T20:05:49Z"),
-            derived(&key, scenario, Kind::RemediationResolved, finding("re-read the grant from the result"), "2026-07-09T10:15:00Z"),
+            derived(
+                &key,
+                scenario,
+                Kind::CodeReviewFinding,
+                finding("reveal reads the client cart"),
+                "2026-07-08T20:05:49Z",
+            ),
+            derived(
+                &key,
+                scenario,
+                Kind::RemediationResolved,
+                finding("re-read the grant from the result"),
+                "2026-07-09T10:15:00Z",
+            ),
         ]);
-        let evidence = group.get(&key).expect("both verdicts fold onto the one regime");
+        let evidence = group
+            .get(&key)
+            .expect("both verdicts fold onto the one regime");
         assert_eq!(evidence.rows.len(), 2);
-        assert_eq!(evidence.latest_at, "2026-07-09T10:15:00Z".parse::<DateTime<Utc>>().unwrap(), "recorded_at is the newest source record");
+        assert_eq!(
+            evidence.latest_at,
+            "2026-07-09T10:15:00Z".parse::<DateTime<Utc>>().unwrap(),
+            "recorded_at is the newest source record"
+        );
     }
 
     #[test]
@@ -2999,14 +3507,35 @@ mod tests {
         let key = regime("world", "abc123");
         let scenario = "world.firstbuy-hotdeal.14";
         let group = group_by_regime(vec![
-            derived(&key, scenario, Kind::CodeReviewFinding, finding("reveal reads the client cart"), "2026-07-08T20:05:49Z"),
+            derived(
+                &key,
+                scenario,
+                Kind::CodeReviewFinding,
+                finding("reveal reads the client cart"),
+                "2026-07-08T20:05:49Z",
+            ),
             // Same kind AND same prose as the first: contributes neither
             // a duplicate label nor a duplicate line.
-            derived(&key, scenario, Kind::CodeReviewFinding, finding("reveal reads the client cart"), "2026-07-08T21:00:00Z"),
-            derived(&key, scenario, Kind::RemediationResolved, finding("re-read the grant from the result"), "2026-07-09T10:15:00Z"),
+            derived(
+                &key,
+                scenario,
+                Kind::CodeReviewFinding,
+                finding("reveal reads the client cart"),
+                "2026-07-08T21:00:00Z",
+            ),
+            derived(
+                &key,
+                scenario,
+                Kind::RemediationResolved,
+                finding("re-read the grant from the result"),
+                "2026-07-09T10:15:00Z",
+            ),
         ]);
         let (task, context) = group.get(&key).unwrap().trajectory_text(&key);
-        assert_eq!(task, "world.firstbuy-hotdeal.14: code-review finding, remediation resolved");
+        assert_eq!(
+            task,
+            "world.firstbuy-hotdeal.14: code-review finding, remediation resolved"
+        );
         assert_eq!(context, "code-review finding: reveal reads the client cart\nremediation resolved: re-read the grant from the result");
         assert!(
             !context.contains("canon ingest-records") && !context.contains("VerdictRow"),
@@ -3022,13 +3551,28 @@ mod tests {
         let scenario = "world.firstbuy-hotdeal.14";
         let events = || {
             vec![
-                derived(&key, scenario, Kind::CodeReviewFinding, finding("reveal reads the client cart"), "2026-07-08T20:05:49Z"),
-                derived(&key, scenario, Kind::ClearAfterFlagged, serde_json::json!({"pin": "9c93d024b"}), "2026-07-09T09:00:00Z"),
+                derived(
+                    &key,
+                    scenario,
+                    Kind::CodeReviewFinding,
+                    finding("reveal reads the client cart"),
+                    "2026-07-08T20:05:49Z",
+                ),
+                derived(
+                    &key,
+                    scenario,
+                    Kind::ClearAfterFlagged,
+                    serde_json::json!({"pin": "9c93d024b"}),
+                    "2026-07-09T09:00:00Z",
+                ),
             ]
         };
         let first = group_by_regime(events());
         let second = group_by_regime(events());
-        assert_eq!(first.get(&key).unwrap().trajectory_text(&key), second.get(&key).unwrap().trajectory_text(&key));
+        assert_eq!(
+            first.get(&key).unwrap().trajectory_text(&key),
+            second.get(&key).unwrap().trajectory_text(&key)
+        );
     }
 
     #[test]
@@ -3039,7 +3583,13 @@ mod tests {
         // two keys names the regime, never one arbitrary member's id.
         let key = regime("world", "abc123");
         let mut evidence = RegimeEvidence::default();
-        evidence.absorb(derived(&key, "world.firstbuy-hotdeal.14", Kind::CodeReviewFinding, finding("a finding"), "2026-07-08T20:05:49Z"));
+        evidence.absorb(derived(
+            &key,
+            "world.firstbuy-hotdeal.14",
+            Kind::CodeReviewFinding,
+            finding("a finding"),
+            "2026-07-08T20:05:49Z",
+        ));
         evidence.join_key = None;
         let (task, _) = evidence.trajectory_text(&key);
         assert_eq!(task, format!("{}: code-review finding", key.as_str()));
@@ -3048,7 +3598,11 @@ mod tests {
     #[test]
     fn push_first_seen_dedupes_without_re_sorting() {
         let mut seen = Vec::new();
-        for item in ["remediation resolved", "code-review finding", "remediation resolved"] {
+        for item in [
+            "remediation resolved",
+            "code-review finding",
+            "remediation resolved",
+        ] {
             push_first_seen(&mut seen, item);
         }
         assert_eq!(seen, vec!["remediation resolved", "code-review finding"]);
@@ -3063,16 +3617,38 @@ mod tests {
         // title every strategy here "non-verdict".
         let key = regime("platformer", "41fdd8c5");
         let native = |status: &str, prose: &str, at: &str| {
-            let detail = serde_json::json!({"native_kind": "divergence", "status": status, "detail": prose});
-            derived_with("divergence-native", &key, "platformer.session.04", Kind::NonVerdict, detail, at)
+            let detail =
+                serde_json::json!({"native_kind": "divergence", "status": status, "detail": prose});
+            derived_with(
+                "divergence-native",
+                &key,
+                "platformer.session.04",
+                Kind::NonVerdict,
+                detail,
+                at,
+            )
         };
         let group = group_by_regime(vec![
-            native("still_divergent", "SHIP-BLOCKER App.tsx:45 calls sim.setPaused inside a React updater", "2026-07-14T20:50:34Z"),
-            native("resolved", "Fixed and re-verified at 505a668e", "2026-07-14T21:38:36Z"),
+            native(
+                "still_divergent",
+                "SHIP-BLOCKER App.tsx:45 calls sim.setPaused inside a React updater",
+                "2026-07-14T20:50:34Z",
+            ),
+            native(
+                "resolved",
+                "Fixed and re-verified at 505a668e",
+                "2026-07-14T21:38:36Z",
+            ),
         ]);
         let (task, context) = group.get(&key).unwrap().trajectory_text(&key);
-        assert_eq!(task, "platformer.session.04: still-divergent divergence, resolved divergence");
-        assert!(!task.contains("non-verdict"), "a record that DID score must not be titled non-verdict: {task}");
+        assert_eq!(
+            task,
+            "platformer.session.04: still-divergent divergence, resolved divergence"
+        );
+        assert!(
+            !task.contains("non-verdict"),
+            "a record that DID score must not be titled non-verdict: {task}"
+        );
         assert_eq!(
             context,
             "still-divergent divergence: SHIP-BLOCKER App.tsx:45 calls sim.setPaused inside a React updater\nresolved divergence: Fixed and re-verified at 505a668e"
@@ -3092,14 +3668,21 @@ mod tests {
     /// whether a verdict is derived at all (`open` derives none), which
     /// is the exact split the antecedent join keys off; `prose: None`
     /// produces the label-only event that must never be absorbed.
-    fn native_divergence(join_key: &str, status: &str, prose: Option<&str>, at: &str) -> ArtifactEvent {
+    fn native_divergence(
+        join_key: &str,
+        status: &str,
+        prose: Option<&str>,
+        at: &str,
+    ) -> ArtifactEvent {
         let mut detail = serde_json::json!({"native_kind": "divergence", "status": status});
         if let Some(text) = prose {
             detail["detail"] = serde_json::json!(text);
         }
         ArtifactEvent {
             adapter_id: "divergence-native",
-            join_key: ArtifactJoinKey::Scenario(canon_model::ids::ScenarioId::parse(join_key.to_string()).unwrap()),
+            join_key: ArtifactJoinKey::Scenario(
+                canon_model::ids::ScenarioId::parse(join_key.to_string()).unwrap(),
+            ),
             kind: Kind::NonVerdict,
             authoring_role: Some(canon_model::ids::RoleId::parse("dev").unwrap()),
             area: Some("platformer".to_string()),
@@ -3113,10 +3696,18 @@ mod tests {
     /// the same `join_key`/`display_label`/`evidence_line`/antecedent
     /// wiring, so these tests exercise the shipped join rather than
     /// hand-written strings.
-    fn derived_from(index: &AntecedentIndex, regime: &RegimeKey, event: &ArtifactEvent) -> DerivedVerdict {
+    fn derived_from(
+        index: &AntecedentIndex,
+        regime: &RegimeKey,
+        event: &ArtifactEvent,
+    ) -> DerivedVerdict {
         DerivedVerdict {
             regime_key: regime.clone(),
-            row: verdict_row("dev", canon_ingest::verdict::Polarity::Success, canon_ingest::verdict::Becomes::StrategyCandidate),
+            row: verdict_row(
+                "dev",
+                canon_ingest::verdict::Polarity::Success,
+                canon_ingest::verdict::Becomes::StrategyCandidate,
+            ),
             at: event.at,
             join_key: event.join_key.as_str().to_string(),
             scenario_title: None,
@@ -3133,12 +3724,20 @@ mod tests {
         let events = vec![
             native_divergence(scenario, "open", Some(APP_FINDING), "2026-07-14T20:50:34Z"),
             native_divergence(scenario, "open", Some(SIM_FINDING), "2026-07-14T20:51:02Z"),
-            native_divergence(scenario, "resolved", Some(RESOLUTION), "2026-07-14T21:38:36Z"),
+            native_divergence(
+                scenario,
+                "resolved",
+                Some(RESOLUTION),
+                "2026-07-14T21:38:36Z",
+            ),
         ];
         // s39 changes nothing about verdict derivation: the two findings
         // still score no verdict of their own, exactly as
         // `derive_native_divergence_verdict` maps `Open => None`.
-        assert!(derive_verdict_for_event(&events[0]).is_none() && derive_verdict_for_event(&events[1]).is_none());
+        assert!(
+            derive_verdict_for_event(&events[0]).is_none()
+                && derive_verdict_for_event(&events[1]).is_none()
+        );
 
         let index = index_antecedents(&events);
         let group = group_by_regime(vec![derived_from(&index, &key, &events[2])]);
@@ -3157,35 +3756,61 @@ mod tests {
         // here would attribute it to this resolution.
         let key = regime("platformer", "41fdd8c5");
         let events = vec![
-            native_divergence("platformer.session.05", "open", Some(APP_FINDING), "2026-07-14T20:50:34Z"),
-            native_divergence("platformer.session.04", "resolved", Some(RESOLUTION), "2026-07-14T21:38:36Z"),
+            native_divergence(
+                "platformer.session.05",
+                "open",
+                Some(APP_FINDING),
+                "2026-07-14T20:50:34Z",
+            ),
+            native_divergence(
+                "platformer.session.04",
+                "resolved",
+                Some(RESOLUTION),
+                "2026-07-14T21:38:36Z",
+            ),
         ];
         let index = index_antecedents(&events);
         let group = group_by_regime(vec![derived_from(&index, &key, &events[1])]);
         let (_, context) = group.get(&key).unwrap().trajectory_text(&key);
         assert_eq!(context, format!("resolved divergence: {RESOLUTION}"));
-        assert!(!context.contains("preceded"), "no heading at all when nothing attached: {context}");
+        assert!(
+            !context.contains("preceded"),
+            "no heading at all when nothing attached: {context}"
+        );
     }
 
     #[test]
     fn a_finding_filed_after_the_resolution_is_not_absorbed_by_it() {
         let key = regime("platformer", "41fdd8c5");
         let scenario = "platformer.session.04";
-        let resolution = native_divergence(scenario, "resolved", Some(RESOLUTION), "2026-07-14T21:38:36Z");
+        let resolution = native_divergence(
+            scenario,
+            "resolved",
+            Some(RESOLUTION),
+            "2026-07-14T21:38:36Z",
+        );
         let later = native_divergence(scenario, "open", Some(APP_FINDING), "2026-07-15T09:00:00Z");
         let index = index_antecedents(&[resolution.clone(), later]);
         let group = group_by_regime(vec![derived_from(&index, &key, &resolution)]);
         let (_, context) = group.get(&key).unwrap().trajectory_text(&key);
-        assert_eq!(context, format!("resolved divergence: {RESOLUTION}"), "a later finding is a still-open problem this resolution did not fix");
+        assert_eq!(
+            context,
+            format!("resolved divergence: {RESOLUTION}"),
+            "a later finding is a still-open problem this resolution did not fix"
+        );
 
         // The boundary is INCLUSIVE: a finding and its remediation
         // recorded in one batch share a timestamp, and that pairing is
         // exactly what this join exists for.
-        let same_instant = native_divergence(scenario, "open", Some(APP_FINDING), "2026-07-14T21:38:36Z");
+        let same_instant =
+            native_divergence(scenario, "open", Some(APP_FINDING), "2026-07-14T21:38:36Z");
         let index = index_antecedents(&[resolution.clone(), same_instant]);
         let group = group_by_regime(vec![derived_from(&index, &key, &resolution)]);
         let (_, context) = group.get(&key).unwrap().trajectory_text(&key);
-        assert!(context.contains(APP_FINDING), "an equal timestamp still attaches: {context}");
+        assert!(
+            context.contains(APP_FINDING),
+            "an equal timestamp still attaches: {context}"
+        );
     }
 
     #[test]
@@ -3193,11 +3818,26 @@ mod tests {
         let key = regime("platformer", "41fdd8c5");
         let scenario = "platformer.session.04";
         let bare = native_divergence(scenario, "open", None, "2026-07-14T20:50:34Z");
-        assert_eq!(bare.evidence_line(), "open divergence", "the label-only shape the prose filter exists for");
+        assert_eq!(
+            bare.evidence_line(),
+            "open divergence",
+            "the label-only shape the prose filter exists for"
+        );
 
-        let events = vec![bare, native_divergence(scenario, "resolved", Some(RESOLUTION), "2026-07-14T21:38:36Z")];
+        let events = vec![
+            bare,
+            native_divergence(
+                scenario,
+                "resolved",
+                Some(RESOLUTION),
+                "2026-07-14T21:38:36Z",
+            ),
+        ];
         let index = index_antecedents(&events);
-        assert!(index.is_empty(), "a bare kind label is canon's own vocabulary, not evidence — it is never indexed");
+        assert!(
+            index.is_empty(),
+            "a bare kind label is canon's own vocabulary, not evidence — it is never indexed"
+        );
         let group = group_by_regime(vec![derived_from(&index, &key, &events[1])]);
         let (_, context) = group.get(&key).unwrap().trajectory_text(&key);
         assert_eq!(context, format!("resolved divergence: {RESOLUTION}"));
@@ -3211,33 +3851,65 @@ mod tests {
             native_divergence(scenario, "open", Some(APP_FINDING), "2026-07-14T20:50:34Z"),
             // The same finding re-filed in a later review round.
             native_divergence(scenario, "open", Some(APP_FINDING), "2026-07-14T21:00:00Z"),
-            native_divergence(scenario, "resolved", Some(RESOLUTION), "2026-07-14T21:38:36Z"),
+            native_divergence(
+                scenario,
+                "resolved",
+                Some(RESOLUTION),
+                "2026-07-14T21:38:36Z",
+            ),
         ];
         let index = index_antecedents(&events);
-        assert_eq!(index[&format!("scenario:{scenario}@-")].len(), 1, "deduped by line text at index time, earliest copy kept");
+        assert_eq!(
+            index[&format!("scenario:{scenario}@-")].len(),
+            1,
+            "deduped by line text at index time, earliest copy kept"
+        );
         let grouped = group_by_regime(vec![derived_from(&index, &key, &events[2])]);
         let evidence = grouped.get(&key).unwrap();
         assert_eq!(evidence.antecedent_lines.len(), 1);
-        assert!(evidence.antecedents_omitted.is_empty(), "a dedupe is not a cap drop and must never be reported as one");
+        assert!(
+            evidence.antecedents_omitted.is_empty(),
+            "a dedupe is not a cap drop and must never be reported as one"
+        );
     }
 
     #[test]
     fn the_antecedent_block_is_capped_by_line_count_and_says_how_many_it_dropped() {
         let key = regime("platformer", "41fdd8c5");
         let scenario = "platformer.session.04";
-        let mut events: Vec<ArtifactEvent> =
-            (0..7).map(|n| native_divergence(scenario, "open", Some(&format!("SHIP-BLOCKER finding {n}")), &format!("2026-07-14T20:5{n}:00Z"))).collect();
-        events.push(native_divergence(scenario, "resolved", Some(RESOLUTION), "2026-07-14T21:38:36Z"));
+        let mut events: Vec<ArtifactEvent> = (0..7)
+            .map(|n| {
+                native_divergence(
+                    scenario,
+                    "open",
+                    Some(&format!("SHIP-BLOCKER finding {n}")),
+                    &format!("2026-07-14T20:5{n}:00Z"),
+                )
+            })
+            .collect();
+        events.push(native_divergence(
+            scenario,
+            "resolved",
+            Some(RESOLUTION),
+            "2026-07-14T21:38:36Z",
+        ));
 
         let index = index_antecedents(&events);
-        assert_eq!(index[&format!("scenario:{scenario}@-")].len(), 7, "all seven are indexed — the cap is an absorb-time bound on the RENDERED block");
+        assert_eq!(
+            index[&format!("scenario:{scenario}@-")].len(),
+            7,
+            "all seven are indexed — the cap is an absorb-time bound on the RENDERED block"
+        );
         let grouped = group_by_regime(vec![derived_from(&index, &key, events.last().unwrap())]);
         let evidence = grouped.get(&key).unwrap();
         assert_eq!(evidence.antecedent_lines.len(), MAX_ANTECEDENT_LINES);
         assert_eq!(evidence.antecedents_omitted.len(), 3);
 
         let (_, context) = evidence.trajectory_text(&key);
-        assert!(context.contains("finding 3") && !context.contains("finding 4"), "the four EARLIEST survive, in `(at, line)` order: {context}");
+        assert!(
+            context.contains("finding 3") && !context.contains("finding 4"),
+            "the four EARLIEST survive, in `(at, line)` order: {context}"
+        );
     }
 
     #[test]
@@ -3247,19 +3919,49 @@ mod tests {
         // Each renders as `"open divergence: "` plus s38's own 512-char
         // per-line cap, so three of them (~1590 chars) exceed
         // MAX_ANTECEDENT_CHARS while staying under MAX_ANTECEDENT_LINES.
-        let mut events: Vec<ArtifactEvent> =
-            (0..3).map(|n| native_divergence(scenario, "open", Some(&format!("{n}{}", "x".repeat(600))), &format!("2026-07-14T20:5{n}:00Z"))).collect();
-        events.push(native_divergence(scenario, "resolved", Some(RESOLUTION), "2026-07-14T21:38:36Z"));
+        let mut events: Vec<ArtifactEvent> = (0..3)
+            .map(|n| {
+                native_divergence(
+                    scenario,
+                    "open",
+                    Some(&format!("{n}{}", "x".repeat(600))),
+                    &format!("2026-07-14T20:5{n}:00Z"),
+                )
+            })
+            .collect();
+        events.push(native_divergence(
+            scenario,
+            "resolved",
+            Some(RESOLUTION),
+            "2026-07-14T21:38:36Z",
+        ));
 
         let index = index_antecedents(&events);
         let grouped = group_by_regime(vec![derived_from(&index, &key, events.last().unwrap())]);
         let evidence = grouped.get(&key).unwrap();
-        assert_eq!(evidence.antecedent_lines.len(), 2, "two full-cap lines fit the budget, the third does not");
-        assert!(evidence.antecedent_lines.len() < MAX_ANTECEDENT_LINES, "the CHAR budget bound this block, not the line count");
-        assert_eq!(evidence.antecedents_omitted.len(), 1);
-        assert!(evidence.antecedent_lines.iter().map(|line| line.chars().count()).sum::<usize>() <= MAX_ANTECEDENT_CHARS);
+        assert_eq!(
+            evidence.antecedent_lines.len(),
+            2,
+            "two full-cap lines fit the budget, the third does not"
+        );
         assert!(
-            evidence.antecedent_lines.iter().all(|line| line.starts_with("open divergence: ")),
+            evidence.antecedent_lines.len() < MAX_ANTECEDENT_LINES,
+            "the CHAR budget bound this block, not the line count"
+        );
+        assert_eq!(evidence.antecedents_omitted.len(), 1);
+        assert!(
+            evidence
+                .antecedent_lines
+                .iter()
+                .map(|line| line.chars().count())
+                .sum::<usize>()
+                <= MAX_ANTECEDENT_CHARS
+        );
+        assert!(
+            evidence
+                .antecedent_lines
+                .iter()
+                .all(|line| line.starts_with("open divergence: ")),
             "dropping is whole-line: the block budget never cuts a finding in half"
         );
     }
@@ -3279,17 +3981,29 @@ mod tests {
             let events = vec![
                 native_divergence(scenario, "open", Some(SIM_FINDING), "2026-07-14T20:51:02Z"),
                 native_divergence(scenario, "open", Some(APP_FINDING), "2026-07-14T20:50:34Z"),
-                native_divergence(scenario, "resolved", Some(RESOLUTION), "2026-07-14T21:38:36Z"),
+                native_divergence(
+                    scenario,
+                    "resolved",
+                    Some(RESOLUTION),
+                    "2026-07-14T21:38:36Z",
+                ),
             ];
             let index = index_antecedents(&events);
             let grouped = group_by_regime(vec![derived_from(&index, &key, &events[2])]);
             grouped.get(&key).unwrap().trajectory_text(&key)
         };
         let first = pass();
-        assert_eq!(first, pass(), "two passes over the same events must derive byte-identical task/context");
+        assert_eq!(
+            first,
+            pass(),
+            "two passes over the same events must derive byte-identical task/context"
+        );
 
         let (_, context) = first;
-        assert!(context.contains(APP_FINDING) && context.contains(SIM_FINDING), "both antecedents are present: {context}");
+        assert!(
+            context.contains(APP_FINDING) && context.contains(SIM_FINDING),
+            "both antecedents are present: {context}"
+        );
         assert!(
             context.find(APP_FINDING) < context.find(SIM_FINDING),
             "antecedents render in `(at, line)` order, never the adapter scan order they arrived in: {context}"
@@ -3360,7 +4074,9 @@ mod tests {
             detail,
         };
         DerivedVerdict {
-            scenario_title: titles.title_for(&event.join_key, event_project_id(&event)).map(str::to_string),
+            scenario_title: titles
+                .title_for(&event.join_key, event_project_id(&event))
+                .map(str::to_string),
             ..derived_from(&AntecedentIndex::new(), regime, &event)
         }
     }
@@ -3368,7 +4084,11 @@ mod tests {
     /// The `task` half of the text a group of exactly these verdicts
     /// renders.
     fn rendered_task(key: &RegimeKey, verdicts: Vec<DerivedVerdict>) -> String {
-        group_by_regime(verdicts).get(key).expect("the group is keyed by the regime it was built with").trajectory_text(key).0
+        group_by_regime(verdicts)
+            .get(key)
+            .expect("the group is keyed by the regime it was built with")
+            .trajectory_text(key)
+            .0
     }
 
     #[test]
@@ -3407,8 +4127,14 @@ mod tests {
             Kind::NonVerdict,
             "2026-07-14T21:38:36Z",
         );
-        assert_eq!(joined.scenario_title, None, "an id the index never saw joins nothing");
-        assert_eq!(rendered_task(&key, vec![joined]), "platformer.hud.02: review attestation");
+        assert_eq!(
+            joined.scenario_title, None,
+            "an id the index never saw joins nothing"
+        );
+        assert_eq!(
+            rendered_task(&key, vec![joined]),
+            "platformer.hud.02: review attestation"
+        );
     }
 
     #[test]
@@ -3418,13 +4144,28 @@ mod tests {
         // rendered text stays indistinguishable from s38's.
         let key = regime("platformer", "41fdd8c5");
         let titles = moving_platform_index();
-        let handoff = ArtifactJoinKey::Handoff(canon_model::ids::HandoffId::parse("20260710-1432-fix-a1b2").unwrap());
-        let task_key = ArtifactJoinKey::Task(canon_model::ids::TaskId::parse("frozen-fixture-change#1.4").unwrap());
+        let handoff = ArtifactJoinKey::Handoff(
+            canon_model::ids::HandoffId::parse("20260710-1432-fix-a1b2").unwrap(),
+        );
+        let task_key = ArtifactJoinKey::Task(
+            canon_model::ids::TaskId::parse("frozen-fixture-change#1.4").unwrap(),
+        );
         assert_eq!(titles.title_for(&handoff, Some("platformer")), None);
         assert_eq!(titles.title_for(&task_key, None), None);
 
-        let joined = derived_joined(&titles, "handoff", &key, handoff, Some("platformer"), Kind::PrMergeNoRevert, "2026-07-14T21:38:36Z");
-        assert_eq!(rendered_task(&key, vec![joined]), "20260710-1432-fix-a1b2: PR merge with no revert");
+        let joined = derived_joined(
+            &titles,
+            "handoff",
+            &key,
+            handoff,
+            Some("platformer"),
+            Kind::PrMergeNoRevert,
+            "2026-07-14T21:38:36Z",
+        );
+        assert_eq!(
+            rendered_task(&key, vec![joined]),
+            "20260710-1432-fix-a1b2: PR merge with no revert"
+        );
     }
 
     #[test]
@@ -3435,10 +4176,25 @@ mod tests {
         // this join can only ever fail to ENRICH.
         let key = regime("platformer", "41fdd8c5");
         let empty = ScenarioTitleIndex::default();
-        let joined = derived_joined(&empty, "review", &key, scenario_key("platformer.moving.01"), Some("platformer"), Kind::NonVerdict, "2026-07-14T21:38:36Z");
+        let joined = derived_joined(
+            &empty,
+            "review",
+            &key,
+            scenario_key("platformer.moving.01"),
+            Some("platformer"),
+            Kind::NonVerdict,
+            "2026-07-14T21:38:36Z",
+        );
         assert_eq!(joined.scenario_title, None);
-        assert_eq!(rendered_task(&key, vec![joined]), "platformer.moving.01: review attestation");
-        assert_eq!(empty.title_for(&scenario_key("platformer.moving.01"), None), None, "and no project-less fallback invents one either");
+        assert_eq!(
+            rendered_task(&key, vec![joined]),
+            "platformer.moving.01: review attestation"
+        );
+        assert_eq!(
+            empty.title_for(&scenario_key("platformer.moving.01"), None),
+            None,
+            "and no project-less fallback invents one either"
+        );
     }
 
     #[test]
@@ -3447,9 +4203,18 @@ mod tests {
         // title with an empty sentence (`<id>: <label> — `) is strictly
         // worse than leaving the s38 text alone.
         let index = ScenarioTitleIndex::from_records(&[
-            scenario_record("platformer", "platformer.moving.01", "   \n\t ", "2026-07-14T19:27:35Z"),
-            RawRecord(serde_json::json!({"at": "2026-07-14T19:27:35Z", "kind": "scenario", "project_id": "platformer", "scenario_id": "platformer.moving.02"})),
-            RawRecord(serde_json::json!({"at": "2026-07-14T19:27:35Z", "kind": "scenario", "scenario_id": "platformer.moving.03", "title": "No project_id at all"})),
+            scenario_record(
+                "platformer",
+                "platformer.moving.01",
+                "   \n\t ",
+                "2026-07-14T19:27:35Z",
+            ),
+            RawRecord(
+                serde_json::json!({"at": "2026-07-14T19:27:35Z", "kind": "scenario", "project_id": "platformer", "scenario_id": "platformer.moving.02"}),
+            ),
+            RawRecord(
+                serde_json::json!({"at": "2026-07-14T19:27:35Z", "kind": "scenario", "scenario_id": "platformer.moving.03", "title": "No project_id at all"}),
+            ),
         ]);
         assert!(index.titles.is_empty(), "a blank title, an absent title, and an absent project_id each contribute nothing: {index:?}");
     }
@@ -3459,9 +4224,19 @@ mod tests {
         // `canon_store::tier::raw_record_at` would PANIC on this record.
         // A hand-edited ledger file must cost a title lookup at most, so
         // the join reads `at` leniently and floors a malformed one.
-        let mut broken = scenario_record("platformer", "platformer.moving.01", "Indexed from a record with a broken timestamp", "2026-07-01T09:00:00Z");
+        let mut broken = scenario_record(
+            "platformer",
+            "platformer.moving.01",
+            "Indexed from a record with a broken timestamp",
+            "2026-07-01T09:00:00Z",
+        );
         broken.0["at"] = serde_json::Value::String("not-a-timestamp".to_string());
-        let good = scenario_record("platformer", "platformer.moving.01", "A moving platform carries the standing player", "2026-07-14T19:27:35Z");
+        let good = scenario_record(
+            "platformer",
+            "platformer.moving.01",
+            "A moving platform carries the standing player",
+            "2026-07-14T19:27:35Z",
+        );
 
         let broken_only = ScenarioTitleIndex::from_records(&[broken.clone()]);
         assert_eq!(
@@ -3486,13 +4261,29 @@ mod tests {
         // index must resolve the same current title — otherwise two
         // passes over an unchanged corpus could derive different `task`
         // strings and defeat the duplicate skip.
-        let old = scenario_record("platformer", "platformer.moving.01", "An older sentence", "2026-07-01T09:00:00Z");
-        let new = scenario_record("platformer", "platformer.moving.01", "A moving platform carries the standing player", "2026-07-14T19:27:35Z");
+        let old = scenario_record(
+            "platformer",
+            "platformer.moving.01",
+            "An older sentence",
+            "2026-07-01T09:00:00Z",
+        );
+        let new = scenario_record(
+            "platformer",
+            "platformer.moving.01",
+            "A moving platform carries the standing player",
+            "2026-07-14T19:27:35Z",
+        );
         let forward = ScenarioTitleIndex::from_records(&[old.clone(), new.clone()]);
         let reversed = ScenarioTitleIndex::from_records(&[new, old]);
         let key = scenario_key("platformer.moving.01");
-        assert_eq!(forward.title_for(&key, Some("platformer")), Some("A moving platform carries the standing player"));
-        assert_eq!(forward.title_for(&key, Some("platformer")), reversed.title_for(&key, Some("platformer")));
+        assert_eq!(
+            forward.title_for(&key, Some("platformer")),
+            Some("A moving platform carries the standing player")
+        );
+        assert_eq!(
+            forward.title_for(&key, Some("platformer")),
+            reversed.title_for(&key, Some("platformer"))
+        );
     }
 
     #[test]
@@ -3503,33 +4294,85 @@ mod tests {
         // evict every earlier title in either read order, and a later
         // live generation must supersede it and name the scenario again.
         let title = "A moving platform carries the standing player";
-        let live = scenario_record("platformer", "platformer.moving.01", title, "2026-07-14T19:27:35Z");
-        let mut tombstone = scenario_record("platformer", "platformer.moving.01", title, "2026-07-20T08:00:00Z");
+        let live = scenario_record(
+            "platformer",
+            "platformer.moving.01",
+            title,
+            "2026-07-14T19:27:35Z",
+        );
+        let mut tombstone = scenario_record(
+            "platformer",
+            "platformer.moving.01",
+            title,
+            "2026-07-20T08:00:00Z",
+        );
         tombstone.0["removed"] = serde_json::json!(true);
-        let re_added = scenario_record("platformer", "platformer.moving.01", title, "2026-07-25T08:00:00Z");
+        let re_added = scenario_record(
+            "platformer",
+            "platformer.moving.01",
+            title,
+            "2026-07-25T08:00:00Z",
+        );
         let key = scenario_key("platformer.moving.01");
 
-        for records in [[live.clone(), tombstone.clone()], [tombstone.clone(), live.clone()]] {
+        for records in [
+            [live.clone(), tombstone.clone()],
+            [tombstone.clone(), live.clone()],
+        ] {
             let index = ScenarioTitleIndex::from_records(&records);
-            assert_eq!(index.title_for(&key, Some("platformer")), None, "a tombstoned latest generation names nothing");
-            assert_eq!(index.title_for(&key, None), None, "and the project-less fallback finds nothing either");
+            assert_eq!(
+                index.title_for(&key, Some("platformer")),
+                None,
+                "a tombstoned latest generation names nothing"
+            );
+            assert_eq!(
+                index.title_for(&key, None),
+                None,
+                "and the project-less fallback finds nothing either"
+            );
         }
         let regime_key = regime("platformer", "41fdd8c5");
         let removed = ScenarioTitleIndex::from_records(&[live.clone(), tombstone.clone()]);
-        let joined = derived_joined(&removed, "review", &regime_key, key.clone(), Some("platformer"), Kind::NonVerdict, "2026-07-21T08:00:00Z");
-        assert_eq!(joined.scenario_title, None, "an ingest after the deletion attaches no title");
+        let joined = derived_joined(
+            &removed,
+            "review",
+            &regime_key,
+            key.clone(),
+            Some("platformer"),
+            Kind::NonVerdict,
+            "2026-07-21T08:00:00Z",
+        );
+        assert_eq!(
+            joined.scenario_title, None,
+            "an ingest after the deletion attaches no title"
+        );
 
-        for records in [[live.clone(), tombstone.clone(), re_added.clone()], [re_added, tombstone.clone(), live.clone()]] {
+        for records in [
+            [live.clone(), tombstone.clone(), re_added.clone()],
+            [re_added.clone(), tombstone.clone(), live.clone()],
+        ] {
             let index = ScenarioTitleIndex::from_records(&records);
-            assert_eq!(index.title_for(&key, Some("platformer")), Some(title), "a re-added scenario's live generation supersedes its tombstone");
+            assert_eq!(
+                index.title_for(&key, Some("platformer")),
+                Some(title),
+                "a re-added scenario's live generation supersedes its tombstone"
+            );
         }
 
         // A tombstone in one project neither hides nor ambiguates the
         // same id another project still defines.
-        let other = scenario_record("world", "platformer.moving.01", "A wholly different sentence", "2026-07-14T19:27:35Z");
+        let other = scenario_record(
+            "world",
+            "platformer.moving.01",
+            "A wholly different sentence",
+            "2026-07-14T19:27:35Z",
+        );
         let index = ScenarioTitleIndex::from_records(&[live, tombstone, other]);
         assert_eq!(index.title_for(&key, Some("platformer")), None);
-        assert_eq!(index.title_for(&key, None), Some("A wholly different sentence"));
+        assert_eq!(
+            index.title_for(&key, None),
+            Some("A wholly different sentence")
+        );
     }
 
     #[test]
@@ -3540,12 +4383,29 @@ mod tests {
         // sentence would attribute one project's spec to another
         // project's strategy memory.
         let index = ScenarioTitleIndex::from_records(&[
-            scenario_record("platformer", "platformer.moving.01", "A moving platform carries the standing player", "2026-07-14T19:27:35Z"),
-            scenario_record("world", "platformer.moving.01", "A wholly different sentence", "2026-07-14T19:27:35Z"),
+            scenario_record(
+                "platformer",
+                "platformer.moving.01",
+                "A moving platform carries the standing player",
+                "2026-07-14T19:27:35Z",
+            ),
+            scenario_record(
+                "world",
+                "platformer.moving.01",
+                "A wholly different sentence",
+                "2026-07-14T19:27:35Z",
+            ),
         ]);
         let key = scenario_key("platformer.moving.01");
-        assert_eq!(index.title_for(&key, Some("world")), Some("A wholly different sentence"));
-        assert_eq!(index.title_for(&key, None), None, "ambiguous without a project: name nothing rather than the wrong sentence");
+        assert_eq!(
+            index.title_for(&key, Some("world")),
+            Some("A wholly different sentence")
+        );
+        assert_eq!(
+            index.title_for(&key, None),
+            None,
+            "ambiguous without a project: name nothing rather than the wrong sentence"
+        );
         assert_eq!(index.title_for(&key, Some("absent-project")), None);
     }
 
@@ -3557,16 +4417,40 @@ mod tests {
         // (canon's corpora carry Korean) also proves the cap counts CHARS
         // — a byte cut would split a codepoint and panic in `truncate`.
         let fat = "가".repeat(SCENARIO_TITLE_MAX_CHARS + 40);
-        let index = ScenarioTitleIndex::from_records(&[scenario_record("platformer", "platformer.moving.01", &fat, "2026-07-14T19:27:35Z")]);
+        let index = ScenarioTitleIndex::from_records(&[scenario_record(
+            "platformer",
+            "platformer.moving.01",
+            &fat,
+            "2026-07-14T19:27:35Z",
+        )]);
         let key = regime("platformer", "41fdd8c5");
-        let title = index.title_for(&scenario_key("platformer.moving.01"), Some("platformer")).expect("a long title is capped, never dropped");
-        assert_eq!(title.chars().count(), SCENARIO_TITLE_MAX_CHARS + 1, "the cap plus its one-char cut marker");
+        let title = index
+            .title_for(&scenario_key("platformer.moving.01"), Some("platformer"))
+            .expect("a long title is capped, never dropped");
+        assert_eq!(
+            title.chars().count(),
+            SCENARIO_TITLE_MAX_CHARS + 1,
+            "the cap plus its one-char cut marker"
+        );
         assert!(title.ends_with('…'), "a cut is marked, never silent");
 
-        let joined = derived_joined(&index, "review", &key, scenario_key("platformer.moving.01"), Some("platformer"), Kind::NonVerdict, "2026-07-14T21:38:36Z");
+        let joined = derived_joined(
+            &index,
+            "review",
+            &key,
+            scenario_key("platformer.moving.01"),
+            Some("platformer"),
+            Kind::NonVerdict,
+            "2026-07-14T21:38:36Z",
+        );
         let task = rendered_task(&key, vec![joined]);
         assert!(
-            task.chars().count() <= "platformer.moving.01: review attestation — ".chars().count() + SCENARIO_TITLE_MAX_CHARS + 1,
+            task.chars().count()
+                <= "platformer.moving.01: review attestation — "
+                    .chars()
+                    .count()
+                    + SCENARIO_TITLE_MAX_CHARS
+                    + 1,
             "the cap bounds the RENDERED task, not just the index: {task}"
         );
     }
@@ -3581,11 +4465,27 @@ mod tests {
         let titles = moving_platform_index();
         let pass = || {
             vec![
-                derived_joined(&titles, "review", &key, scenario_key("platformer.moving.01"), Some("platformer"), Kind::NonVerdict, "2026-07-14T21:38:36Z"),
+                derived_joined(
+                    &titles,
+                    "review",
+                    &key,
+                    scenario_key("platformer.moving.01"),
+                    Some("platformer"),
+                    Kind::NonVerdict,
+                    "2026-07-14T21:38:36Z",
+                ),
                 // No `project_id` in `detail`: resolves through the
                 // single-project fallback to the SAME title, so the
                 // rendered title never depends on absorb order.
-                derived_joined(&titles, "ledger", &key, scenario_key("platformer.moving.01"), None, Kind::CodeReviewFinding, "2026-07-14T22:00:00Z"),
+                derived_joined(
+                    &titles,
+                    "ledger",
+                    &key,
+                    scenario_key("platformer.moving.01"),
+                    None,
+                    Kind::CodeReviewFinding,
+                    "2026-07-14T22:00:00Z",
+                ),
             ]
         };
         assert_eq!(rendered_task(&key, pass()), rendered_task(&key, pass()));
@@ -3609,8 +4509,15 @@ mod tests {
         Trajectory::new(
             id,
             key.clone(),
-            format!("{} verdict(s) derived from canon-ingest artifact adapters for regime {}", rows.len(), key.as_str()),
-            format!("{} verdict(s) derived from canon-ingest artifact adapters", rows.len()),
+            format!(
+                "{} verdict(s) derived from canon-ingest artifact adapters for regime {}",
+                rows.len(),
+                key.as_str()
+            ),
+            format!(
+                "{} verdict(s) derived from canon-ingest artifact adapters",
+                rows.len()
+            ),
             rows,
             "2026-07-14T21:38:36Z".parse().unwrap(),
             vec![ARTIFACT_INGEST_TAG.to_string()],
@@ -3627,17 +4534,28 @@ mod tests {
         let store = ParquetTrajectoryStore::open(dir.path().join("trajectories"));
         let key = regime("platformer", "41fdd8c5");
         let by_regime = resolved_divergence_evidence(&key);
-        let evidence = by_regime.get(&key).expect("the group is keyed by the regime it was built with");
+        let evidence = by_regime
+            .get(&key)
+            .expect("the group is keyed by the regime it was built with");
 
         let stale = pre_s38_trajectory(TrajectoryId::new(), &key, evidence.rows.clone());
         let stale_id = stale.id;
         store.append(&stale).unwrap();
 
-        let plan = plan_trajectory(&store.query_by_regime_key(&key).unwrap(), &key, evidence, None).unwrap();
+        let plan = plan_trajectory(
+            &store.query_by_regime_key(&key).unwrap(),
+            &key,
+            evidence,
+            None,
+        )
+        .unwrap();
         let PersistPlan::Supersede(fresh) = plan else {
             panic!("a stored pre-s38 derivation of this exact verdict set must be superseded — not skipped as a duplicate, not appended beside")
         };
-        assert_eq!(fresh.id, stale_id, "supersession reuses the stored row's own id: that is what makes the write REPLACE it");
+        assert_eq!(
+            fresh.id, stale_id,
+            "supersession reuses the stored row's own id: that is what makes the write REPLACE it"
+        );
         store.append(&fresh).unwrap();
 
         let after = store.query_by_regime_key(&key).unwrap();
@@ -3648,14 +4566,18 @@ mod tests {
             after[0].context
         );
         assert!(
-            !after[0].task.contains("canon-ingest artifact adapters") && !after[0].context.contains("canon-ingest artifact adapters"),
+            !after[0].task.contains("canon-ingest artifact adapters")
+                && !after[0].context.contains("canon-ingest artifact adapters"),
             "no pre-s38 prose survives to be re-distilled: {:?}",
             (&after[0].task, &after[0].context)
         );
 
         // …and the pass AFTER that writes nothing at all: supersession
         // is a one-time upgrade, never a rewrite on every ingest.
-        assert!(matches!(plan_trajectory(&after, &key, evidence, None).unwrap(), PersistPlan::SkipDuplicate));
+        assert!(matches!(
+            plan_trajectory(&after, &key, evidence, None).unwrap(),
+            PersistPlan::SkipDuplicate
+        ));
     }
 
     /// s42 (`close-the-open-loops`) task 3.2: a pass told which run it is
@@ -3667,18 +4589,26 @@ mod tests {
     fn a_dispatched_run_is_stamped_onto_the_written_trajectory_and_only_when_given() {
         let key = regime("platformer", "41fdd8c5");
         let by_regime = resolved_divergence_evidence(&key);
-        let evidence = by_regime.get(&key).expect("the group is keyed by the regime it was built with");
+        let evidence = by_regime
+            .get(&key)
+            .expect("the group is keyed by the regime it was built with");
         let run_id = RunId::new();
 
-        let PersistPlan::Fresh(attributed) = plan_trajectory(&[], &key, evidence, Some(&run_id)).unwrap() else {
+        let PersistPlan::Fresh(attributed) =
+            plan_trajectory(&[], &key, evidence, Some(&run_id)).unwrap()
+        else {
             panic!("an empty namespace mints a fresh row")
         };
         assert_eq!(attributed.run_id, Some(run_id));
 
-        let PersistPlan::Fresh(unattributed) = plan_trajectory(&[], &key, evidence, None).unwrap() else {
+        let PersistPlan::Fresh(unattributed) = plan_trajectory(&[], &key, evidence, None).unwrap()
+        else {
             panic!("an empty namespace mints a fresh row")
         };
-        assert_eq!(unattributed.run_id, None, "an ingest outside a dispatch must record no run, never a guessed one");
+        assert_eq!(
+            unattributed.run_id, None,
+            "an ingest outside a dispatch must record no run, never a guessed one"
+        );
     }
 
     /// Attribution must not perturb write-time idempotence. If `run_id`
@@ -3693,15 +4623,25 @@ mod tests {
     fn attribution_is_outside_both_write_identity_digests() {
         let key = regime("platformer", "41fdd8c5");
         let by_regime = resolved_divergence_evidence(&key);
-        let evidence = by_regime.get(&key).expect("the group is keyed by the regime it was built with");
+        let evidence = by_regime
+            .get(&key)
+            .expect("the group is keyed by the regime it was built with");
 
-        let PersistPlan::Fresh(stored) = plan_trajectory(&[], &key, evidence, Some(&RunId::new())).unwrap() else {
+        let PersistPlan::Fresh(stored) =
+            plan_trajectory(&[], &key, evidence, Some(&RunId::new())).unwrap()
+        else {
             panic!("an empty namespace mints a fresh row")
         };
         let unattributed = stored.clone().with_run_id(None);
 
-        let digest = |t: &Trajectory| trajectory_content_digest(&t.regime_key, &t.verdicts, &t.task, &t.context);
-        assert_eq!(digest(&stored), digest(&unattributed), "the full identity must not see run_id");
+        let digest = |t: &Trajectory| {
+            trajectory_content_digest(&t.regime_key, &t.verdicts, &t.task, &t.context)
+        };
+        assert_eq!(
+            digest(&stored),
+            digest(&unattributed),
+            "the full identity must not see run_id"
+        );
         assert_eq!(
             trajectory_derivation_key(&stored.regime_key, &stored.verdicts),
             trajectory_derivation_key(&unattributed.regime_key, &unattributed.verdicts),
@@ -3712,7 +4652,10 @@ mod tests {
         // DIFFERENT run recognizes the stored row and writes nothing.
         let existing = [stored];
         assert!(
-            matches!(plan_trajectory(&existing, &key, evidence, Some(&RunId::new())).unwrap(), PersistPlan::SkipDuplicate),
+            matches!(
+                plan_trajectory(&existing, &key, evidence, Some(&RunId::new())).unwrap(),
+                PersistPlan::SkipDuplicate
+            ),
             "a re-ingest of unchanged evidence under another run must stay a no-op"
         );
     }
@@ -3727,12 +4670,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let unknown = RunId::new();
 
-        let err = resolve_dispatched_run(dir.path(), Some(&unknown)).expect_err("no manifest exists for this run");
-        let ArtifactIngestError::UnknownRun { run_id, path } = &err else { panic!("expected UnknownRun, got {err:?}") };
-        assert_eq!(run_id, &unknown.to_string(), "the error names the run the operator typed");
-        assert!(path.ends_with(&format!("{unknown}.json")), "and the exact path consulted: {path}");
+        let err = resolve_dispatched_run(dir.path(), Some(&unknown))
+            .expect_err("no manifest exists for this run");
+        let ArtifactIngestError::UnknownRun { run_id, path } = &err else {
+            panic!("expected UnknownRun, got {err:?}")
+        };
+        assert_eq!(
+            run_id,
+            &unknown.to_string(),
+            "the error names the run the operator typed"
+        );
+        assert!(
+            path.ends_with(&format!("{unknown}.json")),
+            "and the exact path consulted: {path}"
+        );
 
-        resolve_dispatched_run(dir.path(), None).expect("no --run at all is the ordinary, always-admissible case");
+        resolve_dispatched_run(dir.path(), None)
+            .expect("no --run at all is the ordinary, always-admissible case");
 
         // A manifest that really is this run's dispatch record admits it.
         // A bare `"{}"` used to be enough — the bar was `metadata`, so
@@ -3741,7 +4695,11 @@ mod tests {
         // covers.
         let dispatch_dir = dir.path().join(crate::dispatch::DISPATCH_DIR);
         std::fs::create_dir_all(&dispatch_dir).unwrap();
-        std::fs::write(dispatch_dir.join(format!("{unknown}.json")), run_manifest(unknown, RunStatus::Running)).unwrap();
+        std::fs::write(
+            dispatch_dir.join(format!("{unknown}.json")),
+            run_manifest(unknown, RunStatus::Running),
+        )
+        .unwrap();
         resolve_dispatched_run(dir.path(), Some(&unknown)).expect("a dispatched run is admissible");
     }
 
@@ -3749,7 +4707,8 @@ mod tests {
     /// `seeded_id(1) < seeded_id(2)`, so a test can say which row the
     /// canonical rule must pick.
     fn seeded_id(nth: u8) -> TrajectoryId {
-        TrajectoryId::parse(&format!("01JZ{}{nth}", "0".repeat(21))).expect("a 26-char Crockford-base32 ULID")
+        TrajectoryId::parse(&format!("01JZ{}{nth}", "0".repeat(21)))
+            .expect("a 26-char Crockford-base32 ULID")
     }
 
     /// The s39-joined evidence group every supersession test here derives
@@ -3758,7 +4717,12 @@ mod tests {
         let scenario = "platformer.session.04";
         let events = vec![
             native_divergence(scenario, "open", Some(APP_FINDING), "2026-07-14T20:50:34Z"),
-            native_divergence(scenario, "resolved", Some(RESOLUTION), "2026-07-14T21:38:36Z"),
+            native_divergence(
+                scenario,
+                "resolved",
+                Some(RESOLUTION),
+                "2026-07-14T21:38:36Z",
+            ),
         ];
         let index = index_antecedents(&events);
         group_by_regime(vec![derived_from(&index, key, &events[1])])
@@ -3766,23 +4730,39 @@ mod tests {
 
     /// A row already carrying EXACTLY what this pass renders — the
     /// sibling whose presence used to short-circuit the whole plan.
-    fn current_trajectory(id: TrajectoryId, key: &RegimeKey, evidence: &RegimeEvidence) -> Trajectory {
+    fn current_trajectory(
+        id: TrajectoryId,
+        key: &RegimeKey,
+        evidence: &RegimeEvidence,
+    ) -> Trajectory {
         let (task, context) = evidence.trajectory_text(key);
-        Trajectory::new(id, key.clone(), task, context, evidence.rows.clone(), evidence.latest_at, vec![ARTIFACT_INGEST_TAG.to_string()])
-            .expect("a dev-role trajectory under a dev regime")
+        Trajectory::new(
+            id,
+            key.clone(),
+            task,
+            context,
+            evidence.rows.clone(),
+            evidence.latest_at,
+            vec![ARTIFACT_INGEST_TAG.to_string()],
+        )
+        .expect("a dev-role trajectory under a dev regime")
     }
 
     /// Both stores read back in `read_dir` order, so every cross-pass
     /// comparison sorts by id first — an unsorted `assert_eq!` would fail
     /// on filesystem ordering rather than on content.
     fn rows_by_id(store: &ParquetTrajectoryStore, key: &RegimeKey) -> Vec<Trajectory> {
-        let mut rows = store.query_by_regime_key(key).expect("a real parquet store reads back what it wrote");
+        let mut rows = store
+            .query_by_regime_key(key)
+            .expect("a real parquet store reads back what it wrote");
         rows.sort_by_key(|row| row.id);
         rows
     }
 
     fn items_by_id(store: &ParquetStrategyStore, key: &RegimeKey) -> Vec<StrategyItem> {
-        let mut items = store.query_by_regime_key(key).expect("a real parquet store reads back what it wrote");
+        let mut items = store
+            .query_by_regime_key(key)
+            .expect("a real parquet store reads back what it wrote");
         items.sort_by_key(|item| item.id);
         items
     }
@@ -3801,16 +4781,23 @@ mod tests {
         evidence: &RegimeEvidence,
         run_id: Option<&RunId>,
     ) -> PersistPlan {
-        let existing = trajectory_store.query_by_regime_key(key).expect("a real parquet store reads back what it wrote");
-        let plan = plan_trajectory(&existing, key, evidence, run_id).expect("a dev-role trajectory under a dev regime");
+        let existing = trajectory_store
+            .query_by_regime_key(key)
+            .expect("a real parquet store reads back what it wrote");
+        let plan = plan_trajectory(&existing, key, evidence, run_id)
+            .expect("a dev-role trajectory under a dev regime");
         match &plan {
             PersistPlan::SkipDuplicate => {}
             PersistPlan::ConvergeDistilled => {
-                rebuild_namespace_converged(trajectory_store, strategy_store, key).expect("the distilled tier re-derives");
+                rebuild_namespace_converged(trajectory_store, strategy_store, key)
+                    .expect("the distilled tier re-derives");
             }
             PersistPlan::Fresh(trajectory) | PersistPlan::Supersede(trajectory) => {
-                trajectory_store.append(trajectory).expect("a real parquet store accepts the write");
-                rebuild_namespace_converged(trajectory_store, strategy_store, key).expect("the distilled tier re-derives");
+                trajectory_store
+                    .append(trajectory)
+                    .expect("a real parquet store accepts the write");
+                rebuild_namespace_converged(trajectory_store, strategy_store, key)
+                    .expect("the distilled tier re-derives");
             }
         }
         plan
@@ -3829,11 +4816,21 @@ mod tests {
         let strategy_store = ParquetStrategyStore::open(dir.path().join("strategies"));
         let key = regime("platformer", "41fdd8c5");
         let by_regime = resolved_divergence_evidence(&key);
-        let evidence = by_regime.get(&key).expect("the group is keyed by the regime it was built with");
+        let evidence = by_regime
+            .get(&key)
+            .expect("the group is keyed by the regime it was built with");
 
         let (canonical_id, losing_id) = (seeded_id(1), seeded_id(2));
-        trajectory_store.append(&pre_s38_trajectory(canonical_id, &key, evidence.rows.clone())).unwrap();
-        trajectory_store.append(&pre_s38_trajectory(losing_id, &key, evidence.rows.clone())).unwrap();
+        trajectory_store
+            .append(&pre_s38_trajectory(
+                canonical_id,
+                &key,
+                evidence.rows.clone(),
+            ))
+            .unwrap();
+        trajectory_store
+            .append(&pre_s38_trajectory(losing_id, &key, evidence.rows.clone()))
+            .unwrap();
 
         let plan = drive_one_pass(&trajectory_store, &strategy_store, &key, evidence, None);
         assert!(
@@ -3847,7 +4844,10 @@ mod tests {
             1,
             "the raw layer converges too (s42): the superseded copy is DELETED, not left beside the canonical row — {rows:#?}"
         );
-        assert_eq!(rows[0].id, canonical_id, "and the row that survives is the canonical one, the smallest id");
+        assert_eq!(
+            rows[0].id, canonical_id,
+            "and the row that survives is the canonical one, the smallest id"
+        );
         assert!(
             rows[0].context.contains(RESOLUTION) && rows[0].context.contains(APP_FINDING),
             "the canonical row carries this release's evidence text: {}",
@@ -3869,10 +4869,19 @@ mod tests {
             "one distilled strategy per verdict — not one per stored copy of the verdict set: {distilled:#?}"
         );
         for item in &distilled {
-            assert_eq!(item.source_trajectory_ids, vec![canonical_id], "every distilled item cites the canonical row");
-            assert!(item.content.contains(RESOLUTION), "the distilled content is this release's evidence text: {}", item.content);
+            assert_eq!(
+                item.source_trajectory_ids,
+                vec![canonical_id],
+                "every distilled item cites the canonical row"
+            );
             assert!(
-                !item.title.contains("canon-ingest artifact adapters") && !item.content.contains("canon-ingest artifact adapters"),
+                item.content.contains(RESOLUTION),
+                "the distilled content is this release's evidence text: {}",
+                item.content
+            );
+            assert!(
+                !item.title.contains("canon-ingest artifact adapters")
+                    && !item.content.contains("canon-ingest artifact adapters"),
                 "no pre-s38 prose reaches a retrieved strategy: {:?}",
                 (&item.title, &item.content)
             );
@@ -3885,9 +4894,20 @@ mod tests {
         // this driver pays on every pass forever.
         for pass in 2..=3 {
             let plan = drive_one_pass(&trajectory_store, &strategy_store, &key, evidence, None);
-            assert!(matches!(plan, PersistPlan::SkipDuplicate), "pass {pass} must write no raw row and converge nothing");
-            assert_eq!(rows_by_id(&trajectory_store, &key), rows, "pass {pass} perturbed the raw tier");
-            assert_eq!(items_by_id(&strategy_store, &key), distilled, "pass {pass} perturbed the distilled tier");
+            assert!(
+                matches!(plan, PersistPlan::SkipDuplicate),
+                "pass {pass} must write no raw row and converge nothing"
+            );
+            assert_eq!(
+                rows_by_id(&trajectory_store, &key),
+                rows,
+                "pass {pass} perturbed the raw tier"
+            );
+            assert_eq!(
+                items_by_id(&strategy_store, &key),
+                distilled,
+                "pass {pass} perturbed the distilled tier"
+            );
         }
     }
 
@@ -3902,11 +4922,21 @@ mod tests {
         let strategy_store = ParquetStrategyStore::open(dir.path().join("strategies"));
         let key = regime("platformer", "41fdd8c5");
         let by_regime = resolved_divergence_evidence(&key);
-        let evidence = by_regime.get(&key).expect("the group is keyed by the regime it was built with");
+        let evidence = by_regime
+            .get(&key)
+            .expect("the group is keyed by the regime it was built with");
 
         let (canonical_id, current_sibling_id) = (seeded_id(1), seeded_id(2));
-        trajectory_store.append(&pre_s38_trajectory(canonical_id, &key, evidence.rows.clone())).unwrap();
-        trajectory_store.append(&current_trajectory(current_sibling_id, &key, evidence)).unwrap();
+        trajectory_store
+            .append(&pre_s38_trajectory(
+                canonical_id,
+                &key,
+                evidence.rows.clone(),
+            ))
+            .unwrap();
+        trajectory_store
+            .append(&current_trajectory(current_sibling_id, &key, evidence))
+            .unwrap();
 
         let plan = drive_one_pass(&trajectory_store, &strategy_store, &key, evidence, None);
         assert!(
@@ -3916,7 +4946,10 @@ mod tests {
 
         let rows = rows_by_id(&trajectory_store, &key);
         assert_eq!(rows.len(), 1, "the current-text sibling is this driver's own superseded copy, so it is deleted too: {rows:#?}");
-        assert_eq!(rows[0].id, canonical_id, "the smallest id survives whichever copy happened to hold the fresh text");
+        assert_eq!(
+            rows[0].id, canonical_id,
+            "the smallest id survives whichever copy happened to hold the fresh text"
+        );
         assert!(
             rows[0].context.contains(RESOLUTION),
             "no stale text is left under this verdict set: {}",
@@ -3932,13 +4965,17 @@ mod tests {
         assert_eq!(distilled[0].source_trajectory_ids, vec![canonical_id]);
 
         let plan = drive_one_pass(&trajectory_store, &strategy_store, &key, evidence, None);
-        assert!(matches!(plan, PersistPlan::SkipDuplicate), "the converged store persists, supersedes and deletes nothing");
+        assert!(
+            matches!(plan, PersistPlan::SkipDuplicate),
+            "the converged store persists, supersedes and deletes nothing"
+        );
         assert_eq!(rows_by_id(&trajectory_store, &key), rows);
         assert_eq!(items_by_id(&strategy_store, &key), distilled);
     }
 
     #[test]
-    fn an_already_distilled_stale_sibling_is_deleted_and_leaves_the_strategy_tier_with_no_raw_write() {
+    fn an_already_distilled_stale_sibling_is_deleted_and_leaves_the_strategy_tier_with_no_raw_write(
+    ) {
         // The seeding where nothing needs WRITING and everything still needs
         // converging: the canonical row is already current (a store whose
         // ids are not in append order, or one an earlier pass already
@@ -3950,11 +4987,21 @@ mod tests {
         let strategy_store = ParquetStrategyStore::open(dir.path().join("strategies"));
         let key = regime("platformer", "41fdd8c5");
         let by_regime = resolved_divergence_evidence(&key);
-        let evidence = by_regime.get(&key).expect("the group is keyed by the regime it was built with");
+        let evidence = by_regime
+            .get(&key)
+            .expect("the group is keyed by the regime it was built with");
 
         let (canonical_id, stale_sibling_id) = (seeded_id(1), seeded_id(2));
-        trajectory_store.append(&current_trajectory(canonical_id, &key, evidence)).unwrap();
-        trajectory_store.append(&pre_s38_trajectory(stale_sibling_id, &key, evidence.rows.clone())).unwrap();
+        trajectory_store
+            .append(&current_trajectory(canonical_id, &key, evidence))
+            .unwrap();
+        trajectory_store
+            .append(&pre_s38_trajectory(
+                stale_sibling_id,
+                &key,
+                evidence.rows.clone(),
+            ))
+            .unwrap();
 
         // What an earlier canon's unfiltered rebuild left behind: BOTH rows
         // distilled, side by side.
@@ -3962,10 +5009,17 @@ mod tests {
         for item in distill_namespace(&key, &rows_before) {
             strategy_store.append(&item).unwrap();
         }
-        assert_eq!(items_by_id(&strategy_store, &key).len(), 2, "the tier starts polluted, which is the whole premise");
+        assert_eq!(
+            items_by_id(&strategy_store, &key).len(),
+            2,
+            "the tier starts polluted, which is the whole premise"
+        );
 
         let plan = drive_one_pass(&trajectory_store, &strategy_store, &key, evidence, None);
-        assert!(matches!(plan, PersistPlan::ConvergeDistilled), "there is nothing to write — and still something to converge");
+        assert!(
+            matches!(plan, PersistPlan::ConvergeDistilled),
+            "there is nothing to write — and still something to converge"
+        );
         assert_eq!(
             rows_by_id(&trajectory_store, &key),
             vec![rows_before[0].clone()],
@@ -3973,10 +5027,19 @@ mod tests {
         );
 
         let distilled = items_by_id(&strategy_store, &key);
-        assert_eq!(distilled.len(), evidence.rows.len(), "the stale sibling's strategy left the tier: {distilled:#?}");
+        assert_eq!(
+            distilled.len(),
+            evidence.rows.len(),
+            "the stale sibling's strategy left the tier: {distilled:#?}"
+        );
         assert_eq!(distilled[0].source_trajectory_ids, vec![canonical_id]);
         assert!(
-            !distilled[0].title.contains("canon-ingest artifact adapters") && !distilled[0].content.contains("canon-ingest artifact adapters"),
+            !distilled[0]
+                .title
+                .contains("canon-ingest artifact adapters")
+                && !distilled[0]
+                    .content
+                    .contains("canon-ingest artifact adapters"),
             "no pre-s38 prose is retrievable any more: {:?}",
             (&distilled[0].title, &distilled[0].content)
         );
@@ -3995,11 +5058,21 @@ mod tests {
         let strategy_store = ParquetStrategyStore::open(dir.path().join("strategies"));
         let key = regime("platformer", "41fdd8c5");
         let by_regime = resolved_divergence_evidence(&key);
-        let evidence = by_regime.get(&key).expect("the group is keyed by the regime it was built with");
+        let evidence = by_regime
+            .get(&key)
+            .expect("the group is keyed by the regime it was built with");
 
         let (canonical_id, losing_id) = (seeded_id(1), seeded_id(2));
-        trajectory_store.append(&pre_s38_trajectory(canonical_id, &key, evidence.rows.clone())).unwrap();
-        trajectory_store.append(&pre_s38_trajectory(losing_id, &key, evidence.rows.clone())).unwrap();
+        trajectory_store
+            .append(&pre_s38_trajectory(
+                canonical_id,
+                &key,
+                evidence.rows.clone(),
+            ))
+            .unwrap();
+        trajectory_store
+            .append(&pre_s38_trajectory(losing_id, &key, evidence.rows.clone()))
+            .unwrap();
         let foreign = Trajectory::new(
             TrajectoryId::new(),
             key.clone(),
@@ -4016,13 +5089,28 @@ mod tests {
 
         let distilled = items_by_id(&strategy_store, &key);
         assert_eq!(distilled.len(), 2, "one strategy for the canonical row and one for the foreign row, and nothing else: {distilled:#?}");
-        let sources: Vec<&TrajectoryId> = distilled.iter().flat_map(|item| &item.source_trajectory_ids).collect();
-        assert!(sources.contains(&&foreign.id), "the untagged row still distills: {distilled:#?}");
-        assert!(sources.contains(&&canonical_id), "the canonical row still distills: {distilled:#?}");
-        assert!(!sources.contains(&&losing_id), "only this driver's superseded copy is withheld: {distilled:#?}");
+        let sources: Vec<&TrajectoryId> = distilled
+            .iter()
+            .flat_map(|item| &item.source_trajectory_ids)
+            .collect();
+        assert!(
+            sources.contains(&&foreign.id),
+            "the untagged row still distills: {distilled:#?}"
+        );
+        assert!(
+            sources.contains(&&canonical_id),
+            "the canonical row still distills: {distilled:#?}"
+        );
+        assert!(
+            !sources.contains(&&losing_id),
+            "only this driver's superseded copy is withheld: {distilled:#?}"
+        );
 
         let rows = rows_by_id(&trajectory_store, &key);
-        assert!(rows.contains(&foreign), "the untagged row's own bytes survive the pass byte for byte: {rows:#?}");
+        assert!(
+            rows.contains(&foreign),
+            "the untagged row's own bytes survive the pass byte for byte: {rows:#?}"
+        );
         assert!(
             !rows.iter().any(|row| row.id == losing_id),
             "…while this driver's own superseded copy is deleted, so the two outcomes are genuinely distinguished: {rows:#?}"
@@ -4071,12 +5159,26 @@ mod tests {
         let strategy_store = ParquetStrategyStore::open(dir.path().join("strategies"));
         let key = regime("platformer", "41fdd8c5");
         let by_regime = resolved_divergence_evidence(&key);
-        let evidence = by_regime.get(&key).expect("the group is keyed by the regime it was built with");
+        let evidence = by_regime
+            .get(&key)
+            .expect("the group is keyed by the regime it was built with");
 
         let (canonical_id, losing_id) = (seeded_id(1), seeded_id(2));
-        trajectory_store.append(&pre_s38_trajectory(canonical_id, &key, evidence.rows.clone())).unwrap();
-        trajectory_store.append(&pre_s38_trajectory(losing_id, &key, evidence.rows.clone())).unwrap();
-        assert_eq!(parquet_files(&traj_root).len(), 2, "two files is the premise: an upgraded store really does hold both copies");
+        trajectory_store
+            .append(&pre_s38_trajectory(
+                canonical_id,
+                &key,
+                evidence.rows.clone(),
+            ))
+            .unwrap();
+        trajectory_store
+            .append(&pre_s38_trajectory(losing_id, &key, evidence.rows.clone()))
+            .unwrap();
+        assert_eq!(
+            parquet_files(&traj_root).len(),
+            2,
+            "two files is the premise: an upgraded store really does hold both copies"
+        );
 
         drive_one_pass(&trajectory_store, &strategy_store, &key, evidence, None);
 
@@ -4094,8 +5196,15 @@ mod tests {
         // rather than the count is what makes "writes nothing" mean it — a
         // rewrite with fresh content would keep the count at one.
         let plan = drive_one_pass(&trajectory_store, &strategy_store, &key, evidence, None);
-        assert!(matches!(plan, PersistPlan::SkipDuplicate), "a converged namespace has nothing left to converge");
-        assert_eq!(parquet_files(&traj_root), converged, "a repeat pass perturbed the raw layer");
+        assert!(
+            matches!(plan, PersistPlan::SkipDuplicate),
+            "a converged namespace has nothing left to converge"
+        );
+        assert_eq!(
+            parquet_files(&traj_root),
+            converged,
+            "a repeat pass perturbed the raw layer"
+        );
     }
 
     #[test]
@@ -4109,18 +5218,37 @@ mod tests {
         let strategy_store = ParquetStrategyStore::open(dir.path().join("strategies"));
         let key = regime("platformer", "41fdd8c5");
         let by_regime = resolved_divergence_evidence(&key);
-        let evidence = by_regime.get(&key).expect("the group is keyed by the regime it was built with");
+        let evidence = by_regime
+            .get(&key)
+            .expect("the group is keyed by the regime it was built with");
 
         for nth in 1..=3 {
-            trajectory_store.append(&pre_s38_trajectory(seeded_id(nth), &key, evidence.rows.clone())).unwrap();
+            trajectory_store
+                .append(&pre_s38_trajectory(
+                    seeded_id(nth),
+                    &key,
+                    evidence.rows.clone(),
+                ))
+                .unwrap();
         }
 
-        let first = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key).expect("the namespace converges");
-        assert_eq!(first.rows_deleted, 2, "three copies of one verdict set converge to one, and the two removals are reported");
+        let first = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key)
+            .expect("the namespace converges");
+        assert_eq!(
+            first.rows_deleted, 2,
+            "three copies of one verdict set converge to one, and the two removals are reported"
+        );
 
-        let second = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key).expect("the namespace converges");
-        assert_eq!(second.rows_deleted, 0, "a converged namespace reports no further deletion — the count is not a running total");
-        assert_eq!(second.items, first.items, "…and re-derives a byte-identical distilled tier, so the raw delete is a fixpoint too");
+        let second = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key)
+            .expect("the namespace converges");
+        assert_eq!(
+            second.rows_deleted, 0,
+            "a converged namespace reports no further deletion — the count is not a running total"
+        );
+        assert_eq!(
+            second.items, first.items,
+            "…and re-derives a byte-identical distilled tier, so the raw delete is a fixpoint too"
+        );
     }
 
     #[test]
@@ -4130,8 +5258,17 @@ mod tests {
         // someone else; overwriting it would destroy evidence this
         // driver never produced.
         let key = regime("platformer", "41fdd8c5");
-        let resolution = native_divergence("platformer.session.04", "resolved", Some(RESOLUTION), "2026-07-14T21:38:36Z");
-        let by_regime = group_by_regime(vec![derived_from(&AntecedentIndex::new(), &key, &resolution)]);
+        let resolution = native_divergence(
+            "platformer.session.04",
+            "resolved",
+            Some(RESOLUTION),
+            "2026-07-14T21:38:36Z",
+        );
+        let by_regime = group_by_regime(vec![derived_from(
+            &AntecedentIndex::new(),
+            &key,
+            &resolution,
+        )]);
         let evidence = by_regime.get(&key).unwrap();
 
         let foreign = Trajectory::new(
@@ -4146,10 +5283,15 @@ mod tests {
         .unwrap();
         let foreign_id = foreign.id;
 
-        let PersistPlan::Fresh(minted) = plan_trajectory(std::slice::from_ref(&foreign), &key, evidence, None).unwrap() else {
+        let PersistPlan::Fresh(minted) =
+            plan_trajectory(std::slice::from_ref(&foreign), &key, evidence, None).unwrap()
+        else {
             panic!("an untagged row is not this driver's to replace")
         };
-        assert_ne!(minted.id, foreign_id, "a fresh row lands beside it, leaving the untagged row's bytes untouched");
+        assert_ne!(
+            minted.id, foreign_id,
+            "a fresh row lands beside it, leaving the untagged row's bytes untouched"
+        );
     }
 
     #[test]
@@ -4166,11 +5308,21 @@ mod tests {
         let b = native_divergence(scenario, "still_divergent", Some(APP_FINDING), at);
         let empty = AntecedentIndex::new();
 
-        let forward = group_by_regime(vec![derived_from(&empty, &key, &a), derived_from(&empty, &key, &b)]);
-        let reversed = group_by_regime(vec![derived_from(&empty, &key, &b), derived_from(&empty, &key, &a)]);
+        let forward = group_by_regime(vec![
+            derived_from(&empty, &key, &a),
+            derived_from(&empty, &key, &b),
+        ]);
+        let reversed = group_by_regime(vec![
+            derived_from(&empty, &key, &b),
+            derived_from(&empty, &key, &a),
+        ]);
         let (task_f, context_f) = forward.get(&key).unwrap().trajectory_text(&key);
         let (task_r, context_r) = reversed.get(&key).unwrap().trajectory_text(&key);
-        assert_eq!((&task_f, &context_f), (&task_r, &context_r), "same-`at` arrival order must never reach the rendered text");
+        assert_eq!(
+            (&task_f, &context_f),
+            (&task_r, &context_r),
+            "same-`at` arrival order must never reach the rendered text"
+        );
         assert_eq!(
             trajectory_content_digest(&key, &forward.get(&key).unwrap().rows, &task_f, &context_f),
             trajectory_content_digest(&key, &reversed.get(&key).unwrap().rows, &task_r, &context_r),
@@ -4186,9 +5338,19 @@ mod tests {
         // the tier returned first — and a live database read does not
         // order equal-`at` rows at all.
         let at = "2026-07-14T19:27:35Z";
-        let mut old_gen = scenario_record("platformer", "platformer.moving.01", "An older sentence", at);
+        let mut old_gen = scenario_record(
+            "platformer",
+            "platformer.moving.01",
+            "An older sentence",
+            at,
+        );
         old_gen.0["schema"] = serde_json::json!(1);
-        let mut new_gen = scenario_record("platformer", "platformer.moving.01", "A moving platform carries the standing player", at);
+        let mut new_gen = scenario_record(
+            "platformer",
+            "platformer.moving.01",
+            "A moving platform carries the standing player",
+            at,
+        );
         new_gen.0["schema"] = serde_json::json!(2);
 
         let key = scenario_key("platformer.moving.01");
@@ -4199,7 +5361,10 @@ mod tests {
             Some("A moving platform carries the standing player"),
             "the newer FORMAT GENERATION wins an `at` tie — that is what `schema` is"
         );
-        assert_eq!(forward.title_for(&key, Some("platformer")), reversed.title_for(&key, Some("platformer")));
+        assert_eq!(
+            forward.title_for(&key, Some("platformer")),
+            reversed.title_for(&key, Some("platformer"))
+        );
 
         // Equal `at` AND equal `schema`: the content digest is the final
         // rung, and it too is the records' own data — never the order
@@ -4208,7 +5373,10 @@ mod tests {
         let b = scenario_record("platformer", "platformer.moving.01", "Sentence B", at);
         let ab = ScenarioTitleIndex::from_records(&[a.clone(), b.clone()]);
         let ba = ScenarioTitleIndex::from_records(&[b, a]);
-        assert_eq!(ab.title_for(&key, Some("platformer")), ba.title_for(&key, Some("platformer")));
+        assert_eq!(
+            ab.title_for(&key, Some("platformer")),
+            ba.title_for(&key, Some("platformer"))
+        );
     }
 
     #[test]
@@ -4219,16 +5387,45 @@ mod tests {
         // "+3", then "+6", for three distinct omissions.
         let key = regime("platformer", "41fdd8c5");
         let scenario = "platformer.session.04";
-        let mut events: Vec<ArtifactEvent> =
-            (0..7).map(|n| native_divergence(scenario, "open", Some(&format!("SHIP-BLOCKER finding {n}")), &format!("2026-07-14T20:5{n}:00Z"))).collect();
-        events.push(native_divergence(scenario, "resolved", Some(RESOLUTION), "2026-07-14T21:38:36Z"));
-        events.push(native_divergence(scenario, "still_divergent", Some(APP_FINDING), "2026-07-14T21:40:00Z"));
+        let mut events: Vec<ArtifactEvent> = (0..7)
+            .map(|n| {
+                native_divergence(
+                    scenario,
+                    "open",
+                    Some(&format!("SHIP-BLOCKER finding {n}")),
+                    &format!("2026-07-14T20:5{n}:00Z"),
+                )
+            })
+            .collect();
+        events.push(native_divergence(
+            scenario,
+            "resolved",
+            Some(RESOLUTION),
+            "2026-07-14T21:38:36Z",
+        ));
+        events.push(native_divergence(
+            scenario,
+            "still_divergent",
+            Some(APP_FINDING),
+            "2026-07-14T21:40:00Z",
+        ));
 
         let index = index_antecedents(&events);
-        let grouped = group_by_regime(vec![derived_from(&index, &key, &events[7]), derived_from(&index, &key, &events[8])]);
+        let grouped = group_by_regime(vec![
+            derived_from(&index, &key, &events[7]),
+            derived_from(&index, &key, &events[8]),
+        ]);
         let evidence = grouped.get(&key).unwrap();
-        assert_eq!(evidence.antecedent_lines.len(), MAX_ANTECEDENT_LINES, "the same four survive both absorptions");
-        assert_eq!(evidence.antecedents_omitted.len(), 3, "seven findings, four kept: three DISTINCT omissions, counted once each");
+        assert_eq!(
+            evidence.antecedent_lines.len(),
+            MAX_ANTECEDENT_LINES,
+            "the same four survive both absorptions"
+        );
+        assert_eq!(
+            evidence.antecedents_omitted.len(),
+            3,
+            "seven findings, four kept: three DISTINCT omissions, counted once each"
+        );
     }
 
     #[test]
@@ -4239,20 +5436,32 @@ mod tests {
         // attached itself to project `platformer`'s later resolution.
         let key = regime("platformer", "41fdd8c5");
         let scenario = "platformer.session.04";
-        let mut theirs = native_divergence(scenario, "open", Some(APP_FINDING), "2026-07-14T20:50:34Z");
+        let mut theirs =
+            native_divergence(scenario, "open", Some(APP_FINDING), "2026-07-14T20:50:34Z");
         theirs.detail["project_id"] = serde_json::json!("world");
-        let mut ours = native_divergence(scenario, "resolved", Some(RESOLUTION), "2026-07-14T21:38:36Z");
+        let mut ours = native_divergence(
+            scenario,
+            "resolved",
+            Some(RESOLUTION),
+            "2026-07-14T21:38:36Z",
+        );
         ours.detail["project_id"] = serde_json::json!("platformer");
 
         let index = index_antecedents(&[theirs.clone(), ours.clone()]);
         let grouped = group_by_regime(vec![derived_from(&index, &key, &ours)]);
         let (_, context) = grouped.get(&key).unwrap().trajectory_text(&key);
         assert_eq!(context, format!("resolved divergence: {RESOLUTION}"));
-        assert!(!context.contains(APP_FINDING), "another project's finding must never be quoted as this one's antecedent: {context}");
+        assert!(
+            !context.contains(APP_FINDING),
+            "another project's finding must never be quoted as this one's antecedent: {context}"
+        );
 
         // The SAME identity drives the regime hash, so the two projects
         // cannot fold onto one trajectory either.
-        assert_ne!(regime_hash(&event_identity(&theirs)), regime_hash(&event_identity(&ours)));
+        assert_ne!(
+            regime_hash(&event_identity(&theirs)),
+            regime_hash(&event_identity(&ours))
+        );
 
         // …and the join still works WITHIN one project, so this is a
         // correction, not a disabling.
@@ -4261,7 +5470,10 @@ mod tests {
         let joined = index_antecedents(&[same_project, ours.clone()]);
         let grouped = group_by_regime(vec![derived_from(&joined, &key, &ours)]);
         let (_, context) = grouped.get(&key).unwrap().trajectory_text(&key);
-        assert!(context.contains(APP_FINDING), "a same-project finding still attaches: {context}");
+        assert!(
+            context.contains(APP_FINDING),
+            "a same-project finding still attaches: {context}"
+        );
     }
 
     #[test]
@@ -4272,7 +5484,11 @@ mod tests {
         // `String::truncate` never gives memory back.
         let fat = "x".repeat(400_000);
         let title = compact_scenario_title(&fat);
-        assert_eq!(title.chars().count(), SCENARIO_TITLE_MAX_CHARS + 1, "the cap plus its one-char cut marker");
+        assert_eq!(
+            title.chars().count(),
+            SCENARIO_TITLE_MAX_CHARS + 1,
+            "the cap plus its one-char cut marker"
+        );
         assert!(title.ends_with('…'), "a cut is marked, never silent");
         assert!(
             title.capacity() <= SCENARIO_TITLE_MAX_CHARS * 4 + 8,
@@ -4290,8 +5506,13 @@ mod tests {
     /// so a test cannot accidentally assert against a JSON shape the
     /// record type does not produce.
     fn run_manifest(run_id: RunId, status: RunStatus) -> String {
-        let at: DateTime<Utc> = "2026-07-14T21:38:36Z".parse().expect("a fixed RFC3339 instant");
-        let actor = canon_model::envelope::Actor::new("canon".to_string(), canon_model::ids::RoleId::parse("dev").unwrap());
+        let at: DateTime<Utc> = "2026-07-14T21:38:36Z"
+            .parse()
+            .expect("a fixed RFC3339 instant");
+        let actor = canon_model::envelope::Actor::new(
+            "canon".to_string(),
+            canon_model::ids::RoleId::parse("dev").unwrap(),
+        );
         let run = canon_model::records::Run::new(
             canon_model::envelope::Envelope::current(RecordKind::Run, at, actor),
             run_id,
@@ -4317,7 +5538,9 @@ mod tests {
         let strategy_store = ParquetStrategyStore::open(dir.path().join("strategies"));
         let key = regime("platformer", "41fdd8c5");
         let by_regime = resolved_divergence_evidence(&key);
-        let evidence = by_regime.get(&key).expect("the group is keyed by the regime it was built with");
+        let evidence = by_regime
+            .get(&key)
+            .expect("the group is keyed by the regime it was built with");
 
         let (canonical_id, dissenting_id, silent_id) = (seeded_id(1), seeded_id(2), seeded_id(3));
         trajectory_store
@@ -4336,18 +5559,34 @@ mod tests {
         // attributed. That one really IS only an older rendering, so it
         // is still deleted — the bar narrows the delete, it does not
         // disable it.
-        trajectory_store.append(&pre_s38_trajectory(silent_id, &key, evidence.rows.clone())).unwrap();
+        trajectory_store
+            .append(&pre_s38_trajectory(silent_id, &key, evidence.rows.clone()))
+            .unwrap();
 
-        let converged = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key).expect("the namespace converges");
+        let converged = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key)
+            .expect("the namespace converges");
 
-        assert_eq!(converged.rows_deleted, 1, "only the copy whose provenance the canonical row subsumes may be deleted");
-        let surviving: Vec<TrajectoryId> = rows_by_id(&trajectory_store, &key).into_iter().map(|row| row.id).collect();
-        assert_eq!(surviving, vec![canonical_id, dissenting_id], "the dissenting row survives; the silent duplicate does not");
+        assert_eq!(
+            converged.rows_deleted, 1,
+            "only the copy whose provenance the canonical row subsumes may be deleted"
+        );
+        let surviving: Vec<TrajectoryId> = rows_by_id(&trajectory_store, &key)
+            .into_iter()
+            .map(|row| row.id)
+            .collect();
+        assert_eq!(
+            surviving,
+            vec![canonical_id, dissenting_id],
+            "the dissenting row survives; the silent duplicate does not"
+        );
 
         // The observable a promotion gate reads: `query_by_regime_key`
         // still returns BOTH outcomes, so the contradiction is still
         // there to refuse on.
-        let outcomes: Vec<VerdictOutcome> = rows_by_id(&trajectory_store, &key).iter().map(|row| row.verdict_record.outcome).collect();
+        let outcomes: Vec<VerdictOutcome> = rows_by_id(&trajectory_store, &key)
+            .iter()
+            .map(|row| row.verdict_record.outcome)
+            .collect();
         assert_eq!(
             outcomes,
             vec![VerdictOutcome::Success, VerdictOutcome::Failure],
@@ -4356,7 +5595,10 @@ mod tests {
 
         // Kept is not served: the retained loser is still withheld from
         // the distiller, exactly as s41 left it.
-        let canonical_row = rows_by_id(&trajectory_store, &key).into_iter().find(|row| row.id == canonical_id).expect("it survives");
+        let canonical_row = rows_by_id(&trajectory_store, &key)
+            .into_iter()
+            .find(|row| row.id == canonical_id)
+            .expect("it survives");
         assert_eq!(
             converged.items,
             distill_namespace(&key, std::slice::from_ref(&canonical_row)),
@@ -4370,7 +5612,12 @@ mod tests {
         assert_eq!(conflict.retained_id, dissenting_id.to_string());
         assert_eq!(conflict.canonical_id, canonical_id.to_string());
         assert_eq!(conflict.regime_key, key.as_str());
-        assert_eq!(conflict.claims.len(), 1, "one disagreeing field, one line: {:#?}", conflict.claims);
+        assert_eq!(
+            conflict.claims.len(),
+            1,
+            "one disagreeing field, one line: {:#?}",
+            conflict.claims
+        );
         assert!(
             conflict.claims[0].contains("failure") && conflict.claims[0].contains("success"),
             "the report must name BOTH verdicts, or the operator cannot tell which row to remove: {}",
@@ -4381,7 +5628,8 @@ mod tests {
         // byte-identical rebuild and deletes nothing further: a kept row
         // is a STANDING condition, never a one-shot warning that is then
         // forgotten.
-        let again = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key).expect("the namespace converges");
+        let again = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key)
+            .expect("the namespace converges");
         assert_eq!(again.rows_deleted, 0);
         assert_eq!(again.conflicts, converged.conflicts);
         assert_eq!(again.items, converged.items);
@@ -4400,20 +5648,38 @@ mod tests {
         let strategy_store = ParquetStrategyStore::open(dir.path().join("strategies"));
         let key = regime("platformer", "41fdd8c5");
         let by_regime = resolved_divergence_evidence(&key);
-        let evidence = by_regime.get(&key).expect("the group is keyed by the regime it was built with");
+        let evidence = by_regime
+            .get(&key)
+            .expect("the group is keyed by the regime it was built with");
 
         let (canonical_id, attributed_id) = (seeded_id(1), seeded_id(2));
         let run_id = RunId::new();
-        trajectory_store.append(&pre_s38_trajectory(canonical_id, &key, evidence.rows.clone())).unwrap();
         trajectory_store
-            .append(&pre_s38_trajectory(attributed_id, &key, evidence.rows.clone()).with_run_id(Some(run_id)))
+            .append(&pre_s38_trajectory(
+                canonical_id,
+                &key,
+                evidence.rows.clone(),
+            ))
+            .unwrap();
+        trajectory_store
+            .append(
+                &pre_s38_trajectory(attributed_id, &key, evidence.rows.clone())
+                    .with_run_id(Some(run_id)),
+            )
             .unwrap();
 
-        let converged = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key).expect("the namespace converges");
+        let converged = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key)
+            .expect("the namespace converges");
 
-        assert_eq!(converged.rows_deleted, 0, "the only superseded copy carries an attribution the canonical row does not");
         assert_eq!(
-            rows_by_id(&trajectory_store, &key).into_iter().map(|row| row.run_id).collect::<Vec<_>>(),
+            converged.rows_deleted, 0,
+            "the only superseded copy carries an attribution the canonical row does not"
+        );
+        assert_eq!(
+            rows_by_id(&trajectory_store, &key)
+                .into_iter()
+                .map(|row| row.run_id)
+                .collect::<Vec<_>>(),
             vec![None, Some(run_id)],
             "the attributed row survives verbatim"
         );
@@ -4428,10 +5694,20 @@ mod tests {
         // equality, is the bar, so the ordinary converged case still
         // deletes.
         let agreeing = seeded_id(4);
-        trajectory_store.append(&pre_s38_trajectory(agreeing, &key, evidence.rows.clone())).unwrap();
-        let converged = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key).expect("the namespace converges");
-        assert_eq!(converged.rows_deleted, 1, "an unattributed copy beside an unattributed canonical row claims nothing");
-        assert_eq!(converged.conflicts.len(), 1, "…and the attributed one is still kept and still reported");
+        trajectory_store
+            .append(&pre_s38_trajectory(agreeing, &key, evidence.rows.clone()))
+            .unwrap();
+        let converged = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key)
+            .expect("the namespace converges");
+        assert_eq!(
+            converged.rows_deleted, 1,
+            "an unattributed copy beside an unattributed canonical row claims nothing"
+        );
+        assert_eq!(
+            converged.conflicts.len(),
+            1,
+            "…and the attributed one is still kept and still reported"
+        );
     }
 
     /// A `StrategyStore` whose `delete_for_regime_key` — the FIRST write
@@ -4449,7 +5725,10 @@ mod tests {
             self.inner.append(item)
         }
 
-        fn query_by_regime_key(&self, regime_key: &RegimeKey) -> Result<Vec<StrategyItem>, LearnError> {
+        fn query_by_regime_key(
+            &self,
+            regime_key: &RegimeKey,
+        ) -> Result<Vec<StrategyItem>, LearnError> {
             self.inner.query_by_regime_key(regime_key)
         }
 
@@ -4460,11 +5739,18 @@ mod tests {
             self.inner.delete_for_regime_key(regime_key)
         }
 
-        fn find_by_id(&self, id: &canon_learn::StrategyId) -> Result<Option<StrategyItem>, LearnError> {
+        fn find_by_id(
+            &self,
+            id: &canon_learn::StrategyId,
+        ) -> Result<Option<StrategyItem>, LearnError> {
             self.inner.find_by_id(id)
         }
 
-        fn mark_demoted(&self, id: &canon_learn::StrategyId, demotion: canon_learn::DemotionEvidence) -> Result<(), LearnError> {
+        fn mark_demoted(
+            &self,
+            id: &canon_learn::StrategyId,
+            demotion: canon_learn::DemotionEvidence,
+        ) -> Result<(), LearnError> {
             self.inner.mark_demoted(id, demotion)
         }
     }
@@ -4481,23 +5767,36 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let traj_root = dir.path().join("trajectories");
         let trajectory_store = ParquetTrajectoryStore::open(&traj_root);
-        let strategy_store =
-            FlakyStrategyStore { inner: ParquetStrategyStore::open(dir.path().join("strategies")), fail: std::cell::Cell::new(true) };
+        let strategy_store = FlakyStrategyStore {
+            inner: ParquetStrategyStore::open(dir.path().join("strategies")),
+            fail: std::cell::Cell::new(true),
+        };
         let key = regime("platformer", "41fdd8c5");
         let by_regime = resolved_divergence_evidence(&key);
-        let evidence = by_regime.get(&key).expect("the group is keyed by the regime it was built with");
+        let evidence = by_regime
+            .get(&key)
+            .expect("the group is keyed by the regime it was built with");
 
         // The canonical row is already CURRENT and a stale sibling sits
         // beside it — the exact seeding whose only remaining work is
         // convergence, so `ConvergeDistilled` is what the plan must keep
         // selecting across the failure.
         let (canonical_id, losing_id) = (seeded_id(1), seeded_id(2));
-        trajectory_store.append(&current_trajectory(canonical_id, &key, evidence)).unwrap();
-        trajectory_store.append(&pre_s38_trajectory(losing_id, &key, evidence.rows.clone())).unwrap();
+        trajectory_store
+            .append(&current_trajectory(canonical_id, &key, evidence))
+            .unwrap();
+        trajectory_store
+            .append(&pre_s38_trajectory(losing_id, &key, evidence.rows.clone()))
+            .unwrap();
         let before = parquet_files(&traj_root);
-        assert_eq!(before.len(), 2, "two copies of one verdict set is the premise");
+        assert_eq!(
+            before.len(),
+            2,
+            "two copies of one verdict set is the premise"
+        );
 
-        rebuild_namespace_converged(&trajectory_store, &strategy_store, &key).expect_err("the strategy tier is down");
+        rebuild_namespace_converged(&trajectory_store, &strategy_store, &key)
+            .expect_err("the strategy tier is down");
 
         assert_eq!(
             parquet_files(&traj_root),
@@ -4513,10 +5812,21 @@ mod tests {
         // Fault cleared, same corpus, nothing else changed: the retry
         // rebuilds the distilled tier AND finishes the raw convergence.
         strategy_store.fail.set(false);
-        let repaired = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key).expect("the retry converges");
-        assert_eq!(repaired.rows_deleted, 1, "the duplicate kept for exactly this reason is deleted once the rebuild committed");
-        assert!(!repaired.items.is_empty(), "…and the distilled tier the whole convergence exists to repair is populated");
-        assert_eq!(parquet_files(&traj_root).len(), 1, "the raw layer converges on the retry, not before it");
+        let repaired = rebuild_namespace_converged(&trajectory_store, &strategy_store, &key)
+            .expect("the retry converges");
+        assert_eq!(
+            repaired.rows_deleted, 1,
+            "the duplicate kept for exactly this reason is deleted once the rebuild committed"
+        );
+        assert!(
+            !repaired.items.is_empty(),
+            "…and the distilled tier the whole convergence exists to repair is populated"
+        );
+        assert_eq!(
+            parquet_files(&traj_root).len(),
+            1,
+            "the raw layer converges on the retry, not before it"
+        );
     }
 
     #[test]
@@ -4533,30 +5843,61 @@ mod tests {
 
         let as_dir = RunId::new();
         std::fs::create_dir(dispatch_dir.join(format!("{as_dir}.json"))).unwrap();
-        let err = resolve_dispatched_run(dir.path(), Some(&as_dir)).expect_err("a directory is not a dispatch manifest");
-        assert!(matches!(err, ArtifactIngestError::UnreadableRunManifest { .. }), "expected UnreadableRunManifest, got {err:?}");
+        let err = resolve_dispatched_run(dir.path(), Some(&as_dir))
+            .expect_err("a directory is not a dispatch manifest");
+        assert!(
+            matches!(err, ArtifactIngestError::UnreadableRunManifest { .. }),
+            "expected UnreadableRunManifest, got {err:?}"
+        );
 
         // The exact bytes the pre-hardening admission accepted verbatim.
         let malformed = RunId::new();
         std::fs::write(dispatch_dir.join(format!("{malformed}.json")), "{}").unwrap();
-        let err = resolve_dispatched_run(dir.path(), Some(&malformed)).expect_err("an empty JSON object is not a Run");
+        let err = resolve_dispatched_run(dir.path(), Some(&malformed))
+            .expect_err("an empty JSON object is not a Run");
         let ArtifactIngestError::UnreadableRunManifest { run_id, path, .. } = &err else {
             panic!("expected UnreadableRunManifest, got {err:?}")
         };
-        assert_eq!(run_id, &malformed.to_string(), "the error names the run the operator typed");
-        assert!(path.ends_with(&format!("{malformed}.json")), "and the exact path consulted: {path}");
+        assert_eq!(
+            run_id,
+            &malformed.to_string(),
+            "the error names the run the operator typed"
+        );
+        assert!(
+            path.ends_with(&format!("{malformed}.json")),
+            "and the exact path consulted: {path}"
+        );
 
         let filed_under = RunId::new();
         let impostor = RunId::new();
-        std::fs::write(dispatch_dir.join(format!("{filed_under}.json")), run_manifest(impostor, RunStatus::Running)).unwrap();
-        let err = resolve_dispatched_run(dir.path(), Some(&filed_under)).expect_err("a misfiled manifest must not be admitted");
-        let ArtifactIngestError::MisfiledRunManifest { found, .. } = &err else { panic!("expected MisfiledRunManifest, got {err:?}") };
-        assert_eq!(found, &impostor.to_string(), "the error names the run the manifest actually records, not the one asked for");
+        std::fs::write(
+            dispatch_dir.join(format!("{filed_under}.json")),
+            run_manifest(impostor, RunStatus::Running),
+        )
+        .unwrap();
+        let err = resolve_dispatched_run(dir.path(), Some(&filed_under))
+            .expect_err("a misfiled manifest must not be admitted");
+        let ArtifactIngestError::MisfiledRunManifest { found, .. } = &err else {
+            panic!("expected MisfiledRunManifest, got {err:?}")
+        };
+        assert_eq!(
+            found,
+            &impostor.to_string(),
+            "the error names the run the manifest actually records, not the one asked for"
+        );
 
         let never_ran = RunId::new();
-        std::fs::write(dispatch_dir.join(format!("{never_ran}.json")), run_manifest(never_ran, RunStatus::Pending)).unwrap();
-        let err = resolve_dispatched_run(dir.path(), Some(&never_ran)).expect_err("a pending run never executed");
-        assert!(matches!(err, ArtifactIngestError::RunNeverDispatched { .. }), "expected RunNeverDispatched, got {err:?}");
+        std::fs::write(
+            dispatch_dir.join(format!("{never_ran}.json")),
+            run_manifest(never_ran, RunStatus::Pending),
+        )
+        .unwrap();
+        let err = resolve_dispatched_run(dir.path(), Some(&never_ran))
+            .expect_err("a pending run never executed");
+        assert!(
+            matches!(err, ArtifactIngestError::RunNeverDispatched { .. }),
+            "expected RunNeverDispatched, got {err:?}"
+        );
 
         // The two states that ARE admissible: the run this pass is
         // executing inside, and one a wrapper closed before its final
@@ -4565,8 +5906,13 @@ mod tests {
         // mutates the run, this only reads an attribution target.
         for status in [RunStatus::Running, RunStatus::Succeeded] {
             let admissible = RunId::new();
-            std::fs::write(dispatch_dir.join(format!("{admissible}.json")), run_manifest(admissible, status)).unwrap();
-            resolve_dispatched_run(dir.path(), Some(&admissible)).expect("a dispatched run is admissible");
+            std::fs::write(
+                dispatch_dir.join(format!("{admissible}.json")),
+                run_manifest(admissible, status),
+            )
+            .unwrap();
+            resolve_dispatched_run(dir.path(), Some(&admissible))
+                .expect("a dispatched run is admissible");
         }
     }
 }

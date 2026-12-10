@@ -91,7 +91,10 @@ pub fn unescape(escaped: &str) -> Option<String> {
     while i < bytes.len() {
         if bytes[i] == b'+' {
             let hex = escaped.get(i + 1..i + 3)?;
-            if !hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+            if !hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
                 return None;
             }
             out.push(u8::from_str_radix(hex, 16).ok()?);
@@ -108,7 +111,11 @@ pub fn unescape(escaped: &str) -> Option<String> {
 /// ID column, cursors and error messages use. Not an identity (a free-text
 /// value may itself hold `_`); use [`Name::key`] to name a file or row.
 pub fn display_key(components: &[Component]) -> String {
-    components.iter().map(Component::value).collect::<Vec<_>>().join("_")
+    components
+        .iter()
+        .map(Component::value)
+        .collect::<Vec<_>>()
+        .join("_")
 }
 
 /// A record's name in every store: the escaped, joined key and the digest.
@@ -128,7 +135,8 @@ impl Name {
 
     /// `kind=<kind>/<stem>.<extension>`, relative to a tier root.
     pub fn relative_path(&self, kind_dir: &str, extension: &str) -> std::path::PathBuf {
-        std::path::PathBuf::from(format!("kind={kind_dir}")).join(format!("{}.{extension}", self.stem()))
+        std::path::PathBuf::from(format!("kind={kind_dir}"))
+            .join(format!("{}.{extension}", self.stem()))
     }
 }
 
@@ -145,10 +153,15 @@ pub fn name(components: &[Component], digest: &str) -> Name {
             .join("_")
     };
     let mut key = join(false);
-    if key.len() + 1 + digest.len() > MAX_STEM_BYTES && components.iter().any(|c| matches!(c, Component::Text(_))) {
+    if key.len() + 1 + digest.len() > MAX_STEM_BYTES
+        && components.iter().any(|c| matches!(c, Component::Text(_)))
+    {
         key = join(true);
     }
-    Name { key, digest: digest.to_string() }
+    Name {
+        key,
+        digest: digest.to_string(),
+    }
 }
 
 /// `h` and the first 16 hex digits of the value's SHA-256: what replaces a
@@ -158,7 +171,10 @@ pub fn shortened(value: &str) -> String {
 }
 
 fn sha256_hex(value: &str) -> String {
-    Sha256::digest(value.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
+    Sha256::digest(value.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// Split a record file stem (`<key>_<digest>`) into its key and digest
@@ -166,7 +182,12 @@ fn sha256_hex(value: &str) -> String {
 /// record's own digest is always computed from its body (R10).
 pub fn split_stem(stem: &str) -> Option<(&str, &str)> {
     let (key, digest) = stem.rsplit_once('_')?;
-    (digest.len() == DIGEST_LEN && digest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) && !key.is_empty()).then_some((key, digest))
+    (digest.len() == DIGEST_LEN
+        && digest
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        && !key.is_empty())
+    .then_some((key, digest))
 }
 
 fn malformed(subject: &str, detail: impl Into<String>) -> EvidenceViolation {
@@ -181,7 +202,9 @@ fn text<'a>(json: &'a Value, field: &str) -> Result<&'a str, EvidenceViolation> 
 }
 
 fn int(json: &Value, field: &str) -> Result<i64, EvidenceViolation> {
-    json.get(field).and_then(Value::as_i64).ok_or_else(|| malformed(field, format!("missing or non-integer `{field}` field")))
+    json.get(field)
+        .and_then(Value::as_i64)
+        .ok_or_else(|| malformed(field, format!("missing or non-integer `{field}` field")))
 }
 
 fn id(json: &Value, field: &str) -> Result<Component, EvidenceViolation> {
@@ -202,7 +225,13 @@ fn present_string(json: &Value, field: &str) -> Option<String> {
 
 /// Whether an evidence body carries at least one join key.
 pub fn evidence_has_a_key(json: &Value) -> bool {
-    ["task_id", "scenario_id", "run_id"].into_iter().any(|field| json.get(field).and_then(Value::as_str).is_some_and(|s| !s.is_empty()))
+    ["task_id", "scenario_id", "run_id"]
+        .into_iter()
+        .any(|field| {
+            json.get(field)
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.is_empty())
+        })
 }
 
 /// The error of an evidence record with no `task_id`, `scenario_id` or
@@ -227,16 +256,27 @@ pub fn components(kind: RecordKind, json: &Value) -> Result<Vec<Component>, Evid
             if json.get("scenario_id").is_none() {
                 vec![project, Component::Tag("change"), id(json, "change_id")?]
             } else {
-                vec![project, Component::Tag("scenario"), id(json, "scenario_id")?]
+                vec![
+                    project,
+                    Component::Tag("scenario"),
+                    id(json, "scenario_id")?,
+                ]
             }
         }
         RecordKind::Divergence => {
-            vec![id(json, "project_id")?, id(json, "scenario_id")?, Component::Int(int(json, "run_seq")?), Component::Int(int(json, "round")?)]
+            vec![
+                id(json, "project_id")?,
+                id(json, "scenario_id")?,
+                Component::Int(int(json, "run_seq")?),
+                Component::Int(int(json, "round")?),
+            ]
         }
         RecordKind::Trajectory => vec![run_id(json, "run_id")?],
         RecordKind::StrategyItem => vec![Component::Text(text(json, "regime_key")?.to_string())],
         RecordKind::Evidence => {
-            let project = Component::Id(present_string(json, "project_id").unwrap_or_else(|| "-".to_string()));
+            let project = Component::Id(
+                present_string(json, "project_id").unwrap_or_else(|| "-".to_string()),
+            );
             let (tag, field) = if json.get("task_id").and_then(Value::as_str).is_some() {
                 ("task", "task_id")
             } else if json.get("scenario_id").and_then(Value::as_str).is_some() {
@@ -246,11 +286,19 @@ pub fn components(kind: RecordKind, json: &Value) -> Result<Vec<Component>, Evid
             } else {
                 return Err(keyless_evidence());
             };
-            let key = if tag == "run" { run_id(json, field)? } else { id(json, field)? };
+            let key = if tag == "run" {
+                run_id(json, field)?
+            } else {
+                id(json, field)?
+            };
             vec![project, Component::Tag(tag), key]
         }
         RecordKind::Subject => vec![id(json, "subject_id")?],
-        RecordKind::Finding => vec![id(json, "change_id")?, Component::Int(int(json, "round")?), Component::Int(int(json, "seq")?)],
+        RecordKind::Finding => vec![
+            id(json, "change_id")?,
+            Component::Int(int(json, "round")?),
+            Component::Int(int(json, "seq")?),
+        ],
         RecordKind::ChangeState => vec![id(json, "change_id")?],
     })
 }
@@ -266,7 +314,9 @@ pub fn template(kind: RecordKind) -> String {
         RecordKind::Review => "{project_id}_(scenario_{scenario_id}|change_{change_id})",
         RecordKind::Divergence => "{project_id}_{scenario_id}_{run_seq}_{round}",
         RecordKind::StrategyItem => "{regime_key}",
-        RecordKind::Evidence => "{project_id|-}_(task_{task_id}|scenario_{scenario_id}|run_{run_id})",
+        RecordKind::Evidence => {
+            "{project_id|-}_(task_{task_id}|scenario_{scenario_id}|run_{run_id})"
+        }
         RecordKind::Subject => "{subject_id}",
         RecordKind::Finding => "{change_id}_{round}_{seq}",
         RecordKind::ChangeState => "{change_id}",
@@ -293,9 +343,19 @@ mod tests {
     fn evidence_names_tag_the_key_and_lead_with_the_project() {
         let body = json!({"project_id": "canon", "scenario_id": "vocab.typed.01", "run_id": "01HZ0000000000000000000000"});
         let c = components(RecordKind::Evidence, &body).unwrap();
-        assert_eq!(name(&c, "abcd1234").stem(), "canon_scenario_vocab.typed.01_abcd1234");
+        assert_eq!(
+            name(&c, "abcd1234").stem(),
+            "canon_scenario_vocab.typed.01_abcd1234"
+        );
         let keyed_by_task = json!({"task_id": "x#1.2", "scenario_id": "vocab.typed.01"});
-        assert_eq!(name(&components(RecordKind::Evidence, &keyed_by_task).unwrap(), "abcd1234").stem(), "-_task_x+231.2_abcd1234");
+        assert_eq!(
+            name(
+                &components(RecordKind::Evidence, &keyed_by_task).unwrap(),
+                "abcd1234"
+            )
+            .stem(),
+            "-_task_x+231.2_abcd1234"
+        );
     }
 
     #[test]
@@ -308,7 +368,10 @@ mod tests {
     fn run_ids_are_written_lowercase() {
         let body = json!({"run_id": "01HZ0000000000000000000000"});
         let c = components(RecordKind::Run, &body).unwrap();
-        assert_eq!(name(&c, "00000000").stem(), "01hz0000000000000000000000_00000000");
+        assert_eq!(
+            name(&c, "00000000").stem(),
+            "01hz0000000000000000000000_00000000"
+        );
     }
 
     #[test]
@@ -318,21 +381,41 @@ mod tests {
         let n = name(&c, "00000000");
         assert_eq!(n.key.len(), 17);
         assert!(n.key.starts_with('h'));
-        assert_eq!(name(&components(RecordKind::Handoff, &json!({"id": "Short/one"})).unwrap(), "00000000").key, "+53hort+2fone");
+        assert!(
+            name(
+                &components(RecordKind::Handoff, &json!({"id": "Short/one"})).unwrap(),
+                "00000000"
+            )
+            .key == "+53hort+2fone"
+        );
     }
 
     #[test]
     fn review_name_has_no_pin() {
-        let body = json!({"project_id": "canon", "scenario_id": "gate.check.104", "pin": "a".repeat(40)});
-        assert_eq!(name(&components(RecordKind::Review, &body).unwrap(), "e7f52dd1").stem(), "canon_scenario_gate.check.104_e7f52dd1");
+        let body =
+            json!({"project_id": "canon", "scenario_id": "gate.check.104", "pin": "a".repeat(40)});
+        assert_eq!(
+            name(&components(RecordKind::Review, &body).unwrap(), "e7f52dd1").stem(),
+            "canon_scenario_gate.check.104_e7f52dd1"
+        );
         let change = json!({"project_id": "canon", "change_id": "canon-0-28", "pin": "a"});
-        assert_eq!(name(&components(RecordKind::Review, &change).unwrap(), "e7f52dd1").stem(), "canon_change_canon-0-28_e7f52dd1");
+        assert_eq!(
+            name(
+                &components(RecordKind::Review, &change).unwrap(),
+                "e7f52dd1"
+            )
+            .stem(),
+            "canon_change_canon-0-28_e7f52dd1"
+        );
     }
 
     #[test]
     fn integers_are_unpadded_and_order_numerically() {
         let body = json!({"change_id": "canon-0-28", "round": 2, "seq": 2});
-        assert_eq!(name(&components(RecordKind::Finding, &body).unwrap(), "b10258db").stem(), "canon-0-28_2_2_b10258db");
+        assert_eq!(
+            name(&components(RecordKind::Finding, &body).unwrap(), "b10258db").stem(),
+            "canon-0-28_2_2_b10258db"
+        );
         assert!(Component::Int(9) < Component::Int(10));
     }
 

@@ -28,7 +28,8 @@ fn fixture_dir() -> PathBuf {
 }
 
 fn fixture_bytes(relative: &str) -> Vec<u8> {
-    fs::read(fixture_dir().join(relative)).unwrap_or_else(|e| panic!("fixture file `{relative}`: {e}"))
+    fs::read(fixture_dir().join(relative))
+        .unwrap_or_else(|e| panic!("fixture file `{relative}`: {e}"))
 }
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -45,7 +46,9 @@ fn copy_tree(from: &Path, to: &Path) {
 }
 
 fn files_under(root: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(root) else { return };
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if entry.file_type().is_ok_and(|t| t.is_dir()) {
@@ -65,7 +68,12 @@ fn fixture_record_files() -> Vec<String> {
     files_under(&root.join(".canon/archive"), &mut all);
     let mut out: Vec<String> = all
         .iter()
-        .map(|p| p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"))
+        .map(|p| {
+            p.strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
         .filter(|p| p.ends_with(".json") && p.contains("/kind="))
         .collect();
     out.sort();
@@ -77,9 +85,15 @@ fn fixture_record_files() -> Vec<String> {
 fn fixture_ledger_counts() -> BTreeMap<String, usize> {
     let mut counts = BTreeMap::new();
     for path in fixture_record_files() {
-        let Some(rest) = path.strip_prefix(".canon/ledger/kind=") else { continue };
+        let Some(rest) = path.strip_prefix(".canon/ledger/kind=") else {
+            continue;
+        };
         let kind = rest.split('/').next().unwrap();
-        let kind = if kind == "evidence_record" { "evidence" } else { kind };
+        let kind = if kind == "evidence_record" {
+            "evidence"
+        } else {
+            kind
+        };
         *counts.entry(kind.to_string()).or_insert(0) += 1;
     }
     counts
@@ -99,7 +113,10 @@ impl Repo {
         let dir = TempDir::new().unwrap();
         copy_tree(&fixture_dir(), dir.path());
         fs::rename(dir.path().join("gitignore"), dir.path().join(".gitignore")).unwrap();
-        let repo = Self { dir, home: TempDir::new().unwrap() };
+        let repo = Self {
+            dir,
+            home: TempDir::new().unwrap(),
+        };
         repo.git(&["init", "-q"]);
         repo.commit_all("fixture");
         repo
@@ -107,7 +124,10 @@ impl Repo {
 
     /// An empty git repo.
     fn empty() -> Self {
-        let repo = Self { dir: TempDir::new().unwrap(), home: TempDir::new().unwrap() };
+        let repo = Self {
+            dir: TempDir::new().unwrap(),
+            home: TempDir::new().unwrap(),
+        };
         repo.git(&["init", "-q"]);
         repo
     }
@@ -132,12 +152,20 @@ impl Repo {
 
     fn git(&self, args: &[&str]) -> String {
         let out = self.git_command(args).output().expect("spawn git");
-        assert!(out.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         String::from_utf8_lossy(&out.stdout).into_owned()
     }
 
     fn git_exit(&self, args: &[&str]) -> Option<i32> {
-        self.git_command(args).output().expect("spawn git").status.code()
+        self.git_command(args)
+            .output()
+            .expect("spawn git")
+            .status
+            .code()
     }
 
     fn commit_all(&self, message: &str) {
@@ -146,7 +174,10 @@ impl Repo {
     }
 
     fn status(&self) -> Vec<String> {
-        self.git(&["status", "--porcelain"]).lines().map(str::to_string).collect()
+        self.git(&["status", "--porcelain"])
+            .lines()
+            .map(str::to_string)
+            .collect()
     }
 
     fn command(&self, args: &[&str]) -> Command {
@@ -169,7 +200,13 @@ impl Repo {
         let mut all = args.to_vec();
         all.push("--json");
         let out = self.run(&all);
-        let doc = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("`canon {all:?}` printed no JSON document ({e}):\nstdout: {}\nstderr: {}", text(&out.stdout), text(&out.stderr)));
+        let doc = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
+            panic!(
+                "`canon {all:?}` printed no JSON document ({e}):\nstdout: {}\nstderr: {}",
+                text(&out.stdout),
+                text(&out.stderr)
+            )
+        });
         (doc, out)
     }
 
@@ -180,7 +217,9 @@ impl Repo {
         files
             .into_iter()
             .map(|p| p.strip_prefix(self.path()).unwrap().to_path_buf())
-            .filter(|p| !(p.starts_with(".git") || skip_backup && p.starts_with(".canon/migrate-backup")))
+            .filter(|p| {
+                !p.starts_with(".git") && !(skip_backup && p.starts_with(".canon/migrate-backup"))
+            })
             .map(|p| {
                 let bytes = fs::read(self.path().join(&p)).unwrap();
                 (p, bytes)
@@ -189,7 +228,8 @@ impl Repo {
     }
 
     fn read(&self, relative: &str) -> String {
-        fs::read_to_string(self.path().join(relative)).unwrap_or_else(|e| panic!("`{relative}`: {e}"))
+        fs::read_to_string(self.path().join(relative))
+            .unwrap_or_else(|e| panic!("`{relative}`: {e}"))
     }
 
     fn write(&self, relative: &str, content: &str) {
@@ -201,20 +241,33 @@ impl Repo {
     /// The preview: the `canon migrate --json` document, which must be `ok` and write nothing itself.
     fn preview(&self) -> Value {
         let (doc, out) = self.json(&["migrate"]);
-        assert!(out.status.success() && doc["ok"] == true, "the preview failed: {doc}");
-        assert_eq!(doc["data"]["committed"], false, "a bare run must not commit: {doc}");
+        assert!(
+            out.status.success() && doc["ok"] == true,
+            "the preview failed: {doc}"
+        );
+        assert_eq!(
+            doc["data"]["committed"], false,
+            "a bare run must not commit: {doc}"
+        );
         doc
     }
 
     fn plan_digest(&self) -> String {
-        self.preview()["data"]["planDigest"].as_str().expect("the preview prints a planDigest").to_string()
+        self.preview()["data"]["planDigest"]
+            .as_str()
+            .expect("the preview prints a planDigest")
+            .to_string()
     }
 
     /// The preview, then `--commit --plan-digest` with its digest; returns the commit's document.
     fn migrate(&self) -> Value {
         let digest = self.plan_digest();
         let (doc, out) = self.json(&["migrate", "--commit", "--plan-digest", &digest]);
-        assert!(out.status.success() && doc["ok"] == true && doc["data"]["committed"] == true, "the commit failed: {doc}\n{}", text(&out.stderr));
+        assert!(
+            out.status.success() && doc["ok"] == true && doc["data"]["committed"] == true,
+            "the commit failed: {doc}\n{}",
+            text(&out.stderr)
+        );
         doc
     }
 }
@@ -237,10 +290,22 @@ fn canonical(value: &Value) -> String {
         Value::Object(map) => {
             let mut keys: Vec<&String> = map.keys().collect();
             keys.sort();
-            let members: Vec<String> = keys.into_iter().map(|k| format!("{}:{}", serde_json::to_string(k).unwrap(), canonical(&map[k]))).collect();
+            let members: Vec<String> = keys
+                .into_iter()
+                .map(|k| {
+                    format!(
+                        "{}:{}",
+                        serde_json::to_string(k).unwrap(),
+                        canonical(&map[k])
+                    )
+                })
+                .collect();
             format!("{{{}}}", members.join(","))
         }
-        Value::Array(items) => format!("[{}]", items.iter().map(canonical).collect::<Vec<_>>().join(",")),
+        Value::Array(items) => format!(
+            "[{}]",
+            items.iter().map(canonical).collect::<Vec<_>>().join(",")
+        ),
         other => other.to_string(),
     }
 }
@@ -252,18 +317,29 @@ fn digest8(body: &Value) -> String {
 
 fn changed(before: &Snapshot, after: &Snapshot) -> Vec<PathBuf> {
     // The repository write lock file (0.35) is local process state, made by the first commit and never restored: no part of the tree a revert gives back.
-    before.keys().chain(after.keys()).collect::<BTreeSet<_>>().into_iter().filter(|p| before.get(*p) != after.get(*p) && !p.ends_with("repo-write.lock")).cloned().collect()
+    before
+        .keys()
+        .chain(after.keys())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .filter(|p| before.get(*p) != after.get(*p) && !p.ends_with("repo-write.lock"))
+        .cloned()
+        .collect()
 }
 
 fn is_sqlite_sidecar(path: &Path) -> bool {
-    path.file_name().is_some_and(|n| n == "hot.db-wal" || n == "hot.db-shm")
+    path.file_name()
+        .is_some_and(|n| n == "hot.db-wal" || n == "hot.db-shm")
 }
 
 /// The tree is what `before` says, the sqlite file included. The `-wal`/`-shm` sidecars of the
 /// sqlite file are left out here; `ledger_migrate_04b` pins them on their own.
 fn assert_unchanged(before: &Snapshot, repo: &Repo, what: &str) {
     let after = repo.snapshot(false);
-    let paths: Vec<PathBuf> = changed(before, &after).into_iter().filter(|p| !is_sqlite_sidecar(p)).collect();
+    let paths: Vec<PathBuf> = changed(before, &after)
+        .into_iter()
+        .filter(|p| !is_sqlite_sidecar(p))
+        .collect();
     assert!(paths.is_empty(), "{what} changed the tree: {paths:?}");
 }
 
@@ -274,37 +350,76 @@ fn assert_unchanged_strictly(before: &Snapshot, repo: &Repo, what: &str) {
 }
 
 fn warnings(doc: &Value) -> Vec<String> {
-    doc["meta"]["warnings"].as_array().map_or_default(|a| a.iter().filter_map(|w| w["message"].as_str().map(str::to_string)).collect())
+    doc["meta"]["warnings"].as_array().map_or_default(|a| {
+        a.iter()
+            .filter_map(|w| w["message"].as_str().map(str::to_string))
+            .collect()
+    })
 }
 
 fn steps(doc: &Value) -> Vec<String> {
-    doc["data"]["steps"].as_array().expect("steps").iter().map(|s| s.as_str().expect("a step is a string").to_string()).collect()
+    doc["data"]["steps"]
+        .as_array()
+        .expect("steps")
+        .iter()
+        .map(|s| s.as_str().expect("a step is a string").to_string())
+        .collect()
 }
 
 fn effects(doc: &Value) -> Vec<&Value> {
-    doc["data"]["effects"].as_array().expect("effects").iter().collect()
+    doc["data"]["effects"]
+        .as_array()
+        .expect("effects")
+        .iter()
+        .collect()
 }
 
 fn effects_of<'a>(doc: &'a Value, action: &str) -> Vec<&'a Value> {
-    effects(doc).into_iter().filter(|e| e["action"] == action).collect()
+    effects(doc)
+        .into_iter()
+        .filter(|e| e["action"] == action)
+        .collect()
 }
 
 fn violations(doc: &Value) -> Vec<(String, String)> {
-    doc["data"]["violations"].as_array().expect("violations").iter().map(|v| (v["class"].as_str().unwrap().to_string(), v["subject"].as_str().unwrap().to_string())).collect()
+    doc["data"]["violations"]
+        .as_array()
+        .expect("violations")
+        .iter()
+        .map(|v| {
+            (
+                v["class"].as_str().unwrap().to_string(),
+                v["subject"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
 }
 
 fn advisory_kinds(doc: &Value) -> Vec<String> {
-    doc["data"]["advisories"].as_array().map_or_default(|a| a.iter().filter_map(|v| v["kind"].as_str().map(str::to_string)).collect())
+    doc["data"]["advisories"].as_array().map_or_default(|a| {
+        a.iter()
+            .filter_map(|v| v["kind"].as_str().map(str::to_string))
+            .collect()
+    })
 }
 
 /// A write the 0.29 layout refuses: not `ok`, not a success exit, code `LAYOUT_MIGRATION_REQUIRED`, the hint names `canon migrate`.
 fn assert_old_layout_refusal(repo: &Repo, args: &[&str]) {
     let (doc, out) = repo.json(args);
-    assert!(!out.status.success(), "`canon {args:?}` exited 0 in a 0.29 repo: {doc}");
+    assert!(
+        !out.status.success(),
+        "`canon {args:?}` exited 0 in a 0.29 repo: {doc}"
+    );
     assert_eq!(doc["ok"], false, "`canon {args:?}`: {doc}");
-    assert_eq!(doc["error"]["code"], "LAYOUT_MIGRATION_REQUIRED", "`canon {args:?}`: {doc}");
+    assert_eq!(
+        doc["error"]["code"], "LAYOUT_MIGRATION_REQUIRED",
+        "`canon {args:?}`: {doc}"
+    );
     let hint = doc["error"]["hint"]["text"].as_str().unwrap_or_default();
-    assert!(hint.contains("canon migrate"), "`canon {args:?}` hint does not name `canon migrate`: {hint}");
+    assert!(
+        hint.contains("canon migrate"),
+        "`canon {args:?}` hint does not name `canon migrate`: {hint}"
+    );
 }
 
 const EVIDENCE_ADD: [&str; 16] = [
@@ -343,7 +458,11 @@ fn review_of(repo: &Repo, scenario: &str) -> (PathBuf, Value) {
             (value["scenario_id"] == scenario).then_some((p, value))
         })
         .collect();
-    assert_eq!(found.len(), 1, "exactly one review file of {scenario}: {found:?}");
+    assert_eq!(
+        found.len(),
+        1,
+        "exactly one review file of {scenario}: {found:?}"
+    );
     found.remove(0)
 }
 
@@ -351,7 +470,15 @@ fn evidence_files(repo: &Repo, root: &str) -> Vec<(String, Value)> {
     let mut files = Vec::new();
     files_under(&repo.path().join(root).join("kind=evidence"), &mut files);
     files.sort();
-    files.into_iter().map(|p| (p.file_name().unwrap().to_string_lossy().into_owned(), serde_json::from_slice(&fs::read(&p).unwrap()).unwrap())).collect()
+    files
+        .into_iter()
+        .map(|p| {
+            (
+                p.file_name().unwrap().to_string_lossy().into_owned(),
+                serde_json::from_slice(&fs::read(&p).unwrap()).unwrap(),
+            )
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -363,26 +490,60 @@ fn evidence_files(repo: &Repo, root: &str) -> Vec<(String, Value)> {
 #[test]
 fn ledger_migrate_01_read_commands_warn_and_point_at_migrate() {
     let repo = Repo::old();
-    for (args, exit) in [(vec!["status"], 0), (vec!["gate", "check"], 1), (vec!["context"], 0)] {
+    for (args, exit) in [
+        (vec!["status"], 0),
+        (vec!["gate", "check"], 1),
+        (vec!["context"], 0),
+    ] {
         let (doc, out) = repo.json(&args);
-        assert_eq!(out.status.code(), Some(exit), "`canon {args:?}` exit: {doc}");
+        assert_eq!(
+            out.status.code(),
+            Some(exit),
+            "`canon {args:?}` exit: {doc}"
+        );
         if let Some(code) = doc["error"]["code"].as_str() {
-            assert!(!code.starts_with("CONFIG"), "`canon {args:?}` fails on configuration: {doc}");
-            assert_eq!(code, "GATE_CHECK_FAILED", "`canon {args:?}` fails with {code}: {doc}");
+            assert!(
+                !code.starts_with("CONFIG"),
+                "`canon {args:?}` fails on configuration: {doc}"
+            );
+            assert_eq!(
+                code, "GATE_CHECK_FAILED",
+                "`canon {args:?}` fails with {code}: {doc}"
+            );
         } else {
             assert_eq!(doc["ok"], true, "`canon {args:?}`: {doc}");
         }
-        let layout_warning = warnings(&doc).into_iter().any(|w| w.contains("0.29") && w.contains("canon migrate"));
-        assert!(layout_warning, "`canon {args:?}` does not warn that the layout is 0.29 and name `canon migrate`: {:?}", warnings(&doc));
+        let layout_warning = warnings(&doc)
+            .into_iter()
+            .any(|w| w.contains("0.29") && w.contains("canon migrate"));
+        assert!(
+            layout_warning,
+            "`canon {args:?}` does not warn that the layout is 0.29 and name `canon migrate`: {:?}",
+            warnings(&doc)
+        );
         let first = &doc["meta"]["next"][0];
-        assert_eq!((&first["operation"], &first["arguments"]), (&serde_json::json!("migrate"), &serde_json::json!({})), "`canon {args:?}`: first next step is {first}");
+        assert_eq!(
+            (&first["operation"], &first["arguments"]),
+            (&serde_json::json!("migrate"), &serde_json::json!({})),
+            "`canon {args:?}`: first next step is {first}"
+        );
     }
     // The human forms warn too, and none of them fails on configuration.
-    for args in [["status"].as_slice(), ["gate", "check"].as_slice(), ["context"].as_slice()] {
+    for args in [
+        ["status"].as_slice(),
+        ["gate", "check"].as_slice(),
+        ["context"].as_slice(),
+    ] {
         let out = repo.run(args);
         let all = combined(&out);
-        assert!(all.contains("0.29") && all.contains("canon migrate"), "`canon {args:?}` does not warn: {all}");
-        assert!(!all.contains("CONFIG"), "`canon {args:?}` fails on configuration: {all}");
+        assert!(
+            all.contains("0.29") && all.contains("canon migrate"),
+            "`canon {args:?}` does not warn: {all}"
+        );
+        assert!(
+            !all.contains("CONFIG"),
+            "`canon {args:?}` fails on configuration: {all}"
+        );
     }
 }
 
@@ -392,20 +553,55 @@ fn ledger_migrate_01_read_commands_warn_and_point_at_migrate() {
 fn ledger_migrate_01b_no_old_named_file_counts_toward_a_verdict() {
     let repo = Repo::old();
     let (gate, _) = repo.json(&["gate", "check"]);
-    assert_eq!(gate["meta"]["coverage"]["evidence"], 0, "{}", gate["meta"]["coverage"]);
-    assert_eq!(gate["meta"]["coverage"]["changes"], 0, "{}", gate["meta"]["coverage"]);
-    assert_eq!(gate["meta"]["coverage"]["subjects"], 0, "{}", gate["meta"]["coverage"]);
+    assert_eq!(
+        gate["meta"]["coverage"]["evidence"], 0,
+        "{}",
+        gate["meta"]["coverage"]
+    );
+    assert_eq!(
+        gate["meta"]["coverage"]["changes"], 0,
+        "{}",
+        gate["meta"]["coverage"]
+    );
+    assert_eq!(
+        gate["meta"]["coverage"]["subjects"], 0,
+        "{}",
+        gate["meta"]["coverage"]
+    );
     let found = violations(&gate);
-    for scenario in ["auth.login.01", "auth.login.02", "auth.login.03", "auth.login.04"] {
-        assert!(found.contains(&("uncovered-cell".to_string(), scenario.to_string())), "{scenario} counts evidence from an old-named file: {found:?}");
+    for scenario in [
+        "auth.login.01",
+        "auth.login.02",
+        "auth.login.03",
+        "auth.login.04",
+    ] {
+        assert!(
+            found.contains(&("uncovered-cell".to_string(), scenario.to_string())),
+            "{scenario} counts evidence from an old-named file: {found:?}"
+        );
     }
-    let old: Vec<_> = found.iter().filter(|(class, _)| class == "old-layout").collect();
-    assert!(!old.is_empty(), "the old-named files are not reported: {found:?}");
+    let old: Vec<_> = found
+        .iter()
+        .filter(|(class, _)| class == "old-layout")
+        .collect();
+    assert!(
+        !old.is_empty(),
+        "the old-named files are not reported: {found:?}"
+    );
     let advisories = advisory_kinds(&gate);
-    assert!(!advisories.contains(&"brief_overrides".to_string()) && !advisories.contains(&"unmigrated_review".to_string()), "an old-named evidence or review file is read: {advisories:?}");
+    assert!(
+        !advisories.contains(&"brief_overrides".to_string())
+            && !advisories.contains(&"unmigrated_review".to_string()),
+        "an old-named evidence or review file is read: {advisories:?}"
+    );
 
     let (status, _) = repo.json(&["status"]);
-    assert_eq!(status["data"]["subjects"].as_array().map(Vec::len), Some(0), "status counts an old-named subject file: {}", status["data"]["subjects"]);
+    assert_eq!(
+        status["data"]["subjects"].as_array().map(Vec::len),
+        Some(0),
+        "status counts an old-named subject file: {}",
+        status["data"]["subjects"]
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -417,10 +613,26 @@ fn ledger_migrate_01b_no_old_named_file_counts_toward_a_verdict() {
 fn ledger_migrate_02_evidence_add_is_refused_and_writes_nothing() {
     let repo = Repo::old();
     let before = repo.snapshot(false);
-    assert_old_layout_refusal(&repo, &EVIDENCE_ADD.iter().copied().chain(["--summary", "s", "--override-reason", "x"]).collect::<Vec<_>>());
+    assert_old_layout_refusal(
+        &repo,
+        &EVIDENCE_ADD
+            .iter()
+            .copied()
+            .chain(["--summary", "s", "--override-reason", "x"])
+            .collect::<Vec<_>>(),
+    );
     assert_unchanged(&before, &repo, "the refused `canon evidence add`");
     let after = repo.snapshot(false);
-    assert!(after.keys().all(|p| !p.to_string_lossy().contains("kind=evidence/")), "a file in the new name appeared: {:?}", after.keys().filter(|p| p.to_string_lossy().contains("kind=evidence/")).collect::<Vec<_>>());
+    assert!(
+        after
+            .keys()
+            .all(|p| !p.to_string_lossy().contains("kind=evidence/")),
+        "a file in the new name appeared: {:?}",
+        after
+            .keys()
+            .filter(|p| p.to_string_lossy().contains("kind=evidence/"))
+            .collect::<Vec<_>>()
+    );
 }
 
 /// ledger.migrate.02 -- Then: refused with the same hint in the human form too.
@@ -433,7 +645,10 @@ fn ledger_migrate_02b_the_human_refusal_names_the_code_and_the_hint() {
     let out = repo.run(&args);
     assert!(!out.status.success());
     let all = combined(&out);
-    assert!(all.contains("LAYOUT_MIGRATION_REQUIRED") && all.contains("canon migrate"), "{all}");
+    assert!(
+        all.contains("LAYOUT_MIGRATION_REQUIRED") && all.contains("canon migrate"),
+        "{all}"
+    );
     assert_unchanged(&before, &repo, "the refused `canon evidence add`");
 }
 
@@ -450,30 +665,81 @@ fn ledger_migrate_03_one_old_named_file_is_reported_alone() {
     repo.commit_all("migrated");
     let (clean, _) = repo.json(&["gate", "check"]);
     let baseline = violations(&clean);
-    assert!(baseline.iter().all(|(class, _)| class != "old-layout"), "the migrated repo still reports old-layout files: {baseline:?}");
-    let findings_before = repo.json(&["query", "--kind", "finding", "--all"]).0["data"]["count"].clone();
+    assert!(
+        baseline.iter().all(|(class, _)| class != "old-layout"),
+        "the migrated repo still reports old-layout files: {baseline:?}"
+    );
+    let findings_before =
+        repo.json(&["query", "--kind", "finding", "--all"]).0["data"]["count"].clone();
 
     // One finding, copied under its 0.29 name, with a body that differs from the migrated one.
     let dir = repo.path().join(".canon/ledger/kind=finding");
-    let source = fs::read_dir(&dir).unwrap().flatten().find(|e| e.file_name().to_string_lossy().starts_with("add-login_2_3_")).expect("the migrated finding of round 2").path();
+    let source = fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .find(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("add-login_2_3_")
+        })
+        .expect("the migrated finding of round 2")
+        .path();
     let mut body: Value = serde_json::from_slice(&fs::read(source).unwrap()).unwrap();
     body["seq"] = json!(4);
     body["summary"] = json!("a finding only the 0.29 name holds");
     let old_name = "kind=finding/add-login__0002__0004__abcdef012345.json";
-    repo.write(&format!(".canon/ledger/{old_name}"), &serde_json::to_string_pretty(&body).unwrap());
+    repo.write(
+        &format!(".canon/ledger/{old_name}"),
+        &serde_json::to_string_pretty(&body).unwrap(),
+    );
 
     let (gate, _) = repo.json(&["gate", "check"]);
     let found = violations(&gate);
-    let old: Vec<_> = found.iter().filter(|(class, _)| class == "old-layout").collect();
-    assert_eq!(old.len(), 1, "exactly one old-layout violation expected: {found:?}");
-    assert_eq!(old[0].1, old_name, "the violation names another file: {found:?}");
-    let violation = gate["data"]["violations"].as_array().unwrap().iter().find(|v| v["class"] == "old-layout").unwrap();
-    assert!(violation["message"].as_str().unwrap().contains("canon migrate"), "the hint is missing: {violation}");
-    let rest: Vec<_> = found.iter().filter(|(class, _)| class != "old-layout").cloned().collect();
-    assert_eq!(rest, baseline, "the 0.30 records are reported, or a verdict moved");
-    assert_eq!(gate["meta"]["coverage"], clean["meta"]["coverage"], "the old file counts toward the coverage");
-    let findings_after = repo.json(&["query", "--kind", "finding", "--all"]).0["data"]["count"].clone();
-    assert_eq!(findings_after, findings_before, "the old-named finding is counted");
+    let old: Vec<_> = found
+        .iter()
+        .filter(|(class, _)| class == "old-layout")
+        .collect();
+    assert_eq!(
+        old.len(),
+        1,
+        "exactly one old-layout violation expected: {found:?}"
+    );
+    assert_eq!(
+        old[0].1, old_name,
+        "the violation names another file: {found:?}"
+    );
+    let violation = gate["data"]["violations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["class"] == "old-layout")
+        .unwrap();
+    assert!(
+        violation["message"]
+            .as_str()
+            .unwrap()
+            .contains("canon migrate"),
+        "the hint is missing: {violation}"
+    );
+    let rest: Vec<_> = found
+        .iter()
+        .filter(|(class, _)| class != "old-layout")
+        .cloned()
+        .collect();
+    assert_eq!(
+        rest, baseline,
+        "the 0.30 records are reported, or a verdict moved"
+    );
+    assert_eq!(
+        gate["meta"]["coverage"], clean["meta"]["coverage"],
+        "the old file counts toward the coverage"
+    );
+    let findings_after =
+        repo.json(&["query", "--kind", "finding", "--all"]).0["data"]["count"].clone();
+    assert_eq!(
+        findings_after, findings_before,
+        "the old-named finding is counted"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -491,41 +757,116 @@ fn ledger_migrate_04_preview_lists_everything_and_writes_nothing() {
     assert_unchanged(&before, &repo, "the preview");
 
     let digest = doc["data"]["planDigest"].as_str().unwrap();
-    assert!(digest.strip_prefix("sha256:").is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit())), "planDigest: {digest}");
-    assert_eq!(repo.plan_digest(), digest, "the plan digest is not stable between two previews");
+    assert!(
+        digest
+            .strip_prefix("sha256:")
+            .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit())),
+        "planDigest: {digest}"
+    );
+    assert_eq!(
+        repo.plan_digest(),
+        digest,
+        "the plan digest is not stable between two previews"
+    );
 
     // Every 0.29-named record file moves, and the evidence ones say what they were.
-    let moves: BTreeMap<String, String> = effects_of(&doc, "move").into_iter().map(|e| (e["path"].as_str().unwrap().to_string(), e["detail"].as_str().unwrap_or_default().to_string())).collect();
+    let moves: BTreeMap<String, String> = effects_of(&doc, "move")
+        .into_iter()
+        .map(|e| {
+            (
+                e["path"].as_str().unwrap().to_string(),
+                e["detail"].as_str().unwrap_or_default().to_string(),
+            )
+        })
+        .collect();
     let files = fixture_record_files();
     assert!(!files.is_empty(), "the fixture changed: {files:?}");
     for file in &files {
-        assert!(moves.contains_key(file), "the preview does not list `{file}`; it lists {:?}", moves.keys().collect::<Vec<_>>());
+        assert!(
+            moves.contains_key(file),
+            "the preview does not list `{file}`; it lists {:?}",
+            moves.keys().collect::<Vec<_>>()
+        );
     }
-    for (kind, label) in [("kind=evidence_record", "evidence"), ("_staging/kind=divergence", "staged"), ("kind=porting.coverage", "overlay"), ("archive/kind=", "archive")] {
-        assert!(moves.keys().any(|p| p.contains(kind)), "no {label} file in the preview");
+    for (kind, label) in [
+        ("kind=evidence_record", "evidence"),
+        ("_staging/kind=divergence", "staged"),
+        ("kind=porting.coverage", "overlay"),
+        ("archive/kind=", "archive"),
+    ] {
+        assert!(
+            moves.keys().any(|p| p.contains(kind)),
+            "no {label} file in the preview"
+        );
     }
-    for file in files.iter().filter(|f| f.contains("/kind=evidence_record/")) {
-        let stem = Path::new(file).file_stem().unwrap().to_string_lossy().into_owned();
+    for file in files
+        .iter()
+        .filter(|f| f.contains("/kind=evidence_record/"))
+    {
+        let stem = Path::new(file)
+            .file_stem()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
         let (key, digest12) = stem.split_once("__").unwrap();
         let hash = sha256_hex(&fixture_bytes(file));
         let want = format!("was key {key}, digest {digest12}, body sha256:{hash}");
-        assert!(moves[file].contains(&want), "`{file}`: expected `{want}` in `{}`", moves[file]);
-        assert!(moves[file].contains("`evidence`"), "`{file}`: the kind value change is not said: {}", moves[file]);
+        assert!(
+            moves[file].contains(&want),
+            "`{file}`: expected `{want}` in `{}`",
+            moves[file]
+        );
+        assert!(
+            moves[file].contains("`evidence`"),
+            "`{file}`: the kind value change is not said: {}",
+            moves[file]
+        );
     }
 
     // The sqlite rows, canon.yaml, the gitignore.
-    let rows: Vec<String> = effects_of(&doc, "rekey").into_iter().map(|e| e["record"].as_str().unwrap().to_string()).collect();
+    let rows: Vec<String> = effects_of(&doc, "rekey")
+        .into_iter()
+        .map(|e| e["record"].as_str().unwrap().to_string())
+        .collect();
     assert_eq!(rows.len(), 4, "{rows:?}");
     // the rows are re-keyed in the progress database after 0.51's first step moved it to `.canon/progress.db`
-    for prefix in ["sqlite:progress.db:evidence_record:auth.login.04:", "sqlite:progress.db:run:01M5WJNYSXW7ZM26Q8ZJTF70C1:", "sqlite:progress.db:task:add-login#1:", "sqlite:progress.db:task:add-login#2:"] {
-        assert!(rows.iter().any(|r| r.starts_with(prefix)), "no row `{prefix}…` in {rows:?}");
+    for prefix in [
+        "sqlite:progress.db:evidence_record:auth.login.04:",
+        "sqlite:progress.db:run:01M5WJNYSXW7ZM26Q8ZJTF70C1:",
+        "sqlite:progress.db:task:add-login#1:",
+        "sqlite:progress.db:task:add-login#2:",
+    ] {
+        assert!(
+            rows.iter().any(|r| r.starts_with(prefix)),
+            "no row `{prefix}…` in {rows:?}"
+        );
     }
-    let rewrites: Vec<String> = effects_of(&doc, "rewrite").into_iter().map(|e| e["path"].as_str().unwrap_or_default().to_string()).collect();
+    let rewrites: Vec<String> = effects_of(&doc, "rewrite")
+        .into_iter()
+        .map(|e| e["path"].as_str().unwrap_or_default().to_string())
+        .collect();
     assert!(rewrites.contains(&".gitignore".to_string()), "{rewrites:?}");
     let all_steps = steps(&doc).join("\n");
-    assert!(all_steps.contains("kind=evidence_record") && all_steps.contains("kind=evidence`"), "the gitignore line is not named: {all_steps}");
-    let ignore = effects_of(&doc, "rewrite").into_iter().find(|e| e["path"] == ".gitignore" && e["detail"].as_str().is_some_and(|d| d.contains("kind=evidence_record"))).expect("a .gitignore effect for the negation");
-    assert!(ignore["detail"].as_str().unwrap().contains("kind=evidence`"), "{ignore}");
+    assert!(
+        all_steps.contains("kind=evidence_record") && all_steps.contains("kind=evidence`"),
+        "the gitignore line is not named: {all_steps}"
+    );
+    let ignore = effects_of(&doc, "rewrite")
+        .into_iter()
+        .find(|e| {
+            e["path"] == ".gitignore"
+                && e["detail"]
+                    .as_str()
+                    .is_some_and(|d| d.contains("kind=evidence_record"))
+        })
+        .expect("a .gitignore effect for the negation");
+    assert!(
+        ignore["detail"]
+            .as_str()
+            .unwrap()
+            .contains("kind=evidence`"),
+        "{ignore}"
+    );
 
     // The human form ends with the digest and the way to act.
     let human = repo.run(&["migrate"]);
@@ -555,12 +896,24 @@ fn ledger_migrate_04b_preview_and_refusals_leave_no_sqlite_sidecar_files() {
 fn assert_refused_naming(repo: &Repo, file: &str) {
     let before = repo.snapshot(false);
     let (doc, out) = repo.json(&["migrate"]);
-    assert!(!out.status.success() && doc["ok"] == false, "the preview is not refused: {doc}");
-    assert!(doc["error"]["message"].as_str().unwrap().contains(file), "the refusal does not name `{file}`: {doc}");
+    assert!(
+        !out.status.success() && doc["ok"] == false,
+        "the preview is not refused: {doc}"
+    );
+    assert!(
+        doc["error"]["message"].as_str().unwrap().contains(file),
+        "the refusal does not name `{file}`: {doc}"
+    );
     assert_unchanged(&before, repo, "the refused preview");
     let (doc, out) = repo.json(&["migrate", "--commit", "--plan-digest", &"a".repeat(64)]);
-    assert!(!out.status.success() && doc["ok"] == false, "the commit is not refused: {doc}");
-    assert!(doc["error"]["message"].as_str().unwrap().contains(file), "the commit's refusal does not name `{file}`: {doc}");
+    assert!(
+        !out.status.success() && doc["ok"] == false,
+        "the commit is not refused: {doc}"
+    );
+    assert!(
+        doc["error"]["message"].as_str().unwrap().contains(file),
+        "the commit's refusal does not name `{file}`: {doc}"
+    );
     assert_unchanged(&before, repo, "the refused commit");
 }
 
@@ -574,7 +927,10 @@ fn ledger_migrate_05_an_interrupted_promote_in_staging_refuses_the_plan() {
     // The staged file's name ends in the digest of its body; the committed divergence now names it.
     let mut body: Value = serde_json::from_str(&repo.read(committed)).unwrap();
     body["staging_id"] = json!("f4af29d00335");
-    repo.write(committed, &format!("{}\n", serde_json::to_string_pretty(&body).unwrap()));
+    repo.write(
+        committed,
+        &format!("{}\n", serde_json::to_string_pretty(&body).unwrap()),
+    );
     repo.commit_all("a promote that stopped halfway");
     assert_refused_naming(&repo, staged);
 }
@@ -610,7 +966,11 @@ fn ledger_migrate_06_commit_renames_with_git_and_rewrites_evidence_canon_yaml_an
     let repo = Repo::old();
     let preview = repo.preview();
     let digest = preview["data"]["planDigest"].as_str().unwrap().to_string();
-    let tracked: BTreeSet<String> = repo.git(&["ls-files"]).lines().map(str::to_string).collect();
+    let tracked: BTreeSet<String> = repo
+        .git(&["ls-files"])
+        .lines()
+        .map(str::to_string)
+        .collect();
     let (doc, out) = repo.json(&["migrate", "--commit", "--plan-digest", &digest]);
     assert!(out.status.success() && doc["ok"] == true, "{doc}");
     assert_eq!(doc["data"]["planDigest"], digest.as_str());
@@ -618,31 +978,75 @@ fn ledger_migrate_06_commit_renames_with_git_and_rewrites_evidence_canon_yaml_an
     // Moved with git: every planned move of a tracked file is a rename in the index; an ignored file just moves.
     let status = repo.status();
     for effect in effects_of(&preview, "move") {
-        let (from, to) = (effect["path"].as_str().unwrap(), effect["detail"].as_str().unwrap().strip_prefix("to ").unwrap().split(';').next().unwrap());
+        let (from, to) = (
+            effect["path"].as_str().unwrap(),
+            effect["detail"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("to ")
+                .unwrap()
+                .split(';')
+                .next()
+                .unwrap(),
+        );
         assert!(!repo.path().join(from).exists(), "`{from}` is still there");
         if tracked.contains(from) {
-            let line = status.iter().find(|l| l.contains(&format!("{from} -> {to}")));
-            assert!(line.is_some_and(|l| l.starts_with('R')), "`{from}` -> `{to}` is no git rename; status:\n{}", status.join("\n"));
+            let line = status
+                .iter()
+                .find(|l| l.contains(&format!("{from} -> {to}")));
+            assert!(
+                line.is_some_and(|l| l.starts_with('R')),
+                "`{from}` -> `{to}` is no git rename; status:\n{}",
+                status.join("\n")
+            );
         } else if !from.contains("kind=scenario/") {
             // A derived scenario record is skipped: the index refresh the migrate runs first writes the 0.30 steps onto it, which supersedes it (0.30 `record-links`).
-            assert!(repo.path().join(to).is_file(), "the untracked `{from}` did not arrive at `{to}`");
+            assert!(
+                repo.path().join(to).is_file(),
+                "the untracked `{from}` did not arrive at `{to}`"
+            );
         }
     }
-    assert!(!repo.path().join(".canon/ledger/kind=evidence_record").exists() || fs::read_dir(repo.path().join(".canon/ledger/kind=evidence_record")).unwrap().next().is_none(), "files are left under kind=evidence_record");
+    assert!(
+        !repo
+            .path()
+            .join(".canon/ledger/kind=evidence_record")
+            .exists()
+            || fs::read_dir(repo.path().join(".canon/ledger/kind=evidence_record"))
+                .unwrap()
+                .next()
+                .is_none(),
+        "files are left under kind=evidence_record"
+    );
 
     // Evidence bodies: kind `evidence`, and the 8-hex digest in the name is the body's.
     for root in [".canon/ledger", ".canon/archive"] {
         let found = evidence_files(&repo, root);
-        assert_eq!(found.len(), if root == ".canon/ledger" { 6 } else { 2 }, "{root}: {found:?}");
+        assert_eq!(
+            found.len(),
+            if root == ".canon/ledger" { 6 } else { 2 },
+            "{root}: {found:?}"
+        );
         for (name, body) in found {
             assert_eq!(body["kind"], "evidence", "{root}/{name}");
             let stem = name.strip_suffix(".json").unwrap();
-            assert_eq!(stem.rsplit_once('_').unwrap().1, digest8(&body), "{root}/{name}: the digest in the name is not the body's");
-            assert!(!stem.contains("__"), "{root}/{name}: still named by the 0.29 rule");
+            assert_eq!(
+                stem.rsplit_once('_').unwrap().1,
+                digest8(&body),
+                "{root}/{name}: the digest in the name is not the body's"
+            );
+            assert!(
+                !stem.contains("__"),
+                "{root}/{name}: still named by the 0.29 rule"
+            );
         }
     }
     let ignore = repo.read(".gitignore");
-    assert!(ignore.lines().any(|l| l == "!.canon/ledger/kind=evidence/") && !ignore.contains("evidence_record"), ".gitignore:\n{ignore}");
+    assert!(
+        ignore.lines().any(|l| l == "!.canon/ledger/kind=evidence/")
+            && !ignore.contains("evidence_record"),
+        ".gitignore:\n{ignore}"
+    );
 }
 
 /// ledger.migrate.06 -- Then: gate check, status and query give the same judgements and records
@@ -654,21 +1058,64 @@ fn ledger_migrate_06b_judgements_and_records_are_what_0_29_gave() {
 
     let (gate, _) = repo.json(&["gate", "check"]);
     let found: BTreeSet<_> = violations(&gate).into_iter().collect();
-    let expected: BTreeSet<_> = [("uncovered-cell", "auth.login.01"), ("uncovered-cell", "auth.login")].into_iter().map(|(c, s)| (c.to_string(), s.to_string())).collect();
+    let expected: BTreeSet<_> = [
+        ("uncovered-cell", "auth.login.01"),
+        ("uncovered-cell", "auth.login"),
+    ]
+    .into_iter()
+    .map(|(c, s)| (c.to_string(), s.to_string()))
+    .collect();
     assert_eq!(found, expected, "the 0.29 gate said exactly these");
-    let open_divergence = gate["data"]["violations"].as_array().unwrap().iter().find(|v| v["subject"] == "auth.login.01").unwrap();
-    assert!(open_divergence["class"] == "uncovered-cell", "{open_divergence}");
+    let open_divergence = gate["data"]["violations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["subject"] == "auth.login.01")
+        .unwrap();
+    assert!(
+        open_divergence["class"] == "uncovered-cell",
+        "{open_divergence}"
+    );
     let coverage = &gate["meta"]["coverage"];
-    assert_eq!((coverage["changes"].clone(), coverage["evidence"].clone(), coverage["scenarios"].clone(), coverage["subjects"].clone()), (json!(2), json!(6), json!(4), json!(1)), "{coverage}");
-    assert!(warnings(&gate).iter().all(|w| !w.contains("0.29")), "the migrated repo still warns: {:?}", warnings(&gate));
+    assert_eq!(
+        (
+            coverage["changes"].clone(),
+            coverage["evidence"].clone(),
+            coverage["scenarios"].clone(),
+            coverage["subjects"].clone()
+        ),
+        (json!(2), json!(6), json!(4), json!(1)),
+        "{coverage}"
+    );
+    assert!(
+        warnings(&gate).iter().all(|w| !w.contains("0.29")),
+        "the migrated repo still warns: {:?}",
+        warnings(&gate)
+    );
 
     let (status, out) = repo.json(&["status"]);
     assert!(out.status.success(), "{status}");
     let subjects = status["data"]["subjects"].as_array().unwrap();
     assert_eq!(subjects.len(), 1, "{subjects:?}");
-    assert_eq!((subjects[0]["id"].as_str(), subjects[0]["status"].as_str()), (Some("demo"), Some("proposed")));
-    let unowned: Vec<&str> = status["data"]["unowned"].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect();
-    assert_eq!(unowned, ["auth.login.01", "auth.login.02", "auth.login.03", "auth.login.04"]);
+    assert_eq!(
+        (subjects[0]["id"].as_str(), subjects[0]["status"].as_str()),
+        (Some("demo"), Some("proposed"))
+    );
+    let unowned: Vec<&str> = status["data"]["unowned"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        unowned,
+        [
+            "auth.login.01",
+            "auth.login.02",
+            "auth.login.03",
+            "auth.login.04"
+        ]
+    );
 
     // `query` counts what the fixture's files per kind say.
     for (kind, count) in fixture_ledger_counts() {
@@ -678,7 +1125,11 @@ fn ledger_migrate_06b_judgements_and_records_are_what_0_29_gave() {
         let (query, out) = repo.json(&["query", "--kind", &kind, "--all"]);
         assert!(out.status.success(), "query {kind}: {query}");
         assert_eq!(query["data"]["count"], count, "query --kind {kind}");
-        assert_eq!(query["data"]["records"].as_array().map(Vec::len), Some(count), "query --kind {kind}");
+        assert_eq!(
+            query["data"]["records"].as_array().map(Vec::len),
+            Some(count),
+            "query --kind {kind}"
+        );
     }
     // The order, kind by kind, against what 0.29 gave: the kinds it folded (key-ordered map) by their joined key, the
     // others (evidence, review, divergence, ...) by `at`. The fixture's `at` order differs from its name order for evidence
@@ -751,7 +1202,12 @@ fn ledger_migrate_06b_judgements_and_records_are_what_0_29_gave() {
         );
     }
     let (evidence, _) = repo.json(&["query", "--kind", "evidence", "--all"]);
-    let kinds: BTreeSet<&str> = evidence["data"]["records"].as_array().unwrap().iter().map(|r| r["kind"].as_str().unwrap()).collect();
+    let kinds: BTreeSet<&str> = evidence["data"]["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["kind"].as_str().unwrap())
+        .collect();
     assert_eq!(kinds, BTreeSet::from(["evidence"]));
 }
 
@@ -762,8 +1218,15 @@ fn ledger_migrate_06c_a_second_run_has_nothing_to_move() {
     repo.migrate();
     let (doc, out) = repo.json(&["migrate"]);
     assert!(out.status.success() && doc["ok"] == true, "{doc}");
-    assert!(effects_of(&doc, "move").is_empty(), "the second preview still moves files: {:?}", effects_of(&doc, "move"));
-    assert!(effects_of(&doc, "rekey").is_empty(), "the second preview still re-keys rows");
+    assert!(
+        effects_of(&doc, "move").is_empty(),
+        "the second preview still moves files: {:?}",
+        effects_of(&doc, "move")
+    );
+    assert!(
+        effects_of(&doc, "rekey").is_empty(),
+        "the second preview still re-keys rows"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -789,8 +1252,14 @@ fn ledger_migrate_07_pre_0_23_reviews_keep_their_standing() {
 
     // 02 (current): pinned to what its evidence says, no longer by key and digest.
     let (_, current) = review_of(&repo, "auth.login.02");
-    assert!(current["pins"]["checks"].is_array(), "review 02 has no 0.23 pins: {current}");
-    assert!(current["pins"].get("evidence").is_none(), "review 02 still pins by key and digest: {current}");
+    assert!(
+        current["pins"]["checks"].is_array(),
+        "review 02 has no 0.23 pins: {current}"
+    );
+    assert!(
+        current["pins"].get("evidence").is_none(),
+        "review 02 still pins by key and digest: {current}"
+    );
     // 03 (stale): left as it was, and the gate still reports it, alone.
     let (path, stale) = review_of(&repo, "auth.login.03");
     assert_eq!(fs::read(&path).unwrap(), fixture_bytes(".canon/ledger/kind=review/area=auth/root__auth.login.03__2222222222222222222222222222222222222222__d5d475c40d64.json"), "review 03 was rewritten");
@@ -799,9 +1268,19 @@ fn ledger_migrate_07_pre_0_23_reviews_keep_their_standing() {
         json!([{"key": "auth.login.03", "digest": "0d75c144dd76"}])
     );
     let (gate, _) = repo.json(&["gate", "check"]);
-    let advisory = gate["data"]["advisories"].as_array().unwrap().iter().find(|a| a["kind"] == "unmigrated_review").expect("the stale review is still reported");
+    let advisory = gate["data"]["advisories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["kind"] == "unmigrated_review")
+        .expect("the stale review is still reported");
     let message = advisory["message"].as_str().unwrap();
-    assert!(message.contains("auth.login.03") && !message.contains("auth.login.02") && !message.contains("auth.login.04"), "{message}");
+    assert!(
+        message.contains("auth.login.03")
+            && !message.contains("auth.login.02")
+            && !message.contains("auth.login.04"),
+        "{message}"
+    );
     // The 0.23-pinned and the change reviews are untouched.
     let (path, _) = review_of(&repo, "auth.login.01");
     assert_eq!(fs::read(path).unwrap(), fixture_bytes(".canon/ledger/kind=review/area=auth/root__auth.login.01__78c4ae0b565453a98ac671ab231ac18ea07db208__83a30eec3002.json"));
@@ -815,15 +1294,32 @@ fn ledger_migrate_13_stale_stays_stale_and_the_undecidable_one_is_pinned() {
     repo.migrate();
     // 04: pre-0.15, no pins at all, its commit is not here: pinned as it stands.
     let old_04: Value = serde_json::from_slice(&fixture_bytes(".canon/ledger/kind=review/area=auth/root__auth.login.04__3333333333333333333333333333333333333333__ed582aaa9491.json")).unwrap();
-    assert!(old_04.get("pins").is_none(), "the fixture's review 04 has pins");
+    assert!(
+        old_04.get("pins").is_none(),
+        "the fixture's review 04 has pins"
+    );
     let (_, pinned) = review_of(&repo, "auth.login.04");
-    assert!(pinned["pins"]["checks"].is_array() && pinned["pins"]["scenario_digest"].is_string(), "review 04 is not pinned: {pinned}");
+    assert!(
+        pinned["pins"]["checks"].is_array() && pinned["pins"]["scenario_digest"].is_string(),
+        "review 04 is not pinned: {pinned}"
+    );
     // 03: byte-identical to the fixture's, and the gate says it is stale (the advisory names it alone).
     let (path, _) = review_of(&repo, "auth.login.03");
     assert_eq!(fs::read(path).unwrap(), fixture_bytes(".canon/ledger/kind=review/area=auth/root__auth.login.03__2222222222222222222222222222222222222222__d5d475c40d64.json"));
     let (gate, _) = repo.json(&["gate", "check"]);
-    let advisory = gate["data"]["advisories"].as_array().unwrap().iter().find(|a| a["kind"] == "unmigrated_review").expect("the stale review is reported");
-    assert!(advisory["message"].as_str().unwrap().contains("auth.login.03"), "{advisory}");
+    let advisory = gate["data"]["advisories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["kind"] == "unmigrated_review")
+        .expect("the stale review is reported");
+    assert!(
+        advisory["message"]
+            .as_str()
+            .unwrap()
+            .contains("auth.login.03"),
+        "{advisory}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -841,8 +1337,14 @@ fn ledger_migrate_08_another_digest_is_refused_plan_changed() {
         assert_eq!(doc["error"]["code"], "PLAN_STALE", "{doc}");
         assert_unchanged(&before, &repo, "the refused commit");
     }
-    assert_eq!(repo.snapshot(false).get(Path::new(".canon/hot.db")), before.get(Path::new(".canon/hot.db")));
-    assert_eq!(repo.snapshot(false).get(Path::new("canon.yaml")), before.get(Path::new("canon.yaml")));
+    assert_eq!(
+        repo.snapshot(false).get(Path::new(".canon/hot.db")),
+        before.get(Path::new(".canon/hot.db"))
+    );
+    assert_eq!(
+        repo.snapshot(false).get(Path::new("canon.yaml")),
+        before.get(Path::new("canon.yaml"))
+    );
     assert!(repo.status().is_empty(), "git status: {:?}", repo.status());
 }
 
@@ -860,20 +1362,47 @@ fn ledger_migrate_09_revert_restores_the_tree_the_sqlite_file_and_the_index() {
 
     // The preview writes nothing; the revert acts on its digest.
     let migrated = repo.snapshot(false);
-    let (preview, out) = repo.json(&["migrate-revert", ]);
-    assert!(out.status.success() && preview["ok"] == true && preview["data"]["committed"] == false, "{preview}");
+    let (preview, out) = repo.json(&["migrate-revert"]);
+    assert!(
+        out.status.success() && preview["ok"] == true && preview["data"]["committed"] == false,
+        "{preview}"
+    );
     assert_unchanged(&migrated, &repo, "the revert preview");
-    let digest = preview["data"]["planDigest"].as_str().expect("the revert preview prints a planDigest").to_string();
+    let digest = preview["data"]["planDigest"]
+        .as_str()
+        .expect("the revert preview prints a planDigest")
+        .to_string();
     let (done, out) = repo.json(&["migrate-revert", "--commit", "--plan-digest", &digest]);
-    assert!(out.status.success() && done["ok"] == true && done["data"]["committed"] == true, "{done}");
+    assert!(
+        out.status.success() && done["ok"] == true && done["data"]["committed"] == true,
+        "{done}"
+    );
 
     let after = repo.snapshot(true);
-    assert_eq!(changed(&before, &after), Vec::<PathBuf>::new(), "the tree differs from before the migration");
-    assert_eq!(after.get(Path::new(".canon/hot.db")), before.get(Path::new(".canon/hot.db")), "the sqlite file differs");
+    assert_eq!(
+        changed(&before, &after),
+        Vec::<PathBuf>::new(),
+        "the tree differs from before the migration"
+    );
+    assert_eq!(
+        after.get(Path::new(".canon/hot.db")),
+        before.get(Path::new(".canon/hot.db")),
+        "the sqlite file differs"
+    );
     // The backup the migration made is left over but ignored (git shows nothing); the index is what it was.
     // The repository write lock file (0.35) is local process state the first commit made in this 0.29 repo, whose restored `.gitignore` has no line for it.
-    assert_eq!(repo.status().into_iter().filter(|line| !line.ends_with(".canon/repo-write.lock")).collect::<Vec<_>>(), Vec::<String>::new(), "git status after the revert");
-    assert!(repo.path().join(".canon/migrate-backup").is_dir(), "the revert removed the backup");
+    assert_eq!(
+        repo.status()
+            .into_iter()
+            .filter(|line| !line.ends_with(".canon/repo-write.lock"))
+            .collect::<Vec<_>>(),
+        Vec::<String>::new(),
+        "git status after the revert"
+    );
+    assert!(
+        repo.path().join(".canon/migrate-backup").is_dir(),
+        "the revert removed the backup"
+    );
     // And the repo reads as 0.29 again.
     let (gate, _) = repo.json(&["gate", "check"]);
     assert!(violations(&gate)
@@ -887,18 +1416,34 @@ fn ledger_migrate_09_revert_restores_the_tree_the_sqlite_file_and_the_index() {
 fn ledger_migrate_09b_revert_from_a_named_backup_and_without_one() {
     let repo = Repo::old();
     let before = repo.snapshot(false);
-    let (doc, out) = repo.json(&["migrate-revert", ]);
-    assert!(!out.status.success() && doc["ok"] == false, "a revert with nothing to restore is not refused: {doc}");
+    let (doc, out) = repo.json(&["migrate-revert"]);
+    assert!(
+        !out.status.success() && doc["ok"] == false,
+        "a revert with nothing to restore is not refused: {doc}"
+    );
     assert_unchanged(&before, &repo, "the refused revert");
 
     let done = repo.migrate();
-    let backup = done["data"]["backupDir"].as_str().expect("the commit names its backup directory").to_string();
+    let backup = done["data"]["backupDir"]
+        .as_str()
+        .expect("the commit names its backup directory")
+        .to_string();
     let (preview, out) = repo.json(&["migrate-revert", "--backup", &backup]);
     assert!(out.status.success() && preview["ok"] == true, "{preview}");
     let digest = preview["data"]["planDigest"].as_str().unwrap().to_string();
-    let (done, out) = repo.json(&["migrate-revert", "--backup", &backup, "--commit", "--plan-digest", &digest]);
+    let (done, out) = repo.json(&[
+        "migrate-revert",
+        "--backup",
+        &backup,
+        "--commit",
+        "--plan-digest",
+        &digest,
+    ]);
     assert!(out.status.success() && done["ok"] == true, "{done}");
-    assert_eq!(changed(&before, &repo.snapshot(true)), Vec::<PathBuf>::new());
+    assert_eq!(
+        changed(&before, &repo.snapshot(true)),
+        Vec::<PathBuf>::new()
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -910,17 +1455,63 @@ fn ledger_migrate_09b_revert_from_a_named_backup_and_without_one() {
 fn ledger_migrate_10_sqlite_rows_take_their_0_30_keys() {
     let repo = Repo::old();
     let preview = repo.preview();
-    let planned: Vec<String> = effects_of(&preview, "rekey").into_iter().map(|e| format!("{} {}", e["record"].as_str().unwrap(), e["detail"].as_str().unwrap())).collect();
+    let planned: Vec<String> = effects_of(&preview, "rekey")
+        .into_iter()
+        .map(|e| {
+            format!(
+                "{} {}",
+                e["record"].as_str().unwrap(),
+                e["detail"].as_str().unwrap()
+            )
+        })
+        .collect();
     repo.migrate();
 
-    let rows = SqliteTier::connect_for_read(&repo.path().join(".canon/progress.db")).unwrap().all_rows().unwrap();
-    let keys: BTreeSet<(String, String)> = rows.iter().map(|r| (r.kind.clone(), r.id.clone())).collect();
-    let expected: BTreeSet<(String, String)> = [("evidence", "root_scenario_auth.login.04"), ("run", "01m5wjnysxw7zm26q8zjtf70c1"), ("task", "add-login+231"), ("task", "add-login+232")].into_iter().map(|(k, i)| (k.to_string(), i.to_string())).collect();
-    assert_eq!(keys, expected, "the rows after the move; the plan said {planned:?}");
+    let rows = SqliteTier::connect_for_read(&repo.path().join(".canon/progress.db"))
+        .unwrap()
+        .all_rows()
+        .unwrap();
+    let keys: BTreeSet<(String, String)> = rows
+        .iter()
+        .map(|r| (r.kind.clone(), r.id.clone()))
+        .collect();
+    let expected: BTreeSet<(String, String)> = [
+        ("evidence", "root_scenario_auth.login.04"),
+        ("run", "01m5wjnysxw7zm26q8zjtf70c1"),
+        ("task", "add-login+231"),
+        ("task", "add-login+232"),
+    ]
+    .into_iter()
+    .map(|(k, i)| (k.to_string(), i.to_string()))
+    .collect();
+    assert_eq!(
+        keys, expected,
+        "the rows after the move; the plan said {planned:?}"
+    );
     for row in &rows {
-        assert_eq!(row.digest.len(), 8, "{}:{} keeps a 12-hex digest", row.kind, row.id);
-        assert_eq!(row.digest, digest8(&row.body), "{}:{}: the digest is not the body's", row.kind, row.id);
-        assert!(planned.iter().any(|p| p.ends_with(&format!("to {}:{}:{}", row.kind, row.id, row.digest))), "{}:{}:{} is not the key the preview named: {planned:?}", row.kind, row.id, row.digest);
+        assert_eq!(
+            row.digest.len(),
+            8,
+            "{}:{} keeps a 12-hex digest",
+            row.kind,
+            row.id
+        );
+        assert_eq!(
+            row.digest,
+            digest8(&row.body),
+            "{}:{}: the digest is not the body's",
+            row.kind,
+            row.id
+        );
+        assert!(
+            planned
+                .iter()
+                .any(|p| p.ends_with(&format!("to {}:{}:{}", row.kind, row.id, row.digest))),
+            "{}:{}:{} is not the key the preview named: {planned:?}",
+            row.kind,
+            row.id,
+            row.digest
+        );
     }
     let evidence = rows.iter().find(|r| r.kind == "evidence").unwrap();
     assert_eq!(evidence.body["kind"], "evidence");
@@ -929,8 +1520,18 @@ fn ledger_migrate_10_sqlite_rows_take_their_0_30_keys() {
 /// Another row takes `target` with other JSON: the `add-login#2` task row is moved there.
 fn hold_key_with_other_json(repo: &Repo, target: (String, String, String)) {
     let tier = SqliteTier::connect(&repo.path().join(".canon/hot.db")).unwrap();
-    let task = tier.all_rows().unwrap().into_iter().find(|r| r.kind == "task" && r.id == "add-login#2").unwrap();
-    tier.rekey(&[RowRekey { from: (task.kind, task.id, task.digest), to: target, body: json!({"kind": "evidence", "held": "by another row"}) }]).unwrap();
+    let task = tier
+        .all_rows()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.kind == "task" && r.id == "add-login#2")
+        .unwrap();
+    tier.rekey(&[RowRekey {
+        from: (task.kind, task.id, task.digest),
+        to: target,
+        body: json!({"kind": "evidence", "held": "by another row"}),
+    }])
+    .unwrap();
     tier.checkpoint().unwrap();
 }
 
@@ -942,16 +1543,39 @@ fn ledger_migrate_10b_a_row_holding_a_planned_key_with_other_json_refuses_the_ru
     let repo = Repo::old();
     let stale = repo.plan_digest();
     let preview = repo.preview();
-    let planned = effects_of(&preview, "rekey").into_iter().find(|e| e["record"].as_str().is_some_and(|r| r.starts_with("sqlite:progress.db:evidence_record:auth.login.04:"))).expect("the evidence row's re-key");
-    let target: Vec<&str> = planned["detail"].as_str().unwrap().strip_prefix("to ").unwrap().split(':').collect();
-    let target = (target[0].to_string(), target[1].to_string(), target[2].to_string());
+    let planned = effects_of(&preview, "rekey")
+        .into_iter()
+        .find(|e| {
+            e["record"]
+                .as_str()
+                .is_some_and(|r| r.starts_with("sqlite:progress.db:evidence_record:auth.login.04:"))
+        })
+        .expect("the evidence row's re-key");
+    let target: Vec<&str> = planned["detail"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("to ")
+        .unwrap()
+        .split(':')
+        .collect();
+    let target = (
+        target[0].to_string(),
+        target[1].to_string(),
+        target[2].to_string(),
+    );
     hold_key_with_other_json(&repo, target);
     let before = repo.snapshot(false);
     let (doc, out) = repo.json(&["migrate"]);
-    assert!(!out.status.success() && doc["ok"] == false, "the preview is not refused: {doc}");
+    assert!(
+        !out.status.success() && doc["ok"] == false,
+        "the preview is not refused: {doc}"
+    );
     assert_unchanged(&before, &repo, "the refused preview");
     let (doc, out) = repo.json(&["migrate", "--commit", "--plan-digest", &stale]);
-    assert!(!out.status.success() && doc["ok"] == false, "the commit is not refused: {doc}");
+    assert!(
+        !out.status.success() && doc["ok"] == false,
+        "the commit is not refused: {doc}"
+    );
     assert_unchanged(&before, &repo, "the refused commit");
     assert!(repo.status().is_empty(), "git status: {:?}", repo.status());
 }
@@ -968,8 +1592,13 @@ fn ledger_migrate_11_evidence_written_after_the_move_shows_up_in_git_status() {
     repo.commit_all("migrated");
     let (doc, out) = evidence_add(&repo);
     assert!(out.status.success() && doc["ok"] == true, "{doc}");
-    let committed = doc["data"]["records"][0]["committed"].as_str().expect("the committed path").to_string();
-    let name = committed.strip_prefix("kind=evidence/").unwrap_or_else(|| panic!("the record is not under kind=evidence/: {committed}"));
+    let committed = doc["data"]["records"][0]["committed"]
+        .as_str()
+        .expect("the committed path")
+        .to_string();
+    let name = committed
+        .strip_prefix("kind=evidence/")
+        .unwrap_or_else(|| panic!("the record is not under kind=evidence/: {committed}"));
     let stem = name.strip_suffix(".json").unwrap();
     let (components, digest) = stem.rsplit_once('_').unwrap();
     assert_eq!(components, "root_scenario_auth.login.01", "{committed}");
@@ -977,9 +1606,17 @@ fn ledger_migrate_11_evidence_written_after_the_move_shows_up_in_git_status() {
 
     let path = format!(".canon/ledger/{committed}");
     assert!(repo.path().join(&path).is_file());
-    assert_eq!(repo.git_exit(&["check-ignore", "-q", &path]), Some(1), "`git check-ignore` says {path} is ignored");
+    assert_eq!(
+        repo.git_exit(&["check-ignore", "-q", &path]),
+        Some(1),
+        "`git check-ignore` says {path} is ignored"
+    );
     let status = repo.status();
-    assert!(status.contains(&format!("?? {path}")), "`git status --porcelain` does not list {path}:\n{}", status.join("\n"));
+    assert!(
+        status.contains(&format!("?? {path}")),
+        "`git status --porcelain` does not list {path}:\n{}",
+        status.join("\n")
+    );
     let body: Value = serde_json::from_str(&repo.read(&path)).unwrap();
     assert_eq!(body["kind"], "evidence");
     assert_eq!(digest, digest8(&body));
@@ -997,7 +1634,11 @@ fn ledger_migrate_12b_canon_never_writes_the_old_key() {
     let (doc, out) = fresh.json(&["init"]);
     assert!(out.status.success() && doc["ok"] == true, "{doc}");
     for (path, bytes) in fresh.snapshot(false) {
-        assert!(!text(&bytes).contains("evidence_record"), "`canon init` wrote `evidence_record` into {}", path.display());
+        assert!(
+            !text(&bytes).contains("evidence_record"),
+            "`canon init` wrote `evidence_record` into {}",
+            path.display()
+        );
     }
 
     // `canon migrate` and then `canon evidence add` on the fixture.
@@ -1007,7 +1648,11 @@ fn ledger_migrate_12b_canon_never_writes_the_old_key() {
     let (add, out) = evidence_add(&repo);
     assert!(out.status.success() && add["ok"] == true, "{add}");
     for file in ["canon.yaml", ".gitignore"] {
-        assert!(!repo.read(file).contains("evidence_record"), "{file} names `evidence_record` after migrate and evidence add:\n{}", repo.read(file));
+        assert!(
+            !repo.read(file).contains("evidence_record"),
+            "{file} names `evidence_record` after migrate and evidence add:\n{}",
+            repo.read(file)
+        );
     }
     let new_evidence = add["data"]["records"][0]["committed"].as_str().unwrap();
     assert!(!repo
@@ -1024,9 +1669,29 @@ fn ledger_migrate_12b_canon_never_writes_the_old_key() {
 fn ledger_migrate_14_scenario_and_feature_authoring_is_refused() {
     let repo = Repo::old();
     let before = repo.snapshot(false);
-    assert_old_layout_refusal(&repo, &["scenarios", "create", "--id", "auth.login.05", "--title", "A fifth login"]);
+    assert_old_layout_refusal(
+        &repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "auth.login.05",
+            "--title",
+            "A fifth login",
+        ],
+    );
     assert_unchanged(&before, &repo, "the refused `canon scenario new`");
-    assert_old_layout_refusal(&repo, &["features", "create", "--id", "auth.signup", "--title", "Sign up"]);
+    assert_old_layout_refusal(
+        &repo,
+        &[
+            "features",
+            "create",
+            "--id",
+            "auth.signup",
+            "--title",
+            "Sign up",
+        ],
+    );
     assert_unchanged(&before, &repo, "the refused `canon feature new`");
     assert!(repo.status().is_empty(), "git status: {:?}", repo.status());
 }
@@ -1037,7 +1702,18 @@ fn ledger_migrate_14_scenario_and_feature_authoring_is_refused() {
 fn ledger_migrate_15_divergence_writes_and_promotion_are_refused() {
     let repo = Repo::old();
     let before = repo.snapshot(false);
-    assert_old_layout_refusal(&repo, &["divergences", "add", "auth.login.01", "--actor", "r", "--role", "reviewer"]);
+    assert_old_layout_refusal(
+        &repo,
+        &[
+            "divergences",
+            "add",
+            "auth.login.01",
+            "--actor",
+            "r",
+            "--role",
+            "reviewer",
+        ],
+    );
     assert_unchanged(&before, &repo, "the refused `canon divergence add`");
     assert_old_layout_refusal(&repo, &["gate", "promote"]);
     assert_unchanged(&before, &repo, "the refused `canon gate promote`");
@@ -1053,20 +1729,58 @@ fn ledger_migrate_15_divergence_writes_and_promotion_are_refused() {
 fn ledger_migrate_16_one_run_renames_the_ledger_and_rewrites_the_briefs() {
     let repo = Repo::old();
     let old_tidy = repo.read(".canon/changes/tidy/brief.md");
-    assert!(old_tidy.contains("<!-- canon:kind chore -->") && repo.read(".canon/changes/add-login/brief.md").contains("canon:section"));
+    assert!(
+        old_tidy.contains("<!-- canon:kind chore -->")
+            && repo
+                .read(".canon/changes/add-login/brief.md")
+                .contains("canon:section")
+    );
     repo.migrate();
     for change in ["add-login", "tidy"] {
         let text = repo.read(&format!(".canon/changes/{change}/brief.md"));
-        assert!(!text.contains("<!--") && canon_ingest::brief::parse(&text).old_format.is_none(), "{change}: {text}");
+        assert!(
+            !text.contains("<!--") && canon_ingest::brief::parse(&text).old_format.is_none(),
+            "{change}: {text}"
+        );
     }
-    assert!(repo.read(".canon/changes/tidy/brief.md").starts_with("---\nkind: chore\n---\n\n# "));
-    let new_digest = canon_cli::brief::brief_spec_digest(&repo.read(".canon/changes/tidy/brief.md"));
+    assert!(repo
+        .read(".canon/changes/tidy/brief.md")
+        .starts_with("---\nkind: chore\n---\n\n# "));
+    let new_digest =
+        canon_cli::brief::brief_spec_digest(&repo.read(".canon/changes/tidy/brief.md"));
     let old_digest = canon_cli::brief::brief_spec_digest(&old_tidy);
-    let reviews = repo.snapshot(true).into_iter().filter(|(p, _)| p.starts_with(".canon/ledger/kind=review") && p.to_string_lossy().contains("change_tidy")).collect::<Vec<_>>();
-    assert_eq!(reviews.len(), 1, "one version of the chore review in the ledger: {:?}", reviews.iter().map(|r| &r.0).collect::<Vec<_>>());
+    let reviews = repo
+        .snapshot(true)
+        .into_iter()
+        .filter(|(p, _)| {
+            p.starts_with(".canon/ledger/kind=review")
+                && p.to_string_lossy().contains("change_tidy")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        reviews.len(),
+        1,
+        "one version of the chore review in the ledger: {:?}",
+        reviews.iter().map(|r| &r.0).collect::<Vec<_>>()
+    );
     let body = String::from_utf8_lossy(&reviews[0].1).to_string();
-    assert!(body.contains(new_digest.as_str()) && !body.contains(old_digest.as_str()), "{body}");
-    assert!(repo.snapshot(true).keys().any(|p| p.starts_with(".canon/archive/kind=review") && p.to_string_lossy().contains("change_tidy")), "the old version is archived");
+    assert!(
+        body.contains(new_digest.as_str()) && !body.contains(old_digest.as_str()),
+        "{body}"
+    );
+    assert!(
+        repo.snapshot(true)
+            .keys()
+            .any(|p| p.starts_with(".canon/archive/kind=review")
+                && p.to_string_lossy().contains("change_tidy")),
+        "the old version is archived"
+    );
     let (again, _) = repo.json(&["migrate"]);
-    assert!(effects_of(&again, "rewrite").iter().all(|e| !e["path"].as_str().is_some_and(|p| p.ends_with("brief.md"))), "a second run has no brief to rewrite: {:?}", effects_of(&again, "rewrite"));
+    assert!(
+        effects_of(&again, "rewrite")
+            .iter()
+            .all(|e| !e["path"].as_str().is_some_and(|p| p.ends_with("brief.md"))),
+        "a second run has no brief to rewrite: {:?}",
+        effects_of(&again, "rewrite")
+    );
 }

@@ -20,7 +20,10 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use canon_model::{validate_evidence_batch, Change, Divergence, EvidenceRecord, EvidenceViolation, Finding, RecordKind, Review, Scenario, Subject};
+use canon_model::{
+    validate_evidence_batch, Change, Divergence, EvidenceRecord, EvidenceViolation, Finding,
+    RecordKind, Review, Scenario, Subject,
+};
 use canon_policy::SchemaRegistry;
 use canon_store::git_tier::GitTier;
 use canon_store::storage::LEDGER_ROOT;
@@ -189,32 +192,43 @@ impl GateContext {
     /// switch and no corpus edit. Their read problems land in
     /// [`GateContext::corpus_violations`], never `violations`, so the
     /// widened read cannot change any existing check's verdict.
-    pub fn load(ctx: GateCtx, registry: &SchemaRegistry, now: DateTime<Utc>) -> Result<Self, GateContextError> {
+    pub fn load(
+        ctx: GateCtx,
+        registry: &SchemaRegistry,
+        now: DateTime<Utc>,
+    ) -> Result<Self, GateContextError> {
         let policy = PolicyResolution::resolve(&ctx.repo, registry);
 
         let tier = GitTier::new(&ctx.ledger_root);
         let read = tier.read(&TierQuery::kind(RecordKind::Evidence))?;
         let (records, validation_violations) = validate_evidence_batch(&read.records);
-        let (audits, evidence): (Vec<EvidenceRecord>, Vec<EvidenceRecord>) = records.into_iter().partition(EvidenceRecord::is_audit);
+        let (audits, evidence): (Vec<EvidenceRecord>, Vec<EvidenceRecord>) =
+            records.into_iter().partition(EvidenceRecord::is_audit);
 
         let mut violations = read.violations;
         violations.extend(validation_violations);
 
         let mut corpus_violations = Vec::new();
-        let (scenarios, tombstoned_scenarios) = without_removed(read_corpus_kind(&tier, RecordKind::Scenario, &mut corpus_violations)?);
+        let (scenarios, tombstoned_scenarios) = without_removed(read_corpus_kind(
+            &tier,
+            RecordKind::Scenario,
+            &mut corpus_violations,
+        )?);
         let divergences = read_corpus_kind(&tier, RecordKind::Divergence, &mut corpus_violations)?;
         let subjects = read_corpus_kind(&tier, RecordKind::Subject, &mut corpus_violations)?;
         let changes = read_corpus_kind(&tier, RecordKind::Change, &mut corpus_violations)?;
         let reviews = read_corpus_kind(&tier, RecordKind::Review, &mut corpus_violations)?;
         let findings = read_corpus_kind(&tier, RecordKind::Finding, &mut corpus_violations)?;
-        let change_states: Vec<canon_model::ChangeState> = read_corpus_kind(&tier, RecordKind::ChangeState, &mut corpus_violations)?;
+        let change_states: Vec<canon_model::ChangeState> =
+            read_corpus_kind(&tier, RecordKind::ChangeState, &mut corpus_violations)?;
         let set_aside = crate::set_aside::SetAside::from_states(&change_states);
 
         // A file named by the 0.29 rule is reported whatever kind it is (F2): it is never used for a
         // verdict, so the one gate code `old-layout` says what to do, instead of a silent empty corpus.
         violations.extend(tier.legacy_kind_dir_violations()?);
-        let (old_layout, corpus_violations): (Vec<_>, Vec<_>) =
-            corpus_violations.into_iter().partition(|(_, violation)| violation.class == canon_model::FailureClass::OldLayout);
+        let (old_layout, corpus_violations): (Vec<_>, Vec<_>) = corpus_violations
+            .into_iter()
+            .partition(|(_, violation)| violation.class == canon_model::FailureClass::OldLayout);
         violations.extend(old_layout.into_iter().map(|(_, violation)| violation));
 
         Ok(Self {
@@ -254,7 +268,11 @@ fn read_corpus_kind<T: serde::de::DeserializeOwned>(
     corpus_violations: &mut Vec<(RecordKind, EvidenceViolation)>,
 ) -> Result<Vec<T>, GateContextError> {
     let read = tier.read(&TierQuery::kind(kind))?;
-    corpus_violations.extend(read.violations.into_iter().map(|violation| (kind, violation)));
+    corpus_violations.extend(
+        read.violations
+            .into_iter()
+            .map(|violation| (kind, violation)),
+    );
     let mut out = Vec::with_capacity(read.records.len());
     for raw in read.records {
         match serde_json::from_value::<T>(raw.0) {
@@ -265,7 +283,11 @@ fn read_corpus_kind<T: serde::de::DeserializeOwned>(
             // against its file, so this arm is a backstop only.
             Err(e) => corpus_violations.push((
                 kind,
-                EvidenceViolation::new(canon_model::FailureClass::Malformed, kind.as_str(), format!("{} row does not deserialize: {e}", kind.as_str())),
+                EvidenceViolation::new(
+                    canon_model::FailureClass::Malformed,
+                    kind.as_str(),
+                    format!("{} row does not deserialize: {e}", kind.as_str()),
+                ),
             )),
         }
     }
@@ -280,10 +302,22 @@ fn read_corpus_kind<T: serde::de::DeserializeOwned>(
 /// would otherwise hand back the generation before it and grade a
 /// deleted scenario as present. A re-added scenario's live generation
 /// supersedes its tombstone, so it is kept again. The second value is the set of keys dropped.
-fn without_removed(scenarios: Vec<Scenario>) -> (Vec<Scenario>, BTreeSet<(canon_model::ProjectId, canon_model::ScenarioId)>) {
+fn without_removed(
+    scenarios: Vec<Scenario>,
+) -> (
+    Vec<Scenario>,
+    BTreeSet<(canon_model::ProjectId, canon_model::ScenarioId)>,
+) {
     let key = |s: &Scenario| (s.project_id.clone(), s.scenario_id.clone());
-    let removed: BTreeSet<_> = crate::spec_coverage::latest_by_key(&scenarios, key).into_iter().filter(|s| s.removed).map(key).collect();
-    let kept = scenarios.into_iter().filter(|s| !removed.contains(&key(s))).collect();
+    let removed: BTreeSet<_> = crate::spec_coverage::latest_by_key(&scenarios, key)
+        .into_iter()
+        .filter(|s| s.removed)
+        .map(key)
+        .collect();
+    let kept = scenarios
+        .into_iter()
+        .filter(|s| !removed.contains(&key(s)))
+        .collect();
     (kept, removed)
 }
 
@@ -333,7 +367,9 @@ mod tests {
     /// fixed instant is equally valid; what matters is that it is NOT
     /// the live clock.
     fn fixed_now() -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z").unwrap().with_timezone(&Utc)
+        DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc)
     }
 
     #[test]
@@ -352,7 +388,8 @@ mod tests {
         let ctx = GateCtx::from_fixture(dir.path());
         let registry = SchemaRegistry::load();
 
-        let gate_context = GateContext::load(ctx, &registry, fixed_now()).expect("load over an empty fixture must succeed");
+        let gate_context = GateContext::load(ctx, &registry, fixed_now())
+            .expect("load over an empty fixture must succeed");
         assert!(gate_context.evidence.is_empty());
         assert!(gate_context.violations.is_empty());
         // policy.yaml is also absent from this fixture — resolve()
@@ -369,16 +406,23 @@ mod tests {
         let tier = GitTier::new(&ctx.ledger_root);
 
         let record = EvidenceRecord::new(
-            Envelope::new(1, RecordKind::Evidence, chrono::Utc::now(), Actor::new("test-agent", RoleId::parse("implementer").unwrap())),
+            Envelope::new(
+                1,
+                RecordKind::Evidence,
+                chrono::Utc::now(),
+                Actor::new("test-agent", RoleId::parse("implementer").unwrap()),
+            ),
             None,
             Some(canon_model::ScenarioId::parse("cart.add.01").unwrap()),
             None,
             EvidenceVerdict::Faithful,
         );
-        tier.write(&record).expect("write one evidence record through GitTier");
+        tier.write(&record)
+            .expect("write one evidence record through GitTier");
 
         let registry = SchemaRegistry::load();
-        let gate_context = GateContext::load(ctx, &registry, fixed_now()).expect("load over a fixture with one real record");
+        let gate_context = GateContext::load(ctx, &registry, fixed_now())
+            .expect("load over a fixture with one real record");
         assert_eq!(gate_context.evidence.len(), 1);
         assert!(gate_context.violations.is_empty());
         assert_eq!(gate_context.evidence[0].verdict, EvidenceVerdict::Faithful);
@@ -389,7 +433,11 @@ mod tests {
     fn plant(ledger_root: &Path, kind: RecordKind, body: &serde_json::Value) -> String {
         let relative = canon_store::partition::expected_relative_path(kind, body).unwrap();
         std::fs::create_dir_all(ledger_root.join(&relative).parent().unwrap()).unwrap();
-        std::fs::write(ledger_root.join(&relative), serde_json::to_vec_pretty(body).unwrap()).unwrap();
+        std::fs::write(
+            ledger_root.join(&relative),
+            serde_json::to_vec_pretty(body).unwrap(),
+        )
+        .unwrap();
         relative.display().to_string()
     }
 
@@ -400,7 +448,10 @@ mod tests {
     /// the review rule fails closed on it without any extra handling.
     #[test]
     fn load_tags_unreadable_review_and_finding_rows_with_kind_and_file() {
-        use canon_model::{Actor, Envelope, ProjectId, ProvenanceRef, Review, RoleId, Scenario, ScenarioId, SpecDigest};
+        use canon_model::{
+            Actor, Envelope, ProjectId, ProvenanceRef, Review, RoleId, Scenario, ScenarioId,
+            SpecDigest,
+        };
 
         let dir = TempDir::new().unwrap();
         let ctx = GateCtx::from_fixture(dir.path());
@@ -424,7 +475,12 @@ mod tests {
         let project = ProjectId::parse("root").unwrap();
         let scenario_id = ScenarioId::parse("cart.add.01").unwrap();
         let review = Review::new(
-            Envelope::new(1, RecordKind::Review, fixed_now(), Actor::new("reviewer-2", RoleId::parse("reviewer").unwrap())),
+            Envelope::new(
+                1,
+                RecordKind::Review,
+                fixed_now(),
+                Actor::new("reviewer-2", RoleId::parse("reviewer").unwrap()),
+            ),
             project.clone(),
             scenario_id.clone(),
             "reviewer-2",
@@ -437,24 +493,59 @@ mod tests {
 
         let gate_context = GateContext::load(ctx, &SchemaRegistry::load(), fixed_now()).unwrap();
         assert!(gate_context.findings.is_empty() && gate_context.reviews.is_empty());
-        let tagged: Vec<(RecordKind, &str)> = gate_context.corpus_violations.iter().map(|(kind, v)| (*kind, v.subject.as_str())).collect();
-        assert_eq!(tagged, vec![(RecordKind::Review, review_path.as_str()), (RecordKind::Finding, finding_path.as_str())]);
-        assert!(gate_context.violations.is_empty(), "review-corpus problems never reach the always-on ledger check");
+        let tagged: Vec<(RecordKind, &str)> = gate_context
+            .corpus_violations
+            .iter()
+            .map(|(kind, v)| (*kind, v.subject.as_str()))
+            .collect();
+        assert_eq!(
+            tagged,
+            vec![
+                (RecordKind::Review, review_path.as_str()),
+                (RecordKind::Finding, finding_path.as_str())
+            ]
+        );
+        assert!(
+            gate_context.violations.is_empty(),
+            "review-corpus problems never reach the always-on ledger check"
+        );
 
-        let require_review = crate::RequireReview { scope: crate::RequireReview::DEFAULT_SCOPE.to_vec(), distinct_actor: true, block_on_findings: true };
+        let require_review = crate::RequireReview {
+            scope: crate::RequireReview::DEFAULT_SCOPE.to_vec(),
+            distinct_actor: true,
+            block_on_findings: true,
+        };
         let blocking = crate::review_gate::malformed_findings(&gate_context, &require_review);
-        assert_eq!(blocking.iter().map(|v| (v.class, v.subject.as_str())).collect::<Vec<_>>(), vec![(crate::FailureClass::MalformedEvidence, finding_path.as_str())]);
+        assert_eq!(
+            blocking
+                .iter()
+                .map(|v| (v.class, v.subject.as_str()))
+                .collect::<Vec<_>>(),
+            vec![(
+                crate::FailureClass::MalformedEvidence,
+                finding_path.as_str()
+            )]
+        );
 
         let scenario = Scenario::new(
-            Envelope::new(1, RecordKind::Scenario, fixed_now(), Actor::new("canon", RoleId::parse("implementer").unwrap())),
+            Envelope::new(
+                1,
+                RecordKind::Scenario,
+                fixed_now(),
+                Actor::new("canon", RoleId::parse("implementer").unwrap()),
+            ),
             project,
             scenario_id,
             "t",
             "",
             SpecDigest::of(b"cart.add.01"),
         );
-        let gap = crate::review_gate::review_gap(&gate_context, &scenario, true).expect("an unreadable review is no review");
-        assert_eq!(gap.violation.class, crate::FailureClass::UnreviewedPromotion);
+        let gap = crate::review_gate::review_gap(&gate_context, &scenario, true)
+            .expect("an unreadable review is no review");
+        assert_eq!(
+            gap.violation.class,
+            crate::FailureClass::UnreviewedPromotion
+        );
         assert_eq!(gap.kind, crate::review_gate::ReviewGapKind::Missing);
     }
 }

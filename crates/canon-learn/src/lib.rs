@@ -131,13 +131,17 @@ pub mod write;
 pub use config::{DemotionConfig, LearnConfig, PromotionMode, PromotionRoleConfig};
 pub use distill::{distill_namespace, distill_trajectory};
 pub use error::{LearnError, PromotionEvidenceError};
-pub use guidance::{DEFAULT_K, manifest_guidance_for_replay, retrieve_first_nonempty, retrieve_guidance};
+pub use guidance::{
+    manifest_guidance_for_replay, retrieve_first_nonempty, retrieve_guidance, DEFAULT_K,
+};
 pub use ids::{StrategyId, StrategyIdentity, TrajectoryId};
 pub use mark_verdict::mark_trajectory_verdict;
 pub use promotion::{
-    AuthenticatedRollback, CrnPromotionGate, DemotionPolicy, DemotionRecord, OccurrencePromotionGate, Promotion, PromotionApproval, PromotionDecision,
-    PromotionEvaluation, PromotionEvaluationFields, PromotionGate, RollbackRecord, demote_strategy, evaluate_now, plan_promotion, promote_strategy,
-    promote_strategy_approved, rollback_strategy, rollback_strategy_authenticated,
+    demote_strategy, evaluate_now, plan_promotion, promote_strategy, promote_strategy_approved,
+    rollback_strategy, rollback_strategy_authenticated, AuthenticatedRollback, CrnPromotionGate,
+    DemotionPolicy, DemotionRecord, OccurrencePromotionGate, Promotion, PromotionApproval,
+    PromotionDecision, PromotionEvaluation, PromotionEvaluationFields, PromotionGate,
+    RollbackRecord,
 };
 pub use rebuild::rebuild_namespace;
 pub use retrieve::retrieve;
@@ -148,7 +152,7 @@ pub use strategy::{DemotionEvidence, StrategyItem, StrategyItemFields, StrategyL
 pub use trajectory::Trajectory;
 pub use verdict_outcome::{TrajectoryVerdict, VerdictOutcome};
 pub use webhook::{
-    JoinedMerge, WebhookConfig, WebhookError, WebhookOutcome, evaluate_no_rollback_timer, handle_pull_request_merged,
-    handle_workflow_run,
+    evaluate_no_rollback_timer, handle_pull_request_merged, handle_workflow_run, JoinedMerge,
+    WebhookConfig, WebhookError, WebhookOutcome,
 };
 pub use write::store_trajectory;

@@ -87,7 +87,10 @@ pub fn archive_root_of(ledger_root: &Path) -> Option<PathBuf> {
     if ledger_root.file_name()? != LEDGER_DIR_NAME {
         return None;
     }
-    Some(ledger_root.parent().map_or_else(|| PathBuf::from(ARCHIVE_DIR_NAME), |parent| parent.join(ARCHIVE_DIR_NAME)))
+    Some(ledger_root.parent().map_or_else(
+        || PathBuf::from(ARCHIVE_DIR_NAME),
+        |parent| parent.join(ARCHIVE_DIR_NAME),
+    ))
 }
 
 /// The order a group's winner is picked by: the first rung compared
@@ -116,11 +119,18 @@ struct ApprovalBinding {
 }
 
 fn nanos(raw: &RawRecord) -> i128 {
-    raw_record_at(raw).timestamp_nanos_opt().map_or(0, i128::from)
+    raw_record_at(raw)
+        .timestamp_nanos_opt()
+        .map_or(0, i128::from)
 }
 
 fn latest_rank(raw: &RawRecord) -> Rank {
-    (nanos(raw), i128::from(raw_record_schema(raw)), 0, content_digest(&raw.0))
+    (
+        nanos(raw),
+        i128::from(raw_record_schema(raw)),
+        0,
+        content_digest(&raw.0),
+    )
 }
 
 fn text<'a>(json: &'a Value, field: &str) -> Option<&'a str> {
@@ -128,13 +138,25 @@ fn text<'a>(json: &'a Value, field: &str) -> Option<&'a str> {
 }
 
 fn unjudged() -> Judged {
-    Judged { groups: Vec::new(), pinned: true, approval: None }
+    Judged {
+        groups: Vec::new(),
+        pinned: true,
+        approval: None,
+    }
 }
 
 fn classify(kind: RecordKind, raw: &RawRecord) -> Judged {
     match kind {
-        RecordKind::Change | RecordKind::Subject | RecordKind::Scenario | RecordKind::Finding | RecordKind::ChangeState => match resolve_partition(kind, &raw.0) {
-            Ok(key) => Judged { groups: vec![(format!("key|{}", key.natural_key), latest_rank(raw))], pinned: false, approval: None },
+        RecordKind::Change
+        | RecordKind::Subject
+        | RecordKind::Scenario
+        | RecordKind::Finding
+        | RecordKind::ChangeState => match resolve_partition(kind, &raw.0) {
+            Ok(key) => Judged {
+                groups: vec![(format!("key|{}", key.natural_key), latest_rank(raw))],
+                pinned: false,
+                approval: None,
+            },
             Err(_) => unjudged(),
         },
         RecordKind::Review => {
@@ -143,12 +165,27 @@ fn classify(kind: RecordKind, raw: &RawRecord) -> Judged {
             // chore's, 0.23 D5) has no scenario and is keyed by its change; a plan
             // review (0.46, `plan`) is its own group, so it and a chore's sign-off by
             // the same reviewer never supersede each other.
-            let target = text(&raw.0, "scenario_id").map(str::to_string).or_else(|| text(&raw.0, "change_id").map(|c| format!("change-{c}")));
-            let (Some(project), Some(target), Some(reviewer)) = (text(&raw.0, "project_id"), target, text(&raw.0, "reviewer")) else {
+            let target = text(&raw.0, "scenario_id")
+                .map(str::to_string)
+                .or_else(|| text(&raw.0, "change_id").map(|c| format!("change-{c}")));
+            let (Some(project), Some(target), Some(reviewer)) =
+                (text(&raw.0, "project_id"), target, text(&raw.0, "reviewer"))
+            else {
                 return unjudged();
             };
-            let plan = if raw.0.get("plan").is_some() { "|plan" } else { "" };
-            Judged { groups: vec![(format!("review|{project}|{target}{plan}|{reviewer}"), latest_rank(raw))], pinned: false, approval: None }
+            let plan = if raw.0.get("plan").is_some() {
+                "|plan"
+            } else {
+                ""
+            };
+            Judged {
+                groups: vec![(
+                    format!("review|{project}|{target}{plan}|{reviewer}"),
+                    latest_rank(raw),
+                )],
+                pinned: false,
+                approval: None,
+            }
         }
         RecordKind::Divergence => classify_divergence(raw),
         RecordKind::Evidence => classify_evidence(raw),
@@ -158,51 +195,99 @@ fn classify(kind: RecordKind, raw: &RawRecord) -> Judged {
 
 fn classify_divergence(raw: &RawRecord) -> Judged {
     let json = &raw.0;
-    let (Some(project), Some(scenario), Some(run_seq), Some(round)) =
-        (text(json, "project_id"), text(json, "scenario_id"), json.get("run_seq").and_then(Value::as_u64), json.get("round").and_then(Value::as_u64))
-    else {
+    let (Some(project), Some(scenario), Some(run_seq), Some(round)) = (
+        text(json, "project_id"),
+        text(json, "scenario_id"),
+        json.get("run_seq").and_then(Value::as_u64),
+        json.get("round").and_then(Value::as_u64),
+    ) else {
         return unjudged();
     };
     let (run_seq, round) = (i128::from(run_seq), i128::from(round));
     // The fold winner per `(project, scenario)`: `(run_seq, round)`.
-    let mut groups = vec![(format!("div|{project}|{scenario}"), (run_seq, round, 0, String::new()))];
+    let mut groups = vec![(
+        format!("div|{project}|{scenario}"),
+        (run_seq, round, 0, String::new()),
+    )];
     // `canon_gate::acceptance::held` reads the latest ACCEPTED divergence
     // by `(at, run_seq, round)`, which a later non-accepted one does not
     // replace.
-    if json.get("status").is_some_and(|status| status.get("accepted").is_some()) {
-        groups.push((format!("div-accepted|{project}|{scenario}"), (nanos(raw), run_seq, round, String::new())));
+    if json
+        .get("status")
+        .is_some_and(|status| status.get("accepted").is_some())
+    {
+        groups.push((
+            format!("div-accepted|{project}|{scenario}"),
+            (nanos(raw), run_seq, round, String::new()),
+        ));
     }
     // The promotion's next `run_seq` is `1 + max(run_seq)` per `(project,
     // role, surface)`; the record holding the maximum must stay.
-    if let (Some(role), Ok(scenario_id)) = (json.get("actor").and_then(|a| text(a, "role")), ScenarioId::parse(scenario)) {
-        groups.push((format!("div-seq|{project}|{role}|{}", scenario_id.surface_key()), (run_seq, 0, 0, String::new())));
+    if let (Some(role), Ok(scenario_id)) = (
+        json.get("actor").and_then(|a| text(a, "role")),
+        ScenarioId::parse(scenario),
+    ) {
+        groups.push((
+            format!("div-seq|{project}|{role}|{}", scenario_id.surface_key()),
+            (run_seq, 0, 0, String::new()),
+        ));
     }
-    Judged { groups, pinned: false, approval: None }
+    Judged {
+        groups,
+        pinned: false,
+        approval: None,
+    }
 }
 
 fn classify_evidence(raw: &RawRecord) -> Judged {
-    let Ok(record) = serde_json::from_value::<EvidenceRecord>(raw.0.clone()) else { return unjudged() };
+    let Ok(record) = serde_json::from_value::<EvidenceRecord>(raw.0.clone()) else {
+        return unjudged();
+    };
     let task = record.task_id.as_ref().map(ToString::to_string);
     let scenario = record.scenario_id.as_ref().map(ToString::to_string);
     if task.is_none() && scenario.is_none() {
         // No cell identity: no fold groups it, so nothing supersedes it.
         return unjudged();
     }
-    let role = record.envelope.actor.role.as_ref().map_or("-".to_string(), |r| r.as_str().to_string());
-    let project = record.project_id.as_ref().map_or("-".to_string(), ToString::to_string);
-    let audit = if record.is_audit() { "audit" } else { "declared" };
+    let role = record
+        .envelope
+        .actor
+        .role
+        .as_ref()
+        .map_or("-".to_string(), |r| r.as_str().to_string());
+    let project = record
+        .project_id
+        .as_ref()
+        .map_or("-".to_string(), ToString::to_string);
+    let audit = if record.is_audit() {
+        "audit"
+    } else {
+        "declared"
+    };
     // The gate folds by the typed record's digest, not the file's.
     let typed_digest = content_digest(&serde_json::to_value(&record).unwrap_or_default());
-    let rank: Rank = (i128::from(record.envelope.at.timestamp_nanos_opt().unwrap_or(0)), i128::from(record.envelope.schema), 0, typed_digest);
+    let rank: Rank = (
+        i128::from(record.envelope.at.timestamp_nanos_opt().unwrap_or(0)),
+        i128::from(record.envelope.schema),
+        0,
+        typed_digest,
+    );
 
-    let subjects: Vec<String> = task.iter().map(|t| format!("task:{t}")).chain(scenario.iter().map(|s| format!("scenario:{s}"))).collect();
+    let subjects: Vec<String> = task
+        .iter()
+        .map(|t| format!("task:{t}"))
+        .chain(scenario.iter().map(|s| format!("scenario:{s}")))
+        .collect();
     let mut groups = Vec::new();
     let mut approval_keys = Vec::new();
     for subject in &subjects {
         // `latest_verdicts`, staleness: the latest per (subject, role).
         groups.push((format!("ev|{audit}|cell|{subject}|{role}"), rank.clone()));
         // Review pins: the latest per role among one project's records.
-        groups.push((format!("ev|{audit}|project-cell|{project}|{subject}|{role}"), rank.clone()));
+        groups.push((
+            format!("ev|{audit}|project-cell|{project}|{subject}|{role}"),
+            rank.clone(),
+        ));
         // Risk tiers, the artifact check, evidence binding, coverage:
         // the latest per (project, subject) and per subject.
         let project_group = format!("ev|{audit}|project|{project}|{subject}");
@@ -213,13 +298,23 @@ fn classify_evidence(raw: &RawRecord) -> Judged {
     // `live_bindings_of` and the acceptance's `sha`: the latest record
     // that carries an `evidence_sha`, which may not be the latest.
     if let (Some(scenario), Some(_)) = (&scenario, &record.evidence_sha) {
-        groups.push((format!("ev|{audit}|sha|{project}|{scenario}"), rank));
+        groups.push((format!("ev|{audit}|sha|{project}|{scenario}"), rank.clone()));
     }
     // Promotion's next `run_seq`: `1 + max(run_seq)` per (role, surface).
-    if let (Some(run_seq), Some(role)) = (raw.0.get("run_seq").and_then(Value::as_u64), record.envelope.actor.role.as_ref()) {
-        let surface = record.scenario_id.as_ref().map(ScenarioId::surface_key).or_else(|| record.task_id.as_ref().map(|t| t.change_id().to_string()));
+    if let (Some(run_seq), Some(role)) = (
+        raw.0.get("run_seq").and_then(Value::as_u64),
+        record.envelope.actor.role.as_ref(),
+    ) {
+        let surface = record
+            .scenario_id
+            .as_ref()
+            .map(ScenarioId::surface_key)
+            .or_else(|| record.task_id.as_ref().map(|t| t.change_id().to_string()));
         if let Some(surface) = surface {
-            groups.push((format!("ev|{audit}|seq|{}|{surface}", role.as_str()), (i128::from(run_seq), 0, 0, String::new())));
+            groups.push((
+                format!("ev|{audit}|seq|{}|{surface}", role.as_str()),
+                (i128::from(run_seq), 0, 0, String::new()),
+            ));
         }
     }
     let flagged = record.flagged.as_ref().is_some_and(|f| f.flagged);
@@ -231,7 +326,11 @@ fn classify_evidence(raw: &RawRecord) -> Judged {
         sha: record.evidence_sha.as_ref().map(ToString::to_string),
         run: record.run_id.as_ref().map(ToString::to_string),
     });
-    Judged { groups, pinned, approval }
+    Judged {
+        groups,
+        pinned,
+        approval,
+    }
 }
 
 /// The paths of `rows` that are superseded: not the current record of
@@ -245,7 +344,11 @@ pub fn superseded(kind: RecordKind, rows: &[(PathBuf, RawRecord)]) -> BTreeSet<P
     let mut winners: BTreeMap<&str, (&Rank, &Path, usize)> = BTreeMap::new();
     for (index, (judged, (path, _))) in judged.iter().zip(rows).enumerate() {
         for (group, rank) in &judged.groups {
-            let beats = winners.get(group.as_str()).is_none_or(|(held, held_path, _)| rank > *held || (rank == *held && path.as_path() < *held_path));
+            let beats = winners
+                .get(group.as_str())
+                .is_none_or(|(held, held_path, _)| {
+                    rank > *held || (rank == *held && path.as_path() < *held_path)
+                });
             if beats {
                 winners.insert(group.as_str(), (rank, path.as_path(), index));
             }
@@ -257,14 +360,20 @@ pub fn superseded(kind: RecordKind, rows: &[(PathBuf, RawRecord)]) -> BTreeSet<P
         if judged.pinned || judged.groups.is_empty() {
             continue;
         }
-        let wins_a_group = judged.groups.iter().any(|(group, _)| winners.get(group.as_str()).is_some_and(|(_, _, winner)| *winner == index));
+        let wins_a_group = judged.groups.iter().any(|(group, _)| {
+            winners
+                .get(group.as_str())
+                .is_some_and(|(_, _, winner)| *winner == index)
+        });
         if wins_a_group {
             continue;
         }
         if let Some(approval) = &judged.approval {
             // An approval stays while its generation is the current one.
             let current = approval.group_keys.iter().any(|key| {
-                let Some((_, _, winner)) = winners.get(key.as_str()) else { return false };
+                let Some((_, _, winner)) = winners.get(key.as_str()) else {
+                    return false;
+                };
                 same_generation(approval, &rows[*winner].1)
             });
             if current {
@@ -321,15 +430,22 @@ impl GitTier {
     /// Every version of `kind`: the ledger's records, then the archive's.
     /// The one history read (`canon query --history`, the rules that
     /// name history). Violations from both sides are returned.
-    pub fn read_history(&self, kind: RecordKind) -> Result<crate::tier::TierReadResult, StoreError> {
-        self.read_history_shared(kind).map(crate::git_tier::SharedRead::into_owned)
+    pub fn read_history(
+        &self,
+        kind: RecordKind,
+    ) -> Result<crate::tier::TierReadResult, StoreError> {
+        self.read_history_shared(kind)
+            .map(crate::git_tier::SharedRead::into_owned)
     }
 
     /// [`Self::read_history`] with the records shared with the per-process
     /// file cache rather than copied: for a reader that only borrows each
     /// body (`T::deserialize(&raw.0)`), as promotion's committed-history
     /// index does.
-    pub fn read_history_shared(&self, kind: RecordKind) -> Result<crate::git_tier::SharedRead, StoreError> {
+    pub fn read_history_shared(
+        &self,
+        kind: RecordKind,
+    ) -> Result<crate::git_tier::SharedRead, StoreError> {
         use crate::tier::TierQuery;
         let mut read = self.read_shared(&TierQuery::kind(kind))?;
         if let Some(archive) = self.archive_tier() {
@@ -343,8 +459,20 @@ impl GitTier {
     /// Move every superseded version of `kind` out of the ledger.
     /// Idempotent: a second call finds nothing superseded. Without an
     /// archive ([`archive_root_of`]) it does nothing.
-    pub fn compact_kind(&self, kind: RecordKind, dry_run: bool) -> Result<KindCompaction, StoreError> {
-        let mut report = KindCompaction { kind, files: 0, live: 0, superseded: 0, moved: 0, bytes: 0, paths: Vec::new() };
+    pub fn compact_kind(
+        &self,
+        kind: RecordKind,
+        dry_run: bool,
+    ) -> Result<KindCompaction, StoreError> {
+        let mut report = KindCompaction {
+            kind,
+            files: 0,
+            live: 0,
+            superseded: 0,
+            moved: 0,
+            bytes: 0,
+            paths: Vec::new(),
+        };
         if !is_archived_kind(kind) || self.archive_root().is_none() {
             return Ok(report);
         }
@@ -355,7 +483,10 @@ impl GitTier {
 
     /// Compact every archived kind ([`ARCHIVED_KINDS`]).
     pub fn compact(&self, dry_run: bool) -> Result<Vec<KindCompaction>, StoreError> {
-        ARCHIVED_KINDS.iter().map(|kind| self.compact_kind(*kind, dry_run)).collect()
+        ARCHIVED_KINDS
+            .iter()
+            .map(|kind| self.compact_kind(*kind, dry_run))
+            .collect()
     }
 
     /// After a write of `written` (a record of `kind`): move the versions
@@ -364,7 +495,11 @@ impl GitTier {
     /// span keys). A failure leaves the ledger readable and is returned
     /// for the caller to report; the next append or `canon ledger
     /// compact` finishes the move.
-    pub fn archive_after_write(&self, kind: RecordKind, written: &RawRecord) -> Result<usize, StoreError> {
+    pub fn archive_after_write(
+        &self,
+        kind: RecordKind,
+        written: &RawRecord,
+    ) -> Result<usize, StoreError> {
         if !is_archived_kind(kind) || self.archive_root().is_none() {
             return Ok(0);
         }
@@ -372,7 +507,15 @@ impl GitTier {
             Some((dir, belongs)) => self.scan_dir(kind, &dir, &belongs)?.0,
             None => self.scan_kind(kind)?.0,
         };
-        let mut report = KindCompaction { kind, files: 0, live: 0, superseded: 0, moved: 0, bytes: 0, paths: Vec::new() };
+        let mut report = KindCompaction {
+            kind,
+            files: 0,
+            live: 0,
+            superseded: 0,
+            moved: 0,
+            bytes: 0,
+            paths: Vec::new(),
+        };
         self.archive_rows(kind, rows, false, &mut report)?;
         Ok(report.moved)
     }
@@ -381,8 +524,16 @@ impl GitTier {
         self.scan_all(kind)
     }
 
-    fn archive_rows(&self, kind: RecordKind, rows: Vec<(PathBuf, RawRecord)>, dry_run: bool, report: &mut KindCompaction) -> Result<(), StoreError> {
-        let Some(archive) = self.archive_root() else { return Ok(()) };
+    fn archive_rows(
+        &self,
+        kind: RecordKind,
+        rows: Vec<(PathBuf, RawRecord)>,
+        dry_run: bool,
+        report: &mut KindCompaction,
+    ) -> Result<(), StoreError> {
+        let Some(archive) = self.archive_root() else {
+            return Ok(());
+        };
         let moving = superseded(kind, &rows);
         report.files = rows.len();
         report.superseded = moving.len();
@@ -411,16 +562,28 @@ fn scope_of(kind: RecordKind, raw: &RawRecord) -> Option<Scope> {
     let name = crate::partition::resolve_name(kind, &raw.0).ok()?;
     let dir = PathBuf::from(format!("kind={}", kind.as_str()));
     match kind {
-        RecordKind::Change | RecordKind::Subject | RecordKind::Scenario | RecordKind::Finding | RecordKind::Review | RecordKind::ChangeState => {
+        RecordKind::Change
+        | RecordKind::Subject
+        | RecordKind::Scenario
+        | RecordKind::Finding
+        | RecordKind::Review
+        | RecordKind::ChangeState => {
             // One group per key: the files whose stem key is this record's.
             let key = name.key;
-            Some((dir, Box::new(move |file| stem_key(file) == Some(key.as_str()))))
+            Some((
+                dir,
+                Box::new(move |file| stem_key(file) == Some(key.as_str())),
+            ))
         }
         RecordKind::Divergence => {
             // Every round of one scenario competes: the project and scenario
             // components lead the key.
             let components = canon_model::layout::components(kind, &raw.0).ok()?;
-            let prefix: String = components.iter().take(2).map(|c| format!("{}_", canon_model::layout::escape(&c.value()))).collect();
+            let prefix: String = components
+                .iter()
+                .take(2)
+                .map(|c| format!("{}_", canon_model::layout::escape(&c.value())))
+                .collect();
             Some((dir, Box::new(move |file| file.starts_with(&prefix))))
         }
         // `Evidence` has no narrower scope, on purpose: the ledger
@@ -487,12 +650,20 @@ impl GitTier {
     /// current one of its key. Judges ledger and archive together, so a
     /// version that something still supersedes stays archived.
     pub fn restore_unsuperseded(&self, kind: RecordKind) -> Result<usize, StoreError> {
-        let (Some(archive), true) = (self.archive_tier(), is_archived_kind(kind)) else { return Ok(0) };
+        let (Some(archive), true) = (self.archive_tier(), is_archived_kind(kind)) else {
+            return Ok(0);
+        };
         let (ledger_rows, _) = self.scan_all(kind)?;
         let (archived_rows, _) = archive.scan_all(kind)?;
-        let in_ledger: BTreeSet<PathBuf> = ledger_rows.iter().map(|(path, _)| path.clone()).collect();
-        let archived_paths: Vec<PathBuf> = archived_rows.iter().map(|(path, _)| path.clone()).filter(|path| !in_ledger.contains(path)).collect();
-        let rows: Vec<(PathBuf, RawRecord)> = ledger_rows.into_iter().chain(archived_rows).collect();
+        let in_ledger: BTreeSet<PathBuf> =
+            ledger_rows.iter().map(|(path, _)| path.clone()).collect();
+        let archived_paths: Vec<PathBuf> = archived_rows
+            .iter()
+            .map(|(path, _)| path.clone())
+            .filter(|path| !in_ledger.contains(path))
+            .collect();
+        let rows: Vec<(PathBuf, RawRecord)> =
+            ledger_rows.into_iter().chain(archived_rows).collect();
         let moving = superseded(kind, &rows);
         let mut restored = 0;
         for path in archived_paths.iter().filter(|path| !moving.contains(*path)) {
@@ -508,8 +679,10 @@ impl GitTier {
 mod tests {
     use canon_model::envelope::{Actor, Envelope};
     use canon_model::ids::{ChangeId, ProjectId, RoleId, Sha, TotalOrder};
-    use canon_model::records::{Change, ChangeStatus, Divergence, DivergenceFields, DivergenceStatus};
-    use canon_model::{EvidenceVerdict, FlaggedOverlay, Review, ProvenanceRef};
+    use canon_model::records::{
+        Change, ChangeStatus, Divergence, DivergenceFields, DivergenceStatus,
+    };
+    use canon_model::{EvidenceVerdict, FlaggedOverlay, ProvenanceRef, Review};
     use chrono::{Duration, TimeZone, Utc};
 
     use super::*;
@@ -529,22 +702,60 @@ mod tests {
     }
 
     fn change(at_offset: i64, status: ChangeStatus) -> Change {
-        Change::new(Envelope::new(1, RecordKind::Change, base() + Duration::seconds(at_offset), actor("implementer")), ChangeId::parse("add-login").unwrap(), "L", "login", status)
+        Change::new(
+            Envelope::new(
+                1,
+                RecordKind::Change,
+                base() + Duration::seconds(at_offset),
+                actor("implementer"),
+            ),
+            ChangeId::parse("add-login").unwrap(),
+            "L",
+            "login",
+            status,
+        )
     }
 
-    fn evidence(role: &str, scenario: &str, at_offset: i64, verdict: EvidenceVerdict) -> EvidenceRecord {
-        EvidenceRecord::new(Envelope::new(1, RecordKind::Evidence, base() + Duration::seconds(at_offset), actor(role)), None, Some(ScenarioId::parse(scenario).unwrap()), None, verdict)
-            .with_project_id(ProjectId::parse("root").unwrap())
+    fn evidence(
+        role: &str,
+        scenario: &str,
+        at_offset: i64,
+        verdict: EvidenceVerdict,
+    ) -> EvidenceRecord {
+        EvidenceRecord::new(
+            Envelope::new(
+                1,
+                RecordKind::Evidence,
+                base() + Duration::seconds(at_offset),
+                actor(role),
+            ),
+            None,
+            Some(ScenarioId::parse(scenario).unwrap()),
+            None,
+            verdict,
+        )
+        .with_project_id(ProjectId::parse("root").unwrap())
     }
 
     fn names(tier: &GitTier, kind: RecordKind) -> Vec<String> {
-        let mut out: Vec<String> = tier.scan_all(kind).unwrap().0.into_iter().map(|(path, _)| path.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let mut out: Vec<String> = tier
+            .scan_all(kind)
+            .unwrap()
+            .0
+            .into_iter()
+            .map(|(path, _)| path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
         out.sort();
         out
     }
 
     fn archived(tier: &GitTier, kind: RecordKind) -> usize {
-        tier.archive_tier().unwrap().read(&TierQuery::kind(kind)).unwrap().records.len()
+        tier.archive_tier()
+            .unwrap()
+            .read(&TierQuery::kind(kind))
+            .unwrap()
+            .records
+            .len()
     }
 
     #[test]
@@ -555,13 +766,27 @@ mod tests {
         tier.write(&change(10, ChangeStatus::InProgress)).unwrap();
         let latest = tier.write(&change(20, ChangeStatus::Completed)).unwrap();
 
-        let held = tier.read(&TierQuery::kind(RecordKind::Change)).unwrap().records;
+        let held = tier
+            .read(&TierQuery::kind(RecordKind::Change))
+            .unwrap()
+            .records;
         assert_eq!(held.len(), 1, "the ledger holds one file per key");
         assert_eq!(held[0].0["status"], "completed");
         assert!(tier.root().join(&latest.location).exists());
-        assert_eq!(archived(&tier, RecordKind::Change), 2, "the two earlier versions are in the archive");
-        assert_eq!(tier.read_history(RecordKind::Change).unwrap().records.len(), 3, "history reads both");
-        assert!(dir.path().join(".canon/archive/kind=change").is_dir(), "the archive sits beside the ledger, same layout");
+        assert_eq!(
+            archived(&tier, RecordKind::Change),
+            2,
+            "the two earlier versions are in the archive"
+        );
+        assert_eq!(
+            tier.read_history(RecordKind::Change).unwrap().records.len(),
+            3,
+            "history reads both"
+        );
+        assert!(
+            dir.path().join(".canon/archive/kind=change").is_dir(),
+            "the archive sits beside the ledger, same layout"
+        );
     }
 
     #[test]
@@ -571,9 +796,15 @@ mod tests {
         tier.write(&change(20, ChangeStatus::Completed)).unwrap();
         tier.write(&change(0, ChangeStatus::Proposed)).unwrap();
 
-        let held = tier.read(&TierQuery::kind(RecordKind::Change)).unwrap().records;
+        let held = tier
+            .read(&TierQuery::kind(RecordKind::Change))
+            .unwrap()
+            .records;
         assert_eq!(held.len(), 1);
-        assert_eq!(held[0].0["status"], "completed", "the fold would pick this one, so the ledger keeps it");
+        assert_eq!(
+            held[0].0["status"], "completed",
+            "the fold would pick this one, so the ledger keeps it"
+        );
     }
 
     #[test]
@@ -581,18 +812,52 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tier = ledger(&dir);
         let scenario = "world.firstbuy-hotdeal.26";
-        tier.write(&evidence("implementer", scenario, 0, EvidenceVerdict::Faithful)).unwrap();
-        tier.write(&evidence("reviewer", scenario, 5, EvidenceVerdict::Faithful)).unwrap();
-        assert_eq!(names(&tier, RecordKind::Evidence).len(), 2, "each role's latest is a different cell: both stay");
+        tier.write(&evidence(
+            "implementer",
+            scenario,
+            0,
+            EvidenceVerdict::Faithful,
+        ))
+        .unwrap();
+        tier.write(&evidence(
+            "reviewer",
+            scenario,
+            5,
+            EvidenceVerdict::Faithful,
+        ))
+        .unwrap();
+        assert_eq!(
+            names(&tier, RecordKind::Evidence).len(),
+            2,
+            "each role's latest is a different cell: both stay"
+        );
 
-        tier.write(&evidence("implementer", scenario, 10, EvidenceVerdict::Divergent)).unwrap();
-        let held = tier.read(&TierQuery::kind(RecordKind::Evidence)).unwrap().records;
-        assert_eq!(held.len(), 2, "the implementer's newer record replaced only the implementer's older one");
+        tier.write(&evidence(
+            "implementer",
+            scenario,
+            10,
+            EvidenceVerdict::Divergent,
+        ))
+        .unwrap();
+        let held = tier
+            .read(&TierQuery::kind(RecordKind::Evidence))
+            .unwrap()
+            .records;
+        assert_eq!(
+            held.len(),
+            2,
+            "the implementer's newer record replaced only the implementer's older one"
+        );
         assert_eq!(archived(&tier, RecordKind::Evidence), 1);
 
-        let other_project = evidence("implementer", scenario, 12, EvidenceVerdict::Faithful).with_project_id(ProjectId::parse("other").unwrap());
+        let other_project = evidence("implementer", scenario, 12, EvidenceVerdict::Faithful)
+            .with_project_id(ProjectId::parse("other").unwrap());
         tier.write(&other_project).unwrap();
-        assert_eq!(names(&tier, RecordKind::Evidence).len(), 3, "a record of another project does not supersede this project's");
+        assert_eq!(
+            names(&tier, RecordKind::Evidence).len(),
+            3,
+            "a record of another project does not supersede this project's"
+        );
     }
 
     #[test]
@@ -600,10 +865,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tier = ledger(&dir);
         let scenario = "world.firstbuy-hotdeal.26";
-        let flagged = evidence("implementer", scenario, 0, EvidenceVerdict::Faithful).with_flagged(FlaggedOverlay::set(actor("human"), base()));
+        let flagged = evidence("implementer", scenario, 0, EvidenceVerdict::Faithful)
+            .with_flagged(FlaggedOverlay::set(actor("human"), base()));
         tier.write(&flagged).unwrap();
-        tier.write(&evidence("implementer", scenario, 10, EvidenceVerdict::Faithful)).unwrap();
-        assert_eq!(names(&tier, RecordKind::Evidence).len(), 2, "a flagged record is never green and is read unfolded: it stays");
+        tier.write(&evidence(
+            "implementer",
+            scenario,
+            10,
+            EvidenceVerdict::Faithful,
+        ))
+        .unwrap();
+        assert_eq!(
+            names(&tier, RecordKind::Evidence).len(),
+            2,
+            "a flagged record is never green and is read unfolded: it stays"
+        );
         assert_eq!(archived(&tier, RecordKind::Evidence), 0);
     }
 
@@ -611,52 +887,101 @@ mod tests {
     fn compaction_moves_everything_superseded_once_and_is_idempotent() {
         let dir = tempfile::tempdir().unwrap();
         let tier = ledger(&dir);
-        for (offset, status) in [(0, ChangeStatus::Proposed), (10, ChangeStatus::InProgress), (20, ChangeStatus::Completed)] {
+        for (offset, status) in [
+            (0, ChangeStatus::Proposed),
+            (10, ChangeStatus::InProgress),
+            (20, ChangeStatus::Completed),
+        ] {
             tier.write_unarchived(&change(offset, status)).unwrap();
         }
-        assert_eq!(names(&tier, RecordKind::Change).len(), 3, "written without the archive step");
+        assert_eq!(
+            names(&tier, RecordKind::Change).len(),
+            3,
+            "written without the archive step"
+        );
 
         let preview = tier.compact(true).unwrap();
-        let change_row = preview.iter().find(|k| k.kind == RecordKind::Change).unwrap();
-        assert_eq!((change_row.files, change_row.live, change_row.superseded, change_row.moved), (3, 1, 2, 0), "a dry run moves nothing");
+        let change_row = preview
+            .iter()
+            .find(|k| k.kind == RecordKind::Change)
+            .unwrap();
+        assert_eq!(
+            (
+                change_row.files,
+                change_row.live,
+                change_row.superseded,
+                change_row.moved
+            ),
+            (3, 1, 2, 0),
+            "a dry run moves nothing"
+        );
         assert_eq!(names(&tier, RecordKind::Change).len(), 3);
 
         let first = tier.compact(false).unwrap();
         let change_row = first.iter().find(|k| k.kind == RecordKind::Change).unwrap();
         assert_eq!((change_row.superseded, change_row.moved), (2, 2));
         assert!(change_row.bytes > 0);
-        assert_eq!((names(&tier, RecordKind::Change).len(), archived(&tier, RecordKind::Change)), (1, 2));
+        assert_eq!(
+            (
+                names(&tier, RecordKind::Change).len(),
+                archived(&tier, RecordKind::Change)
+            ),
+            (1, 2)
+        );
 
         let second = tier.compact(false).unwrap();
-        assert!(second.iter().all(|k| k.superseded == 0 && k.moved == 0), "a second run finds nothing: {second:?}");
-        assert_eq!((names(&tier, RecordKind::Change).len(), archived(&tier, RecordKind::Change)), (1, 2));
+        assert!(
+            second.iter().all(|k| k.superseded == 0 && k.moved == 0),
+            "a second run finds nothing: {second:?}"
+        );
+        assert_eq!(
+            (
+                names(&tier, RecordKind::Change).len(),
+                archived(&tier, RecordKind::Change)
+            ),
+            (1, 2)
+        );
     }
 
     #[test]
     fn a_crash_between_the_write_and_the_move_leaves_a_readable_ledger_that_compaction_finishes() {
         let dir = tempfile::tempdir().unwrap();
         let tier = ledger(&dir);
-        let old = tier.write_unarchived(&change(0, ChangeStatus::Proposed)).unwrap();
-        tier.write_unarchived(&change(10, ChangeStatus::Completed)).unwrap();
+        let old = tier
+            .write_unarchived(&change(0, ChangeStatus::Proposed))
+            .unwrap();
+        tier.write_unarchived(&change(10, ChangeStatus::Completed))
+            .unwrap();
         // The crash: the old version was copied to the archive, not yet removed.
         let archive = tier.archive_root().unwrap();
         std::fs::create_dir_all(archive.join("kind=change")).unwrap();
         std::fs::copy(tier.root().join(&old.location), archive.join(&old.location)).unwrap();
 
         let read = tier.read(&TierQuery::kind(RecordKind::Change)).unwrap();
-        assert_eq!(read.records.len(), 2, "both versions are readable; a fold picks the latest");
+        assert_eq!(
+            read.records.len(),
+            2,
+            "both versions are readable; a fold picks the latest"
+        );
 
         tier.compact(false).unwrap();
         assert_eq!(names(&tier, RecordKind::Change).len(), 1);
-        assert_eq!(archived(&tier, RecordKind::Change), 1, "no duplicate in the archive");
+        assert_eq!(
+            archived(&tier, RecordKind::Change),
+            1,
+            "no duplicate in the archive"
+        );
     }
 
     #[test]
     fn a_conflicting_archive_copy_is_an_error_and_neither_file_is_touched() {
         let dir = tempfile::tempdir().unwrap();
         let tier = ledger(&dir);
-        let old = tier.write_unarchived(&change(0, ChangeStatus::Proposed)).unwrap();
-        tier.write_unarchived(&change(10, ChangeStatus::Completed)).unwrap();
+        let old = tier
+            .write_unarchived(&change(0, ChangeStatus::Proposed))
+            .unwrap();
+        tier.write_unarchived(&change(10, ChangeStatus::Completed))
+            .unwrap();
         let archive = tier.archive_root().unwrap();
         std::fs::create_dir_all(archive.join("kind=change")).unwrap();
         std::fs::write(archive.join(&old.location), b"{}").unwrap();
@@ -689,30 +1014,71 @@ mod tests {
         assert_eq!(archived(&tier, RecordKind::Change), 1);
 
         std::fs::remove_file(tier.root().join(&newer.location)).unwrap();
-        assert_eq!(names(&tier, RecordKind::Change).len(), 0, "the rolled-back batch left the ledger without the key");
+        assert_eq!(
+            names(&tier, RecordKind::Change).len(),
+            0,
+            "the rolled-back batch left the ledger without the key"
+        );
         assert_eq!(tier.restore_unsuperseded(RecordKind::Change).unwrap(), 1);
-        let held = tier.read(&TierQuery::kind(RecordKind::Change)).unwrap().records;
+        let held = tier
+            .read(&TierQuery::kind(RecordKind::Change))
+            .unwrap()
+            .records;
         assert_eq!((held.len(), archived(&tier, RecordKind::Change)), (1, 0));
         assert_eq!(held[0].0["status"], "proposed");
-        assert_eq!(tier.restore_unsuperseded(RecordKind::Change).unwrap(), 0, "idempotent");
+        assert_eq!(
+            tier.restore_unsuperseded(RecordKind::Change).unwrap(),
+            0,
+            "idempotent"
+        );
     }
 
     fn divergence(run_seq: u64, status: DivergenceStatus, at_offset: i64) -> Divergence {
-        Divergence::new(DivergenceFields { envelope: Envelope::new(1, RecordKind::Divergence, base() + Duration::seconds(at_offset), actor("reviewer")), project_id: ProjectId::parse("root").unwrap(), scenario_id: ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap(), sha: Sha::parse("a".repeat(40)).unwrap(), status, run_seq: TotalOrder::new(run_seq), round: 1, reviewer: "alice".into(), detail: "detail".into() })
+        Divergence::new(DivergenceFields {
+            envelope: Envelope::new(
+                1,
+                RecordKind::Divergence,
+                base() + Duration::seconds(at_offset),
+                actor("reviewer"),
+            ),
+            project_id: ProjectId::parse("root").unwrap(),
+            scenario_id: ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap(),
+            sha: Sha::parse("a".repeat(40)).unwrap(),
+            status,
+            run_seq: TotalOrder::new(run_seq),
+            round: 1,
+            reviewer: "alice".into(),
+            detail: "detail".into(),
+        })
     }
 
     #[test]
     fn divergences_keep_the_fold_winner_and_the_latest_acceptance() {
         let dir = tempfile::tempdir().unwrap();
         let tier = ledger(&dir);
-        let accepted = DivergenceStatus::Accepted { reason: "known".into(), tracking: "ISSUE-1".into(), expiry: None, evidence: Vec::new(), checks: None, relay: None };
-        tier.write(&divergence(1, DivergenceStatus::Open, 0)).unwrap();
+        let accepted = DivergenceStatus::Accepted {
+            reason: "known".into(),
+            tracking: "ISSUE-1".into(),
+            expiry: None,
+            evidence: Vec::new(),
+            checks: None,
+            relay: None,
+        };
+        tier.write(&divergence(1, DivergenceStatus::Open, 0))
+            .unwrap();
         tier.write(&divergence(2, accepted, 10)).unwrap();
-        tier.write(&divergence(3, DivergenceStatus::StillDivergent, 20)).unwrap();
+        tier.write(&divergence(3, DivergenceStatus::StillDivergent, 20))
+            .unwrap();
 
         let held: Vec<u64> = {
-            let mut seqs: Vec<u64> = tier.read(&TierQuery::kind(RecordKind::Divergence)).unwrap().records.iter().map(|r| r.0["run_seq"].as_u64().unwrap()).collect();
-            seqs.sort_unstable();
+            let mut seqs: Vec<u64> = tier
+                .read(&TierQuery::kind(RecordKind::Divergence))
+                .unwrap()
+                .records
+                .iter()
+                .map(|r| r.0["run_seq"].as_u64().unwrap())
+                .collect();
+            seqs.sort();
             seqs
         };
         assert_eq!(held, vec![2, 3], "run_seq 3 wins the fold; run_seq 2 is the latest acceptance `acceptance::held` reads; run_seq 1 is history");
@@ -725,7 +1091,12 @@ mod tests {
         let tier = ledger(&dir);
         let review = |reviewer: &str, pin: &str, at: i64| {
             Review::new(
-                Envelope::new(1, RecordKind::Review, base() + Duration::seconds(at), actor("reviewer")),
+                Envelope::new(
+                    1,
+                    RecordKind::Review,
+                    base() + Duration::seconds(at),
+                    actor("reviewer"),
+                ),
                 ProjectId::parse("root").unwrap(),
                 ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap(),
                 reviewer,
@@ -735,9 +1106,17 @@ mod tests {
         };
         tier.write(&review("alice", "pin-a", 0)).unwrap();
         tier.write(&review("bob", "pin-a", 5)).unwrap();
-        assert_eq!(names(&tier, RecordKind::Review).len(), 2, "two reviewers at one pin: both are in effect");
+        assert_eq!(
+            names(&tier, RecordKind::Review).len(),
+            2,
+            "two reviewers at one pin: both are in effect"
+        );
         tier.write(&review("alice", "pin-b", 10)).unwrap();
-        assert_eq!(names(&tier, RecordKind::Review).len(), 2, "alice's re-review replaced her earlier one, at another pin");
+        assert_eq!(
+            names(&tier, RecordKind::Review).len(),
+            2,
+            "alice's re-review replaced her earlier one, at another pin"
+        );
         assert_eq!(archived(&tier, RecordKind::Review), 1);
     }
 
@@ -750,7 +1129,12 @@ mod tests {
         let tier = ledger(&dir);
         let review = |pin: &str, at: i64| {
             Review::for_change(
-                Envelope::new(1, RecordKind::Review, base() + Duration::seconds(at), actor("reviewer")),
+                Envelope::new(
+                    1,
+                    RecordKind::Review,
+                    base() + Duration::seconds(at),
+                    actor("reviewer"),
+                ),
                 ProjectId::parse("root").unwrap(),
                 ChangeId::parse("split-tables").unwrap(),
                 "alice",
@@ -760,7 +1144,11 @@ mod tests {
         };
         tier.write(&review("brief-a", 0)).unwrap();
         tier.write(&review("brief-b", 10)).unwrap();
-        assert_eq!(names(&tier, RecordKind::Review).len(), 1, "the re-review is the one in effect");
+        assert_eq!(
+            names(&tier, RecordKind::Review).len(),
+            1,
+            "the re-review is the one in effect"
+        );
         assert_eq!(archived(&tier, RecordKind::Review), 1);
     }
 
@@ -770,18 +1158,56 @@ mod tests {
         use canon_model::{PlanReview, PlanVerdict};
         let dir = tempfile::tempdir().unwrap();
         let tier = ledger(&dir);
-        let env = |at: i64| Envelope::new(1, RecordKind::Review, base() + Duration::seconds(at), actor("reviewer"));
+        let env = |at: i64| {
+            Envelope::new(
+                1,
+                RecordKind::Review,
+                base() + Duration::seconds(at),
+                actor("reviewer"),
+            )
+        };
         let id = || ChangeId::parse("split-tables").unwrap();
         let provenance = || ProvenanceRef::OriginalSpecRef("docs/prd.md".into());
-        let plan = || PlanReview { round: 1, verdict: PlanVerdict::Approve, digest: format!("sha256:{}", "a".repeat(64)) };
-        let chore = |at: i64| Review::for_change(env(at), ProjectId::parse("root").unwrap(), id(), "alice", "brief-a", provenance());
-        let planned = |at: i64| Review::for_plan(env(at), ProjectId::parse("root").unwrap(), id(), "alice", "head", provenance(), plan());
+        let plan = || PlanReview {
+            round: 1,
+            verdict: PlanVerdict::Approve,
+            digest: format!("sha256:{}", "a".repeat(64)),
+        };
+        let chore = |at: i64| {
+            Review::for_change(
+                env(at),
+                ProjectId::parse("root").unwrap(),
+                id(),
+                "alice",
+                "brief-a",
+                provenance(),
+            )
+        };
+        let planned = |at: i64| {
+            Review::for_plan(
+                env(at),
+                ProjectId::parse("root").unwrap(),
+                id(),
+                "alice",
+                "head",
+                provenance(),
+                plan(),
+            )
+        };
         tier.write(&chore(0)).unwrap();
         tier.write(&planned(5)).unwrap();
-        assert_eq!(names(&tier, RecordKind::Review).len(), 2, "both are in effect");
+        assert_eq!(
+            names(&tier, RecordKind::Review).len(),
+            2,
+            "both are in effect"
+        );
         tier.write(&chore(10)).unwrap();
         tier.write(&planned(15)).unwrap();
-        assert_eq!(names(&tier, RecordKind::Review).len(), 2, "each replaced only its own kind");
+        assert_eq!(
+            names(&tier, RecordKind::Review).len(),
+            2,
+            "each replaced only its own kind"
+        );
         assert_eq!(archived(&tier, RecordKind::Review), 2);
     }
 
@@ -789,9 +1215,18 @@ mod tests {
     fn a_raw_write_of_an_archived_kind_archives_too() {
         let dir = tempfile::tempdir().unwrap();
         let tier = ledger(&dir);
-        for record in [change(0, ChangeStatus::Proposed), change(10, ChangeStatus::Completed)] {
+        for record in [
+            change(0, ChangeStatus::Proposed),
+            change(10, ChangeStatus::Completed),
+        ] {
             tier.write(&RawWrite(record.to_raw())).unwrap();
         }
-        assert_eq!((names(&tier, RecordKind::Change).len(), archived(&tier, RecordKind::Change)), (1, 1));
+        assert_eq!(
+            (
+                names(&tier, RecordKind::Change).len(),
+                archived(&tier, RecordKind::Change)
+            ),
+            (1, 1)
+        );
     }
 }

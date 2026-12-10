@@ -38,14 +38,19 @@ pub enum FmtResolveError {
     EntriesDisagree { area: String, surface: String },
 }
 
-pub fn resolve_ledger(kind: LedgerKind, json: &serde_json::Value) -> Result<ResolvedPartition, FmtResolveError> {
+pub fn resolve_ledger(
+    kind: LedgerKind,
+    json: &serde_json::Value,
+) -> Result<ResolvedPartition, FmtResolveError> {
     if kind.is_run_shaped() {
         return Ok(ResolvedPartition::default());
     }
-    let scenario_id = json
-        .get("scenario_id")
-        .and_then(|v| v.as_str())
-        .ok_or(FmtResolveError::MissingField { field: "scenario_id" })?;
+    let scenario_id =
+        json.get("scenario_id")
+            .and_then(|v| v.as_str())
+            .ok_or(FmtResolveError::MissingField {
+                field: "scenario_id",
+            })?;
     let parsed = ScenarioId::parse(scenario_id).map_err(FmtResolveError::MalformedScenarioId)?;
     Ok(ResolvedPartition {
         values: vec![("area", parsed.area().to_string())],
@@ -59,38 +64,71 @@ pub fn resolve_ledger(kind: LedgerKind, json: &serde_json::Value) -> Result<Reso
 /// `reviewed_ids`; `review`/`remediation` derive both from
 /// `scenario_id` via [`ScenarioId::area`]/[`ScenarioId::surface_key`]).
 pub fn resolve_divergence(json: &serde_json::Value) -> Result<ResolvedPartition, FmtResolveError> {
-    let lane = json.get("lane").and_then(|v| v.as_str()).ok_or(FmtResolveError::MissingField { field: "lane" })?;
+    let lane = json
+        .get("lane")
+        .and_then(|v| v.as_str())
+        .ok_or(FmtResolveError::MissingField { field: "lane" })?;
     let event_type = json.get("type").and_then(|v| v.as_str()).unwrap_or("");
     match event_type {
         "manifest" => {
-            let surface = json.get("surface").and_then(|v| v.as_str()).ok_or(FmtResolveError::MissingField { field: "surface" })?;
-            let reviewed_ids: Vec<&str> = json.get("reviewed_ids").and_then(|v| v.as_array()).map_or_default(|a| a.iter().filter_map(|v| v.as_str()).collect());
+            let surface = json
+                .get("surface")
+                .and_then(|v| v.as_str())
+                .ok_or(FmtResolveError::MissingField { field: "surface" })?;
+            let reviewed_ids: Vec<&str> = json
+                .get("reviewed_ids")
+                .and_then(|v| v.as_array())
+                .map_or_default(|a| a.iter().filter_map(|v| v.as_str()).collect());
             let Some(first) = reviewed_ids.first() else {
                 return Err(FmtResolveError::NoReviewedIds);
             };
-            let first_area = ScenarioId::parse(*first).map_err(FmtResolveError::MalformedReviewedId)?.area().to_string();
+            let first_area = ScenarioId::parse(*first)
+                .map_err(FmtResolveError::MalformedReviewedId)?
+                .area()
+                .to_string();
             for id in &reviewed_ids[1..] {
-                let area = ScenarioId::parse(*id).map_err(FmtResolveError::MalformedReviewedId)?.area().to_string();
+                let area = ScenarioId::parse(*id)
+                    .map_err(FmtResolveError::MalformedReviewedId)?
+                    .area()
+                    .to_string();
                 if area != first_area {
-                    return Err(FmtResolveError::ReviewedIdsDisagree { first: first_area, other: area });
+                    return Err(FmtResolveError::ReviewedIdsDisagree {
+                        first: first_area,
+                        other: area,
+                    });
                 }
             }
             Ok(ResolvedPartition {
-                values: vec![("lane", lane.to_string()), ("area", first_area), ("surface", surface.to_string())],
+                values: vec![
+                    ("lane", lane.to_string()),
+                    ("area", first_area),
+                    ("surface", surface.to_string()),
+                ],
                 leaf_name: None,
                 optional_segment: None,
             })
         }
         "review" | "remediation" => {
-            let scenario_id = json.get("scenario_id").and_then(|v| v.as_str()).ok_or(FmtResolveError::MissingField { field: "scenario_id" })?;
-            let parsed = ScenarioId::parse(scenario_id).map_err(FmtResolveError::MalformedScenarioId)?;
+            let scenario_id = json.get("scenario_id").and_then(|v| v.as_str()).ok_or(
+                FmtResolveError::MissingField {
+                    field: "scenario_id",
+                },
+            )?;
+            let parsed =
+                ScenarioId::parse(scenario_id).map_err(FmtResolveError::MalformedScenarioId)?;
             Ok(ResolvedPartition {
-                values: vec![("lane", lane.to_string()), ("area", parsed.area().to_string()), ("surface", parsed.surface_key())],
+                values: vec![
+                    ("lane", lane.to_string()),
+                    ("area", parsed.area().to_string()),
+                    ("surface", parsed.surface_key()),
+                ],
                 leaf_name: None,
                 optional_segment: None,
             })
         }
-        other => Err(FmtResolveError::UnrecognizedEventType { event_type: other.to_string() }),
+        other => Err(FmtResolveError::UnrecognizedEventType {
+            event_type: other.to_string(),
+        }),
     }
 }
 
@@ -103,12 +141,22 @@ pub fn resolve_feature(scenario_ids: &[String]) -> Result<ResolvedPartition, Fmt
     };
     let parsed = ScenarioId::parse(first).map_err(FmtResolveError::MalformedScenarioTag)?;
     for id in &scenario_ids[1..] {
-        let area = ScenarioId::parse(id).map_err(FmtResolveError::MalformedScenarioTag)?.area().to_string();
+        let area = ScenarioId::parse(id)
+            .map_err(FmtResolveError::MalformedScenarioTag)?
+            .area()
+            .to_string();
         if area != parsed.area() {
-            return Err(FmtResolveError::ScenariosDisagree { first: parsed.area().to_string(), other: area });
+            return Err(FmtResolveError::ScenariosDisagree {
+                first: parsed.area().to_string(),
+                other: area,
+            });
         }
     }
-    Ok(ResolvedPartition { values: vec![("area", parsed.area().to_string())], leaf_name: None, optional_segment: None })
+    Ok(ResolvedPartition {
+        values: vec![("area", parsed.area().to_string())],
+        leaf_name: None,
+        optional_segment: None,
+    })
 }
 
 /// An inventory file's `area`/`surface` — derived from the dot-prefix
@@ -130,7 +178,11 @@ pub fn resolve_inventory(entry_keys: &[String]) -> Result<ResolvedPartition, Fmt
     if prefixes.iter().any(|(a, s)| *a != area || *s != surface) {
         return Err(FmtResolveError::EntriesDisagree { area, surface });
     }
-    Ok(ResolvedPartition { values: vec![("area", area)], leaf_name: None, optional_segment: Some(surface) })
+    Ok(ResolvedPartition {
+        values: vec![("area", area)],
+        leaf_name: None,
+        optional_segment: Some(surface),
+    })
 }
 
 pub fn family_kind_for_ledger(kind: LedgerKind) -> FamilyKind {
@@ -165,7 +217,8 @@ mod tests {
     #[test]
     fn resolve_ledger_error_strings_match_the_old_literals() {
         resolve_ledger(LedgerKind::Review, &json!({})).unwrap_err();
-        let malformed = resolve_ledger(LedgerKind::Review, &json!({"scenario_id": "bad"})).unwrap_err();
+        let malformed =
+            resolve_ledger(LedgerKind::Review, &json!({"scenario_id": "bad"})).unwrap_err();
         assert!(std::error::Error::source(&malformed).is_some());
     }
 
@@ -174,10 +227,14 @@ mod tests {
         resolve_divergence(&json!({})).unwrap_err();
         resolve_divergence(&json!({"lane": "l", "type": "manifest"})).unwrap_err();
         resolve_divergence(&json!({"lane": "l", "type": "manifest", "surface": "s"})).unwrap_err();
-        resolve_divergence(&json!({"lane": "l", "type": "manifest", "surface": "s", "reviewed_ids": ["bad"]})).unwrap_err();
+        resolve_divergence(
+            &json!({"lane": "l", "type": "manifest", "surface": "s", "reviewed_ids": ["bad"]}),
+        )
+        .unwrap_err();
         resolve_divergence(&json!({"lane": "l", "type": "manifest", "surface": "s", "reviewed_ids": ["a.b.01", "c.d.02"]})).unwrap_err();
         resolve_divergence(&json!({"lane": "l", "type": "review"})).unwrap_err();
-        resolve_divergence(&json!({"lane": "l", "type": "review", "scenario_id": "bad"})).unwrap_err();
+        resolve_divergence(&json!({"lane": "l", "type": "review", "scenario_id": "bad"}))
+            .unwrap_err();
         resolve_divergence(&json!({"lane": "l", "type": "weird"})).unwrap_err();
     }
 

@@ -99,7 +99,12 @@ pub const DEFAULT_K: usize = 5;
 /// dependency; `eprintln!`-for-non-fatal-diagnostics is the established
 /// convention across `canon-cli`/`canon-ingest`), then converted to an
 /// empty `Vec` — never propagated, never a panic.
-pub fn retrieve_guidance(store: &dyn StrategyStore, role: &RoleId, regime_key: &RegimeKey, k: Option<usize>) -> Vec<StrategyRef> {
+pub fn retrieve_guidance(
+    store: &dyn StrategyStore,
+    role: &RoleId,
+    regime_key: &RegimeKey,
+    k: Option<usize>,
+) -> Vec<StrategyRef> {
     debug_assert_eq!(
         regime_key.role(),
         role.as_str(),
@@ -206,7 +211,16 @@ mod tests {
     }
 
     fn strategy_at(r: &str, title: &str, at: DateTime<Utc>) -> StrategyItem {
-        StrategyItem::new(StrategyItemFields { id: StrategyId::new(), regime_key: regime(r), role: role(r), title: title.into(), description: "d".into(), content: format!("content-{title}"), source_trajectory_ids: vec![TrajectoryId::new()], recorded_at: at })
+        StrategyItem::new(StrategyItemFields {
+            id: StrategyId::new(),
+            regime_key: regime(r),
+            role: role(r),
+            title: title.into(),
+            description: "d".into(),
+            content: format!("content-{title}"),
+            source_trajectory_ids: vec![TrajectoryId::new()],
+            recorded_at: at,
+        })
     }
 
     /// A synthetic [`StrategyStore`] whose every read fails — simulates a
@@ -218,7 +232,10 @@ mod tests {
         fn append(&self, _item: &StrategyItem) -> Result<(), LearnError> {
             Err(LearnError::Parquet("simulated store outage".into()))
         }
-        fn query_by_regime_key(&self, _regime_key: &RegimeKey) -> Result<Vec<StrategyItem>, LearnError> {
+        fn query_by_regime_key(
+            &self,
+            _regime_key: &RegimeKey,
+        ) -> Result<Vec<StrategyItem>, LearnError> {
             Err(LearnError::Parquet("simulated store outage".into()))
         }
         fn delete_for_regime_key(&self, _regime_key: &RegimeKey) -> Result<usize, LearnError> {
@@ -227,7 +244,11 @@ mod tests {
         fn find_by_id(&self, _id: &StrategyId) -> Result<Option<StrategyItem>, LearnError> {
             Err(LearnError::Parquet("simulated store outage".into()))
         }
-        fn mark_demoted(&self, _id: &StrategyId, _demotion: DemotionEvidence) -> Result<(), LearnError> {
+        fn mark_demoted(
+            &self,
+            _id: &StrategyId,
+            _demotion: DemotionEvidence,
+        ) -> Result<(), LearnError> {
             Err(LearnError::Parquet("simulated store outage".into()))
         }
     }
@@ -238,24 +259,42 @@ mod tests {
         let store = ParquetStrategyStore::open(dir.path());
         let now = Utc::now();
         for i in 0..5i64 {
-            store.append(&strategy_at("dev", &format!("s{i}"), now - Duration::minutes(4 - i))).unwrap();
+            store
+                .append(&strategy_at(
+                    "dev",
+                    &format!("s{i}"),
+                    now - Duration::minutes(4 - i),
+                ))
+                .unwrap();
         }
         // A different role/regime — must never leak into a `dev`-scoped result.
-        store.append(&strategy_at("content", "other-role", now)).unwrap();
+        store
+            .append(&strategy_at("content", "other-role", now))
+            .unwrap();
 
         let guidance = retrieve_guidance(&store, &role("dev"), &regime("dev"), Some(3));
 
         assert_eq!(guidance.len(), 3, "k=3 must cap the result at 3");
         assert_eq!(
-            guidance.iter().map(|g| g.title.as_str()).collect::<Vec<_>>(),
+            guidance
+                .iter()
+                .map(|g| g.title.as_str())
+                .collect::<Vec<_>>(),
             vec!["s4", "s3", "s2"],
             "must be the top-3 newest dev-role strategies, most-recent first"
         );
         for g in &guidance {
-            assert_eq!(g.content, format!("content-{}", g.title), "StrategyRef must be a full content snapshot, not just an id");
+            assert_eq!(
+                g.content,
+                format!("content-{}", g.title),
+                "StrategyRef must be a full content snapshot, not just an id"
+            );
             assert!(!g.strategy_id.is_empty());
         }
-        assert!(guidance.iter().all(|g| g.title != "other-role"), "content-role strategy must never appear in a dev-role retrieval");
+        assert!(
+            guidance.iter().all(|g| g.title != "other-role"),
+            "content-role strategy must never appear in a dev-role retrieval"
+        );
     }
 
     #[test]
@@ -264,7 +303,13 @@ mod tests {
         let store = ParquetStrategyStore::open(dir.path());
         let now = Utc::now();
         for i in 0..7i64 {
-            store.append(&strategy_at("dev", &format!("s{i}"), now - Duration::minutes(i))).unwrap();
+            store
+                .append(&strategy_at(
+                    "dev",
+                    &format!("s{i}"),
+                    now - Duration::minutes(i),
+                ))
+                .unwrap();
         }
 
         let guidance = retrieve_guidance(&store, &role("dev"), &regime("dev"), None);
@@ -284,11 +329,23 @@ mod tests {
         store.append(&s1).unwrap();
         store.append(&s2).unwrap();
 
-        store.mark_demoted(&s1.id, DemotionEvidence::new(TrajectoryId::new(), "contradicting failure", now)).unwrap();
+        store
+            .mark_demoted(
+                &s1.id,
+                DemotionEvidence::new(TrajectoryId::new(), "contradicting failure", now),
+            )
+            .unwrap();
 
         let guidance = retrieve_guidance(&store, &role("dev"), &regime("dev"), None);
 
-        assert_eq!(guidance.iter().map(|g| g.title.as_str()).collect::<Vec<_>>(), vec!["s2", "s0"], "the demoted s1 must be excluded");
+        assert_eq!(
+            guidance
+                .iter()
+                .map(|g| g.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["s2", "s0"],
+            "the demoted s1 must be excluded"
+        );
     }
 
     #[test]
@@ -302,11 +359,20 @@ mod tests {
     }
 
     fn envelope(kind: RecordKind) -> Envelope {
-        Envelope::new(1, kind, Utc::now(), Actor::new("codex-cli", canon_model::ids::RoleId::parse("implementer").unwrap()))
+        Envelope::new(
+            1,
+            kind,
+            Utc::now(),
+            Actor::new(
+                "codex-cli",
+                canon_model::ids::RoleId::parse("implementer").unwrap(),
+            ),
+        )
     }
 
     #[test]
-    fn manifest_guidance_for_replay_returns_the_recorded_snapshot_verbatim_even_after_the_source_is_demoted() {
+    fn manifest_guidance_for_replay_returns_the_recorded_snapshot_verbatim_even_after_the_source_is_demoted(
+    ) {
         let dir = tempfile::tempdir().unwrap();
         let store = ParquetStrategyStore::open(dir.path());
         let now = Utc::now();
@@ -316,15 +382,31 @@ mod tests {
         // Dispatch time: retrieve, then record into the manifest.
         let guidance_at_dispatch = retrieve_guidance(&store, &role("dev"), &regime("dev"), None);
         assert_eq!(guidance_at_dispatch.len(), 1);
-        let run = Run::new(envelope(RecordKind::Run), RunId::new(), None, None, RunStatus::Succeeded, now, Some(now))
-            .with_injected_guidance(guidance_at_dispatch.clone());
+        let run = Run::new(
+            envelope(RecordKind::Run),
+            RunId::new(),
+            None,
+            None,
+            RunStatus::Succeeded,
+            now,
+            Some(now),
+        )
+        .with_injected_guidance(guidance_at_dispatch.clone());
 
         // Later: the source strategy is demoted.
-        store.mark_demoted(&s0.id, DemotionEvidence::new(TrajectoryId::new(), "contradicting failure", now)).unwrap();
+        store
+            .mark_demoted(
+                &s0.id,
+                DemotionEvidence::new(TrajectoryId::new(), "contradicting failure", now),
+            )
+            .unwrap();
 
         // A NEW retrieval no longer includes it (live half of the guarantee).
         let guidance_after_demotion = retrieve_guidance(&store, &role("dev"), &regime("dev"), None);
-        assert!(guidance_after_demotion.is_empty(), "a fresh retrieval must exclude the now-demoted strategy");
+        assert!(
+            guidance_after_demotion.is_empty(),
+            "a fresh retrieval must exclude the now-demoted strategy"
+        );
 
         // The manifest's replay still reproduces the ORIGINAL snapshot,
         // byte-identically, unaffected by the demotion (replay half).
@@ -335,7 +417,15 @@ mod tests {
     #[test]
     fn an_old_manifest_without_injected_guidance_replays_empty() {
         let now = Utc::now();
-        let run = Run::new(envelope(RecordKind::Run), RunId::new(), None, None, RunStatus::Succeeded, now, Some(now));
+        let run = Run::new(
+            envelope(RecordKind::Run),
+            RunId::new(),
+            None,
+            None,
+            RunStatus::Succeeded,
+            now,
+            Some(now),
+        );
         assert_eq!(manifest_guidance_for_replay(&run), Vec::new());
     }
 
@@ -346,7 +436,16 @@ mod tests {
     }
 
     fn strategy_in(rk: &RegimeKey, title: &str, at: DateTime<Utc>) -> StrategyItem {
-        StrategyItem::new(StrategyItemFields { id: StrategyId::new(), regime_key: rk.clone(), role: role(rk.role()), title: title.into(), description: "d".into(), content: format!("content-{title}"), source_trajectory_ids: vec![TrajectoryId::new()], recorded_at: at })
+        StrategyItem::new(StrategyItemFields {
+            id: StrategyId::new(),
+            regime_key: rk.clone(),
+            role: role(rk.role()),
+            title: title.into(),
+            description: "d".into(),
+            content: format!("content-{title}"),
+            source_trajectory_ids: vec![TrajectoryId::new()],
+            recorded_at: at,
+        })
     }
 
     #[test]
@@ -357,14 +456,28 @@ mod tests {
         let subject = regime_in("dev", "planning-my-subject");
         let domain = regime_in("dev", "planning");
         // BOTH namespaces are populated: order must pick the subject one.
-        store.append(&strategy_in(&subject, "subject-scoped", now)).unwrap();
-        store.append(&strategy_in(&domain, "domain-scoped", now)).unwrap();
+        store
+            .append(&strategy_in(&subject, "subject-scoped", now))
+            .unwrap();
+        store
+            .append(&strategy_in(&domain, "domain-scoped", now))
+            .unwrap();
 
         let candidates = [subject.clone(), domain];
         let (guidance, serving) = retrieve_first_nonempty(&store, &role("dev"), &candidates, None);
 
-        assert_eq!(guidance.iter().map(|g| g.title.as_str()).collect::<Vec<_>>(), vec!["subject-scoped"]);
-        assert_eq!(serving, Some(&subject), "the first non-empty candidate must serve, never a later one");
+        assert_eq!(
+            guidance
+                .iter()
+                .map(|g| g.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["subject-scoped"]
+        );
+        assert_eq!(
+            serving,
+            Some(&subject),
+            "the first non-empty candidate must serve, never a later one"
+        );
     }
 
     #[test]
@@ -375,25 +488,43 @@ mod tests {
         let subject = regime_in("dev", "planning-my-subject");
         let domain = regime_in("dev", "planning");
         // Only the DOMAIN namespace is populated — the subject one is empty.
-        store.append(&strategy_in(&domain, "domain-scoped", now)).unwrap();
+        store
+            .append(&strategy_in(&domain, "domain-scoped", now))
+            .unwrap();
 
         let candidates = [subject, domain.clone()];
         let (guidance, serving) = retrieve_first_nonempty(&store, &role("dev"), &candidates, None);
 
-        assert_eq!(guidance.iter().map(|g| g.title.as_str()).collect::<Vec<_>>(), vec!["domain-scoped"]);
-        assert_eq!(serving, Some(&domain), "an empty subject namespace must fall back to the domain candidate");
+        assert_eq!(
+            guidance
+                .iter()
+                .map(|g| g.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["domain-scoped"]
+        );
+        assert_eq!(
+            serving,
+            Some(&domain),
+            "an empty subject namespace must fall back to the domain candidate"
+        );
     }
 
     #[test]
     fn retrieve_first_nonempty_returns_empty_and_none_when_every_candidate_is_empty() {
         let dir = tempfile::tempdir().unwrap();
         let store = ParquetStrategyStore::open(dir.path());
-        let candidates = [regime_in("dev", "planning-my-subject"), regime_in("dev", "planning")];
+        let candidates = [
+            regime_in("dev", "planning-my-subject"),
+            regime_in("dev", "planning"),
+        ];
 
         let (guidance, serving) = retrieve_first_nonempty(&store, &role("dev"), &candidates, None);
 
         assert!(guidance.is_empty());
-        assert_eq!(serving, None, "an all-empty search reports None, never a spurious first-candidate hit");
+        assert_eq!(
+            serving, None,
+            "an all-empty search reports None, never a spurious first-candidate hit"
+        );
     }
 
     #[test]
@@ -401,8 +532,12 @@ mod tests {
         // Every candidate lookup fails (store outage) — fail-soft to the
         // same degree `retrieve_guidance` is: empty result, `None`
         // serving, no panic, no propagated error.
-        let candidates = [regime_in("dev", "planning-my-subject"), regime_in("dev", "planning")];
-        let (guidance, serving) = retrieve_first_nonempty(&AlwaysFailsStore, &role("dev"), &candidates, None);
+        let candidates = [
+            regime_in("dev", "planning-my-subject"),
+            regime_in("dev", "planning"),
+        ];
+        let (guidance, serving) =
+            retrieve_first_nonempty(&AlwaysFailsStore, &role("dev"), &candidates, None);
         assert!(guidance.is_empty());
         assert_eq!(serving, None);
     }

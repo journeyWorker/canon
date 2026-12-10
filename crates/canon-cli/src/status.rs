@@ -106,24 +106,32 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use canon_gate::policy::subject_status_name;
-use canon_gate::review_gate::{open_blockers, review_gap, ReviewGapKind};
-use canon_gate::spec_coverage::{case_gaps, latest_scenarios, latest_subjects, subject_change_ids, subject_scenarios};
-use canon_gate::review_gate::active_require_review;
 use canon_gate::audit;
-use canon_gate::{latest_verdicts, CellKey, GateContext, GateCtx, LedgerEntry, PolicyDiagnostic, PolicyResolution, RequireReview, SpecCoverage};
-use canon_model::{AuditResult, ChangeId, EvidenceVerdict, Finding, ProjectId, RecordKind, Scenario, Subject, SubjectStatus};
+use canon_gate::policy::subject_status_name;
+use canon_gate::review_gate::active_require_review;
+use canon_gate::review_gate::{open_blockers, review_gap, ReviewGapKind};
+use canon_gate::spec_coverage::{
+    case_gaps, latest_scenarios, latest_subjects, subject_change_ids, subject_scenarios,
+};
+use canon_gate::{
+    latest_verdicts, CellKey, GateContext, GateCtx, LedgerEntry, PolicyDiagnostic,
+    PolicyResolution, RequireReview, SpecCoverage,
+};
+use canon_model::{
+    AuditResult, ChangeId, EvidenceVerdict, Finding, ProjectId, RecordKind, Scenario, Subject,
+    SubjectStatus,
+};
 use canon_policy::SchemaRegistry;
 use chrono::Utc;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::cli_error::CliErrorExt as _;
-use crate::json_out::{Report, Warning};
-use crate::context::{resolve_repo_root, spec_coverage_surface, SpecCoverageSurface};
 use crate::brief::BriefStatus;
-use crate::role::Role;
+use crate::cli_error::CliErrorExt as _;
+use crate::context::{resolve_repo_root, spec_coverage_surface, SpecCoverageSurface};
 use crate::inventory::{load_spec_roots, scan_feature_corpus};
+use crate::json_out::{Report, Warning};
+use crate::role::Role;
 
 /// `canon status --json`'s shape version. Bumped when a field changes
 /// meaning or is removed; an added field does not bump it. `2` (0.16):
@@ -140,11 +148,23 @@ const STATUS_VERSION: u32 = 4;
 pub const NEXT_LIMIT: usize = 5;
 
 /// Lifecycle order: how subjects are grouped in the report.
-const DISPLAY_ORDER: [SubjectStatus; 6] =
-    [SubjectStatus::Proposed, SubjectStatus::Specced, SubjectStatus::Building, SubjectStatus::Verifying, SubjectStatus::Shipped, SubjectStatus::Retired];
+const DISPLAY_ORDER: [SubjectStatus; 6] = [
+    SubjectStatus::Proposed,
+    SubjectStatus::Specced,
+    SubjectStatus::Building,
+    SubjectStatus::Verifying,
+    SubjectStatus::Shipped,
+    SubjectStatus::Retired,
+];
 
 /// Closest to done first: the order the `next:` rules visit subjects.
-const NEXT_ORDER: [SubjectStatus; 5] = [SubjectStatus::Verifying, SubjectStatus::Building, SubjectStatus::Specced, SubjectStatus::Proposed, SubjectStatus::Shipped];
+const NEXT_ORDER: [SubjectStatus; 5] = [
+    SubjectStatus::Verifying,
+    SubjectStatus::Building,
+    SubjectStatus::Specced,
+    SubjectStatus::Proposed,
+    SubjectStatus::Shipped,
+];
 
 /// The whole report, in the order it prints.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -234,8 +254,14 @@ impl StatusStorage {
     /// The storage of the repository at `repo`; `None` when canon.yaml cannot be read.
     fn of(repo: &Path) -> Option<Self> {
         match crate::remote::settings(repo).ok()? {
-            None => Some(Self { mode: "local", copy: None }),
-            Some(_) => Some(Self { mode: "remote", copy: crate::remote::ops::copy_state(repo).map(|(copy, ..)| copy) }),
+            None => Some(Self {
+                mode: "local",
+                copy: None,
+            }),
+            Some(_) => Some(Self {
+                mode: "remote",
+                copy: crate::remote::ops::copy_state(repo).map(|(copy, ..)| copy),
+            }),
         }
     }
 }
@@ -420,12 +446,29 @@ impl StatusInputs {
         let root = std::path::absolute(repo).unwrap_or_else(|_| repo.to_path_buf());
         let mut lines: Vec<(String, String)> = read
             .into_iter()
-            .filter_map(|(path, sha)| path.strip_prefix(&root).ok().map(|relative| (relative.components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"), sha)))
+            .filter_map(|(path, sha)| {
+                path.strip_prefix(&root).ok().map(|relative| {
+                    (
+                        relative
+                            .components()
+                            .map(|part| part.as_os_str().to_string_lossy())
+                            .collect::<Vec<_>>()
+                            .join("/"),
+                        sha,
+                    )
+                })
+            })
             .collect();
         lines.sort();
-        let text: String = lines.iter().map(|(path, sha)| format!("{path} {sha}\n")).collect();
+        let text: String = lines
+            .iter()
+            .map(|(path, sha)| format!("{path} {sha}\n"))
+            .collect();
         use sha2::Digest as _;
-        Self { digest: format!("sha256:{:x}", sha2::Sha256::digest(text.as_bytes())), files: lines.into_iter().map(|(path, _)| path).collect() }
+        Self {
+            digest: format!("sha256:{:x}", sha2::Sha256::digest(text.as_bytes())),
+            files: lines.into_iter().map(|(path, _)| path).collect(),
+        }
     }
 }
 
@@ -439,8 +482,14 @@ struct JunitEvidence {
 fn junit_index(ctx: &GateContext) -> BTreeMap<(String, String), JunitEvidence> {
     let mut latest: BTreeMap<(&str, &str), &canon_model::EvidenceRecord> = BTreeMap::new();
     for record in &ctx.evidence {
-        let (Some(project), Some(scenario)) = (record.project_id.as_ref(), record.scenario_id.as_ref()) else { continue };
-        let slot = latest.entry((project.as_str(), scenario.as_str())).or_insert(record);
+        let (Some(project), Some(scenario)) =
+            (record.project_id.as_ref(), record.scenario_id.as_ref())
+        else {
+            continue;
+        };
+        let slot = latest
+            .entry((project.as_str(), scenario.as_str()))
+            .or_insert(record);
         if record.envelope.at > slot.envelope.at {
             *slot = record;
         }
@@ -448,10 +497,23 @@ fn junit_index(ctx: &GateContext) -> BTreeMap<(String, String), JunitEvidence> {
     latest
         .into_iter()
         .filter_map(|((project, scenario), record)| {
-            let mut reports: Vec<(String, String)> = record.attachments.iter().filter(|a| a.format == Some(canon_model::ReportFormat::Junit)).map(|a| (a.path.clone(), a.sha256.clone())).collect();
+            let mut reports: Vec<(String, String)> = record
+                .attachments
+                .iter()
+                .filter(|a| a.format == Some(canon_model::ReportFormat::Junit))
+                .map(|a| (a.path.clone(), a.sha256.clone()))
+                .collect();
             reports.sort();
             reports.dedup();
-            (!reports.is_empty()).then(|| ((project.to_string(), scenario.to_string()), JunitEvidence { at: record.envelope.at, reports }))
+            (!reports.is_empty()).then(|| {
+                (
+                    (project.to_string(), scenario.to_string()),
+                    JunitEvidence {
+                        at: record.envelope.at,
+                        reports,
+                    },
+                )
+            })
         })
         .collect()
 }
@@ -462,19 +524,42 @@ fn junit_totals(repo: &Path, path: &str, sha256: &str) -> Option<(u64, u64)> {
     let stored = canon_gate::artifact_store::blob_path(repo, sha256);
     let bytes = std::iter::once(stored)
         .chain(canon_gate::artifact_store::working_tree_path(repo, path))
-        .find_map(|candidate| canon_store::eio::read(&candidate).ok().filter(|bytes| crate::brief_approve::sha256_hex(bytes) == sha256))?;
+        .find_map(|candidate| {
+            canon_store::eio::read(&candidate)
+                .ok()
+                .filter(|bytes| crate::brief_approve::sha256_hex(bytes) == sha256)
+        })?;
     let cases = crate::evidence_attach::parse_junit(&String::from_utf8(bytes).ok()?).ok()?;
-    Some((cases.len() as u64, cases.iter().filter(|case| case.outcome == canon_model::ReportOutcome::Failed).count() as u64))
+    Some((
+        cases.len() as u64,
+        cases
+            .iter()
+            .filter(|case| case.outcome == canon_model::ReportOutcome::Failed)
+            .count() as u64,
+    ))
 }
 
 /// [`SubjectSummary::evidence`] of the counted scenarios of a subject.
-fn evidence_totals(repo: &Path, counted: &[&Scenario], derived: &Derived) -> Option<EvidenceTotals> {
+fn evidence_totals(
+    repo: &Path,
+    counted: &[&Scenario],
+    derived: &Derived,
+) -> Option<EvidenceTotals> {
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     let (mut tests, mut failures, mut latest) = (0u64, 0u64, None::<chrono::DateTime<Utc>>);
     for scenario in counted {
-        let Some(evidence) = derived.junit_evidence.get(&(scenario.project_id.as_str().to_string(), scenario.scenario_id.as_str().to_string())) else { continue };
+        let Some(evidence) = derived.junit_evidence.get(&(
+            scenario.project_id.as_str().to_string(),
+            scenario.scenario_id.as_str().to_string(),
+        )) else {
+            continue;
+        };
         for (path, sha256) in &evidence.reports {
-            let totals = *derived.junit_totals.borrow_mut().entry(sha256.clone()).or_insert_with(|| junit_totals(repo, path, sha256));
+            let totals = *derived
+                .junit_totals
+                .borrow_mut()
+                .entry(sha256.clone())
+                .or_insert_with(|| junit_totals(repo, path, sha256));
             let Some((report_tests, report_failures)) = totals else {
                 derived.unreadable.borrow_mut().insert(path.clone());
                 continue;
@@ -486,14 +571,22 @@ fn evidence_totals(repo: &Path, counted: &[&Scenario], derived: &Derived) -> Opt
             }
         }
     }
-    latest.map(|at| EvidenceTotals { tests, failures, run_at: at.format("%Y-%m-%dT%H:%M:%SZ").to_string() })
+    latest.map(|at| EvidenceTotals {
+        tests,
+        failures,
+        run_at: at.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+    })
 }
 
 /// [`SubjectSummary::approval`]: the newest `Approved:` line among the subject's approved briefs. The line reads
 /// `<by> <when> — "<note>" … (brief sha256:<digest>)`; the `ref` is the entry of that digest in the change's `approval-relay.json`.
 fn latest_approval(repo: &Path, briefs: &[BriefStatus]) -> Option<SubjectApproval> {
     // `<by> <when>` is what precedes ` — "`; the name may hold spaces, the time never does.
-    let who_when = |line: &str| line.split_once(" — \"").and_then(|(head, _)| head.rsplit_once(' ')).map(|(by, when)| (by.to_string(), when.to_string()));
+    let who_when = |line: &str| {
+        line.split_once(" — \"")
+            .and_then(|(head, _)| head.rsplit_once(' '))
+            .map(|(by, when)| (by.to_string(), when.to_string()))
+    };
     let (brief, by, when) = briefs
         .iter()
         .filter(|brief| brief.approved)
@@ -503,10 +596,23 @@ fn latest_approval(repo: &Path, briefs: &[BriefStatus]) -> Option<SubjectApprova
         })
         .max_by(|a, b| a.2.cmp(&b.2))?;
     let reference = brief.relay.as_ref().and_then(|_| {
-        let digest = brief.approval.as_deref()?.rsplit_once("(brief ")?.1.split(')').next()?;
+        let digest = brief
+            .approval
+            .as_deref()?
+            .rsplit_once("(brief ")?
+            .1
+            .split(')')
+            .next()?;
         crate::approval_relay::reference_of(&repo.join(brief.brief.as_deref()?), digest)
     });
-    Some(SubjectApproval { approved_by: by, at: when, relay: brief.relay.as_ref().map(|relay| ApprovalRelayStatus { tool: relay.tool.clone(), reference }) })
+    Some(SubjectApproval {
+        approved_by: by,
+        at: when,
+        relay: brief.relay.as_ref().map(|relay| ApprovalRelayStatus {
+            tool: relay.tool.clone(),
+            reference,
+        }),
+    })
 }
 
 /// One closed change of a subject ([`SubjectSummary::set_aside_changes`]).
@@ -630,8 +736,11 @@ pub fn run(repo: &Path, json: bool, fields: Option<&str>) -> u8 {
     let repo = resolve_repo_root(repo);
     crate::legacy::announce(&repo);
     // Only a `canon.yaml` key the store refuses stops the report; a file that does not parse is reported as unverifiable below.
-    if let Err(error @ crate::stores::StoreCliError::Storage { .. }) = crate::stores::read_storage(&repo.join("canon.yaml")) {
-        if matches!(&error, crate::stores::StoreCliError::Storage { source, .. } if source.field().is_some()) {
+    if let Err(error @ crate::stores::StoreCliError::Storage { .. }) =
+        crate::stores::read_storage(&repo.join("canon.yaml"))
+    {
+        if matches!(&error, crate::stores::StoreCliError::Storage { source, .. } if source.field().is_some())
+        {
             return crate::read_cause::store_cli_error(&error).emit("canon status", json);
         }
     }
@@ -652,7 +761,9 @@ pub fn run(repo: &Path, json: bool, fields: Option<&str>) -> u8 {
         }
         meta["coverage"] = coverage.meta()["coverage"].clone();
         match &error {
-            Some(error) => return error.emit_with_data_and_meta("canon status", true, &report, meta),
+            Some(error) => {
+                return error.emit_with_data_and_meta("canon status", true, &report, meta)
+            }
             None => crate::json_out::data_with_next_and_meta("status", &report, &after, meta),
         }
     } else {
@@ -675,7 +786,15 @@ pub fn status_coverage(repo: &Path, report: &StatusReport) -> crate::coverage::C
     match crate::inventory::load_spec_roots(&repo.join("canon.yaml")) {
         Ok(roots) => {
             for root in roots {
-                coverage.root(root.id.as_str(), root.root.strip_prefix(repo).unwrap_or(&root.root).display().to_string(), 0);
+                coverage.root(
+                    root.id.as_str(),
+                    root.root
+                        .strip_prefix(repo)
+                        .unwrap_or(&root.root)
+                        .display()
+                        .to_string(),
+                    0,
+                );
             }
         }
         Err(err) => {
@@ -683,7 +802,10 @@ pub fn status_coverage(repo: &Path, report: &StatusReport) -> crate::coverage::C
             coverage.skip("specs.roots", err.to_string());
         }
     }
-    coverage.count("subjects", report.subjects.len()).count("scenarios", report.scenario_owner.len() + report.unowned.len());
+    coverage.count("subjects", report.subjects.len()).count(
+        "scenarios",
+        report.scenario_owner.len() + report.unowned.len(),
+    );
     // A canon.yaml that does not parse leaves nothing the report can call examined: unverifiable, never a silent pass.
     coverage.count("ledgers", usize::from(report.examined && readable));
     if !report.examined || !readable {
@@ -708,7 +830,8 @@ impl StatusReport {
 /// Whether `role` carries out `step`: its own steps, and the human steps
 /// (role-less) for the orchestrator, who reports them to the human.
 fn owned_by(step: &NextStep, role: Role) -> bool {
-    step.role.map_or(role == Role::Orchestrator, |owner| owner == role)
+    step.role
+        .map_or(role == Role::Orchestrator, |owner| owner == role)
 }
 
 /// `steps` split into `role`'s steps (order kept) and a count per other
@@ -720,7 +843,9 @@ pub fn split_by_role(steps: Vec<NextStep>, role: Role) -> (Vec<NextStep>, BTreeM
         if owned_by(&step, role) {
             mine.push(step);
         } else {
-            *waiting.entry(step.role.map_or("human", Role::as_str).to_string()).or_insert(0) += 1;
+            *waiting
+                .entry(step.role.map_or("human", Role::as_str).to_string())
+                .or_insert(0) += 1;
         }
     }
     (mine, waiting)
@@ -754,11 +879,23 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
     let mut next = Vec::new();
 
     if !repo.join("canon.yaml").is_file() {
-        warnings.push(Warning::new("CONFIG_MISSING", format!("no canon.yaml at {} — canon is not set up in this repo", repo.display())));
-        next.push(NextStep { command: "canon init".into(), why: "set canon up here".into(), actor: StepActor::Agent, role: Some(Role::Orchestrator) });
+        warnings.push(Warning::new(
+            "CONFIG_MISSING",
+            format!(
+                "no canon.yaml at {} — canon is not set up in this repo",
+                repo.display()
+            ),
+        ));
+        next.push(NextStep {
+            command: "canon init".into(),
+            why: "set canon up here".into(),
+            actor: StepActor::Agent,
+            role: Some(Role::Orchestrator),
+        });
     }
 
-    let loaded = GateContext::load(GateCtx::from_repo(repo), &registry, Utc::now()).map_err(|e| e.to_string());
+    let loaded = GateContext::load(GateCtx::from_repo(repo), &registry, Utc::now())
+        .map_err(|e| e.to_string());
     let mut ctx = match loaded {
         Ok(ctx) => ctx,
         Err(e) => {
@@ -766,8 +903,16 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
             let policy = PolicyResolution::resolve(repo, &registry);
             warnings.extend(policy_diagnosis(&policy));
             warnings.extend(crate::policy_approval::advisory(repo));
-            warnings.push(Warning::new("LEDGER_UNREADABLE", format!("cannot read this repo's ledger: {e}")));
-            next.push(NextStep { command: "canon init-check".into(), why: "canon.yaml must load before anything can be counted".into(), actor: StepActor::Agent, role: Some(Role::Orchestrator) });
+            warnings.push(Warning::new(
+                "LEDGER_UNREADABLE",
+                format!("cannot read this repo's ledger: {e}"),
+            ));
+            next.push(NextStep {
+                command: "canon init-check".into(),
+                why: "canon.yaml must load before anything can be counted".into(),
+                actor: StepActor::Agent,
+                role: Some(Role::Orchestrator),
+            });
             let mut report = finish(repo, &policy, warnings, Vec::new(), Vec::new(), None, next);
             report.examined = false;
             return report;
@@ -787,36 +932,72 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
     }
     warnings.extend(policy_diagnosis(&ctx.policy));
     warnings.extend(crate::policy_approval::advisory(repo));
-    let old_layout = ctx.violations.iter().chain(ctx.corpus_violations.iter().map(|(_, v)| v)).filter(|v| v.class == canon_model::FailureClass::OldLayout).count();
+    let old_layout = ctx
+        .violations
+        .iter()
+        .chain(ctx.corpus_violations.iter().map(|(_, v)| v))
+        .filter(|v| v.class == canon_model::FailureClass::OldLayout)
+        .count();
     if old_layout > 0 {
         warnings.push(Warning::new("OLD_LAYOUT_FOUND", format!("{old_layout} ledger record file(s) are named by the 0.29 rule and are not counted; run `canon migrate --json` to preview the rename, then `canon migrate --commit --plan-digest <digest>`")));
     }
     // The always-on ledger check names what is in `violations`; a corpus-kind file is named by the gate only
     // as a layout violation under a `spec_coverage` section that judges the corpus. `canon query` reports all.
-    let named = ctx.violations.len() - ctx.violations.iter().filter(|v| v.class == canon_model::FailureClass::OldLayout).count();
+    let named = ctx.violations.len()
+        - ctx
+            .violations
+            .iter()
+            .filter(|v| v.class == canon_model::FailureClass::OldLayout)
+            .count();
     if named > 0 {
         warnings.push(Warning::new("LEDGER_RECORDS_UNREADABLE", format!("{named} ledger record(s) could not be read and are not counted; `canon gate check` names them")));
     }
-    let corpus: Vec<_> = ctx.corpus_violations.iter().filter(|(_, v)| v.class != canon_model::FailureClass::OldLayout).collect();
+    let corpus: Vec<_> = ctx
+        .corpus_violations
+        .iter()
+        .filter(|(_, v)| v.class != canon_model::FailureClass::OldLayout)
+        .collect();
     if !corpus.is_empty() {
         let mut kinds: Vec<&str> = corpus.iter().map(|(kind, _)| kind.as_str()).collect();
         kinds.sort_unstable();
         kinds.dedup();
-        let queries = kinds.iter().map(|k| format!("`canon query --kind {k}`")).collect::<Vec<_>>().join(", ");
+        let queries = kinds
+            .iter()
+            .map(|k| format!("`canon query --kind {k}`"))
+            .collect::<Vec<_>>()
+            .join(", ");
         let who = if canon_gate::spec_coverage::judges_corpus(&ctx) {
             format!("`canon gate check` names the misnamed ones, and {queries} reports each")
         } else {
             format!("`canon gate check` does not judge them without a `spec_coverage` section; {queries} reports each")
         };
-        warnings.push(Warning::new("LEDGER_RECORDS_UNREADABLE", format!("{} ledger record(s) of kind {} could not be read and are not counted; {who}", corpus.len(), kinds.join(", "))));
+        warnings.push(Warning::new(
+            "LEDGER_RECORDS_UNREADABLE",
+            format!(
+                "{} ledger record(s) of kind {} could not be read and are not counted; {who}",
+                corpus.len(),
+                kinds.join(", ")
+            ),
+        ));
     }
     if let Some(note) = canon_gate::review_gate::unmigrated_review_note(&ctx) {
         warnings.push(Warning::new("REVIEW_RECORDS_UNMIGRATED", note));
     }
-    warnings.extend(crate::brief::override_lines(&ctx).into_iter().map(|line| Warning::new("BRIEF_OVERRIDE_ON_RECORD", line)));
-    warnings.extend(crate::subject::override_lines(&ctx).into_iter().map(|line| Warning::new("SUBJECT_OVERRIDE_ON_RECORD", line)));
+    warnings.extend(
+        crate::brief::override_lines(&ctx)
+            .into_iter()
+            .map(|line| Warning::new("BRIEF_OVERRIDE_ON_RECORD", line)),
+    );
+    warnings.extend(
+        crate::subject::override_lines(&ctx)
+            .into_iter()
+            .map(|line| Warning::new("SUBJECT_OVERRIDE_ON_RECORD", line)),
+    );
 
-    let joins = Joins { verdicts: latest_verdicts(&ctx), blockers: open_blockers(&ctx) };
+    let joins = Joins {
+        verdicts: latest_verdicts(&ctx),
+        blockers: open_blockers(&ctx),
+    };
     let subjects = latest_subjects(&ctx);
     let spec_roots = load_spec_roots(&repo.join("canon.yaml")).unwrap_or_default();
     let roots: Vec<ProjectId> = spec_roots.iter().map(|r| r.id.clone()).collect();
@@ -834,27 +1015,56 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
         junit_totals: std::cell::RefCell::new(BTreeMap::new()),
         unreadable: std::cell::RefCell::new(BTreeSet::new()),
     };
-    warnings.extend(crate::reverify::scope_warnings(repo, &ctx, &derived.code_tree).into_iter().map(|line| Warning::new("CODE_SCOPES_UNMATCHED", line)));
+    warnings.extend(
+        crate::reverify::scope_warnings(repo, &ctx, &derived.code_tree)
+            .into_iter()
+            .map(|line| Warning::new("CODE_SCOPES_UNMATCHED", line)),
+    );
     warnings.extend(crate::delegation::warnings(repo));
     // The cells of passing evidence whose base commit git could not read (0.39): the sentence `canon gate check` says as an advisory.
-    let unresolvable = canon_gate::staleness::unresolvable_cells(&ctx, || derived.code_tree.get(repo).map(str::to_string));
+    let unresolvable = canon_gate::staleness::unresolvable_cells(&ctx, || {
+        derived.code_tree.get(repo).map(str::to_string)
+    });
     if !unresolvable.is_empty() {
-        warnings.push(Warning::new("STALENESS_UNRESOLVABLE", unresolvable.message()));
+        warnings.push(Warning::new(
+            "STALENESS_UNRESOLVABLE",
+            unresolvable.message(),
+        ));
     }
-    let mut summaries: Vec<(&Subject, SubjectSummary)> = subjects.iter().map(|s| (*s, summarize(&ctx, &joins, repo, &plan_roots, &derived, s))).collect();
+    let mut summaries: Vec<(&Subject, SubjectSummary)> = subjects
+        .iter()
+        .map(|s| (*s, summarize(&ctx, &joins, repo, &plan_roots, &derived, s)))
+        .collect();
     if !derived.unreadable.borrow().is_empty() {
         let names: Vec<String> = derived.unreadable.borrow().iter().cloned().collect();
         warnings.push(Warning::new("EVIDENCE_ARTIFACT_UNREADABLE", format!("{} JUnit artifact(s) bound to evidence cannot be read, so their tests are not in the subjects' `evidence` totals: {}", names.len(), names.join(", "))));
     }
-    summaries.sort_by_key(|(s, _)| (rank(&DISPLAY_ORDER, s.status), s.subject_id.as_str().to_string()));
+    summaries.sort_by_key(|(s, _)| {
+        (
+            rank(&DISPLAY_ORDER, s.status),
+            s.subject_id.as_str().to_string(),
+        )
+    });
 
     let scenarios = latest_scenarios(&ctx);
-    let unowned: Vec<&Scenario> = scenarios.iter().copied().filter(|s| s.subject_id.is_none()).collect();
+    let unowned: Vec<&Scenario> = scenarios
+        .iter()
+        .copied()
+        .filter(|s| s.subject_id.is_none())
+        .collect();
     let known: BTreeSet<&str> = subjects.iter().map(|s| s.subject_id.as_str()).collect();
     let mut dangling: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for scenario in &scenarios {
-        if let Some(id) = scenario.subject_id.as_ref().map(canon_model::SubjectId::as_str).filter(|id| !known.contains(*id)) {
-            dangling.entry(id).or_default().push(scenario.scenario_id.as_str());
+        if let Some(id) = scenario
+            .subject_id
+            .as_ref()
+            .map(canon_model::SubjectId::as_str)
+            .filter(|id| !known.contains(*id))
+        {
+            dangling
+                .entry(id)
+                .or_default()
+                .push(scenario.scenario_id.as_str());
         }
     }
     let audits = audit_summary(&ctx);
@@ -866,10 +1076,21 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
     // pre-0.17 layout is never read: `canon migrate` moves it (0.17 D1).
     let unrefreshable = crate::inventory::unrefreshable_roots(repo);
     if !unrefreshable.is_empty() {
-        let quote = |roots: &[&crate::inventory::UnrefreshableRoot]| roots.iter().map(|root| format!("`{}`", root.id.as_str())).collect::<Vec<_>>().join(", ");
-        let (old, stale): (Vec<_>, Vec<_>) = unrefreshable.iter().partition(|root| root.pre_0_17.is_some());
+        let quote = |roots: &[&crate::inventory::UnrefreshableRoot]| {
+            roots
+                .iter()
+                .map(|root| format!("`{}`", root.id.as_str()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let (old, stale): (Vec<_>, Vec<_>) = unrefreshable
+            .iter()
+            .partition(|root| root.pre_0_17.is_some());
         if scenarios.is_empty() {
-            warnings.push(Warning::new("LEDGER_NO_SCENARIOS", "the ledger holds no scenario records, so every subject reads as owning none"));
+            warnings.push(Warning::new(
+                "LEDGER_NO_SCENARIOS",
+                "the ledger holds no scenario records, so every subject reads as owning none",
+            ));
         }
         if !old.is_empty() {
             let ids = quote(&old);
@@ -883,7 +1104,9 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
         }
         if !stale.is_empty() {
             let ids = quote(&stale);
-            let (violations, errors) = stale.iter().fold((0, 0), |(v, e), root| (v + root.violations, e + root.sync_errors));
+            let (violations, errors) = stale.iter().fold((0, 0), |(v, e), root| {
+                (v + root.violations, e + root.sync_errors)
+            });
             warnings.push(Warning::new("SCENARIO_INDEX_NOT_REFRESHED", format!("the scenario index for spec root(s) {ids} is stale and could not be refreshed, so `canon gate check` fails and no subject is suggested to move on")));
             next.push(NextStep {
                 actor: StepActor::Agent,
@@ -895,8 +1118,19 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
             });
         }
         let summaries = summaries.into_iter().map(|(_, summary)| summary).collect();
-        let unowned = unowned.iter().map(|s| s.scenario_id.as_str().to_string()).collect();
-        return finish(repo, &ctx.policy, warnings, summaries, unowned, audits, next);
+        let unowned = unowned
+            .iter()
+            .map(|s| s.scenario_id.as_str().to_string())
+            .collect();
+        return finish(
+            repo,
+            &ctx.policy,
+            warnings,
+            summaries,
+            unowned,
+            audits,
+            next,
+        );
     }
 
     // ── next: global rules ──
@@ -941,11 +1175,21 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
     // .feature corpus itself holds no scenario, there is nothing to
     // index: the next step is writing features and scenarios, so each
     // subject gets its `scenarios create --id … --subject` step below.
-    let corpus_has_scenarios = || spec_roots.iter().any(|root| !scan_feature_corpus(&root.root).is_empty());
-    let promote_manual = !matches!(crate::write_mode::configured_promote_mode(&repo.join("canon.yaml")), Ok(crate::write_mode::PromoteMode::Auto));
+    let corpus_has_scenarios = || {
+        spec_roots
+            .iter()
+            .any(|root| !scan_feature_corpus(&root.root).is_empty())
+    };
+    let promote_manual = !matches!(
+        crate::write_mode::configured_promote_mode(&repo.join("canon.yaml")),
+        Ok(crate::write_mode::PromoteMode::Auto)
+    );
     let mut owners: Vec<(std::ops::Range<usize>, String)> = Vec::new();
     if scenarios.is_empty() && !subjects.is_empty() && corpus_has_scenarios() {
-        warnings.push(Warning::new("LEDGER_NO_SCENARIOS", "the ledger holds no scenario records, so every subject reads as owning none"));
+        warnings.push(Warning::new(
+            "LEDGER_NO_SCENARIOS",
+            "the ledger holds no scenario records, so every subject reads as owning none",
+        ));
         next.push(NextStep {
             command: "canon inventory sync".into(),
             why: "the .feature files hold scenarios but the index holds none, so the automatic refresh could not index them; this names each format violation or duplicate id to fix".into(),
@@ -963,12 +1207,32 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
                 why: "no .feature file holds a scenario yet; write the features, then each subject's scenarios with `canon scenarios create --id … --subject <id>`".into(),
             });
         }
-        let mut by_priority: Vec<&(&Subject, SubjectSummary)> = summaries.iter().filter(|(s, _)| NEXT_ORDER.contains(&s.status)).collect();
-        by_priority.sort_by_key(|(s, _)| (rank(&NEXT_ORDER, s.status), s.subject_id.as_str().to_string()));
-        let inputs = StepInputs { ctx: &ctx, joins: &joins, all: &scenarios, roots: &roots };
+        let mut by_priority: Vec<&(&Subject, SubjectSummary)> = summaries
+            .iter()
+            .filter(|(s, _)| NEXT_ORDER.contains(&s.status))
+            .collect();
+        by_priority.sort_by_key(|(s, _)| {
+            (
+                rank(&NEXT_ORDER, s.status),
+                s.subject_id.as_str().to_string(),
+            )
+        });
+        let inputs = StepInputs {
+            ctx: &ctx,
+            joins: &joins,
+            all: &scenarios,
+            roots: &roots,
+        };
         for (subject, summary) in by_priority {
             let start = next.len();
-            subject_steps(&inputs, !policy_blocks, promote_manual, subject, summary, &mut next);
+            subject_steps(
+                &inputs,
+                !policy_blocks,
+                promote_manual,
+                subject,
+                summary,
+                &mut next,
+            );
             owners.push((start..next.len(), subject.subject_id.as_str().to_string()));
         }
     }
@@ -986,20 +1250,45 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
         });
     }
 
-    let scenario_owner = scenarios.iter().filter_map(|s| Some((s.scenario_id.as_str().to_string(), s.subject_id.as_ref()?.as_str().to_string()))).collect();
+    let scenario_owner = scenarios
+        .iter()
+        .filter_map(|s| {
+            Some((
+                s.scenario_id.as_str().to_string(),
+                s.subject_id.as_ref()?.as_str().to_string(),
+            ))
+        })
+        .collect();
     let change_subjects = {
         let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for subject in &subjects {
             for change in subject_change_ids(&ctx, subject) {
-                map.entry(change.as_str().to_string()).or_default().push(subject.subject_id.as_str().to_string());
+                map.entry(change.as_str().to_string())
+                    .or_default()
+                    .push(subject.subject_id.as_str().to_string());
             }
         }
         map
     };
     let summaries = summaries.into_iter().map(|(_, summary)| summary).collect();
-    let unowned = unowned.iter().map(|s| s.scenario_id.as_str().to_string()).collect();
-    let dangling_references = if references { dangling_references(repo, &ctx, &mut warnings) } else { None };
-    let mut report = finish(repo, &ctx.policy, warnings, summaries, unowned, audits, next);
+    let unowned = unowned
+        .iter()
+        .map(|s| s.scenario_id.as_str().to_string())
+        .collect();
+    let dangling_references = if references {
+        dangling_references(repo, &ctx, &mut warnings)
+    } else {
+        None
+    };
+    let mut report = finish(
+        repo,
+        &ctx.policy,
+        warnings,
+        summaries,
+        unowned,
+        audits,
+        next,
+    );
     report.dangling_references = dangling_references;
     for (range, id) in owners {
         for slot in &mut report.step_subjects[range] {
@@ -1027,11 +1316,17 @@ fn finish(
         status_version: STATUS_VERSION,
         canon_version: env!("CARGO_PKG_VERSION"),
         policy: PolicyStatus {
-            present: !policy.diagnostics.iter().any(|d| matches!(d, PolicyDiagnostic::Missing { .. })),
+            present: !policy
+                .diagnostics
+                .iter()
+                .any(|d| matches!(d, PolicyDiagnostic::Missing { .. })),
             spec_coverage: spec_coverage_surface(policy),
             level: crate::policy_level::detect(repo, policy),
         },
-        warnings: warnings.iter().map(|warning| warning.message.clone()).collect(),
+        warnings: warnings
+            .iter()
+            .map(|warning| warning.message.clone())
+            .collect(),
         coded_warnings: warnings,
         subjects,
         unowned,
@@ -1052,18 +1347,35 @@ fn finish(
 
 /// The references of the ledger's findings, evidence and subjects that no committed source holds
 /// ([`crate::references`]). `None`, with a warning, when the sources cannot be read.
-fn dangling_references(repo: &Path, ctx: &GateContext, warnings: &mut Vec<Warning>) -> Option<crate::references::DanglingSummary> {
+fn dangling_references(
+    repo: &Path,
+    ctx: &GateContext,
+    warnings: &mut Vec<Warning>,
+) -> Option<crate::references::DanglingSummary> {
     let sources = match crate::references::Sources::load(repo) {
         Ok(sources) => sources,
         Err(error) => {
-            warnings.push(Warning::new("REFERENCES_UNCHECKED", format!("references to missing sources were not checked: {error}")));
+            warnings.push(Warning::new(
+                "REFERENCES_UNCHECKED",
+                format!("references to missing sources were not checked: {error}"),
+            ));
             return None;
         }
     };
     let mut summary = crate::references::DanglingSummary::default();
     crate::references::summarize(&sources, RecordKind::Finding, &ctx.findings, &mut summary);
-    crate::references::summarize(&sources, RecordKind::Evidence, ctx.evidence.iter().chain(&ctx.audits), &mut summary);
-    crate::references::summarize(&sources, RecordKind::Subject, latest_subjects(ctx), &mut summary);
+    crate::references::summarize(
+        &sources,
+        RecordKind::Evidence,
+        ctx.evidence.iter().chain(&ctx.audits),
+        &mut summary,
+    );
+    crate::references::summarize(
+        &sources,
+        RecordKind::Subject,
+        latest_subjects(ctx),
+        &mut summary,
+    );
     Some(summary)
 }
 
@@ -1071,10 +1383,20 @@ fn dangling_references(repo: &Path, ctx: &GateContext, warnings: &mut Vec<Warnin
 /// through the gate's own folds ([`canon_gate::audit`]). `None` when the
 /// rule is off and nothing is refuted.
 fn audit_summary(ctx: &GateContext) -> Option<AuditSummary> {
-    let evaluator = |record: &canon_model::EvidenceRecord| record.audit.as_ref().map(|a| format!("{} {}", a.evaluator_id, a.evaluator_version));
+    let evaluator = |record: &canon_model::EvidenceRecord| {
+        record
+            .audit
+            .as_ref()
+            .map(|a| format!("{} {}", a.evaluator_id, a.evaluator_version))
+    };
     let refuted: Vec<AuditEntry> = audit::latest_audits(ctx)
         .into_iter()
-        .filter(|(_, record)| record.audit.as_ref().is_some_and(|a| a.result == AuditResult::Refuted))
+        .filter(|(_, record)| {
+            record
+                .audit
+                .as_ref()
+                .is_some_and(|a| a.result == AuditResult::Refuted)
+        })
         .map(|((project, scenario), record)| AuditEntry {
             scenario: scenario.as_str().to_string(),
             project_id: project.as_str().to_string(),
@@ -1102,14 +1424,20 @@ fn audit_summary(ctx: &GateContext) -> Option<AuditSummary> {
         .collect();
     Some(AuditSummary {
         sampled: sampled.len(),
-        confirmed: sampled.iter().filter(|o| matches!(o.state, audit::AuditState::Confirmed(_))).count(),
+        confirmed: sampled
+            .iter()
+            .filter(|o| matches!(o.state, audit::AuditState::Confirmed(_)))
+            .count(),
         owed,
         refuted,
     })
 }
 
 fn rank(order: &[SubjectStatus], status: SubjectStatus) -> usize {
-    order.iter().position(|s| *s == status).unwrap_or(order.len())
+    order
+        .iter()
+        .position(|s| *s == status)
+        .unwrap_or(order.len())
 }
 
 /// The status after `status` on the forward chain.
@@ -1127,7 +1455,11 @@ fn next_status(status: SubjectStatus) -> Option<SubjectStatus> {
 /// section is absent or unusable.
 fn coverage_settings(ctx: &GateContext) -> (&[String], &[String]) {
     match &ctx.policy.spec_coverage {
-        Some(SpecCoverage::Active { exclude_lanes, require_cases, .. }) => (exclude_lanes, require_cases),
+        Some(SpecCoverage::Active {
+            exclude_lanes,
+            require_cases,
+            ..
+        }) => (exclude_lanes, require_cases),
         _ => (&[], &[]),
     }
 }
@@ -1143,15 +1475,24 @@ impl Joins<'_> {
     /// latest one is divergent — the `verifying → shipped` gate's reading.
     fn verdict_state(&self, scenario: &Scenario) -> (bool, bool) {
         let id = scenario.scenario_id.as_str();
-        let mut entries = canon_gate::verdicts_of(self.verdicts, id).map(|(_, entry)| entry).peekable();
+        let mut entries = canon_gate::verdicts_of(self.verdicts, id)
+            .map(|(_, entry)| entry)
+            .peekable();
         let evidenced = entries.peek().is_some();
-        (evidenced, entries.any(|e| e.verdict == EvidenceVerdict::Divergent))
+        (
+            evidenced,
+            entries.any(|e| e.verdict == EvidenceVerdict::Divergent),
+        )
     }
 
     /// Open blocker findings on `changes`, a subject's adopted changes
     /// ([`subject_change_ids`]).
     fn blockers_of(&self, changes: &[ChangeId]) -> Vec<&Finding> {
-        self.blockers.iter().copied().filter(|f| changes.contains(&f.change_id)).collect()
+        self.blockers
+            .iter()
+            .copied()
+            .filter(|f| changes.contains(&f.change_id))
+            .collect()
     }
 }
 
@@ -1165,7 +1506,14 @@ fn counted<'a>(ctx: &'a GateContext, subject: &Subject) -> (Vec<&'a Scenario>, u
     let (exclude_lanes, _) = coverage_settings(ctx);
     let owned = subject_scenarios(ctx, &subject.subject_id);
     let total = owned.len();
-    let counted: Vec<&Scenario> = owned.into_iter().filter(|s| !s.lane.as_ref().is_some_and(|lane| exclude_lanes.contains(lane))).collect();
+    let counted: Vec<&Scenario> = owned
+        .into_iter()
+        .filter(|s| {
+            !s.lane
+                .as_ref()
+                .is_some_and(|lane| exclude_lanes.contains(lane))
+        })
+        .collect();
     let excluded = total - counted.len();
     (counted, excluded)
 }
@@ -1183,7 +1531,14 @@ struct Derived {
     unreadable: std::cell::RefCell<BTreeSet<String>>,
 }
 
-fn summarize(ctx: &GateContext, joins: &Joins, repo: &Path, plan_roots: &[PathBuf], derived: &Derived, subject: &Subject) -> SubjectSummary {
+fn summarize(
+    ctx: &GateContext,
+    joins: &Joins,
+    repo: &Path,
+    plan_roots: &[PathBuf],
+    derived: &Derived,
+    subject: &Subject,
+) -> SubjectSummary {
     let (counted, excluded) = counted(ctx, subject);
     let (_, require_cases) = coverage_settings(ctx);
     let rr = review_rule(ctx);
@@ -1196,52 +1551,91 @@ fn summarize(ctx: &GateContext, joins: &Joins, repo: &Path, plan_roots: &[PathBu
         let (has, diverged) = joins.verdict_state(scenario);
         evidenced += usize::from(has);
         match canon_gate::acceptance::held(ctx, scenario) {
-            Some(canon_gate::acceptance::Held::Holds(acceptance)) if diverged => accepted_divergences.push(acceptance.line()),
+            Some(canon_gate::acceptance::Held::Holds(acceptance)) if diverged => {
+                accepted_divergences.push(acceptance.line());
+            }
             _ => divergent += usize::from(diverged),
         }
     }
-    let gaps: Vec<ReviewGapKind> = counted.iter().filter_map(|s| review_gap(ctx, s, distinct_actor)).map(|gap| gap.kind).collect();
+    let gaps: Vec<ReviewGapKind> = counted
+        .iter()
+        .filter_map(|s| review_gap(ctx, s, distinct_actor))
+        .map(|gap| gap.kind)
+        .collect();
     let reviewed = counted.len() - gaps.len();
     let gap_count = |kind| gaps.iter().filter(|k| **k == kind).count();
     let changes = subject_change_ids(ctx, subject);
     let open_blockers = joins.blockers_of(&changes).len();
     let missing_cases: Vec<MissingCase> = case_gaps(counted.iter().copied(), require_cases)
         .into_iter()
-        .map(|gap| MissingCase { project_id: gap.project_id.as_str().to_string(), surface: gap.surface, case: gap.case })
+        .map(|gap| MissingCase {
+            project_id: gap.project_id.as_str().to_string(),
+            surface: gap.surface,
+            case: gap.case,
+        })
         .collect();
-    let review_due = rr.is_some_and(|rr| rr.covers(subject.status) || next_status(subject.status).is_some_and(|n| rr.covers(n)));
+    let review_due = rr.is_some_and(|rr| {
+        rr.covers(subject.status) || next_status(subject.status).is_some_and(|n| rr.covers(n))
+    });
     let stale_reviews = gap_count(ReviewGapKind::Stale);
     let red = gate_red(repo, ctx, &derived.code_tree, subject);
 
     // The subject answers for its tagged, approved and chore changes (0.31);
     // a pending draft is shown, never judged.
     let governing = crate::brief::governing(repo, ctx, &derived.flow_changes, subject, &changes);
-    let one = |change: &ChangeId| brief_with_findings(repo, plan_roots, subject, std::slice::from_ref(change));
+    let one = |change: &ChangeId| {
+        brief_with_findings(repo, plan_roots, subject, std::slice::from_ref(change))
+    };
     let mut briefs: Vec<BriefStatus> = governing
         .governed
         .iter()
         .filter_map(|(change, reason)| {
             let mut brief = one(change)?;
             brief.reason = Some(*reason);
-            brief.tree_unchanged = crate::reverify::tree_unchanged(repo, &derived.code_tree, change);
+            brief.tree_unchanged =
+                crate::reverify::tree_unchanged(repo, &derived.code_tree, change);
             Some(brief)
         })
         .collect();
-    if matches!(subject.status, SubjectStatus::Building | SubjectStatus::Verifying) {
-        for (change, scenarios, keys) in crate::reverify::chore_exemptions(repo, ctx, &derived.code_tree, subject) {
-            if let Some(brief) = briefs.iter_mut().find(|b| b.change.as_deref() == Some(change.as_str())) {
+    if matches!(
+        subject.status,
+        SubjectStatus::Building | SubjectStatus::Verifying
+    ) {
+        for (change, scenarios, keys) in
+            crate::reverify::chore_exemptions(repo, ctx, &derived.code_tree, subject)
+        {
+            if let Some(brief) = briefs
+                .iter_mut()
+                .find(|b| b.change.as_deref() == Some(change.as_str()))
+            {
                 brief.scope_exempt = Some(crate::brief::ScopeExempt { scenarios, keys });
             }
         }
     }
     // No governing change: the newest adopted change awaits its first approval.
-    briefs.extend(if changes.is_empty() { crate::brief::brief_of(repo, plan_roots, subject, &[]) } else { governing.awaiting.as_ref().and_then(one) });
-    let held = crate::brief::held_scenarios(repo, plan_roots, ctx, &derived.flow_changes, subject, &briefs);
+    briefs.extend(if changes.is_empty() {
+        crate::brief::brief_of(repo, plan_roots, subject, &[])
+    } else {
+        governing.awaiting.as_ref().and_then(one)
+    });
+    let held = crate::brief::held_scenarios(
+        repo,
+        plan_roots,
+        ctx,
+        &derived.flow_changes,
+        subject,
+        &briefs,
+    );
     for (brief, held) in briefs.iter_mut().zip(held) {
         brief.held_scenarios = (held > 0).then_some(held);
     }
     let draft_briefs: Vec<BriefStatus> = governing.drafts.iter().filter_map(one).collect();
-    let flow = governing.governed.iter().filter(|(_, reason)| *reason == crate::brief::Reason::Tagged).flat_map(|(change, _)| flow_steps(ctx, joins, repo, change, distinct_actor)).collect();
+    let flow = governing
+        .governed
+        .iter()
+        .filter(|(_, reason)| *reason == crate::brief::Reason::Tagged)
+        .flat_map(|(change, _)| flow_steps(ctx, joins, repo, change, distinct_actor))
+        .collect();
     let evidence = evidence_totals(repo, &counted, derived);
     let approval = latest_approval(repo, &briefs);
     SubjectSummary {
@@ -1263,11 +1657,29 @@ fn summarize(ctx: &GateContext, joins: &Joins, repo: &Path, plan_roots: &[PathBu
         missing_cases,
         briefs,
         draft_briefs,
-        pending_drafts: governing.drafts.iter().map(|c| c.as_str().to_string()).collect(),
+        pending_drafts: governing
+            .drafts
+            .iter()
+            .map(|c| c.as_str().to_string())
+            .collect(),
         red,
         flow,
-        reverify: if matches!(subject.status, SubjectStatus::Building | SubjectStatus::Verifying) { crate::reverify::gaps(repo, ctx, &derived.code_tree, subject) } else { Vec::new() },
-        chore_reviews: if matches!(subject.status, SubjectStatus::Building | SubjectStatus::Verifying) { crate::reverify::chore_review_gaps(repo, ctx, &derived.code_tree, subject) } else { Vec::new() },
+        reverify: if matches!(
+            subject.status,
+            SubjectStatus::Building | SubjectStatus::Verifying
+        ) {
+            crate::reverify::gaps(repo, ctx, &derived.code_tree, subject)
+        } else {
+            Vec::new()
+        },
+        chore_reviews: if matches!(
+            subject.status,
+            SubjectStatus::Building | SubjectStatus::Verifying
+        ) {
+            crate::reverify::chore_review_gaps(repo, ctx, &derived.code_tree, subject)
+        } else {
+            Vec::new()
+        },
         set_aside_changes: canon_gate::spec_coverage::adopted_change_ids(ctx, subject)
             .iter()
             .filter_map(|change| ctx.set_aside.closed.get(change))
@@ -1283,8 +1695,17 @@ fn summarize(ctx: &GateContext, joins: &Joins, repo: &Path, plan_roots: &[PathBu
         set_aside_scenarios: canon_gate::spec_coverage::all_scenarios(ctx)
             .into_iter()
             .filter(|s| s.subject_id.as_ref() == Some(&subject.subject_id))
-            .filter_map(|s| ctx.set_aside.scenarios.get(&(s.project_id.clone(), s.scenario_id.clone())).map(|by| (s, by)))
-            .map(|(s, by)| SetAsideScenario { scenario: s.scenario_id.as_str().to_string(), project: s.project_id.as_str().to_string(), changes: by.iter().map(|c| c.as_str().to_string()).collect() })
+            .filter_map(|s| {
+                ctx.set_aside
+                    .scenarios
+                    .get(&(s.project_id.clone(), s.scenario_id.clone()))
+                    .map(|by| (s, by))
+            })
+            .map(|(s, by)| SetAsideScenario {
+                scenario: s.scenario_id.as_str().to_string(),
+                project: s.project_id.as_str().to_string(),
+                changes: by.iter().map(|c| c.as_str().to_string()).collect(),
+            })
             .collect(),
     }
 }
@@ -1293,7 +1714,13 @@ fn summarize(ctx: &GateContext, joins: &Joins, repo: &Path, plan_roots: &[PathBu
 /// scenarios through [`crate::brief_check::flow_scenarios`] (the one
 /// `@flow:` lookup the brief rules also read) and to their evidence and
 /// review state through the gate's own joins.
-fn flow_steps(ctx: &GateContext, joins: &Joins, repo: &Path, change: &ChangeId, distinct_actor: bool) -> Vec<FlowStep> {
+fn flow_steps(
+    ctx: &GateContext,
+    joins: &Joins,
+    repo: &Path,
+    change: &ChangeId,
+    distinct_actor: bool,
+) -> Vec<FlowStep> {
     let ids = crate::brief_check::flow_ids(repo, change);
     if ids.is_empty() {
         return Vec::new();
@@ -1302,7 +1729,9 @@ fn flow_steps(ctx: &GateContext, joins: &Joins, repo: &Path, change: &ChangeId, 
     // The first record per id wins, as the linear search it replaces did.
     let mut known: BTreeMap<&str, &Scenario> = BTreeMap::new();
     for scenario in latest_scenarios(ctx) {
-        known.entry(scenario.scenario_id.as_str()).or_insert(scenario);
+        known
+            .entry(scenario.scenario_id.as_str())
+            .or_insert(scenario);
     }
     ids.into_iter()
         .map(|id| {
@@ -1325,7 +1754,13 @@ fn flow_steps(ctx: &GateContext, joins: &Joins, repo: &Path, change: &ChangeId, 
                             },
                         ),
                     };
-                    FlowScenarioState { id: found.id.clone(), title: found.title.clone(), failure: found.failure, evidenced, review }
+                    FlowScenarioState {
+                        id: found.id.clone(),
+                        title: found.title.clone(),
+                        failure: found.failure,
+                        evidenced,
+                        review,
+                    }
                 })
                 .collect();
             let mut gaps = Vec::new();
@@ -1334,7 +1769,12 @@ fn flow_steps(ctx: &GateContext, joins: &Joins, repo: &Path, change: &ChangeId, 
             } else if !scenarios.iter().any(|s| s.failure) {
                 gaps.push("no failure case");
             }
-            FlowStep { id, change: change.as_str().to_string(), scenarios, gaps }
+            FlowStep {
+                id,
+                change: change.as_str().to_string(),
+                scenarios,
+                gaps,
+            }
         })
         .collect()
 }
@@ -1343,10 +1783,18 @@ fn flow_steps(ctx: &GateContext, joins: &Joins, repo: &Path, change: &ChangeId, 
 /// `canon briefs check` found in the brief's text (0.19 D2): the counts
 /// `canon status` shows. Omitted for a pre-0.19 brief and for a brief that
 /// does not exist yet.
-fn brief_with_findings(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes: &[ChangeId]) -> Option<BriefStatus> {
+fn brief_with_findings(
+    repo: &Path,
+    plan_roots: &[PathBuf],
+    subject: &Subject,
+    changes: &[ChangeId],
+) -> Option<BriefStatus> {
     let mut brief = crate::brief::brief_of(repo, plan_roots, subject, changes)?;
     if let (true, Some(change)) = (brief.brief_exists, changes.last()) {
-        let building = matches!(subject.status, SubjectStatus::Building | SubjectStatus::Verifying | SubjectStatus::Shipped);
+        let building = matches!(
+            subject.status,
+            SubjectStatus::Building | SubjectStatus::Verifying | SubjectStatus::Shipped
+        );
         if let Some((counts, rules)) = crate::brief_check::status_report(repo, change, building) {
             brief.findings = Some(counts);
             brief.advisory_rules = rules;
@@ -1360,17 +1808,27 @@ fn brief_with_findings(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, c
 /// violations when the policy's scope covers its status ([`canon_gate::ci_run::subject_violations`], the rule
 /// `gate check` applies), grouped by failure class (and, for `require_ci_run`, its reason) in the order the
 /// guard reports them.
-fn gate_red(repo: &Path, ctx: &GateContext, code_tree: &crate::reverify::CodeTreeMemo, subject: &Subject) -> Vec<String> {
+fn gate_red(
+    repo: &Path,
+    ctx: &GateContext,
+    code_tree: &crate::reverify::CodeTreeMemo,
+    subject: &Subject,
+) -> Vec<String> {
     let violations = if subject.status == SubjectStatus::Shipped {
         crate::subject::shipped_gate_gaps(repo, ctx, code_tree, subject)
     } else {
-        canon_gate::ci_run::subject_violations(ctx, &subject.subject_id, subject.status, || code_tree.get(repo).map(str::to_string))
+        canon_gate::ci_run::subject_violations(ctx, &subject.subject_id, subject.status, || {
+            code_tree.get(repo).map(str::to_string)
+        })
     };
     let mut classes: Vec<(&'static str, Option<String>, usize, String)> = Vec::new();
     for violation in violations {
         let class = violation.class.as_str();
         let reason = canon_gate::ci_run::reason_of(&violation.detail).map(str::to_string);
-        match classes.iter_mut().find(|(c, r, _, _)| *c == class && *r == reason) {
+        match classes
+            .iter_mut()
+            .find(|(c, r, _, _)| *c == class && *r == reason)
+        {
             Some((_, _, count, _)) => *count += 1,
             None => classes.push((class, reason, 1, violation.subject)),
         }
@@ -1419,18 +1877,34 @@ fn project_flag(roots: &[ProjectId], project: Option<&str>) -> String {
 /// `(project, <area>.<surface>)` to number the suggested id on, when the
 /// subject has one; a flow step that already has a scenario numbers on its
 /// surface.
-fn flow_step(id: &str, all: &[&Scenario], roots: &[ProjectId], summary: &SubjectSummary, hint: Option<(String, String)>) -> Option<NextStep> {
+fn flow_step(
+    id: &str,
+    all: &[&Scenario],
+    roots: &[ProjectId],
+    summary: &SubjectSummary,
+    hint: Option<(String, String)>,
+) -> Option<NextStep> {
     let step = summary.flow.iter().find(|step| !step.gaps.is_empty())?;
     let (case, role, gap, title) = if step.scenarios.is_empty() {
         ("happy", Role::Implementer, "no scenario", "<behavior>")
     } else {
-        ("failure", Role::Implementer, "no failure case", "<what happens on this path>")
+        (
+            "failure",
+            Role::Implementer,
+            "no failure case",
+            "<what happens on this path>",
+        )
     };
     let located = step
         .scenarios
         .first()
         .and_then(|covering| all.iter().find(|s| s.scenario_id.as_str() == covering.id))
-        .and_then(|s| s.scenario_id.as_str().rsplit_once('.').map(|(surface, _)| (s.project_id.as_str().to_string(), surface.to_string())))
+        .and_then(|s| {
+            s.scenario_id
+                .as_str()
+                .rsplit_once('.')
+                .map(|(surface, _)| (s.project_id.as_str().to_string(), surface.to_string()))
+        })
         .or(hint);
     let (suggested, project) = match located {
         Some((project, surface)) => (next_number(all, &project, &surface), Some(project)),
@@ -1449,16 +1923,35 @@ fn flow_step(id: &str, all: &[&Scenario], roots: &[ProjectId], summary: &Subject
 /// newest adopted change ([`SubjectSummary::briefs`]). A pending draft is not
 /// one of them.
 fn blocking(summary: &SubjectSummary) -> Vec<&BriefStatus> {
-    summary.briefs.iter().filter(|brief| brief.enforced && !brief.approved).collect()
+    summary
+        .briefs
+        .iter()
+        .filter(|brief| brief.enforced && !brief.approved)
+        .collect()
 }
 
 /// The planner's polish step for a brief with no blockers and advisories
 /// left (0.26 D4): polish it, then run `canon briefs check` again. It never
 /// blocks: the human step stays in the list after it.
 fn polish_step(id: &str, brief: &BriefStatus, draft: bool) -> Option<NextStep> {
-    let (change, counts) = (brief.change.as_deref()?, brief.findings.filter(|counts| counts.blockers == 0 && counts.advisories > 0)?);
-    let top = brief.advisory_rules.iter().take(3).map(String::as_str).collect::<Vec<_>>().join(", ");
-    let draft = if draft { format!("; it is a pending draft, so {id} is not blocked meanwhile") } else { String::new() };
+    let (change, counts) = (
+        brief.change.as_deref()?,
+        brief
+            .findings
+            .filter(|counts| counts.blockers == 0 && counts.advisories > 0)?,
+    );
+    let top = brief
+        .advisory_rules
+        .iter()
+        .take(3)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let draft = if draft {
+        format!("; it is a pending draft, so {id} is not blocked meanwhile")
+    } else {
+        String::new()
+    };
     Some(NextStep {
         actor: StepActor::Agent,
         role: Some(Role::Planner),
@@ -1471,8 +1964,21 @@ fn polish_step(id: &str, brief: &BriefStatus, draft: bool) -> Option<NextStep> {
 /// needs, or the delegated approval itself, each for the role that takes it. None without a valid entry under an approved policy. The human's step
 /// stays after them: a human may answer for the brief as well.
 fn delegation_steps(ctx: &GateContext, brief: &BriefStatus) -> Vec<NextStep> {
-    let (Some(change), true) = (brief.change.as_deref().and_then(|change| ChangeId::parse(change).ok()), brief.brief_exists) else { return Vec::new() };
-    crate::delegation::steps(ctx, &crate::delegation::Standing::read(&ctx.ctx.repo), &change, brief.brief.as_deref().unwrap_or_default())
+    let (Some(change), true) = (
+        brief
+            .change
+            .as_deref()
+            .and_then(|change| ChangeId::parse(change).ok()),
+        brief.brief_exists,
+    ) else {
+        return Vec::new();
+    };
+    crate::delegation::steps(
+        ctx,
+        &crate::delegation::Standing::read(&ctx.ctx.repo),
+        &change,
+        brief.brief.as_deref().unwrap_or_default(),
+    )
 }
 
 fn awaits_brief(summary: &SubjectSummary) -> bool {
@@ -1501,7 +2007,12 @@ fn subject_steps(
     summary: &SubjectSummary,
     next: &mut Vec<NextStep>,
 ) {
-    let StepInputs { ctx, joins, all, roots } = *inputs;
+    let StepInputs {
+        ctx,
+        joins,
+        all,
+        roots,
+    } = *inputs;
     let id = subject.subject_id.as_str();
     let status = subject.status;
 
@@ -1539,10 +2050,22 @@ fn subject_steps(
     if !waiting.is_empty() {
         // A brief `canon briefs check` still has blockers for is the planner's
         // to write; the human is asked only once every one is clean (0.22 D4).
-        let unclean: Vec<&&BriefStatus> = waiting.iter().filter(|brief| brief.findings.as_ref().is_some_and(|counts| counts.blockers > 0)).collect();
+        let unclean: Vec<&&BriefStatus> = waiting
+            .iter()
+            .filter(|brief| {
+                brief
+                    .findings
+                    .as_ref()
+                    .is_some_and(|counts| counts.blockers > 0)
+            })
+            .collect();
         if !unclean.is_empty() {
             for brief in unclean {
-                let (Some(change), Some(counts)) = (brief.change.as_deref(), brief.findings.as_ref()) else { continue };
+                let (Some(change), Some(counts)) =
+                    (brief.change.as_deref(), brief.findings.as_ref())
+                else {
+                    continue;
+                };
                 next.push(NextStep {
                     actor: StepActor::Agent,
                     role: Some(Role::Planner),
@@ -1556,12 +2079,46 @@ fn subject_steps(
             next.extend(polish_step(id, brief, false));
             next.extend(delegation_steps(ctx, brief));
         }
-        let places = waiting.iter().map(|brief| brief.report_in().to_string()).collect::<Vec<_>>().join(", ");
-        let named = waiting.iter().map(|brief| brief.unanswered()).collect::<Vec<_>>().join("; ");
-        let tagged = waiting.iter().filter_map(|brief| brief.change.as_deref()).map(|change| format!("`@flow:{change}.*`")).collect::<Vec<_>>().join(", ");
-        let changes = waiting.iter().filter_map(|brief| brief.change.as_deref()).map(|change| format!("`{change}`")).collect::<Vec<_>>().join(", ");
-        let held: Vec<String> = waiting.iter().filter_map(|brief| Some(format!("`{}`: {}", brief.change.as_deref()?, brief.held_scenarios?))).collect();
-        let held = if held.is_empty() { String::new() } else { format!("; scenarios held, by brief ({}), are skipped by `canon evidence add-all`", held.join(", ")) };
+        let places = waiting
+            .iter()
+            .map(|brief| brief.report_in().to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let named = waiting
+            .iter()
+            .map(|brief| brief.unanswered())
+            .collect::<Vec<_>>()
+            .join("; ");
+        let tagged = waiting
+            .iter()
+            .filter_map(|brief| brief.change.as_deref())
+            .map(|change| format!("`@flow:{change}.*`"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let changes = waiting
+            .iter()
+            .filter_map(|brief| brief.change.as_deref())
+            .map(|change| format!("`{change}`"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let held: Vec<String> = waiting
+            .iter()
+            .filter_map(|brief| {
+                Some(format!(
+                    "`{}`: {}",
+                    brief.change.as_deref()?,
+                    brief.held_scenarios?
+                ))
+            })
+            .collect();
+        let held = if held.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "; scenarios held, by brief ({}), are skipped by `canon evidence add-all`",
+                held.join(", ")
+            )
+        };
         next.push(NextStep {
             actor: StepActor::Human,
             role: None,
@@ -1600,7 +2157,18 @@ fn subject_steps(
             next.push(step);
             return;
         }
-        let roots_note = if roots.len() > 1 { format!(" (spec roots: {})", roots.iter().map(ProjectId::as_str).collect::<Vec<_>>().join(", ")) } else { String::new() };
+        let roots_note = if roots.len() > 1 {
+            format!(
+                " (spec roots: {})",
+                roots
+                    .iter()
+                    .map(ProjectId::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        } else {
+            String::new()
+        };
         next.push(NextStep {
             actor: StepActor::Agent,
             role: Some(Role::Implementer),
@@ -1610,7 +2178,10 @@ fn subject_steps(
         return;
     }
 
-    let attested = matches!(status, SubjectStatus::Building | SubjectStatus::Verifying | SubjectStatus::Shipped);
+    let attested = matches!(
+        status,
+        SubjectStatus::Building | SubjectStatus::Verifying | SubjectStatus::Shipped
+    );
     let (counted, _) = counted(ctx, subject);
     // A brief flow step with no scenario or no failure case is the more specific
     // scenario to add (the ship guard refuses on it), so it replaces the generic one.
@@ -1618,7 +2189,14 @@ fn subject_steps(
         .missing_cases
         .first()
         .map(|gap| (gap.project_id.clone(), gap.surface.clone()))
-        .or_else(|| counted.first().and_then(|s| s.scenario_id.as_str().rsplit_once('.').map(|(surface, _)| (s.project_id.as_str().to_string(), surface.to_string()))));
+        .or_else(|| {
+            counted.first().and_then(|s| {
+                s.scenario_id
+                    .as_str()
+                    .rsplit_once('.')
+                    .map(|(surface, _)| (s.project_id.as_str().to_string(), surface.to_string()))
+            })
+        });
     if let Some(step) = flow_step(id, all, roots, summary, hint) {
         next.push(step);
     } else if let Some(gap) = summary.missing_cases.first() {
@@ -1657,10 +2235,18 @@ fn subject_steps(
         // again (0.22 D2); the re-review follows the new evidence.
         if let Some(gap) = summary.reverify.first() {
             for command in gap.commands() {
-                next.push(NextStep { actor: StepActor::Agent, role: Some(Role::Implementer), command, why: gap.why(id) });
+                next.push(NextStep {
+                    actor: StepActor::Agent,
+                    role: Some(Role::Implementer),
+                    command,
+                    why: gap.why(id),
+                });
             }
         }
-                if let Some(first) = counted.iter().find(|s| joins.verdict_state(s).1 && !canon_gate::acceptance::is_accepted(ctx, s)) {
+        if let Some(first) = counted
+            .iter()
+            .find(|s| joins.verdict_state(s).1 && !canon_gate::acceptance::is_accepted(ctx, s))
+        {
             next.push(NextStep {
                 actor: StepActor::Agent,
                 role: Some(Role::Implementer),
@@ -1702,7 +2288,10 @@ fn subject_steps(
 
     if summary.review_due {
         let distinct_actor = review_rule(ctx).is_some_and(|rr| rr.distinct_actor);
-        if let Some(first) = counted.iter().find(|s| joins.verdict_state(s).0 && review_gap(ctx, s, distinct_actor).is_some()) {
+        if let Some(first) = counted
+            .iter()
+            .find(|s| joins.verdict_state(s).0 && review_gap(ctx, s, distinct_actor).is_some())
+        {
             next.push(NextStep {
                 actor: StepActor::Agent,
                 role: Some(Role::Reviewer),
@@ -1725,11 +2314,21 @@ fn subject_steps(
     // sampled audit blocks once `require_audit` covers this status or
     // the next one — the same rule the ship guard applies.
     let audit_target = audit::active_require_audit(ctx)
-        .and_then(|(ra, _)| [Some(status), next_status(status)].into_iter().flatten().find(|s| ra.covers(*s)))
+        .and_then(|(ra, _)| {
+            [Some(status), next_status(status)]
+                .into_iter()
+                .flatten()
+                .find(|s| ra.covers(*s))
+        })
         .unwrap_or(status);
     let audit_gaps = audit::subject_audit_gaps(ctx, &subject.subject_id, audit_target);
     let owned = subject_scenarios(ctx, &subject.subject_id);
-    let project_of = |scenario: &str| owned.iter().find(|s| s.scenario_id.as_str() == scenario).map_or("<root-id>", |s| s.project_id.as_str());
+    let project_of = |scenario: &str| {
+        owned
+            .iter()
+            .find(|s| s.scenario_id.as_str() == scenario)
+            .map_or("<root-id>", |s| s.project_id.as_str())
+    };
     let audit_command = |scenario: &str| {
         format!(
             "canon evidence audit {scenario} --project {} --evaluator <evaluator> --evaluator-version <version> --evaluator-digest <sha256> --audit-result <confirmed|refuted|indeterminate> --ref \"<evaluator run>\" --role auditor --actor <evaluator>",
@@ -1754,7 +2353,11 @@ fn subject_steps(
     }
     if let Some(to) = next_status(status) {
         let to = subject_status_name(to);
-        let reviewed = if summary.review_due { " and reviewed" } else { "" };
+        let reviewed = if summary.review_due {
+            " and reviewed"
+        } else {
+            ""
+        };
         next.push(NextStep {
             actor: StepActor::Agent,
             role: Some(Role::Orchestrator),
@@ -1789,11 +2392,28 @@ pub fn render(report: &StatusReport) -> String {
             let _ = writeln!(out, "policy: .canon/policy.yaml (no spec_coverage section)");
         }
         (true, Some(SpecCoverageSurface::Invalid { invalid })) => {
-            let _ = writeln!(out, "policy: .canon/policy.yaml (spec_coverage INVALID — {invalid})");
+            let _ = writeln!(
+                out,
+                "policy: .canon/policy.yaml (spec_coverage INVALID — {invalid})"
+            );
         }
-        (true, Some(SpecCoverageSurface::Active { require_evidence, scope, exclude_lanes, require_cases, require_review, require_audit, require_ci_run })) => {
+        (
+            true,
+            Some(SpecCoverageSurface::Active {
+                require_evidence,
+                scope,
+                exclude_lanes,
+                require_cases,
+                require_review,
+                require_audit,
+                require_ci_run,
+            }),
+        ) => {
             let _ = writeln!(out, "policy: .canon/policy.yaml");
-            let mut coverage = format!("require_evidence={require_evidence} scope={}", list_or(scope, "<every scenario>"));
+            let mut coverage = format!(
+                "require_evidence={require_evidence} scope={}",
+                list_or(scope, "<every scenario>")
+            );
             if !exclude_lanes.is_empty() {
                 let _ = write!(coverage, " exclude_lanes={}", exclude_lanes.join(", "));
             }
@@ -1810,10 +2430,18 @@ pub fn render(report: &StatusReport) -> String {
                 None => writeln!(out, "  require_review: <absent>"),
             };
             if let Some(ra) = require_audit {
-                let _ = writeln!(out, "  require_audit: {}", crate::context::require_audit_line(ra));
+                let _ = writeln!(
+                    out,
+                    "  require_audit: {}",
+                    crate::context::require_audit_line(ra)
+                );
             }
             if let Some(rc) = require_ci_run {
-                let _ = writeln!(out, "  require_ci_run: {}", crate::context::require_ci_run_line(rc));
+                let _ = writeln!(
+                    out,
+                    "  require_ci_run: {}",
+                    crate::context::require_ci_run_line(rc)
+                );
             }
         }
     }
@@ -1832,14 +2460,28 @@ pub fn render(report: &StatusReport) -> String {
     }
 
     let _ = writeln!(out);
-    if let Some(kinds) = report.dangling_references.as_ref().and_then(crate::references::DanglingSummary::describe) {
-        let count = report.dangling_references.as_ref().map_or(0, |summary| summary.count);
-        let _ = writeln!(out, "dangling references: {count} point at a source nothing committed holds ({kinds})");
+    if let Some(kinds) = report
+        .dangling_references
+        .as_ref()
+        .and_then(crate::references::DanglingSummary::describe)
+    {
+        let count = report
+            .dangling_references
+            .as_ref()
+            .map_or(0, |summary| summary.count);
+        let _ = writeln!(
+            out,
+            "dangling references: {count} point at a source nothing committed holds ({kinds})"
+        );
     }
     let _ = writeln!(out, "subjects ({}):", report.subjects.len());
     for status in DISPLAY_ORDER {
         let name = subject_status_name(status);
-        let group: Vec<&SubjectSummary> = report.subjects.iter().filter(|s| s.status == name).collect();
+        let group: Vec<&SubjectSummary> = report
+            .subjects
+            .iter()
+            .filter(|s| s.status == name)
+            .collect();
         if group.is_empty() {
             continue;
         }
@@ -1874,7 +2516,12 @@ pub fn render(report: &StatusReport) -> String {
             let many = s.briefs.len() > 1;
             for brief in &s.briefs {
                 let of = match (many, brief.change.as_deref()) {
-                    (true, Some(change)) => format!(" [{change}{}]", brief.reason.map_or(String::new(), |reason| format!(", {}", reason_word(reason)))),
+                    (true, Some(change)) => format!(
+                        " [{change}{}]",
+                        brief
+                            .reason
+                            .map_or(String::new(), |reason| format!(", {}", reason_word(reason)))
+                    ),
                     _ => String::new(),
                 };
                 let _ = match (&brief.approval, &brief.brief, &brief.change) {
@@ -1889,34 +2536,69 @@ pub fn render(report: &StatusReport) -> String {
                     (_, None, Some(change)) => writeln!(out, "      brief{of}: not approved (change `{change}` has no brief; advisory, nothing to approve yet)"),
                     _ => writeln!(out, "      brief{of}: not approved (no adopted change; advisory, nothing to approve yet)"),
                 };
-                if let (Some(held), Some(change)) = (brief.held_scenarios, brief.change.as_deref()) {
+                if let (Some(held), Some(change)) = (brief.held_scenarios, brief.change.as_deref())
+                {
                     let _ = writeln!(out, "      brief{of}: {held} scenario(s) held; `canon evidence add-all` skips them until `canon briefs approve {change}` (or `canon migrate` for a 0.30 brief) answers it");
                 }
                 if brief.tree_unchanged {
                     // The review is named only when the gate asks for it: no current review of this code is on record.
-                    let asked = s.chore_reviews.iter().any(|(change, _)| Some(change.as_str()) == brief.change.as_deref());
+                    let asked = s
+                        .chore_reviews
+                        .iter()
+                        .any(|(change, _)| Some(change.as_str()) == brief.change.as_deref());
                     let _ = writeln!(out, "      chore{of}: the code tree is the one it was approved on, so it asks for no evidence{}", if asked { "; its change-level review is still asked" } else { "" });
                 }
                 if let Some(exempt) = &brief.scope_exempt {
-                    let keys = exempt.keys.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(", ");
+                    let keys = exempt
+                        .keys
+                        .iter()
+                        .map(|k| format!("`{k}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
                     let _ = writeln!(out, "      chore{of}: {} scenario(s) need no new evidence by code scope ({keys}): no path in their scope changed since their evidence", exempt.scenarios);
                 }
             }
             if !s.pending_drafts.is_empty() {
-                let names = s.pending_drafts.iter().map(|d| format!("`{d}`")).collect::<Vec<_>>().join(", ");
-                let verb = if s.pending_drafts.len() == 1 { "is a pending draft" } else { "are pending drafts" };
+                let names = s
+                    .pending_drafts
+                    .iter()
+                    .map(|d| format!("`{d}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let verb = if s.pending_drafts.len() == 1 {
+                    "is a pending draft"
+                } else {
+                    "are pending drafts"
+                };
                 let _ = writeln!(out, "      {names} {verb}: not yet part of the subject's scope (never approved, not a chore, no scenario tagged `@flow:<change>.*`); reopen, evidence and ship do not read {}", if s.pending_drafts.len() == 1 { "it" } else { "them" });
             }
             for closed in &s.set_aside_changes {
-                let refs = if closed.refs.is_empty() { String::new() } else { format!(" (refs: {})", closed.refs.join(", ")) };
-                let _ = writeln!(out, "      `{}` is {} by {} at {}: {}{refs}; no check asks for it", closed.change, closed.state, closed.approver, closed.at, closed.reason);
+                let refs = if closed.refs.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (refs: {})", closed.refs.join(", "))
+                };
+                let _ = writeln!(
+                    out,
+                    "      `{}` is {} by {} at {}: {}{refs}; no check asks for it",
+                    closed.change, closed.state, closed.approver, closed.at, closed.reason
+                );
                 if closed.state == "deferred" {
                     let _ = writeln!(out, "      bring it back with `canon changes reopen {} --reason \"<why>\" --approver <name>` (a human decides; the brief then needs a new approval)", closed.change);
                 }
             }
             if !s.set_aside_scenarios.is_empty() {
-                let names = s.set_aside_scenarios.iter().map(|x| format!("`{}`", x.scenario)).collect::<Vec<_>>().join(", ");
-                let _ = writeln!(out, "      {} scenario(s) set aside, made only by closed changes: {names}", s.set_aside_scenarios.len());
+                let names = s
+                    .set_aside_scenarios
+                    .iter()
+                    .map(|x| format!("`{}`", x.scenario))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let _ = writeln!(
+                    out,
+                    "      {} scenario(s) set aside, made only by closed changes: {names}",
+                    s.set_aside_scenarios.len()
+                );
             }
             for brief in &s.briefs {
                 if let Some(counts) = brief.findings {
@@ -1928,7 +2610,16 @@ pub fn render(report: &StatusReport) -> String {
                 }
             }
             for step in &s.flow {
-                let _ = writeln!(out, "      flow {}{}", step.id, if step.gaps.is_empty() { String::new() } else { format!(" — {}", step.gaps.join(", ")) });
+                let _ = writeln!(
+                    out,
+                    "      flow {}{}",
+                    step.id,
+                    if step.gaps.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" — {}", step.gaps.join(", "))
+                    }
+                );
                 for scenario in &step.scenarios {
                     let _ = writeln!(
                         out,
@@ -1947,7 +2638,12 @@ pub fn render(report: &StatusReport) -> String {
                 } else if awaits_brief(s) {
                     let _ = writeln!(out, "      gate: red — {}; reopening is refused until the brief above is approved (answer it, or remove its `@flow:` tags, after which `canon subjects unadopt` can take the change back)", s.red.join(", "));
                 } else {
-                    let _ = writeln!(out, "      gate: red — {}; reopen with `{}`", s.red.join(", "), reopen_command(&s.id));
+                    let _ = writeln!(
+                        out,
+                        "      gate: red — {}; reopen with `{}`",
+                        s.red.join(", "),
+                        reopen_command(&s.id)
+                    );
                 }
             }
         }
@@ -1957,23 +2653,60 @@ pub fn render(report: &StatusReport) -> String {
     if report.unowned.is_empty() {
         let _ = writeln!(out, "unowned: none");
     } else {
-        let shown = report.unowned.iter().take(NEXT_LIMIT).cloned().collect::<Vec<_>>().join(", ");
+        let shown = report
+            .unowned
+            .iter()
+            .take(NEXT_LIMIT)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ");
         let more = report.unowned.len().saturating_sub(NEXT_LIMIT);
-        let _ = writeln!(out, "unowned ({}, no @subject): {shown}{}", report.unowned.len(), if more > 0 { format!(", … {more} more") } else { String::new() });
+        let _ = writeln!(
+            out,
+            "unowned ({}, no @subject): {shown}{}",
+            report.unowned.len(),
+            if more > 0 {
+                format!(", … {more} more")
+            } else {
+                String::new()
+            }
+        );
     }
 
     if let Some(audits) = &report.audits {
         let _ = writeln!(out);
-        let _ = writeln!(out, "audits: {} sampled, {} confirmed, {} owed, {} refuted", audits.sampled, audits.confirmed, audits.owed.len(), audits.refuted.len());
+        let _ = writeln!(
+            out,
+            "audits: {} sampled, {} confirmed, {} owed, {} refuted",
+            audits.sampled,
+            audits.confirmed,
+            audits.owed.len(),
+            audits.refuted.len()
+        );
         for entry in audits.owed.iter().chain(&audits.refuted) {
-            let evaluator = entry.evaluator.as_ref().map_or_default(|e| format!(" by {e}"));
-            let label = if entry.state == "refuted" { "false-success" } else { "owes an audit" };
-            let _ = writeln!(out, "  {label}: {} ({}{evaluator})", entry.scenario, entry.state);
+            let evaluator = entry
+                .evaluator
+                .as_ref()
+                .map_or_default(|e| format!(" by {e}"));
+            let label = if entry.state == "refuted" {
+                "false-success"
+            } else {
+                "owes an audit"
+            };
+            let _ = writeln!(
+                out,
+                "  {label}: {} ({}{evaluator})",
+                entry.scenario, entry.state
+            );
         }
     }
     let _ = writeln!(out);
     if report.next.is_empty() {
-        if report.waiting_on.as_ref().is_some_and(|waiting| !waiting.is_empty()) {
+        if report
+            .waiting_on
+            .as_ref()
+            .is_some_and(|waiting| !waiting.is_empty())
+        {
             let _ = writeln!(out, "next: nothing for your role right now");
         } else {
             let _ = writeln!(out, "next: nothing — every subject is shipped or retired and every scenario has a subject");
@@ -2019,10 +2752,16 @@ fn list_or(values: &[String], empty: &str) -> String {
 fn review_breakdown(summary: &SubjectSummary) -> String {
     let mut parts = Vec::new();
     if summary.stale_reviews > 0 {
-        parts.push(format!("{} with a stale review (spec or evidence changed since it was reviewed)", summary.stale_reviews));
+        parts.push(format!(
+            "{} with a stale review (spec or evidence changed since it was reviewed)",
+            summary.stale_reviews
+        ));
     }
     if summary.unsigned_reviews > 0 {
-        parts.push(format!("{} with only indeterminate or unavailable reviews", summary.unsigned_reviews));
+        parts.push(format!(
+            "{} with only indeterminate or unavailable reviews",
+            summary.unsigned_reviews
+        ));
     }
     if parts.is_empty() {
         String::new()

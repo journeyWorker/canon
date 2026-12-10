@@ -17,7 +17,10 @@ use canon_store::tier::StoreError;
 #[derive(Debug, thiserror::Error)]
 pub enum StoreCliError {
     #[error("reading `{path}`: {source}")]
-    ReadCanonYaml { path: String, source: std::io::Error },
+    ReadCanonYaml {
+        path: String,
+        source: std::io::Error,
+    },
     #[error("`{path}`: {source}")]
     Storage { path: String, source: StorageError },
     #[error(transparent)]
@@ -29,7 +32,10 @@ pub enum StoreCliError {
 /// the same wherever it is invoked from within a checkout. `.` when
 /// `canon_yaml_path` carries no parent component.
 pub fn project_dir(canon_yaml_path: &Path) -> &Path {
-    canon_yaml_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."))
+    canon_yaml_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
 }
 
 /// The store of the repository `canon_yaml_path` belongs to, after checking that
@@ -50,8 +56,15 @@ pub fn read_storage(canon_yaml_path: &Path) -> Result<StorageConfig, StoreCliErr
     let yaml = match canon_store::eio::read_to_string(canon_yaml_path) {
         Ok(yaml) => yaml,
         // No canon.yaml is the default setting (a hook runs in any directory).
-        Err(source) if source.kind() == std::io::ErrorKind::NotFound => return Ok(StorageConfig::default()),
-        Err(source) => return Err(StoreCliError::ReadCanonYaml { path, source }),
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(StorageConfig::default())
+        }
+        Err(source) => {
+            return Err(StoreCliError::ReadCanonYaml {
+                path: path.clone(),
+                source,
+            })
+        }
     };
     StorageConfig::from_yaml(&yaml).map_err(|source| StoreCliError::Storage { path, source })
 }
@@ -67,7 +80,10 @@ fn open(canon_yaml_path: &Path, read_only: bool) -> Result<Store, StoreCliError>
 /// of silently deduping it, because its Hive path is `{natural_key}__{digest12}`
 /// and a resubmission resolves to the same path. `canon runs create`/`end`
 /// persist their `Run` through it.
-pub(crate) fn persist_idempotent<T: canon_model::envelope::CanonRecord>(store: &Store, record: &T) -> Result<(), StoreError> {
+pub(crate) fn persist_idempotent<T: canon_model::envelope::CanonRecord>(
+    store: &Store,
+    record: &T,
+) -> Result<(), StoreError> {
     match store.persist(record) {
         Ok(_) => Ok(()),
         Err(StoreError::DuplicatePath { .. }) => Ok(()),

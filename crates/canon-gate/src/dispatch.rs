@@ -39,8 +39,8 @@
 use crate::context::GateCheck;
 use crate::coverage::CoverageCheck;
 use crate::ledger::LedgerCheck;
-use crate::staleness::StalenessCheck;
 use crate::risk::RiskApprovalCheck;
+use crate::staleness::StalenessCheck;
 use crate::trust::{ReleaseTrustCheck, TrustLadderCheck};
 
 /// The assembled `GateCheck` set (module doc). `release = false` is
@@ -93,24 +93,40 @@ mod tests {
         let checks = check_set(false);
         assert!(checks.iter().any(|c| c.name() == "trust-ladder"));
         assert!(!checks.iter().any(|c| c.name() == "release-trust-required"));
-        assert!(checks.iter().any(|c| c.name() == "spec-coverage"), "s44's check is unconditionally REGISTERED; it is silent by policy, not by omission");
-        assert!(checks.iter().any(|c| c.name() == "evidence-binding"), "registered always; off by policy, not by omission");
-        assert!(checks.iter().any(|c| c.name() == "evidence-artifacts"), "registered always; silent when no record binds a file");
+        assert!(
+            checks.iter().any(|c| c.name() == "spec-coverage"),
+            "s44's check is unconditionally REGISTERED; it is silent by policy, not by omission"
+        );
+        assert!(
+            checks.iter().any(|c| c.name() == "evidence-binding"),
+            "registered always; off by policy, not by omission"
+        );
+        assert!(
+            checks.iter().any(|c| c.name() == "evidence-artifacts"),
+            "registered always; silent when no record binds a file"
+        );
         assert!(checks.iter().any(|c| c.name() == "policy-keys"));
-        assert!(checks.iter().any(|c| c.name() == "audit"), "registered always; silent when no audit is refuted");
+        assert!(
+            checks.iter().any(|c| c.name() == "audit"),
+            "registered always; silent when no audit is refuted"
+        );
         assert_eq!(checks.len(), 10);
     }
 
     #[test]
     fn release_check_set_includes_both_trust_ladder_check_and_release_trust_check() {
         let checks = check_set(true);
-        assert!(checks.iter().any(|c| c.name() == "trust-ladder"), "a release profile must never drop the always-on trust-ladder check");
+        assert!(
+            checks.iter().any(|c| c.name() == "trust-ladder"),
+            "a release profile must never drop the always-on trust-ladder check"
+        );
         assert!(checks.iter().any(|c| c.name() == "release-trust-required"));
         assert_eq!(checks.len(), 11);
     }
 
     #[test]
-    fn a_present_malformed_native_field_surfaces_as_malformed_evidence_through_the_normal_dispatcher() {
+    fn a_present_malformed_native_field_surfaces_as_malformed_evidence_through_the_normal_dispatcher(
+    ) {
         // s15 P3b acceptance (a): a present-malformed native field
         // (`flagged`'s inner `flagged: bool` here holding a string)
         // fails `EvidenceRecord`'s whole-record `Deserialize` at
@@ -130,13 +146,26 @@ mod tests {
             "verdict": "faithful",
             "flagged": {"flagged": "not-a-bool"},
         });
-        tier.write(&RawWrite(canon_model::RawRecord(body))).expect("write one malformed-native-field record");
+        tier.write(&RawWrite(canon_model::RawRecord(body)))
+            .expect("write one malformed-native-field record");
 
         let registry = SchemaRegistry::load();
-        let gate_context = GateContext::load(gate_ctx, &registry, chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z").unwrap().with_timezone(&chrono::Utc)).unwrap();
+        let gate_context = GateContext::load(
+            gate_ctx,
+            &registry,
+            chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+        )
+        .unwrap();
 
         let checks = check_set(false);
         let violations: Vec<_> = checks.iter().flat_map(|c| c.run(&gate_context)).collect();
-        assert!(violations.iter().any(|v| v.class == FailureClass::MalformedEvidence), "violations: {violations:?}");
+        assert!(
+            violations
+                .iter()
+                .any(|v| v.class == FailureClass::MalformedEvidence),
+            "violations: {violations:?}"
+        );
     }
 }

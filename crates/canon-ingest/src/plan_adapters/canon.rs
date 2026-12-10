@@ -24,7 +24,9 @@ use std::path::{Path, PathBuf};
 use canon_model::ids::{ChangeId, TaskId};
 
 use super::openspec::{self, ChangeDirLayout};
-use crate::plan_adapter::{PlanAdapter, PlanParseOutcome, PlanSourceConfig, PlanSourceHandle, resolve_path_source};
+use crate::plan_adapter::{
+    resolve_path_source, PlanAdapter, PlanParseOutcome, PlanSourceConfig, PlanSourceHandle,
+};
 use crate::plan_registry::NATIVE_DIALECT;
 use crate::plan_writeback::{FlipDocOutcome, PlanTaskLocation, PlanWriteBack, WriteBackError};
 
@@ -76,7 +78,12 @@ impl PlanWriteBack for CanonPlanAdapter {
         openspec::locate(&CANON_LAYOUT, root, task_id)
     }
 
-    fn flip_task(&self, document: &str, task_id: &TaskId, evidence_note: &str) -> Result<FlipDocOutcome, WriteBackError> {
+    fn flip_task(
+        &self,
+        document: &str,
+        task_id: &TaskId,
+        evidence_note: &str,
+    ) -> Result<FlipDocOutcome, WriteBackError> {
         openspec::flip(document, task_id, evidence_note)
     }
 
@@ -110,8 +117,16 @@ mod tests {
     #[test]
     fn a_change_dir_imports_from_brief_md_with_canon_provenance() {
         let tmp = tempfile::tempdir().unwrap();
-        write(tmp.path(), "add-login/brief.md", "# Add login\n\n## Why\n\nUsers sign in.\n");
-        write(tmp.path(), "add-login/tasks.md", "# Tasks\n\n- [x] 1 Write the scenarios\n- [ ] 2 Implement\n");
+        write(
+            tmp.path(),
+            "add-login/brief.md",
+            "# Add login\n\n## Why\n\nUsers sign in.\n",
+        );
+        write(
+            tmp.path(),
+            "add-login/tasks.md",
+            "# Tasks\n\n- [x] 1 Write the scenarios\n- [ ] 2 Implement\n",
+        );
         let outcome = parse(tmp.path());
         assert!(outcome.malformed.is_empty(), "{:?}", outcome.malformed);
         let change = &outcome.changes[0];
@@ -119,9 +134,22 @@ mod tests {
         assert_eq!(change.summary, "Users sign in.");
         assert_eq!(change.status, ChangeStatus::InProgress);
         assert_eq!(change.envelope.actor.agent_id, "canon-plan-import-canon");
-        let statuses: Vec<_> = outcome.tasks.iter().map(|t| (t.task_id.as_str().to_string(), t.status)).collect();
-        assert_eq!(statuses, vec![("add-login#1".to_string(), TaskStatus::Done), ("add-login#2".to_string(), TaskStatus::Open)]);
-        assert!(outcome.tasks.iter().all(|t| t.envelope.actor.agent_id == "canon-plan-import-canon"));
+        let statuses: Vec<_> = outcome
+            .tasks
+            .iter()
+            .map(|t| (t.task_id.as_str().to_string(), t.status))
+            .collect();
+        assert_eq!(
+            statuses,
+            vec![
+                ("add-login#1".to_string(), TaskStatus::Done),
+                ("add-login#2".to_string(), TaskStatus::Open)
+            ]
+        );
+        assert!(outcome
+            .tasks
+            .iter()
+            .all(|t| t.envelope.actor.agent_id == "canon-plan-import-canon"));
     }
 
     #[test]
@@ -129,14 +157,27 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         write(tmp.path(), "ext-change/brief.md", "# Brief\n\nSource: openspec/changes/ext-change/proposal.md\n\nApproved: ana 2026-10-12 — \"go\"\n");
         write(tmp.path(), "ext-change/tasks.md", "- [ ] 1 Stray row\n");
-        write(tmp.path(), "own/brief.md", "## Why\n\nOwn.\n<!-- Source: not a pointer, it is commented out -->\n");
+        write(
+            tmp.path(),
+            "own/brief.md",
+            "## Why\n\nOwn.\n<!-- Source: not a pointer, it is commented out -->\n",
+        );
         let outcome = parse(tmp.path());
-        let ids: Vec<&str> = outcome.changes.iter().map(|c| c.change_id.as_str()).collect();
-        assert_eq!(ids, vec!["own"], "the pointer brief's dir is invisible; a commented `Source:` is not one");
+        let ids: Vec<&str> = outcome
+            .changes
+            .iter()
+            .map(|c| c.change_id.as_str())
+            .collect();
+        assert_eq!(
+            ids,
+            vec!["own"],
+            "the pointer brief's dir is invisible; a commented `Source:` is not one"
+        );
         assert!(outcome.malformed.is_empty());
         let task = TaskId::parse("ext-change#1").unwrap();
         assert!(CanonPlanAdapter.locate_task(tmp.path(), &task).is_none());
-        let files = CanonPlanAdapter.source_files(&PlanSourceHandle::Path(tmp.path().to_path_buf()));
+        let files =
+            CanonPlanAdapter.source_files(&PlanSourceHandle::Path(tmp.path().to_path_buf()));
         assert_eq!(files, vec![tmp.path().join("own/brief.md")]);
     }
 
@@ -153,11 +194,21 @@ mod tests {
     #[test]
     fn the_root_is_the_changes_dir_even_when_it_holds_openspec_changes() {
         let tmp = tempfile::tempdir().unwrap();
-        write(tmp.path(), "openspec/changes/x/proposal.md", "## Why\n\nx\n");
+        write(
+            tmp.path(),
+            "openspec/changes/x/proposal.md",
+            "## Why\n\nx\n",
+        );
         write(tmp.path(), "mine/brief.md", "## Why\n\nmine\n");
-        let outcome = CanonPlanAdapter.parse_change(&PlanSourceHandle::Path(tmp.path().to_path_buf()), &id("mine"));
+        let outcome = CanonPlanAdapter.parse_change(
+            &PlanSourceHandle::Path(tmp.path().to_path_buf()),
+            &id("mine"),
+        );
         assert_eq!(outcome.changes.len(), 1);
-        assert_eq!(openspec::change_dir(&CANON_LAYOUT, tmp.path(), &id("x")), tmp.path().join("x"));
+        assert_eq!(
+            openspec::change_dir(&CANON_LAYOUT, tmp.path(), &id("x")),
+            tmp.path().join("x")
+        );
     }
 
     #[test]
@@ -166,10 +217,18 @@ mod tests {
         write(tmp.path(), "add-login/brief.md", "## Why\n\nx\n");
         write(tmp.path(), "add-login/tasks.md", "- [ ] 1 Implement\n");
         let task = TaskId::parse("add-login#1").unwrap();
-        let located = CanonPlanAdapter.locate_task(tmp.path(), &task).expect("located");
+        let located = CanonPlanAdapter
+            .locate_task(tmp.path(), &task)
+            .expect("located");
         assert_eq!(located.document_path, tmp.path().join("add-login/tasks.md"));
-        let flipped = CanonPlanAdapter.flip_task("- [ ] 1 Implement\n", &task, "evidence ok").unwrap();
+        let flipped = CanonPlanAdapter
+            .flip_task("- [ ] 1 Implement\n", &task, "evidence ok")
+            .unwrap();
         assert!(flipped.flipped);
-        assert!(flipped.document.starts_with("- [x] 1 Implement"), "{}", flipped.document);
+        assert!(
+            flipped.document.starts_with("- [x] 1 Implement"),
+            "{}",
+            flipped.document
+        );
     }
 }

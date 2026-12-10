@@ -194,7 +194,12 @@ pub struct Actor {
 
 impl Actor {
     pub fn new(agent_id: impl Into<String>, role: RoleId) -> Self {
-        Self { agent_id: agent_id.into(), role: Some(role), session_id: None, model: None }
+        Self {
+            agent_id: agent_id.into(),
+            role: Some(role),
+            session_id: None,
+            model: None,
+        }
     }
 
     /// A best-effort-backfilled actor whose source data carried no role
@@ -202,7 +207,12 @@ impl Actor {
     /// `by: "legacy-ci-machine"` string, which names only an
     /// `agent_id`. Never used for a record canon itself originates.
     pub fn new_unattributed(agent_id: impl Into<String>) -> Self {
-        Self { agent_id: agent_id.into(), role: None, session_id: None, model: None }
+        Self {
+            agent_id: agent_id.into(),
+            role: None,
+            session_id: None,
+            model: None,
+        }
     }
 
     pub fn with_session(mut self, session_id: SessionId) -> Self {
@@ -243,7 +253,12 @@ impl Envelope {
     /// writer can stamp a generation [`RecordKind::schema_version`] does
     /// not define.
     pub fn new(schema: u32, kind: RecordKind, at: DateTime<Utc>, actor: Actor) -> Self {
-        Self { schema, kind, at, actor }
+        Self {
+            schema,
+            kind,
+            at,
+            actor,
+        }
     }
 
     /// Construct an envelope at `kind`'s CURRENT generation
@@ -253,7 +268,12 @@ impl Envelope {
     /// each hand-maintained their own copy of this integer, which could
     /// not express a per-kind bump and had to agree by convention.
     pub fn current(kind: RecordKind, at: DateTime<Utc>, actor: Actor) -> Self {
-        Self { schema: kind.schema_version(), kind, at, actor }
+        Self {
+            schema: kind.schema_version(),
+            kind,
+            at,
+            actor,
+        }
     }
 }
 
@@ -278,7 +298,10 @@ mod tests {
         assert_eq!(RecordKind::ALL.len(), 13);
         let mut seen = std::collections::HashSet::new();
         for kind in RecordKind::ALL {
-            assert!(seen.insert(kind), "{kind:?} listed twice in RecordKind::ALL");
+            assert!(
+                seen.insert(kind),
+                "{kind:?} listed twice in RecordKind::ALL"
+            );
         }
     }
 
@@ -290,24 +313,56 @@ mod tests {
     /// branch that bumped `Task` and both deliberately stayed at `1`.
     #[test]
     fn only_the_bumped_kinds_carry_a_bumped_schema_generation() {
-        assert_eq!(RecordKind::Task.schema_version(), 2, "Task gained `depends_on` and its byte-stable `at` can tie");
-        assert_eq!(RecordKind::Change.schema_version(), 2, "Change's `subject_id` became `subject_ids` and its plan-import `at` can tie");
-        assert_eq!(RecordKind::Review.schema_version(), 2, "Review gained `review_id` in 0.30");
-        assert_eq!(RecordKind::Finding.schema_version(), 2, "Finding gained `review_id` and `introduced_unknown` in 0.30");
-        assert_eq!(RecordKind::Run.schema_version(), 1, "Run's `at` is derivation-time, so its generations can never tie on `at`");
-        assert_eq!(RecordKind::Handoff.schema_version(), 1, "Handoff's `at` is derivation-time, so its generations can never tie on `at`");
+        assert_eq!(
+            RecordKind::Task.schema_version(),
+            2,
+            "Task gained `depends_on` and its byte-stable `at` can tie"
+        );
+        assert_eq!(
+            RecordKind::Change.schema_version(),
+            2,
+            "Change's `subject_id` became `subject_ids` and its plan-import `at` can tie"
+        );
+        assert_eq!(
+            RecordKind::Review.schema_version(),
+            2,
+            "Review gained `review_id` in 0.30"
+        );
+        assert_eq!(
+            RecordKind::Finding.schema_version(),
+            2,
+            "Finding gained `review_id` and `introduced_unknown` in 0.30"
+        );
+        assert_eq!(
+            RecordKind::Run.schema_version(),
+            1,
+            "Run's `at` is derivation-time, so its generations can never tie on `at`"
+        );
+        assert_eq!(
+            RecordKind::Handoff.schema_version(),
+            1,
+            "Handoff's `at` is derivation-time, so its generations can never tie on `at`"
+        );
         for kind in RecordKind::ALL {
-            if matches!(kind, RecordKind::Task | RecordKind::Change | RecordKind::Review | RecordKind::Finding) {
+            if matches!(
+                kind,
+                RecordKind::Task | RecordKind::Change | RecordKind::Review | RecordKind::Finding
+            ) {
                 continue;
             }
-            assert_eq!(kind.schema_version(), 1, "{kind:?} must stay at generation 1 until its records can tie on `at`");
+            assert_eq!(
+                kind.schema_version(),
+                1,
+                "{kind:?} must stay at generation 1 until its records can tie on `at`"
+            );
         }
     }
 
     #[test]
     fn envelope_current_stamps_the_kinds_own_generation() {
         for kind in RecordKind::ALL {
-            let envelope = Envelope::current(kind, DateTime::UNIX_EPOCH, Actor::new_unattributed("test"));
+            let envelope =
+                Envelope::current(kind, DateTime::UNIX_EPOCH, Actor::new_unattributed("test"));
             assert_eq!(envelope.schema, kind.schema_version());
             assert_eq!(envelope.kind, kind);
         }
@@ -317,7 +372,11 @@ mod tests {
     fn as_str_matches_serde_rename_all_snake_case() {
         for kind in RecordKind::ALL {
             let json = serde_json::to_string(&kind).unwrap();
-            assert_eq!(json, format!("\"{}\"", kind.as_str()), "{kind:?} as_str() disagrees with its own serde encoding");
+            assert_eq!(
+                json,
+                format!("\"{}\"", kind.as_str()),
+                "{kind:?} as_str() disagrees with its own serde encoding"
+            );
         }
     }
 
@@ -339,7 +398,10 @@ mod tests {
     fn unattributed_actor_omits_role() {
         let actor = Actor::new_unattributed("legacy-ci-machine");
         let json = serde_json::to_value(&actor).unwrap();
-        assert_eq!(json.get("agent_id").and_then(|v| v.as_str()), Some("legacy-ci-machine"));
+        assert_eq!(
+            json.get("agent_id").and_then(|v| v.as_str()),
+            Some("legacy-ci-machine")
+        );
         assert!(json.get("role").is_none());
         let round_tripped: Actor = serde_json::from_value(json).unwrap();
         assert_eq!(round_tripped, actor);

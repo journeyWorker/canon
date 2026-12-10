@@ -102,7 +102,10 @@ pub fn scan(text: &str) -> Vec<SecretSpan> {
 #[must_use]
 #[expect(clippy::naive_bytecount, reason = "one count over one scanned file; a bytecount dependency is not worth it")]
 pub fn line_of(text: &str, offset: usize) -> usize {
-    1 + text.as_bytes()[..offset.min(text.len())].iter().filter(|byte| **byte == b'\n').count()
+    1 + text.as_bytes()[..offset.min(text.len())]
+        .iter()
+        .filter(|byte| **byte == b'\n')
+        .count()
 }
 
 /// Sorts by start (the rule order breaks a tie, because the rules push in table order and the sort is stable) and joins overlaps.
@@ -146,7 +149,10 @@ fn run_len(bytes: &[u8], from: usize, limit: usize, class: fn(u8) -> bool) -> us
     if from >= limit {
         return 0;
     }
-    bytes[from..limit].iter().take_while(|byte| class(**byte)).count()
+    bytes[from..limit]
+        .iter()
+        .take_while(|byte| class(**byte))
+        .count()
 }
 
 fn is_upper_or_digit(byte: u8) -> bool {
@@ -158,9 +164,17 @@ fn scan_aws_access_key(bytes: &[u8], out: &mut Vec<SecretSpan>) {
     let mut from = 0;
     while let Some(at) = find_from(bytes, from, AWS_PREFIX) {
         let end = at + end_of_body;
-        let body_ok = end <= bytes.len() && bytes[at + AWS_PREFIX.len()..end].iter().all(|byte| is_upper_or_digit(*byte));
-        if left_boundary(bytes, at) && body_ok && bytes.get(end).is_none_or(|next| !is_word(*next)) {
-            out.push(SecretSpan { start: at, end, kind: SecretKind::AwsAccessKeyId });
+        let body_ok = end <= bytes.len()
+            && bytes[at + AWS_PREFIX.len()..end]
+                .iter()
+                .all(|byte| is_upper_or_digit(*byte));
+        if left_boundary(bytes, at) && body_ok && bytes.get(end).is_none_or(|next| !is_word(*next))
+        {
+            out.push(SecretSpan {
+                start: at,
+                end,
+                kind: SecretKind::AwsAccessKeyId,
+            });
             from = end;
         } else {
             from = at + 1;
@@ -169,14 +183,25 @@ fn scan_aws_access_key(bytes: &[u8], out: &mut Vec<SecretSpan>) {
 }
 
 /// The shared shape of the two GitHub rules: a prefix and a run of at least `min_len` bytes of a class.
-fn scan_prefixed_run(bytes: &[u8], prefix: &[u8], min_len: usize, class: fn(u8) -> bool, kind: SecretKind, out: &mut Vec<SecretSpan>) {
+fn scan_prefixed_run(
+    bytes: &[u8],
+    prefix: &[u8],
+    min_len: usize,
+    class: fn(u8) -> bool,
+    kind: SecretKind,
+    out: &mut Vec<SecretSpan>,
+) {
     let mut from = 0;
     while let Some(at) = find_from(bytes, from, prefix) {
         if left_boundary(bytes, at) {
             let body = at + prefix.len();
             let len = run_len(bytes, body, at + CANDIDATE_WINDOW, class);
             if len >= min_len {
-                out.push(SecretSpan { start: at, end: body + len, kind });
+                out.push(SecretSpan {
+                    start: at,
+                    end: body + len,
+                    kind,
+                });
                 from = body + len;
                 continue;
             }
@@ -186,11 +211,25 @@ fn scan_prefixed_run(bytes: &[u8], prefix: &[u8], min_len: usize, class: fn(u8) 
 }
 
 fn scan_github_token(bytes: &[u8], out: &mut Vec<SecretSpan>) {
-    scan_prefixed_run(bytes, GITHUB_PREFIX, GITHUB_MIN_LEN, |byte| byte.is_ascii_alphanumeric(), SecretKind::GithubToken, out);
+    scan_prefixed_run(
+        bytes,
+        GITHUB_PREFIX,
+        GITHUB_MIN_LEN,
+        |byte| byte.is_ascii_alphanumeric(),
+        SecretKind::GithubToken,
+        out,
+    );
 }
 
 fn scan_github_fine_grained_token(bytes: &[u8], out: &mut Vec<SecretSpan>) {
-    scan_prefixed_run(bytes, GITHUB_FINE_PREFIX, GITHUB_FINE_MIN_LEN, is_word, SecretKind::GithubFineGrainedToken, out);
+    scan_prefixed_run(
+        bytes,
+        GITHUB_FINE_PREFIX,
+        GITHUB_FINE_MIN_LEN,
+        is_word,
+        SecretKind::GithubFineGrainedToken,
+        out,
+    );
 }
 
 fn is_key_char(byte: u8) -> bool {
@@ -210,7 +249,12 @@ struct KeyRun {
 
 impl KeyRun {
     fn new() -> Self {
-        Self { run_from: 0, run_end: 0, digit_from: 0, digit_at: 0 }
+        Self {
+            run_from: 0,
+            run_end: 0,
+            digit_from: 0,
+            digit_at: 0,
+        }
     }
 
     /// The end of the class run that holds `body` (the byte after the prefix), and the first digit of the run at or after `body`.
@@ -228,7 +272,10 @@ impl KeyRun {
     }
 
     fn next_digit(&self, bytes: &[u8], from: usize) -> usize {
-        bytes[from.min(self.run_end)..self.run_end].iter().position(u8::is_ascii_digit).map_or(self.run_end, |offset| from + offset)
+        bytes[from.min(self.run_end)..self.run_end]
+            .iter()
+            .position(u8::is_ascii_digit)
+            .map_or(self.run_end, |offset| from + offset)
     }
 }
 
@@ -241,7 +288,11 @@ fn scan_api_secret_key(bytes: &[u8], out: &mut Vec<SecretSpan>) {
             let (run_end, digit_at) = run.locate(bytes, body);
             let end = run_end.min(at + CANDIDATE_WINDOW);
             if end.saturating_sub(body) >= API_KEY_MIN_LEN && digit_at < end {
-                out.push(SecretSpan { start: at, end, kind: SecretKind::ApiSecretKey });
+                out.push(SecretSpan {
+                    start: at,
+                    end,
+                    kind: SecretKind::ApiSecretKey,
+                });
                 from = end;
                 continue;
             }
@@ -255,14 +306,18 @@ fn scan_api_secret_key(bytes: &[u8], out: &mut Vec<SecretSpan>) {
 fn dashed_line(bytes: &[u8], at: usize, marker: &[u8]) -> Option<(usize, std::ops::Range<usize>)> {
     let words_from = at + marker.len();
     let limit = (at + HEADER_WINDOW).min(bytes.len());
-    let words_len = run_len(bytes, words_from, limit, |byte| byte.is_ascii_uppercase() || byte == b' ');
+    let words_len = run_len(bytes, words_from, limit, |byte| {
+        byte.is_ascii_uppercase() || byte == b' '
+    });
     let words_to = words_from + words_len;
     let end = words_to + PEM_DASHES.len();
     (end <= limit && bytes[words_to..end] == *PEM_DASHES).then_some((end, words_from..words_to))
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
 }
 
 fn scan_private_key(bytes: &[u8], out: &mut Vec<SecretSpan>) {
@@ -270,20 +325,33 @@ fn scan_private_key(bytes: &[u8], out: &mut Vec<SecretSpan>) {
     let mut end_marker: Option<(usize, Option<usize>)> = None;
     let mut from = 0;
     while let Some(at) = find_from(bytes, from, PEM_BEGIN) {
-        let Some((header_end, _)) = dashed_line(bytes, at, PEM_BEGIN).filter(|(_, words)| contains(&bytes[words.clone()], PEM_PRIVATE_KEY)) else {
+        let Some((header_end, _)) = dashed_line(bytes, at, PEM_BEGIN)
+            .filter(|(_, words)| contains(&bytes[words.clone()], PEM_PRIVATE_KEY))
+        else {
             from = at + 1;
             continue;
         };
         let marker = match end_marker {
-            Some((searched_from, found)) if searched_from <= header_end && found.is_none_or(|marker| header_end <= marker) => found,
+            Some((searched_from, found))
+                if searched_from <= header_end
+                    && found.is_none_or(|marker| header_end <= marker) =>
+            {
+                found
+            }
             _ => {
                 let found = find_from(bytes, header_end, PEM_END);
                 end_marker = Some((header_end, found));
                 found
             }
         };
-        let end = marker.and_then(|marker| dashed_line(bytes, marker, PEM_END)).map_or(header_end, |(end, _)| end);
-        out.push(SecretSpan { start: at, end, kind: SecretKind::PrivateKey });
+        let end = marker
+            .and_then(|marker| dashed_line(bytes, marker, PEM_END))
+            .map_or(header_end, |(end, _)| end);
+        out.push(SecretSpan {
+            start: at,
+            end,
+            kind: SecretKind::PrivateKey,
+        });
         from = end;
     }
 }
@@ -324,18 +392,35 @@ fn named_value(bytes: &[u8], name_end: usize, limit: usize) -> Option<std::ops::
     let len = run_len(bytes, at, limit, is_named_value_char);
     let value = at..at + len;
     // A value of upper-case letters and `_` is a placeholder (`YOUR_API_KEY`), not a key.
-    let placeholder = bytes[value.clone()].iter().all(|byte| byte.is_ascii_uppercase() || *byte == b'_');
+    let placeholder = bytes[value.clone()]
+        .iter()
+        .all(|byte| byte.is_ascii_uppercase() || *byte == b'_');
     (len >= NAMED_VALUE_MIN_LEN && !placeholder).then_some(value)
 }
 
 fn scan_named_value(bytes: &[u8], out: &mut Vec<SecretSpan>) {
     let mut at = 0;
     while at < bytes.len() {
-        let starts_name = matches!(bytes[at], b'a' | b'A' | b's' | b'S') && (at == 0 || !bytes[at - 1].is_ascii_alphanumeric());
-        let name = starts_name.then(|| KEY_NAMES.iter().find(|name| bytes.get(at..at + name.len()).is_some_and(|text| text.eq_ignore_ascii_case(name)))).flatten();
-        if let Some(value) = name.and_then(|name| named_value(bytes, at + name.len(), at + CANDIDATE_WINDOW)) {
+        let starts_name = matches!(bytes[at], b'a' | b'A' | b's' | b'S')
+            && (at == 0 || !bytes[at - 1].is_ascii_alphanumeric());
+        let name = starts_name
+            .then(|| {
+                KEY_NAMES.iter().find(|name| {
+                    bytes
+                        .get(at..at + name.len())
+                        .is_some_and(|text| text.eq_ignore_ascii_case(name))
+                })
+            })
+            .flatten();
+        if let Some(value) =
+            name.and_then(|name| named_value(bytes, at + name.len(), at + CANDIDATE_WINDOW))
+        {
             at = value.end;
-            out.push(SecretSpan { start: value.start, end: value.end, kind: SecretKind::NamedValue });
+            out.push(SecretSpan {
+                start: value.start,
+                end: value.end,
+                kind: SecretKind::NamedValue,
+            });
         } else {
             at += 1;
         }
@@ -347,7 +432,10 @@ mod tests {
     use super::*;
 
     fn kinds(text: &str) -> Vec<(usize, usize, SecretKind)> {
-        scan(text).into_iter().map(|span| (span.start, span.end, span.kind)).collect()
+        scan(text)
+            .into_iter()
+            .map(|span| (span.start, span.end, span.kind))
+            .collect()
     }
 
     fn rejected(text: &str) -> bool {
@@ -362,71 +450,161 @@ mod tests {
     #[test]
     fn dispatch_secret_scan_04_aws_access_key_id_needs_sixteen_characters_and_both_boundaries() {
         let key = format!("AKIA{}", upper(16));
-        assert_eq!(kinds(&format!("id: {key} end")), [(4, 24, SecretKind::AwsAccessKeyId)]);
-        assert!(!rejected(&format!("AKIA{}", upper(15))), "fifteen is below the minimum");
+        assert_eq!(
+            kinds(&format!("id: {key} end")),
+            [(4, 24, SecretKind::AwsAccessKeyId)]
+        );
+        assert!(
+            !rejected(&format!("AKIA{}", upper(15))),
+            "fifteen is below the minimum"
+        );
         assert!(rejected(&format!("AKIA{}", upper(16))));
-        assert!(!rejected(&format!("AKIA{}", upper(17))), "the right boundary fails");
+        assert!(
+            !rejected(&format!("AKIA{}", upper(17))),
+            "the right boundary fails"
+        );
         assert!(!rejected(&format!("x{key}")), "the left boundary fails");
-        assert!(!rejected(&format!("_{key}")), "an underscore is a word byte");
+        assert!(
+            !rejected(&format!("_{key}")),
+            "an underscore is a word byte"
+        );
         assert!(rejected(&format!("-{key}")), "a hyphen is a boundary");
-        assert!(!rejected(&format!("AKIA{}", upper(16).to_lowercase())), "lower case is not a key id");
+        assert!(
+            !rejected(&format!("AKIA{}", upper(16).to_lowercase())),
+            "lower case is not a key id"
+        );
         assert!(!rejected("Akiashi AKIATSU akiaakiaakiaakiaakia"));
     }
 
     /// dispatch.secret-scan.05 (F2).
     #[test]
     fn dispatch_secret_scan_05_github_token_needs_thirty_six_characters() {
-        let token = |len: usize| format!("ghp_{}", "a1".repeat(len).chars().take(len).collect::<String>());
-        assert_eq!(kinds(&format!("t={}.", token(36))), [(2, 42, SecretKind::GithubToken)]);
+        let token = |len: usize| {
+            format!(
+                "ghp_{}",
+                "a1".repeat(len).chars().take(len).collect::<String>()
+            )
+        };
+        assert_eq!(
+            kinds(&format!("t={}.", token(36))),
+            [(2, 42, SecretKind::GithubToken)]
+        );
         assert!(!rejected(&token(35)));
         assert!(rejected(&token(36)));
         assert!(rejected(&token(100)));
-        assert!(!rejected(&format!("x{}", token(36))), "the left boundary fails");
+        assert!(
+            !rejected(&format!("x{}", token(36))),
+            "the left boundary fails"
+        );
         assert!(!rejected("ghp_ ghp_"), "a bare prefix is a word");
-        assert!(!rejected(&format!("ghp_{}-", "a".repeat(35))), "a hyphen ends the run");
+        assert!(
+            !rejected(&format!("ghp_{}-", "a".repeat(35))),
+            "a hyphen ends the run"
+        );
     }
 
     /// dispatch.secret-scan.06 (F2).
     #[test]
-    fn dispatch_secret_scan_06_github_fine_grained_token_takes_underscores_from_twenty_two_characters() {
-        let token = |len: usize| format!("github_pat_{}", "a_1".repeat(len).chars().take(len).collect::<String>());
-        assert_eq!(kinds(&format!("({})", token(22))), [(1, 34, SecretKind::GithubFineGrainedToken)]);
+    fn dispatch_secret_scan_06_github_fine_grained_token_takes_underscores_from_twenty_two_characters(
+    ) {
+        let token = |len: usize| {
+            format!(
+                "github_pat_{}",
+                "a_1".repeat(len).chars().take(len).collect::<String>()
+            )
+        };
+        assert_eq!(
+            kinds(&format!("({})", token(22))),
+            [(1, 34, SecretKind::GithubFineGrainedToken)]
+        );
         assert!(!rejected(&token(21)));
         assert!(rejected(&token(22)));
-        assert!(!rejected(&format!("a{}", token(22))), "the left boundary fails");
+        assert!(
+            !rejected(&format!("a{}", token(22))),
+            "the left boundary fails"
+        );
         assert!(!rejected("github_pat_"));
     }
 
     /// dispatch.secret-scan.07 (F2).
     #[test]
     fn dispatch_secret_scan_07_api_secret_key_needs_twenty_characters_with_a_digit() {
-        let key = |len: usize| format!("sk-{}", "ab1-".repeat(len).chars().take(len).collect::<String>());
-        assert_eq!(kinds(&format!("key {} ", key(20))), [(4, 27, SecretKind::ApiSecretKey)]);
+        let key = |len: usize| {
+            format!(
+                "sk-{}",
+                "ab1-".repeat(len).chars().take(len).collect::<String>()
+            )
+        };
+        assert_eq!(
+            kinds(&format!("key {} ", key(20))),
+            [(4, 27, SecretKind::ApiSecretKey)]
+        );
         assert!(!rejected(&key(19)));
         assert!(rejected(&key(20)));
-        assert!(rejected("sk-proj-abcdEFGH_ijkl-mnop1234"), "the sk-proj- form has hyphens and underscores");
+        assert!(
+            rejected("sk-proj-abcdEFGH_ijkl-mnop1234"),
+            "the sk-proj- form has hyphens and underscores"
+        );
         assert!(!rejected("sk-live-123456"));
-        assert!(!rejected("sk-documentation-for-onboarding-flow"), "a long run of words has no digit");
+        assert!(
+            !rejected("sk-documentation-for-onboarding-flow"),
+            "a long run of words has no digit"
+        );
         assert!(!rejected(&format!("sk-{}", "a".repeat(40))));
-        assert!(rejected(&format!("sk-{}1", "a".repeat(30))), "a digit anywhere in the run counts");
-        assert!(!rejected(&format!("x{}", key(20))), "the left boundary fails");
-        for word in ["risk-high", "RISK-HIGH", "task-list", "disk-usage", "mask-all", "ask-user"] {
-            assert!(!rejected(&format!("{word}-0123456789-0123456789-0123456789")), "{word}");
+        assert!(
+            rejected(&format!("sk-{}1", "a".repeat(30))),
+            "a digit anywhere in the run counts"
+        );
+        assert!(
+            !rejected(&format!("x{}", key(20))),
+            "the left boundary fails"
+        );
+        for word in [
+            "risk-high",
+            "RISK-HIGH",
+            "task-list",
+            "disk-usage",
+            "mask-all",
+            "ask-user",
+        ] {
+            assert!(
+                !rejected(&format!("{word}-0123456789-0123456789-0123456789")),
+                "{word}"
+            );
         }
     }
 
     /// dispatch.secret-scan.08 (F2).
     #[test]
     fn dispatch_secret_scan_08_private_key_reads_the_header_and_runs_to_the_end_line() {
-        let pem = "intro\n-----BEGIN RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY-----\nafter";
+        let pem =
+            "intro\n-----BEGIN RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY-----\nafter";
         let start = pem.find("-----BEGIN").unwrap();
-        assert_eq!(kinds(pem), [(start, pem.find("\nafter").unwrap(), SecretKind::PrivateKey)]);
+        assert_eq!(
+            kinds(pem),
+            [(start, pem.find("\nafter").unwrap(), SecretKind::PrivateKey)]
+        );
         let header = "-----BEGIN OPENSSH PRIVATE KEY-----";
-        assert_eq!(kinds(&format!("{header} body without an end")), [(0, header.len(), SecretKind::PrivateKey)], "no end line: the header alone");
-        for header in ["-----BEGIN PRIVATE KEY-----", "-----BEGIN ENCRYPTED PRIVATE KEY-----", "-----BEGIN PGP PRIVATE KEY BLOCK-----", "-----BEGIN DSA PRIVATE KEY-----"] {
+        assert_eq!(
+            kinds(&format!("{header} body without an end")),
+            [(0, header.len(), SecretKind::PrivateKey)],
+            "no end line: the header alone"
+        );
+        for header in [
+            "-----BEGIN PRIVATE KEY-----",
+            "-----BEGIN ENCRYPTED PRIVATE KEY-----",
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----",
+            "-----BEGIN DSA PRIVATE KEY-----",
+        ] {
             assert!(rejected(header), "{header}");
         }
-        for header in ["-----BEGIN CERTIFICATE-----", "-----BEGIN PUBLIC KEY-----", "-----BEGIN private key-----", "-----BEGIN PRIVATE KEY----", "-----BEGIN PRIVATE KEY"] {
+        for header in [
+            "-----BEGIN CERTIFICATE-----",
+            "-----BEGIN PUBLIC KEY-----",
+            "-----BEGIN private key-----",
+            "-----BEGIN PRIVATE KEY----",
+            "-----BEGIN PRIVATE KEY",
+        ] {
             assert!(!rejected(header), "{header}");
         }
         let padded = |len: usize| format!("-----BEGIN {} PRIVATE KEY-----", "A".repeat(len));
@@ -447,14 +625,36 @@ mod tests {
     #[test]
     fn dispatch_secret_scan_10_named_value_reads_the_value_after_a_key_name() {
         assert_eq!(kinds("api_key=abcd1234"), [(8, 16, SecretKind::NamedValue)]);
-        assert_eq!(kinds("API_KEY = \"abcd1234\""), [(11, 19, SecretKind::NamedValue)], "case of the name, blanks around =, a quote");
-        assert_eq!(kinds("export OPENAI_API_KEY=abcd1234"), [(22, 30, SecretKind::NamedValue)], "an environment variable prefix");
-        assert_eq!(kinds(r#"{"access_token": "abcd1234"}"#), [(18, 26, SecretKind::NamedValue)], "a JSON pair");
-        assert_eq!(kinds("secret_key:'abcd1234'"), [(12, 20, SecretKind::NamedValue)], "a colon with a quoted value");
-        assert_eq!(kinds("apikey\t=\tabcd.1234"), [(9, 18, SecretKind::NamedValue)]);
+        assert_eq!(
+            kinds("API_KEY = \"abcd1234\""),
+            [(11, 19, SecretKind::NamedValue)],
+            "case of the name, blanks around =, a quote"
+        );
+        assert_eq!(
+            kinds("export OPENAI_API_KEY=abcd1234"),
+            [(22, 30, SecretKind::NamedValue)],
+            "an environment variable prefix"
+        );
+        assert_eq!(
+            kinds(r#"{"access_token": "abcd1234"}"#),
+            [(18, 26, SecretKind::NamedValue)],
+            "a JSON pair"
+        );
+        assert_eq!(
+            kinds("secret_key:'abcd1234'"),
+            [(12, 20, SecretKind::NamedValue)],
+            "a colon with a quoted value"
+        );
+        assert_eq!(
+            kinds("apikey\t=\tabcd.1234"),
+            [(9, 18, SecretKind::NamedValue)]
+        );
         assert!(rejected("api_key=abcdefg1"), "eight characters");
         assert!(!rejected("api_key=abcdefg"), "seven characters");
-        assert!(!rejected("api_key: abcd1234"), "a colon needs a quoted value");
+        assert!(
+            !rejected("api_key: abcd1234"),
+            "a colon needs a quoted value"
+        );
         assert!(!rejected("xapi_key=abcd1234"), "a letter before the name");
         assert!(!rejected("1api_key=abcd1234"), "a digit before the name");
         assert!(!rejected("max_api_key_len = 4"));
@@ -479,7 +679,10 @@ mod tests {
             assert!(!rejected(line), "{line}");
         }
         assert!(rejected("api_key=PLACEHOLDER1"), "a digit makes it a value");
-        assert!(rejected("api_key=Placeholder"), "mixed case makes it a value");
+        assert!(
+            rejected("api_key=Placeholder"),
+            "mixed case makes it a value"
+        );
     }
 
     /// dispatch.secret-scan.12 (F2).
@@ -488,26 +691,53 @@ mod tests {
         let text = format!("api_key={}", "a".repeat(2000));
         let spans = scan(&text);
         assert_eq!(spans.len(), 1);
-        assert_eq!(spans[0].end - spans[0].start, CANDIDATE_WINDOW - "api_key=".len());
+        assert_eq!(
+            spans[0].end - spans[0].start,
+            CANDIDATE_WINDOW - "api_key=".len()
+        );
     }
 
     /// dispatch.secret-scan.19 (F4).
     #[test]
-    fn dispatch_secret_scan_19_overlapping_spans_merge_into_the_earlier_kind_and_touching_spans_stay_apart() {
+    fn dispatch_secret_scan_19_overlapping_spans_merge_into_the_earlier_kind_and_touching_spans_stay_apart(
+    ) {
         let key = format!("sk-{}", "ab1".repeat(10));
         // `api_key="sk-…"`: the key's value and the `sk-` run are the same bytes; the rule that comes first in the table names them.
         let text = format!("api_key=\"{key}\"");
         assert_eq!(kinds(&text), [(9, 9 + key.len(), SecretKind::ApiSecretKey)]);
         let pem = "-----BEGIN PRIVATE KEY-----\napi_key=abcd1234\n-----END PRIVATE KEY-----";
-        assert_eq!(kinds(pem), [(0, pem.len(), SecretKind::PrivateKey)], "a value inside a private key joins it");
+        assert_eq!(
+            kinds(pem),
+            [(0, pem.len(), SecretKind::PrivateKey)],
+            "a value inside a private key joins it"
+        );
         let aws = format!("AKIA{}", upper(16));
-        assert_eq!(kinds(&format!("{aws} {aws}")).len(), 2, "a gap keeps two spans");
+        assert_eq!(
+            kinds(&format!("{aws} {aws}")).len(),
+            2,
+            "a gap keeps two spans"
+        );
         let adjacent = format!("{aws}{aws}");
         assert_eq!(kinds(&format!("{aws},{aws}")).len(), 2);
-        assert!(!rejected(&adjacent), "two key ids with no gap are not a key id");
-        let touching = |start: usize, end: usize| SecretSpan { start, end, kind: SecretKind::NamedValue };
-        assert_eq!(merge(vec![touching(4, 8), touching(0, 4)]).len(), 2, "spans that only touch stay two");
-        assert_eq!(merge(vec![touching(4, 8), touching(0, 5)]), [touching(0, 8)], "spans that overlap are one");
+        assert!(
+            !rejected(&adjacent),
+            "two key ids with no gap are not a key id"
+        );
+        let touching = |start: usize, end: usize| SecretSpan {
+            start,
+            end,
+            kind: SecretKind::NamedValue,
+        };
+        assert_eq!(
+            merge(vec![touching(4, 8), touching(0, 4)]).len(),
+            2,
+            "spans that only touch stay two"
+        );
+        assert_eq!(
+            merge(vec![touching(4, 8), touching(0, 5)]),
+            [touching(0, 8)],
+            "spans that overlap are one"
+        );
     }
 
     /// dispatch.secret-scan.18 (F4).
@@ -517,16 +747,28 @@ mod tests {
         let aws = format!("AKIA{}", upper(16));
         let text = format!("{key} {aws} -----BEGIN PRIVATE KEY----- api_key=abcd1234");
         let spans = scan(&text);
-        assert_eq!(spans.iter().map(|span| span.kind).collect::<Vec<_>>(), [SecretKind::ApiSecretKey, SecretKind::AwsAccessKeyId, SecretKind::PrivateKey, SecretKind::NamedValue]);
+        assert_eq!(
+            spans.iter().map(|span| span.kind).collect::<Vec<_>>(),
+            [
+                SecretKind::ApiSecretKey,
+                SecretKind::AwsAccessKeyId,
+                SecretKind::PrivateKey,
+                SecretKind::NamedValue
+            ]
+        );
         assert!(spans.windows(2).all(|pair| pair[0].start < pair[1].start));
     }
 
     /// dispatch.secret-scan.20 (F4).
     #[test]
-    fn dispatch_secret_scan_20_spans_lie_on_character_boundaries_in_text_with_multibyte_characters() {
+    fn dispatch_secret_scan_20_spans_lie_on_character_boundaries_in_text_with_multibyte_characters()
+    {
         let text = "비밀 🙂 api_key=\"abcd1234\" 끝 ghp_é";
         for span in scan(text) {
-            assert!(text.is_char_boundary(span.start) && text.is_char_boundary(span.end), "{span:?}");
+            assert!(
+                text.is_char_boundary(span.start) && text.is_char_boundary(span.end),
+                "{span:?}"
+            );
         }
         assert_eq!(scan(text).len(), 1);
     }
@@ -545,9 +787,26 @@ mod tests {
     #[test]
     fn dispatch_secret_scan_02_plain_prose_holds_no_secret() {
         for line in [
-            "risk-high", "RISK-HIGH", "task-list", "disk-usage", "mask-all", "ask-user", "Akiashi", "AKIATSU", "sk-live-123456",
-            "sk-documentation-for-onboarding-flow", "ghp_", "github_pat_", "-----BEGIN CERTIFICATE-----", "-----BEGIN PUBLIC KEY-----", "api_key=",
-            "api_key=<your key>", "api_key=${API_KEY}", "api_key=YOUR_API_KEY", "api_key: string", "max_api_key_len = 4",
+            "risk-high",
+            "RISK-HIGH",
+            "task-list",
+            "disk-usage",
+            "mask-all",
+            "ask-user",
+            "Akiashi",
+            "AKIATSU",
+            "sk-live-123456",
+            "sk-documentation-for-onboarding-flow",
+            "ghp_",
+            "github_pat_",
+            "-----BEGIN CERTIFICATE-----",
+            "-----BEGIN PUBLIC KEY-----",
+            "api_key=",
+            "api_key=<your key>",
+            "api_key=${API_KEY}",
+            "api_key=YOUR_API_KEY",
+            "api_key: string",
+            "max_api_key_len = 4",
         ] {
             assert!(scan(line).is_empty(), "{line}");
         }
@@ -557,7 +816,13 @@ mod tests {
     #[test]
     fn dispatch_secret_scan_22_a_long_input_of_repeated_candidates_is_scanned_in_linear_time() {
         const MIB4: usize = 4 << 20;
-        for unit in ["sk-", "AKIA", "-----BEGIN ", "sk-a-", "-----BEGIN PRIVATE KEY-----\n"] {
+        for unit in [
+            "sk-",
+            "AKIA",
+            "-----BEGIN ",
+            "sk-a-",
+            "-----BEGIN PRIVATE KEY-----\n",
+        ] {
             let text = unit.repeat(MIB4 / unit.len());
             let spans = scan(&text);
             assert!(spans.iter().all(|span| span.end <= text.len()), "{unit:?}");

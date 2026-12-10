@@ -47,16 +47,16 @@ pub mod acceptance;
 pub mod approval;
 pub mod artifact_store;
 pub mod audit;
-pub mod ci_run;
 pub mod checkbox;
+pub mod ci_run;
 pub mod context;
 pub mod coverage;
 pub mod derived;
 pub mod dispatch;
 pub mod evidence_binding;
 pub mod failure_class;
-pub mod history;
 pub mod freshness;
+pub mod history;
 pub mod hooks;
 pub mod ledger;
 pub mod markers;
@@ -65,40 +65,53 @@ pub mod policy_keys;
 pub mod promote;
 pub mod report;
 pub mod review_gate;
-pub mod set_aside;
-pub mod selftest;
-pub mod spec_coverage;
 pub mod risk;
+pub mod selftest;
+pub mod set_aside;
+pub mod spec_coverage;
 pub mod staleness;
 pub mod trust;
 pub mod trust_ladder;
 
-pub use artifact_store::{unstored_attachments, ArtifactStoreCheck, UnstoredAttachment, DEFAULT_MAX_ARTIFACT_MIB, MAX_ARTIFACT_FLAG};
-pub use audit::AuditCheck;
-pub use checkbox::{gate_task, TaskFlipDecision};
 pub use approval::{verify_risk_approval, verify_ssh_signature, ApprovalError};
+pub use artifact_store::{
+    unstored_attachments, ArtifactStoreCheck, UnstoredAttachment, DEFAULT_MAX_ARTIFACT_MIB,
+    MAX_ARTIFACT_FLAG,
+};
+pub use audit::AuditCheck;
+pub use canon_model::{FlaggedOverlay, TrustLifecycle};
+pub use checkbox::{gate_task, TaskFlipDecision};
 pub use context::{GateCheck, GateContext, GateContextError, GateCtx};
-pub use derived::Derived;
 pub use coverage::CoverageCheck;
-pub use risk::{artifact_changed_paths, ArtifactPathsError, RiskApprovalCheck};
+pub use derived::Derived;
 pub use dispatch::check_set;
+pub use evidence_binding::{
+    binding_summary, strength_of, BindingGap, BindingSummary, EvidenceBindingCheck,
+};
 pub use failure_class::{FailureClass, Violation, FAILURE_CLASSES};
 pub use hooks::{install_hooks, HookEntry, InstallOutcome, PRE_COMMIT_SCRIPT};
 pub use ledger::{latest_verdicts, verdicts_of, CellKey, LedgerCheck, LedgerEntry};
-pub use markers::{evidence_note_of, scan_fake_markers, scan_note_text, EvidenceNote, FABRICATION_BLOCKLIST};
-pub use evidence_binding::{binding_summary, strength_of, BindingGap, BindingSummary, EvidenceBindingCheck};
+pub use markers::{
+    evidence_note_of, scan_fake_markers, scan_note_text, EvidenceNote, FABRICATION_BLOCKLIST,
+};
 pub use policy::{
-    allowed_signers_path, AllowedSignersError, AuditRate, BindingMode, BindingStrength, EvidenceBinding, FromPolicyValue, PolicyDiagnostic, PolicyField, PolicyResolution,
-    PolicyResolveError, RequireAudit, RequireCiRun, RequireReview, RiskTierRule, SpecCoverage, StalenessPolicy, KNOWN_TOP_LEVEL_KEYS,
+    allowed_signers_path, AllowedSignersError, AuditRate, BindingMode, BindingStrength,
+    EvidenceBinding, FromPolicyValue, PolicyDiagnostic, PolicyField, PolicyResolution,
+    PolicyResolveError, RequireAudit, RequireCiRun, RequireReview, RiskTierRule, SpecCoverage,
+    StalenessPolicy, KNOWN_TOP_LEVEL_KEYS,
 };
 pub use policy_keys::PolicyKeysCheck;
-pub use review_gate::{review_advisories, ReviewAdvisory};
 pub use promote::{
-    promote, promote_only, promote_staged, Promoted, PromoteReport, Refused, RunSeqAssignment, StagedAssignment, StagedKind, STAGED_KINDS,
+    promote, promote_only, promote_staged, PromoteReport, Promoted, Refused, RunSeqAssignment,
+    StagedAssignment, StagedKind, STAGED_KINDS,
 };
 pub use report::{GateFailureClass, GateReport, GateViolation};
+pub use review_gate::{review_advisories, ReviewAdvisory};
+pub use risk::{artifact_changed_paths, ArtifactPathsError, RiskApprovalCheck};
 pub use selftest::{FixtureOutcome, SelftestReport};
 pub use staleness::StalenessCheck;
-pub use trust::{attempt_clear, is_human_actor, FlagClearRejected, ReleaseTrustCheck, TrustLadderCheck, HUMAN_ROLE};
-pub use canon_model::{FlaggedOverlay, TrustLifecycle};
+pub use trust::{
+    attempt_clear, is_human_actor, FlagClearRejected, ReleaseTrustCheck, TrustLadderCheck,
+    HUMAN_ROLE,
+};
 pub use trust_ladder::{TrustLadderState, TrustLevel, TrustRung};

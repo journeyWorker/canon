@@ -43,13 +43,19 @@ pub fn verify_ssh_signature(
         return Err(ApprovalError::InvalidIdentity);
     }
     if !allowed_signers.is_file() {
-        return Err(ApprovalError::AllowedSignersMissing(allowed_signers.to_path_buf()));
+        return Err(ApprovalError::AllowedSignersMissing(
+            allowed_signers.to_path_buf(),
+        ));
     }
     // The payload reaches the verifier as an unnamed file, not a pipe: a verifier that ends before it reads its stdin
     // (a malformed signature) cannot hand canon a SIGPIPE, and its exit status alone decides.
-    let payload = canon_store::anon_file::from_bytes(payload).map_err(ApprovalError::WritePayload)?;
+    let payload =
+        canon_store::anon_file::from_bytes(payload).map_err(ApprovalError::WritePayload)?;
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let signature_path = std::env::temp_dir().join(format!("canon-ssh-signature-{}-{nonce}", std::process::id()));
+    let signature_path = std::env::temp_dir().join(format!(
+        "canon-ssh-signature-{}-{nonce}",
+        std::process::id()
+    ));
     std::fs::write(&signature_path, signature).map_err(ApprovalError::WriteSignature)?;
     let result = Command::new("ssh-keygen")
         .args(["-Y", "verify", "-f"])
@@ -64,13 +70,26 @@ pub fn verify_ssh_signature(
         Ok(())
     } else {
         let detail = String::from_utf8_lossy(&output.stderr);
-        Err(ApprovalError::Rejected { detail: detail.trim().to_string() })
+        Err(ApprovalError::Rejected {
+            detail: detail.trim().to_string(),
+        })
     }
 }
 
 /// Risk approvals use the stable domain-separated namespace.
-pub fn verify_risk_approval(payload: &[u8], signature: &[u8], signer: &str, allowed_signers: &Path) -> Result<(), ApprovalError> {
-    verify_ssh_signature(canon_model::APPROVAL_NAMESPACE, payload, signature, signer, allowed_signers)
+pub fn verify_risk_approval(
+    payload: &[u8],
+    signature: &[u8],
+    signer: &str,
+    allowed_signers: &Path,
+) -> Result<(), ApprovalError> {
+    verify_ssh_signature(
+        canon_model::APPROVAL_NAMESPACE,
+        payload,
+        signature,
+        signer,
+        allowed_signers,
+    )
 }
 
 #[cfg(test)]

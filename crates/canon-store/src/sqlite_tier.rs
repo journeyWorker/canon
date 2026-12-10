@@ -23,14 +23,17 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use canon_model::evidence::RawRecord;
 use canon_model::envelope::RecordKind;
+use canon_model::evidence::RawRecord;
 use chrono::{DateTime, Utc};
 use sqlx::Row;
 
 use crate::partition::resolve_name;
 use crate::storage::Placement;
-use crate::tier::{PurgeCount, RowRekey, StoreError, StoredRecord, StoredRow, Tier, TierQuery, TierReadResult, WriteReceipt};
+use crate::tier::{
+    PurgeCount, RowRekey, StoreError, StoredRecord, StoredRow, Tier, TierQuery, TierReadResult,
+    WriteReceipt,
+};
 
 fn create_table_sql() -> &'static str {
     "CREATE TABLE IF NOT EXISTS records_history (\
@@ -98,7 +101,6 @@ fn purge_delete_sql() -> &'static str {
     "DELETE FROM records_history WHERE kind = ? AND at < ?"
 }
 
-
 /// Keyed by the FULL `(kind, id, digest)` row identity, never a bare
 /// `(kind, id)` — same s21 task 3.5 rationale as
 /// [`crate::pg_tier::delete_sql`]: several rows can share a bare
@@ -123,7 +125,12 @@ fn create_owner_only(path: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        if let Err(e) = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path) {
+        if let Err(e) = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)
+        {
             if e.kind() != std::io::ErrorKind::AlreadyExists {
                 return Err(e);
             }
@@ -199,22 +206,59 @@ pub fn is_database_file(path: &Path) -> Result<bool, std::io::Error> {
 pub fn take_for_move(path: &Path) -> Result<(), TakeError> {
     match is_database_file(path) {
         Ok(true) => {}
-        Ok(false) => return Err(TakeError::NotDatabase(format!("{} is not a SQLite database file", path.display()))),
+        Ok(false) => {
+            return Err(TakeError::NotDatabase(format!(
+                "{} is not a SQLite database file",
+                path.display()
+            )))
+        }
         Err(e) => return Err(TakeError::Failed(format!("{}: {e}", path.display()))),
     }
     let rt = tokio::runtime::Runtime::new().map_err(|e| TakeError::Failed(e.to_string()))?;
-    let busy = |e: &sqlx::Error| e.as_database_error().and_then(sqlx::error::DatabaseError::code).is_some_and(|code| matches!(code.as_ref(), "5" | "6" | "261" | "517"));
+    let busy = |e: &sqlx::Error| {
+        e.as_database_error()
+            .and_then(sqlx::error::DatabaseError::code)
+            .is_some_and(|code| matches!(code.as_ref(), "5" | "6" | "261" | "517"))
+    };
     rt.block_on(async {
-        let opts = sqlx::sqlite::SqliteConnectOptions::new().filename(path).create_if_missing(false).busy_timeout(std::time::Duration::ZERO);
-        let mut conn = sqlx::ConnectOptions::connect(&opts).await.map_err(|e| if busy(&e) { TakeError::Busy(e.to_string()) } else { TakeError::Failed(format!("{}: {e}", path.display())) })?;
-        let fail = |e: sqlx::Error| if busy(&e) { TakeError::Busy(e.to_string()) } else if e.to_string().contains("not a database") { TakeError::NotDatabase(format!("{}: {e}", path.display())) } else { TakeError::Failed(format!("{}: {e}", path.display())) };
-        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(&mut conn).await.map_err(fail)?;
-        let (mode,): (String,) = sqlx::query_as("PRAGMA journal_mode = DELETE").fetch_one(&mut conn).await.map_err(fail)?;
-        sqlx::Connection::close(conn).await.map_err(|e| TakeError::Failed(e.to_string()))?;
+        let opts = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(path)
+            .create_if_missing(false)
+            .busy_timeout(std::time::Duration::ZERO);
+        let mut conn = sqlx::ConnectOptions::connect(&opts).await.map_err(|e| {
+            if busy(&e) {
+                TakeError::Busy(e.to_string())
+            } else {
+                TakeError::Failed(format!("{}: {e}", path.display()))
+            }
+        })?;
+        let fail = |e: sqlx::Error| {
+            if busy(&e) {
+                TakeError::Busy(e.to_string())
+            } else if e.to_string().contains("not a database") {
+                TakeError::NotDatabase(format!("{}: {e}", path.display()))
+            } else {
+                TakeError::Failed(format!("{}: {e}", path.display()))
+            }
+        };
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(&mut conn)
+            .await
+            .map_err(fail)?;
+        let (mode,): (String,) = sqlx::query_as("PRAGMA journal_mode = DELETE")
+            .fetch_one(&mut conn)
+            .await
+            .map_err(fail)?;
+        sqlx::Connection::close(conn)
+            .await
+            .map_err(|e| TakeError::Failed(e.to_string()))?;
         if mode.eq_ignore_ascii_case("delete") {
             Ok(())
         } else {
-            Err(TakeError::Busy(format!("{} stays in `{mode}` journal mode: another connection holds it open", path.display())))
+            Err(TakeError::Busy(format!(
+                "{} stays in `{mode}` journal mode: another connection holds it open",
+                path.display()
+            )))
         }
     })?;
     for suffix in ["-wal", "-shm"] {
@@ -223,7 +267,12 @@ pub fn take_for_move(path: &Path) -> Result<(), TakeError> {
         match std::fs::remove_file(PathBuf::from(sidecar)) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(TakeError::Failed(format!("{}{suffix}: {e}", path.display()))),
+            Err(e) => {
+                return Err(TakeError::Failed(format!(
+                    "{}{suffix}: {e}",
+                    path.display()
+                )))
+            }
         }
     }
     Ok(())
@@ -271,26 +320,52 @@ impl SqliteTier {
     /// the tree is byte-identical afterwards. An absent file reads as empty,
     /// like [`SqliteTier::connect_for_read`].
     pub fn connect_read_only(path: &Path) -> Result<Self, StoreError> {
-        if matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+        if matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        {
             return Self::open(path, false);
         }
         let rt = tokio::runtime::Runtime::new().map_err(StoreError::Io)?;
-        let unavailable = |e: String| StoreError::StoreUnavailable { store: Placement::Progress, reason: format!("{}: {e}", path.display()) };
+        let unavailable = |e: String| StoreError::StoreUnavailable {
+            store: Placement::Progress,
+            reason: format!("{}: {e}", path.display()),
+        };
         let sidecar = |suffix: &str| {
             let mut name = path.as_os_str().to_os_string();
             name.push(suffix);
             PathBuf::from(name)
         };
-        let created_sidecars: Vec<PathBuf> = ["-wal", "-shm"].into_iter().map(sidecar).filter(|p| !p.exists()).collect();
-        let opts = sqlx::sqlite::SqliteConnectOptions::new().filename(path).read_only(true).create_if_missing(false).busy_timeout(BUSY_TIMEOUT);
-        let pool = rt.block_on(sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect_with(opts)).map_err(|e| unavailable(e.to_string()))?;
-        Ok(Self { path: path.to_path_buf(), pool, rt, created_sidecars })
+        let created_sidecars: Vec<PathBuf> = ["-wal", "-shm"]
+            .into_iter()
+            .map(sidecar)
+            .filter(|p| !p.exists())
+            .collect();
+        let opts = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(path)
+            .read_only(true)
+            .create_if_missing(false)
+            .busy_timeout(BUSY_TIMEOUT);
+        let pool = rt
+            .block_on(
+                sqlx::sqlite::SqlitePoolOptions::new()
+                    .max_connections(1)
+                    .connect_with(opts),
+            )
+            .map_err(|e| unavailable(e.to_string()))?;
+        Ok(Self {
+            path: path.to_path_buf(),
+            pool,
+            rt,
+            created_sidecars,
+        })
     }
 
     fn open(path: &Path, on_disk: bool) -> Result<Self, StoreError> {
         let rt = tokio::runtime::Runtime::new().map_err(StoreError::Io)?;
         let path_owned = path.to_path_buf();
-        let unavailable = |e: String| StoreError::StoreUnavailable { store: Placement::Progress, reason: format!("{}: {e}", path.display()) };
+        let unavailable = |e: String| StoreError::StoreUnavailable {
+            store: Placement::Progress,
+            reason: format!("{}: {e}", path.display()),
+        };
         let pool = rt.block_on(async {
             let pool = if on_disk {
                 if let Some(parent) = path.parent() {
@@ -304,17 +379,36 @@ impl SqliteTier {
                     .create_if_missing(true)
                     .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
                     .busy_timeout(BUSY_TIMEOUT);
-                sqlx::sqlite::SqlitePoolOptions::new().max_connections(5).connect_with(opts).await.map_err(|e| unavailable(e.to_string()))?
+                sqlx::sqlite::SqlitePoolOptions::new()
+                    .max_connections(5)
+                    .connect_with(opts)
+                    .await
+                    .map_err(|e| unavailable(e.to_string()))?
             } else {
                 // One connection: every `:memory:` connection is its own database.
                 let opts = sqlx::sqlite::SqliteConnectOptions::new().in_memory(true);
-                sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect_with(opts).await.map_err(|e| unavailable(e.to_string()))?
+                sqlx::sqlite::SqlitePoolOptions::new()
+                    .max_connections(1)
+                    .connect_with(opts)
+                    .await
+                    .map_err(|e| unavailable(e.to_string()))?
             };
-            sqlx::query(create_table_sql()).execute(&pool).await.map_err(|e| StoreError::Sql(e.to_string()))?;
-            sqlx::query(create_index_sql()).execute(&pool).await.map_err(|e| StoreError::Sql(e.to_string()))?;
+            sqlx::query(create_table_sql())
+                .execute(&pool)
+                .await
+                .map_err(|e| StoreError::Sql(e.to_string()))?;
+            sqlx::query(create_index_sql())
+                .execute(&pool)
+                .await
+                .map_err(|e| StoreError::Sql(e.to_string()))?;
             Ok::<_, StoreError>(pool)
         })?;
-        Ok(Self { path: path_owned, pool, rt, created_sidecars: Vec::new() })
+        Ok(Self {
+            path: path_owned,
+            pool,
+            rt,
+            created_sidecars: Vec::new(),
+        })
     }
 
     /// The resolved db-file path this tier was opened against —
@@ -363,24 +457,48 @@ impl SqliteTier {
         }
 
         let landed: HashSet<(String, String, String)> = self.rt.block_on(async {
-            let mut tx = self.pool.begin().await.map_err(|e| StoreError::Sql(e.to_string()))?;
+            let mut tx = self
+                .pool
+                .begin()
+                .await
+                .map_err(|e| StoreError::Sql(e.to_string()))?;
             let mut landed = HashSet::new();
-            let mut seen: std::collections::HashMap<(String, String, String), usize> = std::collections::HashMap::new();
+            let mut seen: std::collections::HashMap<(String, String, String), usize> =
+                std::collections::HashMap::new();
             for start in (0..records.len()).step_by(WRITE_BATCH_CHUNK_SIZE) {
                 let end = (start + WRITE_BATCH_CHUNK_SIZE).min(records.len());
                 let mut q = sqlx::query(sqlx::AssertSqlSafe(insert_batch_sql(end - start)));
                 for i in start..end {
-                    q = q.bind(kinds[i].as_str()).bind(&keys[i]).bind(ats[i]).bind(&digests[i]).bind(sqlx::types::Json(&bodies[i]));
+                    q = q
+                        .bind(kinds[i].as_str())
+                        .bind(&keys[i])
+                        .bind(ats[i])
+                        .bind(&digests[i])
+                        .bind(sqlx::types::Json(&bodies[i]));
                 }
-                for r in q.fetch_all(&mut *tx).await.map_err(|e| StoreError::Sql(e.to_string()))? {
-                    landed.insert((r.get::<String, _>("kind"), r.get::<String, _>("id"), r.get::<String, _>("digest")));
+                for r in q
+                    .fetch_all(&mut *tx)
+                    .await
+                    .map_err(|e| StoreError::Sql(e.to_string()))?
+                {
+                    landed.insert((
+                        r.get::<String, _>("kind"),
+                        r.get::<String, _>("id"),
+                        r.get::<String, _>("digest"),
+                    ));
                 }
             }
             for i in 0..records.len() {
-                let key = (kinds[i].as_str().to_string(), keys[i].clone(), digests[i].clone());
+                let key = (
+                    kinds[i].as_str().to_string(),
+                    keys[i].clone(),
+                    digests[i].clone(),
+                );
                 if let Some(&first) = seen.get(&key) {
                     if bodies[first] != bodies[i] {
-                        return Err(StoreError::KeyConflict { location: Self::location(kinds[i], &keys[i], &digests[i]) });
+                        return Err(StoreError::KeyConflict {
+                            location: self.location(kinds[i], &keys[i], &digests[i]),
+                        });
                     }
                     continue;
                 }
@@ -396,23 +514,36 @@ impl SqliteTier {
                         .get::<sqlx::types::Json<serde_json::Value>, _>("body")
                         .0;
                     if stored != bodies[i] {
-                        return Err(StoreError::KeyConflict { location: Self::location(kinds[i], &keys[i], &digests[i]) });
+                        return Err(StoreError::KeyConflict {
+                            location: self.location(kinds[i], &keys[i], &digests[i]),
+                        });
                     }
                 }
             }
-            tx.commit().await.map_err(|e| StoreError::Sql(e.to_string()))?;
+            tx.commit()
+                .await
+                .map_err(|e| StoreError::Sql(e.to_string()))?;
             Ok::<_, StoreError>(landed)
         })?;
 
         Ok((0..records.len())
             .map(|i| {
-                let inserted = landed.contains(&(kinds[i].as_str().to_string(), keys[i].clone(), digests[i].clone()));
-                WriteReceipt { kind: kinds[i], location: Self::location(kinds[i], &keys[i], &digests[i]), digest: digests[i].clone(), deduped: !inserted }
+                let inserted = landed.contains(&(
+                    kinds[i].as_str().to_string(),
+                    keys[i].clone(),
+                    digests[i].clone(),
+                ));
+                WriteReceipt {
+                    kind: kinds[i],
+                    location: self.location(kinds[i], &keys[i], &digests[i]),
+                    digest: digests[i].clone(),
+                    deduped: !inserted,
+                }
             })
             .collect())
     }
 
-    fn location(kind: RecordKind, key: &str, digest: &str) -> String {
+    fn location(&self, kind: RecordKind, key: &str, digest: &str) -> String {
         format!("sqlite.records_history[{}={key}]_{digest}", kind.as_str())
     }
 
@@ -420,10 +551,12 @@ impl SqliteTier {
     /// reads to compute the rows' new keys.
     pub fn all_rows(&self) -> Result<Vec<StoredRow>, StoreError> {
         self.rt.block_on(async {
-            let rows = sqlx::query("SELECT kind, id, at, digest, body FROM records_history ORDER BY kind, id, digest")
-                .fetch_all(&self.pool)
-                .await
-                .map_err(|e| StoreError::Sql(e.to_string()))?;
+            let rows = sqlx::query(
+                "SELECT kind, id, at, digest, body FROM records_history ORDER BY kind, id, digest",
+            )
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| StoreError::Sql(e.to_string()))?;
             Ok(rows
                 .into_iter()
                 .map(|r| StoredRow {
@@ -464,7 +597,7 @@ impl SqliteTier {
                 let moves_onto_itself = change.from == change.to;
                 if let (Some(held), false) = (&held, moves_onto_itself) {
                     if *held != change.body {
-                        return Err(StoreError::KeyConflict { location: Self::location_of(&change.to) });
+                        return Err(StoreError::KeyConflict { location: self.location_of(&change.to) });
                     }
                     sqlx::query(delete_sql()).bind(&change.from.0).bind(&change.from.1).bind(&change.from.2).execute(&mut *tx).await.map_err(|e| StoreError::Sql(e.to_string()))?;
                     continue;
@@ -486,22 +619,33 @@ impl SqliteTier {
         })
     }
 
-    fn location_of(key: &(String, String, String)) -> String {
+    fn location_of(&self, key: &(String, String, String)) -> String {
         format!("sqlite.records_history[{}={}]_{}", key.0, key.1, key.2)
     }
 
     /// The `(kind, id, digest)` of every row of one of `kinds`, in key order: what `canon migrate` lists before it deletes
     /// the rows of the retired kinds.
-    pub fn row_keys_of_kinds(&self, kinds: &[&str]) -> Result<Vec<(String, String, String)>, StoreError> {
+    pub fn row_keys_of_kinds(
+        &self,
+        kinds: &[&str],
+    ) -> Result<Vec<(String, String, String)>, StoreError> {
         self.rt.block_on(async {
             let mut keys = Vec::new();
             for kind in kinds {
-                let rows = sqlx::query("SELECT id, digest FROM records_history WHERE kind = ? ORDER BY id, digest")
-                    .bind(*kind)
-                    .fetch_all(&self.pool)
-                    .await
-                    .map_err(|e| StoreError::Sql(e.to_string()))?;
-                keys.extend(rows.iter().map(|r| ((*kind).to_string(), r.get::<String, _>("id"), r.get::<String, _>("digest"))));
+                let rows = sqlx::query(
+                    "SELECT id, digest FROM records_history WHERE kind = ? ORDER BY id, digest",
+                )
+                .bind(*kind)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|e| StoreError::Sql(e.to_string()))?;
+                keys.extend(rows.iter().map(|r| {
+                    (
+                        (*kind).to_string(),
+                        r.get::<String, _>("id"),
+                        r.get::<String, _>("digest"),
+                    )
+                }));
             }
             Ok(keys)
         })
@@ -510,13 +654,24 @@ impl SqliteTier {
     /// Delete every row of one of `kinds` in ONE transaction, and return how many went (`canon migrate`, the retired kinds).
     pub fn delete_rows_of_kinds(&self, kinds: &[&str]) -> Result<usize, StoreError> {
         self.rt.block_on(async {
-            let mut tx = self.pool.begin().await.map_err(|e| StoreError::Sql(e.to_string()))?;
+            let mut tx = self
+                .pool
+                .begin()
+                .await
+                .map_err(|e| StoreError::Sql(e.to_string()))?;
             let mut deleted = 0;
             for kind in kinds {
-                let done = sqlx::query("DELETE FROM records_history WHERE kind = ?").bind(*kind).execute(&mut *tx).await.map_err(|e| StoreError::Sql(e.to_string()))?;
-                deleted += usize::try_from(done.rows_affected()).expect("deleted row count fits usize");
+                let done = sqlx::query("DELETE FROM records_history WHERE kind = ?")
+                    .bind(*kind)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|e| StoreError::Sql(e.to_string()))?;
+                deleted +=
+                    usize::try_from(done.rows_affected()).expect("deleted row count fits usize");
             }
-            tx.commit().await.map_err(|e| StoreError::Sql(e.to_string()))?;
+            tx.commit()
+                .await
+                .map_err(|e| StoreError::Sql(e.to_string()))?;
             Ok(deleted)
         })
     }
@@ -524,7 +679,13 @@ impl SqliteTier {
     /// Fold the write-ahead log into the db file, so copying the file alone
     /// (the `canon migrate` backup) copies every row.
     pub fn checkpoint(&self) -> Result<(), StoreError> {
-        self.rt.block_on(async { sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(&self.pool).await.map(drop).map_err(|e| StoreError::Sql(e.to_string())) })
+        self.rt.block_on(async {
+            sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+                .execute(&self.pool)
+                .await
+                .map(drop)
+                .map_err(|e| StoreError::Sql(e.to_string()))
+        })
     }
 
     /// The content of the database as one digest: `sha256:` over every row of `records_history` in key order (kind, id,
@@ -541,7 +702,11 @@ impl SqliteTier {
         Ok(format!("sha256:{:x}", hasher.finalize()))
     }
 
-    fn read_rows(&self, query: &TierQuery, older_than: Option<DateTime<Utc>>) -> Result<Vec<RawRecord>, StoreError> {
+    fn read_rows(
+        &self,
+        query: &TierQuery,
+        older_than: Option<DateTime<Utc>>,
+    ) -> Result<Vec<RawRecord>, StoreError> {
         self.rt.block_on(async {
             let sql = match (older_than, query.since) {
                 (Some(_), _) => select_older_than_sql(),
@@ -549,9 +714,21 @@ impl SqliteTier {
                 (None, None) => select_sql(false),
             };
             let mut q = sqlx::query(sql).bind(query.kind.as_str());
-            q = if let Some(cutoff) = older_than { q.bind(cutoff) } else if let Some(since) = query.since { q.bind(since) } else { q };
-            let rows = q.fetch_all(&self.pool).await.map_err(|e| StoreError::Sql(e.to_string()))?;
-            Ok(rows.into_iter().map(|r| RawRecord(r.get::<sqlx::types::Json<serde_json::Value>, _>("body").0)).collect())
+            q = if let Some(cutoff) = older_than {
+                q.bind(cutoff)
+            } else if let Some(since) = query.since {
+                q.bind(since)
+            } else {
+                q
+            };
+            let rows = q
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|e| StoreError::Sql(e.to_string()))?;
+            Ok(rows
+                .into_iter()
+                .map(|r| RawRecord(r.get::<sqlx::types::Json<serde_json::Value>, _>("body").0))
+                .collect())
         })
     }
 }
@@ -581,9 +758,16 @@ impl Tier for SqliteTier {
     /// raw contract `GitTier`/`PgTier`/`R2Tier::read` honor.
     fn read(&self, query: &TierQuery) -> Result<TierReadResult, StoreError> {
         let records = self.read_rows(query, None)?;
-        Ok(TierReadResult { records, violations: Vec::new() })
+        Ok(TierReadResult {
+            records,
+            violations: Vec::new(),
+        })
     }
-    fn purge_keys(&self, kind: RecordKind, before: DateTime<Utc>) -> Result<Vec<String>, StoreError> {
+    fn purge_keys(
+        &self,
+        kind: RecordKind,
+        before: DateTime<Utc>,
+    ) -> Result<Vec<String>, StoreError> {
         self.rt.block_on(async {
             let rows = sqlx::query("SELECT id, body FROM records_history WHERE kind = ? AND at < ? ORDER BY id, digest")
                 .bind(kind.as_str())
@@ -596,27 +780,36 @@ impl Tier for SqliteTier {
                 .collect())
         })
     }
-    fn purge_before(&self, kind: RecordKind, before: DateTime<Utc>, dry_run: bool) -> Result<PurgeCount, StoreError> {
+    fn purge_before(
+        &self,
+        kind: RecordKind,
+        before: DateTime<Utc>,
+        dry_run: bool,
+    ) -> Result<PurgeCount, StoreError> {
         self.rt.block_on(async {
-            let matched = usize::try_from(sqlx::query(purge_count_sql())
-                .bind(kind.as_str())
-                .bind(before)
-                .fetch_one(&self.pool)
-                .await
-                .map_err(|e| StoreError::Sql(e.to_string()))?
-                .get::<i64, _>("count"))
-                .expect("a SQL COUNT is non-negative and fits usize");
+            let matched = usize::try_from(
+                sqlx::query(purge_count_sql())
+                    .bind(kind.as_str())
+                    .bind(before)
+                    .fetch_one(&self.pool)
+                    .await
+                    .map_err(|e| StoreError::Sql(e.to_string()))?
+                    .get::<i64, _>("count"),
+            )
+            .expect("a SQL COUNT is non-negative and fits usize");
             let deleted = if dry_run {
                 0
             } else {
-                usize::try_from(sqlx::query(purge_delete_sql())
-                    .bind(kind.as_str())
-                    .bind(before)
-                    .execute(&self.pool)
-                    .await
-                    .map_err(|e| StoreError::Sql(e.to_string()))?
-                    .rows_affected())
-                    .expect("deleted row count fits usize")
+                usize::try_from(
+                    sqlx::query(purge_delete_sql())
+                        .bind(kind.as_str())
+                        .bind(before)
+                        .execute(&self.pool)
+                        .await
+                        .map_err(|e| StoreError::Sql(e.to_string()))?
+                        .rows_affected(),
+                )
+                .expect("deleted row count fits usize")
             };
             Ok(PurgeCount { matched, deleted })
         })
@@ -636,11 +829,25 @@ mod tests {
     }
 
     fn change(at: DateTime<Utc>, id: &str) -> Change {
-        Change::new(Envelope::new(1, RecordKind::Change, at, actor()), ChangeId::parse(id).unwrap(), "S32", "x", ChangeStatus::Proposed)
+        Change::new(
+            Envelope::new(1, RecordKind::Change, at, actor()),
+            ChangeId::parse(id).unwrap(),
+            "S32",
+            "x",
+            ChangeStatus::Proposed,
+        )
     }
 
     fn trajectory(at: DateTime<Utc>, reward: f64) -> Trajectory {
-        Trajectory::new(Envelope::new(1, RecordKind::Trajectory, at, actor()), RunId::new(), None, None, None, None, Some(reward))
+        Trajectory::new(
+            Envelope::new(1, RecordKind::Trajectory, at, actor()),
+            RunId::new(),
+            None,
+            None,
+            None,
+            None,
+            Some(reward),
+        )
     }
 
     // ── SQL generation (offline, unconditional — mirrors pg_tier.rs's own unit tests) ──
@@ -648,17 +855,32 @@ mod tests {
     #[test]
     fn create_table_sql_is_unqualified_and_keyed_by_kind_id_digest() {
         let sql = create_table_sql();
-        assert!(sql.contains("CREATE TABLE IF NOT EXISTS records_history"), "no schema qualification, unlike pg: {sql}");
-        assert!(sql.contains("PRIMARY KEY (kind, id, digest)"), "s21 D2: the idempotence key includes digest, never a bare (kind, id)");
-        assert!(!sql.contains('.'), "sqlite has no schema namespace to qualify the table with: {sql}");
+        assert!(
+            sql.contains("CREATE TABLE IF NOT EXISTS records_history"),
+            "no schema qualification, unlike pg: {sql}"
+        );
+        assert!(
+            sql.contains("PRIMARY KEY (kind, id, digest)"),
+            "s21 D2: the idempotence key includes digest, never a bare (kind, id)"
+        );
+        assert!(
+            !sql.contains('.'),
+            "sqlite has no schema namespace to qualify the table with: {sql}"
+        );
     }
 
     #[test]
     fn insert_batch_sql_binds_n_five_wide_tuples_and_returns_the_full_row_identity() {
         let sql = insert_batch_sql(3);
-        assert!(sql.contains("ON CONFLICT (kind, id, digest) DO NOTHING"), "s21 D1: batched inserts stay append-only, never DO UPDATE");
+        assert!(
+            sql.contains("ON CONFLICT (kind, id, digest) DO NOTHING"),
+            "s21 D1: batched inserts stay append-only, never DO UPDATE"
+        );
         assert!(!sql.to_uppercase().contains("DO UPDATE"));
-        assert!(sql.contains("VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)"), "each row is its own 5-placeholder tuple: {sql}");
+        assert!(
+            sql.contains("VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)"),
+            "each row is its own 5-placeholder tuple: {sql}"
+        );
         assert!(sql.contains("RETURNING kind, id, digest"), "the caller reconstructs each row's own receipt by full identity, not by return-row ordinal");
         assert!(sql.contains("INSERT INTO records_history"));
     }
@@ -737,7 +959,10 @@ mod tests {
         let tier = SqliteTier::connect(&path).unwrap();
         tier.write(&change(Utc::now(), "mode")).unwrap();
         let sidecar = |suffix: &str| PathBuf::from(format!("{}{suffix}", path.display()));
-        assert!(sidecar("-wal").exists() && sidecar("-shm").exists(), "the tier is open and written, so SQLite has made its sidecars");
+        assert!(
+            sidecar("-wal").exists() && sidecar("-shm").exists(),
+            "the tier is open and written, so SQLite has made its sidecars"
+        );
         for file in [path.clone(), sidecar("-wal"), sidecar("-shm")] {
             assert_eq!(mode_of(&file), 0o600, "{}", file.display());
         }
@@ -757,7 +982,11 @@ mod tests {
         assert_eq!(mode_of(&path), 0o644);
         drop(tier);
         drop(SqliteTier::connect_for_read(&path).unwrap());
-        assert_eq!(mode_of(&path), 0o644, "a read-only open does not touch the mode either");
+        assert_eq!(
+            mode_of(&path),
+            0o644,
+            "a read-only open does not touch the mode either"
+        );
     }
 
     /// One write by a second connection with no busy timeout, made on its own thread: `Ok` when it committed, the engine's message when it
@@ -798,9 +1027,24 @@ mod tests {
         let tier = SqliteTier::connect(&path).unwrap();
         let a = change(Utc::now(), "rekey-a");
         let receipt = tier.write(&a).unwrap();
-        let from = ("change".to_string(), "rekey-a".to_string(), receipt.digest);
-        let to = ("change".to_string(), "rekey-a2".to_string(), "deadbeef".to_string());
-        RekeyFixture { _dir: dir, path, tier, a, from, to }
+        let from = (
+            "change".to_string(),
+            "rekey-a".to_string(),
+            receipt.digest.clone(),
+        );
+        let to = (
+            "change".to_string(),
+            "rekey-a2".to_string(),
+            "deadbeef".to_string(),
+        );
+        RekeyFixture {
+            _dir: dir,
+            path,
+            tier,
+            a,
+            from,
+            to,
+        }
     }
 
     /// 0.39 write-durability F6, deterministic: another connection writes in the gap between a rekey's held-key `SELECT` and its first write.
@@ -809,19 +1053,49 @@ mod tests {
     ///
     /// tier.durability.11 (F6).
     #[test]
-    fn tier_durability_11_rekey_takes_the_write_lock_first_so_a_writer_in_the_gap_cannot_make_it_fail() {
-        let RekeyFixture { _dir, path, tier, a, from, to } = rekey_fixture();
+    fn tier_durability_11_rekey_takes_the_write_lock_first_so_a_writer_in_the_gap_cannot_make_it_fail(
+    ) {
+        let RekeyFixture {
+            _dir,
+            path,
+            tier,
+            a,
+            from,
+            to,
+        } = rekey_fixture();
         let seen = std::rc::Rc::new(std::cell::RefCell::new(None));
         let record = std::rc::Rc::clone(&seen);
         let gap_path = path.clone();
-        REKEY_GAP.with(|gap| *gap.borrow_mut() = Some(Box::new(move || *record.borrow_mut() = Some(write_from_another_connection(&gap_path, "gap-rekey")))));
-        tier.rekey(&[RowRekey { from, to, body: a.to_raw().0 }]).unwrap();
+        REKEY_GAP.with(|gap| {
+            *gap.borrow_mut() = Some(Box::new(move || {
+                *record.borrow_mut() = Some(write_from_another_connection(&gap_path, "gap-rekey"));
+            }));
+        });
+        tier.rekey(&[RowRekey {
+            from,
+            to,
+            body: a.to_raw().0,
+        }])
+        .unwrap();
         let in_gap = seen.borrow_mut().take().expect("the gap ran");
-        assert!(in_gap.as_ref().is_err_and(|e| e.contains("database is locked")), "the other writer is kept out while rekey runs: {in_gap:?}");
-        assert_eq!(write_from_another_connection(&path, "after"), Ok(()), "and may write once rekey has committed");
+        assert!(
+            in_gap
+                .as_ref()
+                .is_err_and(|e| e.contains("database is locked")),
+            "the other writer is kept out while rekey runs: {in_gap:?}"
+        );
+        assert_eq!(
+            write_from_another_connection(&path, "after"),
+            Ok(()),
+            "and may write once rekey has committed"
+        );
         let ids: Vec<String> = tier
             .rt
-            .block_on(async { sqlx::query("SELECT id FROM records_history ORDER BY id").fetch_all(&tier.pool).await })
+            .block_on(async {
+                sqlx::query("SELECT id FROM records_history ORDER BY id")
+                    .fetch_all(&tier.pool)
+                    .await
+            })
             .unwrap()
             .into_iter()
             .map(|r| r.get::<String, _>("id"))
@@ -832,17 +1106,46 @@ mod tests {
     /// tier.durability.12 (F6 failure path): a plain `BEGIN` that reads first (what `rekey` used to do) loses: the other write commits in the gap, then
     /// the upgrade fails with `database is locked` at once, busy timeout or not. This shows the gap is real, so the test above proves something.
     #[test]
-    fn tier_durability_12_a_plain_begin_that_reads_first_fails_with_database_is_locked_when_a_writer_gets_in() {
-        let RekeyFixture { _dir, path, tier, from, to, .. } = rekey_fixture();
+    fn tier_durability_12_a_plain_begin_that_reads_first_fails_with_database_is_locked_when_a_writer_gets_in(
+    ) {
+        let RekeyFixture {
+            _dir,
+            path,
+            tier,
+            from,
+            to,
+            ..
+        } = rekey_fixture();
         let plain = tier.rt.block_on(async {
             let mut tx = tier.pool.begin().await.unwrap();
-            sqlx::query(select_body_sql()).bind(&to.0).bind(&to.1).bind(&to.2).fetch_optional(&mut *tx).await.unwrap();
+            sqlx::query(select_body_sql())
+                .bind(&to.0)
+                .bind(&to.1)
+                .bind(&to.2)
+                .fetch_optional(&mut *tx)
+                .await
+                .unwrap();
             let other = write_from_another_connection(&path, "gap-plain");
-            let update = sqlx::query("UPDATE records_history SET id = ? WHERE kind = ? AND id = ? AND digest = ?").bind(&to.1).bind(&from.0).bind(&from.1).bind(&from.2).execute(&mut *tx).await;
+            let update = sqlx::query(
+                "UPDATE records_history SET id = ? WHERE kind = ? AND id = ? AND digest = ?",
+            )
+            .bind(&to.1)
+            .bind(&from.0)
+            .bind(&from.1)
+            .bind(&from.2)
+            .execute(&mut *tx)
+            .await;
             (other, update.map(drop).map_err(|e| e.to_string()))
         });
         assert_eq!(plain.0, Ok(()), "with a plain BEGIN nothing holds the write lock, so the other writer commits in the gap");
-        assert!(plain.1.as_ref().is_err_and(|e| e.contains("database is locked")), "and the upgrade then fails: {:?}", plain.1);
+        assert!(
+            plain
+                .1
+                .as_ref()
+                .is_err_and(|e| e.contains("database is locked")),
+            "and the upgrade then fails: {:?}",
+            plain.1
+        );
     }
 
     /// s32 spec.md "SqliteTier honors the store contract": "WAL
@@ -855,12 +1158,21 @@ mod tests {
         let tier = SqliteTier::connect(&dir.path().join("progress.db")).unwrap();
         let rt = tokio::runtime::Runtime::new().unwrap();
         let (journal_mode, busy_timeout): (String, i64) = rt.block_on(async {
-            let mode: (String,) = sqlx::query_as("PRAGMA journal_mode").fetch_one(&tier.pool).await.unwrap();
-            let timeout: (i64,) = sqlx::query_as("PRAGMA busy_timeout").fetch_one(&tier.pool).await.unwrap();
+            let mode: (String,) = sqlx::query_as("PRAGMA journal_mode")
+                .fetch_one(&tier.pool)
+                .await
+                .unwrap();
+            let timeout: (i64,) = sqlx::query_as("PRAGMA busy_timeout")
+                .fetch_one(&tier.pool)
+                .await
+                .unwrap();
             (mode.0, timeout.0)
         });
         assert_eq!(journal_mode.to_lowercase(), "wal");
-        assert_eq!(busy_timeout, i64::try_from(BUSY_TIMEOUT.as_millis()).unwrap());
+        assert_eq!(
+            busy_timeout,
+            i64::try_from(BUSY_TIMEOUT.as_millis()).unwrap()
+        );
     }
 
     /// s32 tasks.md 1.3: "dedup no-op on byte-identical resubmission".
@@ -871,15 +1183,25 @@ mod tests {
         let record = change(Utc::now(), "s32-dedup-test");
 
         let first = tier.write(&record).unwrap();
-        assert!(!first.deduped, "the first write of fresh content must not be deduped");
+        assert!(
+            !first.deduped,
+            "the first write of fresh content must not be deduped"
+        );
 
         let second = tier.write(&record).unwrap();
-        assert!(second.deduped, "a byte-identical resubmission must be a no-op");
+        assert!(
+            second.deduped,
+            "a byte-identical resubmission must be a no-op"
+        );
         assert_eq!(first.digest, second.digest);
         assert_eq!(first.location, second.location);
 
         let result = tier.read(&TierQuery::kind(RecordKind::Change)).unwrap();
-        assert_eq!(result.records.len(), 1, "row count must be unchanged after the resubmission");
+        assert_eq!(
+            result.records.len(),
+            1,
+            "row count must be unchanged after the resubmission"
+        );
     }
 
     /// R7: a key held by DIFFERENT canonical JSON is a loud conflict, not a
@@ -891,7 +1213,12 @@ mod tests {
         let record = change(Utc::now(), "r7-conflict");
         tier.write(&record).unwrap();
         tier.rt
-            .block_on(async { sqlx::query("UPDATE records_history SET body = ?").bind(sqlx::types::Json(serde_json::json!({"tampered": true}))).execute(&tier.pool).await })
+            .block_on(async {
+                sqlx::query("UPDATE records_history SET body = ?")
+                    .bind(sqlx::types::Json(serde_json::json!({"tampered": true})))
+                    .execute(&tier.pool)
+                    .await
+            })
             .unwrap();
 
         let err = tier.write(&record).unwrap_err();
@@ -908,19 +1235,39 @@ mod tests {
         let b = change(Utc::now(), "rekey-b");
         let ra = tier.write(&a).unwrap();
         let rb = tier.write(&b).unwrap();
-        let key_of = |id: &str, digest: &str| ("change".to_string(), id.to_string(), digest.to_string());
+        let key_of =
+            |id: &str, digest: &str| ("change".to_string(), id.to_string(), digest.to_string());
         let from = key_of("rekey-a", &ra.digest);
 
-        let conflict = RowRekey { from: from.clone(), to: key_of("rekey-b", &rb.digest), body: a.to_raw().0 };
+        let conflict = RowRekey {
+            from: from.clone(),
+            to: key_of("rekey-b", &rb.digest),
+            body: a.to_raw().0,
+        };
         let err = tier.rekey(&[conflict]).unwrap_err();
         assert!(matches!(err, StoreError::KeyConflict { .. }), "got {err:?}");
-        assert_eq!(tier.read(&TierQuery::kind(RecordKind::Change)).unwrap().records.len(), 2, "a refused rekey changes nothing");
+        assert_eq!(
+            tier.read(&TierQuery::kind(RecordKind::Change))
+                .unwrap()
+                .records
+                .len(),
+            2,
+            "a refused rekey changes nothing"
+        );
 
-        let moved = RowRekey { from, to: key_of("rekey-a2", "deadbeef"), body: a.to_raw().0 };
+        let moved = RowRekey {
+            from,
+            to: key_of("rekey-a2", "deadbeef"),
+            body: a.to_raw().0,
+        };
         tier.rekey(&[moved]).unwrap();
         let ids: Vec<String> = tier
             .rt
-            .block_on(async { sqlx::query("SELECT id FROM records_history ORDER BY id").fetch_all(&tier.pool).await })
+            .block_on(async {
+                sqlx::query("SELECT id FROM records_history ORDER BY id")
+                    .fetch_all(&tier.pool)
+                    .await
+            })
             .unwrap()
             .into_iter()
             .map(|r| r.get::<String, _>("id"))
@@ -944,14 +1291,36 @@ mod tests {
         let before = std::fs::read(&db).unwrap();
 
         let tier = SqliteTier::connect_read_only(&db).unwrap();
-        assert_eq!(tier.read(&TierQuery::kind(RecordKind::Change)).unwrap().records.len(), 1);
+        assert_eq!(
+            tier.read(&TierQuery::kind(RecordKind::Change))
+                .unwrap()
+                .records
+                .len(),
+            1
+        );
         drop(tier);
 
-        let mut names: Vec<String> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let mut names: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
         names.sort();
-        assert_eq!(names, vec!["progress.db".to_string()], "no -wal/-shm left behind");
-        assert_eq!(std::fs::read(&db).unwrap(), before, "the db file is byte-identical");
-        assert!(SqliteTier::connect_read_only(&dir.path().join("absent.db")).unwrap().read(&TierQuery::kind(RecordKind::Change)).unwrap().records.is_empty());
+        assert_eq!(
+            names,
+            vec!["progress.db".to_string()],
+            "no -wal/-shm left behind"
+        );
+        assert_eq!(
+            std::fs::read(&db).unwrap(),
+            before,
+            "the db file is byte-identical"
+        );
+        assert!(SqliteTier::connect_read_only(&dir.path().join("absent.db"))
+            .unwrap()
+            .read(&TierQuery::kind(RecordKind::Change))
+            .unwrap()
+            .records
+            .is_empty());
         assert!(!dir.path().join("absent.db").exists());
     }
 
@@ -969,13 +1338,17 @@ mod tests {
         let batched: Vec<Trajectory> = (0..6).map(|_| trajectory(Utc::now(), 0.5)).collect();
 
         let loop_receipts: Vec<_> = looped.iter().map(|t| tier.write(t).unwrap()).collect();
-        let batch_refs: Vec<&dyn StoredRecord> = batched.iter().map(|t| t as &dyn StoredRecord).collect();
+        let batch_refs: Vec<&dyn StoredRecord> =
+            batched.iter().map(|t| t as &dyn StoredRecord).collect();
         let batch_receipts = tier.write_batch(&batch_refs).unwrap();
 
         assert_eq!(loop_receipts.len(), batch_receipts.len());
         for (loop_r, batch_r) in loop_receipts.iter().zip(&batch_receipts) {
             assert!(!loop_r.deduped);
-            assert!(!batch_r.deduped, "fresh distinct-run-id records must all land as new writes under both codepaths");
+            assert!(
+                !batch_r.deduped,
+                "fresh distinct-run-id records must all land as new writes under both codepaths"
+            );
         }
 
         let after = tier.read(&TierQuery::kind(RecordKind::Trajectory)).unwrap();
@@ -987,7 +1360,11 @@ mod tests {
         let resubmit = tier.write_batch(&batch_refs).unwrap();
         assert!(resubmit.iter().all(|r| r.deduped));
         let still = tier.read(&TierQuery::kind(RecordKind::Trajectory)).unwrap();
-        assert_eq!(still.records.len(), 12, "resubmission must never double-write");
+        assert_eq!(
+            still.records.len(),
+            12,
+            "resubmission must never double-write"
+        );
     }
 
     /// s32 tasks.md 1.3: "TierQuery read-back" — records come back
@@ -1004,12 +1381,21 @@ mod tests {
 
         let all = tier.read(&TierQuery::kind(RecordKind::Trajectory)).unwrap();
         assert_eq!(all.records.len(), 2);
-        assert_eq!(all.records[0].0["reward"], 0.1, "results must be ordered by `at`, oldest first");
+        assert_eq!(
+            all.records[0].0["reward"], 0.1,
+            "results must be ordered by `at`, oldest first"
+        );
         assert_eq!(all.records[1].0["reward"], 0.2);
 
         let since_cutoff = Utc::now() - chrono::Duration::days(1);
-        let recent = tier.read(&TierQuery::kind(RecordKind::Trajectory).since(since_cutoff)).unwrap();
-        assert_eq!(recent.records.len(), 1, "a `since` bound must exclude the older row");
+        let recent = tier
+            .read(&TierQuery::kind(RecordKind::Trajectory).since(since_cutoff))
+            .unwrap();
+        assert_eq!(
+            recent.records.len(),
+            1,
+            "a `since` bound must exclude the older row"
+        );
         assert_eq!(recent.records[0].0["reward"], 0.2);
     }
 
@@ -1022,7 +1408,8 @@ mod tests {
         let path = dir.path().join("progress.db");
         {
             let tier = SqliteTier::connect(&path).unwrap();
-            tier.write(&change(Utc::now(), "s32-reconnect-test")).unwrap()
+            tier.write(&change(Utc::now(), "s32-reconnect-test"))
+                .unwrap()
         };
         let reopened = SqliteTier::connect(&path).unwrap();
         let result = reopened.read(&TierQuery::kind(RecordKind::Change)).unwrap();
@@ -1045,7 +1432,19 @@ mod tests {
         let Err(err) = SqliteTier::connect(&db_path) else {
             panic!("a parent path component that is a plain file must fail to open")
         };
-        assert!(matches!(err, StoreError::StoreUnavailable { store: Placement::Progress, .. }), "an unopenable path must classify as StoreUnavailable(progress), got {err:?}");
-        assert!(err.to_string().contains(&db_path.display().to_string()), "the reason must name the path: {err}");
+        assert!(
+            matches!(
+                err,
+                StoreError::StoreUnavailable {
+                    store: Placement::Progress,
+                    ..
+                }
+            ),
+            "an unopenable path must classify as StoreUnavailable(progress), got {err:?}"
+        );
+        assert!(
+            err.to_string().contains(&db_path.display().to_string()),
+            "the reason must name the path: {err}"
+        );
     }
 }

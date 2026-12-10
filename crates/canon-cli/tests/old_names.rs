@@ -26,17 +26,34 @@ fn pattern() -> Regex {
 }
 
 fn root() -> &'static Path {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().and_then(Path::parent).expect("the workspace root")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("the workspace root")
 }
 
 /// The allowlist: `(entry, is a directory)`.
 fn allowlist() -> Vec<(String, bool)> {
-    let text = std::fs::read_to_string(root().join("crates/canon-cli/tests/fixtures/old-name-allowlist.txt")).expect("read the allowlist");
-    text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')).map(|line| (line.trim_end_matches('/').to_string(), line.ends_with('/'))).collect()
+    let text = std::fs::read_to_string(
+        root().join("crates/canon-cli/tests/fixtures/old-name-allowlist.txt"),
+    )
+    .expect("read the allowlist");
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| (line.trim_end_matches('/').to_string(), line.ends_with('/')))
+        .collect()
 }
 
 fn allowed(path: &str, list: &[(String, bool)]) -> bool {
-    list.iter().any(|(entry, dir)| if *dir { path.strip_prefix(entry.as_str()).is_some_and(|rest| rest.starts_with('/')) } else { path == entry })
+    list.iter().any(|(entry, dir)| {
+        if *dir {
+            path.strip_prefix(entry.as_str())
+                .is_some_and(|rest| rest.starts_with('/'))
+        } else {
+            path == entry
+        }
+    })
 }
 
 /// `text` without its `canon:generated removed-*` blocks (`<!-- … -->` and the MDX `{/* … */}` markers alike).
@@ -91,13 +108,30 @@ fn hits(pattern: &Regex, path: &str, text: &str) -> Vec<String> {
     } else {
         without_removed_blocks(text)
     };
-    text.lines().enumerate().filter(|(_, line)| pattern.is_match(line)).map(|(index, line)| format!("{path}:{}: {}", index + 1, line.trim())).collect()
+    text.lines()
+        .enumerate()
+        .filter(|(_, line)| pattern.is_match(line))
+        .map(|(index, line)| format!("{path}:{}: {}", index + 1, line.trim()))
+        .collect()
 }
 
 fn tracked_files() -> Vec<String> {
-    let out = Command::new("git").args(["ls-files", "-z"]).current_dir(root()).output().expect("run git ls-files");
-    assert!(out.status.success(), "git ls-files: {}", String::from_utf8_lossy(&out.stderr));
-    String::from_utf8(out.stdout).expect("paths are UTF-8").split('\0').filter(|path| !path.is_empty()).map(str::to_string).collect()
+    let out = Command::new("git")
+        .args(["ls-files", "-z"])
+        .current_dir(root())
+        .output()
+        .expect("run git ls-files");
+    assert!(
+        out.status.success(),
+        "git ls-files: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout)
+        .expect("paths are UTF-8")
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// F9: no tracked file outside the allowlist spells an old name; the web documents of both languages are tracked files and are read here.
@@ -110,27 +144,59 @@ fn remote_release051_31_no_tracked_file_outside_the_allowlist_spells_a_name_from
             continue;
         }
         // A file the work tree deleted is not there to read; a binary file holds no name.
-        let Ok(text) = std::fs::read_to_string(root().join(&path)) else { continue };
+        let Ok(text) = std::fs::read_to_string(root().join(&path)) else {
+            continue;
+        };
         found.extend(hits(&pattern, &path, &text));
     }
-    assert!(found.is_empty(), "old names outside crates/canon-cli/tests/fixtures/old-name-allowlist.txt:\n{}", found.join("\n"));
+    assert!(
+        found.is_empty(),
+        "old names outside crates/canon-cli/tests/fixtures/old-name-allowlist.txt:\n{}",
+        found.join("\n")
+    );
 }
 
 /// F9: every entry of the allowlist is a tracked file or directory, so the list cannot keep a path nothing holds.
 #[test]
 fn remote_release051_32_every_allowlist_entry_names_a_tracked_path() {
     let files = tracked_files();
-    let stale: Vec<String> = allowlist().into_iter().filter(|(entry, dir)| !files.iter().any(|path| allowed(path, &[(entry.clone(), *dir)]))).map(|(entry, _)| entry).collect();
-    assert!(stale.is_empty(), "allowlist entries that name no tracked path: {stale:?}");
+    let stale: Vec<String> = allowlist()
+        .into_iter()
+        .filter(|(entry, dir)| {
+            !files
+                .iter()
+                .any(|path| allowed(path, &[(entry.clone(), *dir)]))
+        })
+        .map(|(entry, _)| entry)
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "allowlist entries that name no tracked path: {stale:?}"
+    );
 }
 
 /// F9: `canon schema --json` spells no old name outside its `removed` members.
 #[test]
 fn remote_release051_33_canon_schema_spells_no_name_from_before_0_51_outside_removed() {
-    let out = hermetic::canon().args(["schema", "--json"]).output().expect("run canon schema");
-    assert!(out.status.success(), "canon schema --json: {}", String::from_utf8_lossy(&out.stderr));
-    let found = hits(&pattern(), "canon-schema.json", &String::from_utf8(out.stdout).expect("UTF-8"));
-    assert!(found.is_empty(), "old names in canon schema --json:\n{}", found.join("\n"));
+    let out = hermetic::canon()
+        .args(["schema", "--json"])
+        .output()
+        .expect("run canon schema");
+    assert!(
+        out.status.success(),
+        "canon schema --json: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let found = hits(
+        &pattern(),
+        "canon-schema.json",
+        &String::from_utf8(out.stdout).expect("UTF-8"),
+    );
+    assert!(
+        found.is_empty(),
+        "old names in canon schema --json:\n{}",
+        found.join("\n")
+    );
 }
 
 /// F9: the structural skips hide only what they name: an old name next to a `removed` member or after a removed block is still found.
@@ -138,12 +204,23 @@ fn remote_release051_33_canon_schema_spells_no_name_from_before_0_51_outside_rem
 fn remote_release051_34_a_skipped_block_or_member_does_not_hide_the_rest_of_the_file() {
     let pattern = pattern();
     let html = "intro\n<!-- canon:generated removed-049 begin -->\n| `.canon/hot.db` | gone |\n<!-- canon:generated removed-049 end -->\nthe `hotStore` member\n";
-    assert_eq!(hits(&pattern, "CHANGELOG.md", html), ["CHANGELOG.md:5: the `hotStore` member"]);
+    assert_eq!(
+        hits(&pattern, "CHANGELOG.md", html),
+        ["CHANGELOG.md:5: the `hotStore` member"]
+    );
     let mdx = "{/* canon:generated removed-049 begin */}\n| hot.db |\n{/* canon:generated removed-049 end */}\n<Card title=\"hot database — sqlite\" />\n";
-    assert_eq!(hits(&pattern, "cli.mdx", mdx), ["cli.mdx:4: <Card title=\"hot database — sqlite\" />"]);
+    assert_eq!(
+        hits(&pattern, "cli.mdx", mdx),
+        ["cli.mdx:4: <Card title=\"hot database — sqlite\" />"]
+    );
     let json = r#"{"removed": [{"old": "hotStore"}], "schemas": {"RunReport": {"properties": {"hotStore": {}}}}}"#;
     let found = hits(&pattern, "canon.cli.json", json);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("\"hotStore\""), "{found:?}");
-    assert!(hits(&pattern, "notes.md", "hot deals, builds cold, a snapshot recorded at noon, snapshot_paths()\n").is_empty());
+    assert!(hits(
+        &pattern,
+        "notes.md",
+        "hot deals, builds cold, a snapshot recorded at noon, snapshot_paths()\n"
+    )
+    .is_empty());
 }

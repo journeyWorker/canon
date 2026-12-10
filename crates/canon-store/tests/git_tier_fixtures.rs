@@ -16,6 +16,14 @@
 #[test]
 fn git_tier_fixture_corpus_selftest_passes() {
     let result = canon_store::selftest();
-    assert!(result.is_ok(), "canon_store::selftest() failed: {:?}", result.err());
-    assert_eq!(result.unwrap(), 2, "expected both the well-formed and misfiled fixture-corpus checks to pass");
+    assert!(
+        result.is_ok(),
+        "canon_store::selftest() failed: {:?}",
+        result.err()
+    );
+    assert_eq!(
+        result.unwrap(),
+        2,
+        "expected both the well-formed and misfiled fixture-corpus checks to pass"
+    );
 }

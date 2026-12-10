@@ -55,7 +55,10 @@ impl Reply {
     }
 
     pub fn error(status: u16, error: &CliError) -> Self {
-        Reply { status, body: error.envelope("briefs") }
+        Reply {
+            status,
+            body: error.envelope("briefs"),
+        }
     }
 }
 
@@ -87,7 +90,10 @@ fn adopting_subjects(repo: &Path) -> BTreeMap<String, Vec<String>> {
     let mut by_change: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for subject in latest_subjects(&ctx) {
         for change in subject_change_ids(&ctx, subject) {
-            by_change.entry(change.as_str().to_string()).or_default().push(subject.subject_id.as_str().to_string());
+            by_change
+                .entry(change.as_str().to_string())
+                .or_default()
+                .push(subject.subject_id.as_str().to_string());
         }
     }
     by_change
@@ -96,12 +102,18 @@ fn adopting_subjects(repo: &Path) -> BTreeMap<String, Vec<String>> {
 /// `GET /api/briefs`.
 pub fn list(repo: &Path) -> Reply {
     let subjects = adopting_subjects(repo);
-    let mut live: Vec<(ChangeId, std::path::PathBuf)> = std::fs::read_dir(repo.join(paths::CHANGES_DIR))
-        .map_or_default(|entries| entries.filter_map(Result::ok).collect::<Vec<_>>())
-        .into_iter()
-        .filter(|e| e.file_name() != "archive" && e.path().join("brief.md").is_file())
-        .filter_map(|e| Some((ChangeId::parse(e.file_name().to_str()?).ok()?, e.path().join("brief.md"))))
-        .collect();
+    let mut live: Vec<(ChangeId, std::path::PathBuf)> =
+        std::fs::read_dir(repo.join(paths::CHANGES_DIR))
+            .map_or_default(|entries| entries.filter_map(Result::ok).collect::<Vec<_>>())
+            .into_iter()
+            .filter(|e| e.file_name() != "archive" && e.path().join("brief.md").is_file())
+            .filter_map(|e| {
+                Some((
+                    ChangeId::parse(e.file_name().to_str()?).ok()?,
+                    e.path().join("brief.md"),
+                ))
+            })
+            .collect();
     live.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
 
     let mut briefs = Vec::new();
@@ -116,26 +128,49 @@ pub fn list(repo: &Path) -> Reply {
         let bytes = match std::fs::read(&path) {
             Ok(bytes) => bytes,
             Err(e) => {
-                unreadable.push(UnreadableBrief { change_id: change.as_str().to_string(), message: format!("cannot read the brief: {e}") });
+                unreadable.push(UnreadableBrief {
+                    change_id: change.as_str().to_string(),
+                    message: format!("cannot read the brief: {e}"),
+                });
                 continue;
             }
         };
         let Ok(text) = String::from_utf8(bytes.clone()) else {
-            unreadable.push(UnreadableBrief { change_id: change.as_str().to_string(), message: "the brief is not UTF-8 text".to_string() });
+            unreadable.push(UnreadableBrief {
+                change_id: change.as_str().to_string(),
+                message: "the brief is not UTF-8 text".to_string(),
+            });
             continue;
         };
         let approval = approval_in(repo, &change, &text);
         let line = match &approval {
-            crate::brief::Approval::Bound { line } | crate::brief::Approval::Unbound { line } | crate::brief::Approval::Changed { line, .. } | crate::brief::Approval::Reopened { line, .. } => Some(line.as_str()),
+            crate::brief::Approval::Bound { line }
+            | crate::brief::Approval::Unbound { line }
+            | crate::brief::Approval::Changed { line, .. }
+            | crate::brief::Approval::Reopened { line, .. } => Some(line.as_str()),
             crate::brief::Approval::Missing => None,
         };
         let relay = line.and_then(crate::relay::parse_marker);
         let delegation = line.and_then(crate::delegation::parse_marker);
         if approval.approved() {
-            let brief_path = path.strip_prefix(repo).unwrap_or(&path).to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
+            let brief_path = path
+                .strip_prefix(repo)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace(std::path::MAIN_SEPARATOR, "/");
             match (relay, delegation, line) {
-                (Some(relay), _, Some(line)) => relayed.push(RelayedBrief { change_id: change.as_str().to_string(), brief: brief_path, approval: line.to_string(), relay }),
-                (None, Some(delegation), Some(line)) => delegated.push(DelegatedBrief { change_id: change.as_str().to_string(), brief: brief_path, approval: line.to_string(), delegation }),
+                (Some(relay), _, Some(line)) => relayed.push(RelayedBrief {
+                    change_id: change.as_str().to_string(),
+                    brief: brief_path,
+                    approval: line.to_string(),
+                    relay,
+                }),
+                (None, Some(delegation), Some(line)) => delegated.push(DelegatedBrief {
+                    change_id: change.as_str().to_string(),
+                    brief: brief_path,
+                    approval: line.to_string(),
+                    delegation,
+                }),
                 _ => {}
             }
             continue;
@@ -179,7 +214,15 @@ pub fn list(repo: &Path) -> Reply {
             text,
         });
     }
-    Reply::ok(crate::json_out::envelope("briefs", &DashboardBriefsReport { briefs, relayed, delegated, unreadable }))
+    Reply::ok(crate::json_out::envelope(
+        "briefs",
+        &DashboardBriefsReport {
+            briefs,
+            relayed,
+            delegated,
+            unreadable,
+        },
+    ))
 }
 
 /// A brief the page could not read.
@@ -291,12 +334,33 @@ struct ApproveBrief {
 }
 
 fn bad_change_id(id: &str) -> Reply {
-    Reply::error(400, &crate::cli_error::refused("DASHBOARD_REQUEST_INVALID", format!("`{id}` is not a change id")).field("changeId").hint(atip::Hint::text("send the changeId the briefs list gave")))
+    Reply::error(
+        400,
+        &crate::cli_error::refused(
+            "DASHBOARD_REQUEST_INVALID",
+            format!("`{id}` is not a change id"),
+        )
+        .field("changeId")
+        .hint(atip::Hint::text("send the changeId the briefs list gave")),
+    )
 }
 
 fn no_live_brief(ids: &[&str]) -> Reply {
-    let named = ids.iter().map(|id| format!("`{id}`")).collect::<Vec<_>>().join(", ");
-    Reply::error(404, &crate::cli_error::failed("BRIEF_NOT_FOUND", format!("no live change {named} has a brief")).hint(atip::Hint::text("reload the page: the change may have been archived or removed")))
+    let named = ids
+        .iter()
+        .map(|id| format!("`{id}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Reply::error(
+        404,
+        &crate::cli_error::failed(
+            "BRIEF_NOT_FOUND",
+            format!("no live change {named} has a brief"),
+        )
+        .hint(atip::Hint::text(
+            "reload the page: the change may have been archived or removed",
+        )),
+    )
 }
 
 /// `POST /api/briefs/approve` (the guards have passed): the single form's
@@ -337,15 +401,43 @@ pub fn approve(repo: &Path, body: &[u8]) -> Reply {
 }
 
 fn approve_one(repo: &Path, id: &str, sha256: &str, request: &ApproveRequest) -> Reply {
-    let Ok(change) = ChangeId::parse(id) else { return bad_change_id(id) };
-    if !repo.join(paths::CHANGES_DIR).join(change.as_str()).join("brief.md").is_file() {
+    let Ok(change) = ChangeId::parse(id) else {
+        return bad_change_id(id);
+    };
+    if !repo
+        .join(paths::CHANGES_DIR)
+        .join(change.as_str())
+        .join("brief.md")
+        .is_file()
+    {
         return no_live_brief(&[change.as_str()]);
     }
-    match crate::brief_approve::approve(repo, Some(&change), &request.by, &request.note, Some(sha256)) {
+    match crate::brief_approve::approve(
+        repo,
+        Some(&change),
+        &request.by,
+        &request.note,
+        Some(sha256),
+    ) {
         Ok(approved) => {
-            crate::human_err!("canon dashboard: {} approved by `{}` ({})", approved.brief, approved.approved_by, approved.digest);
-            let after = crate::next::after_with(repo, &crate::next::Scope::Change(approved.change.clone()), false, Vec::new());
-            let body = crate::json_out::envelope_with_next("briefs approve", &approved, &after, Value::Null);
+            crate::human_err!(
+                "canon dashboard: {} approved by `{}` ({})",
+                approved.brief,
+                approved.approved_by,
+                approved.digest
+            );
+            let after = crate::next::after_with(
+                repo,
+                &crate::next::Scope::Change(approved.change.clone()),
+                false,
+                Vec::new(),
+            );
+            let body = crate::json_out::envelope_with_next(
+                "briefs approve",
+                &approved,
+                &after,
+                Value::Null,
+            );
             Reply::ok(body)
         }
         Err(e) => refused_reply(e),
@@ -355,25 +447,62 @@ fn approve_one(repo: &Path, id: &str, sha256: &str, request: &ApproveRequest) ->
 fn approve_many(repo: &Path, briefs: &[ApproveBrief], request: &ApproveRequest) -> Reply {
     let mut changes: Vec<(ChangeId, &str)> = Vec::new();
     for brief in briefs {
-        let Ok(change) = ChangeId::parse(&brief.change_id) else { return bad_change_id(&brief.change_id) };
+        let Ok(change) = ChangeId::parse(&brief.change_id) else {
+            return bad_change_id(&brief.change_id);
+        };
         changes.push((change, &brief.sha256));
     }
-    let missing: Vec<&str> = changes.iter().filter(|(change, _)| !repo.join(paths::CHANGES_DIR).join(change.as_str()).join("brief.md").is_file()).map(|(change, _)| change.as_str()).collect();
+    let missing: Vec<&str> = changes
+        .iter()
+        .filter(|(change, _)| {
+            !repo
+                .join(paths::CHANGES_DIR)
+                .join(change.as_str())
+                .join("brief.md")
+                .is_file()
+        })
+        .map(|(change, _)| change.as_str())
+        .collect();
     if !missing.is_empty() {
         return no_live_brief(&missing);
     }
-    let items: Vec<crate::brief_approve::Item<'_>> = changes.iter().map(|(change, sha256)| crate::brief_approve::Item { change: Some(change), expected_sha256: Some(sha256) }).collect();
+    let items: Vec<crate::brief_approve::Item<'_>> = changes
+        .iter()
+        .map(|(change, sha256)| crate::brief_approve::Item {
+            change: Some(change),
+            expected_sha256: Some(sha256),
+        })
+        .collect();
     match crate::brief_approve::approve_all(repo, &items, &request.by, &request.note) {
         Ok(many) => {
             for (entry, _) in &many.entries {
-                crate::human_err!("canon dashboard: {} {:?} by `{}`", entry.change, entry.outcome, many.approved_by);
+                crate::human_err!(
+                    "canon dashboard: {} {:?} by `{}`",
+                    entry.change,
+                    entry.outcome,
+                    many.approved_by
+                );
             }
-            let report = crate::brief_approve::ApprovedMany { approved_by: many.approved_by, policy_approved: many.policy_approved, policy_held: many.policy_held, relay: None, approvals: many.entries.into_iter().map(|(entry, _)| entry).collect() };
+            let report = crate::brief_approve::ApprovedMany {
+                approved_by: many.approved_by,
+                policy_approved: many.policy_approved,
+                policy_held: many.policy_held,
+                relay: None,
+                approvals: many.entries.into_iter().map(|(entry, _)| entry).collect(),
+            };
             if let Some(e) = many.failure {
-                return Reply { status: 500, body: crate::json_out::failure_value("briefs", &e, Some(&report)) };
+                return Reply {
+                    status: 500,
+                    body: crate::json_out::failure_value("briefs", &e, Some(&report)),
+                };
             }
             let after = crate::next::after_with(repo, &crate::next::Scope::Repo, false, Vec::new());
-            Reply::ok(crate::json_out::envelope_with_next("briefs approve", &report, &after, Value::Null))
+            Reply::ok(crate::json_out::envelope_with_next(
+                "briefs approve",
+                &report,
+                &after,
+                Value::Null,
+            ))
         }
         Err(e) => refused_reply(e),
     }

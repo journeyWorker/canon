@@ -36,7 +36,10 @@ impl FeatureProvenance {
     /// specifies (no trailing newline — callers insert one per their
     /// own line-joining convention).
     pub fn render_comment_line(&self) -> String {
-        format!("{CANON_COMMENT_PREFIX}{}", serde_json::to_string(self).expect("FeatureProvenance serializes"))
+        format!(
+            "{CANON_COMMENT_PREFIX}{}",
+            serde_json::to_string(self).expect("FeatureProvenance serializes")
+        )
     }
 
     /// Parse a `# canon: {...}` comment line back into its payload —
@@ -77,9 +80,15 @@ mod tests {
 
     #[test]
     fn indented_canon_comment_still_parses() {
-        let provenance =
-            FeatureProvenance::new(1, Utc.with_ymd_and_hms(2026, 7, 10, 0, 0, 0).unwrap(), Actor::new_unattributed("canon-fmt"));
+        let provenance = FeatureProvenance::new(
+            1,
+            Utc.with_ymd_and_hms(2026, 7, 10, 0, 0, 0).unwrap(),
+            Actor::new_unattributed("canon-fmt"),
+        );
         let indented = format!("  {}", provenance.render_comment_line());
-        assert_eq!(FeatureProvenance::parse_comment_line(&indented), Some(provenance));
+        assert_eq!(
+            FeatureProvenance::parse_comment_line(&indented),
+            Some(provenance)
+        );
     }
 }

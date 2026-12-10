@@ -44,8 +44,8 @@
 //! simply not registered here yet — the aggregator's shape makes adding
 //! one a single `suites()` line, never a re-plumb.
 
-use std::process::ExitCode;
 use crate::cli_error::CliErrorExt as _;
+use std::process::ExitCode;
 
 /// One registered suite's outcome: `passed` counts the independent
 /// fixture checks that cleared; `failures` carries one human-readable
@@ -85,7 +85,10 @@ impl SelftestReport {
         let mut out = String::new();
         for suite in &self.suites {
             if suite.is_clean() {
-                out.push_str(&format!("ok    {} ({} check(s))\n", suite.name, suite.passed));
+                out.push_str(&format!(
+                    "ok    {} ({} check(s))\n",
+                    suite.name, suite.passed
+                ));
                 continue;
             }
             out.push_str(&format!("FAIL  {}\n", suite.name));
@@ -113,7 +116,10 @@ fn gate_suite() -> Result<usize, Vec<String>> {
                 parts.push(format!("malformed EXPECTED file: {err}"));
             }
             if !outcome.missing.is_empty() {
-                parts.push(format!("{} missing (under-detection)", outcome.missing.len()));
+                parts.push(format!(
+                    "{} missing (under-detection)",
+                    outcome.missing.len()
+                ));
             }
             if !outcome.extra.is_empty() {
                 parts.push(format!("{} extra (over-triggering)", outcome.extra.len()));
@@ -176,8 +182,16 @@ pub fn run_suite(only: Option<&str>) -> SelftestReport {
         .into_iter()
         .filter(|(name, _)| only.is_none_or(|only| only == *name))
         .map(|(name, run)| match run() {
-            Ok(passed) => SuiteResult { name, passed, failures: Vec::new() },
-            Err(failures) => SuiteResult { name, passed: 0, failures },
+            Ok(passed) => SuiteResult {
+                name,
+                passed,
+                failures: Vec::new(),
+            },
+            Err(failures) => SuiteResult {
+                name,
+                passed: 0,
+                failures,
+            },
         })
         .collect();
     SelftestReport { suites }
@@ -213,7 +227,16 @@ pub fn run_selftest(suite: Option<&str>, json: bool) -> ExitCode {
     if json {
         let summary = SelftestSummary {
             clean: report.is_clean(),
-            suites: report.suites.iter().map(|s| SuiteSummary { name: s.name.to_string(), clean: s.is_clean(), passed: s.passed, failures: s.failures.clone() }).collect(),
+            suites: report
+                .suites
+                .iter()
+                .map(|s| SuiteSummary {
+                    name: s.name.to_string(),
+                    clean: s.is_clean(),
+                    passed: s.passed,
+                    failures: s.failures.clone(),
+                })
+                .collect(),
         };
         if !report.is_clean() {
             // The failure keeps the summary in `data`.

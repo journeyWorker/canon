@@ -25,12 +25,19 @@ fn tier_durability_06_no_source_outside_canon_store_keeps_a_private_temp_and_ren
         }
     }
     assert!(!found.is_empty(), "the source scan found no files");
-    let gone = [".canon-migrate.tmp", "canon-migrate.tmp", "\"canon-tmp\"", "md.activation"];
+    let gone = [
+        ".canon-migrate.tmp",
+        "canon-migrate.tmp",
+        "\"canon-tmp\"",
+        "md.activation",
+    ];
     let left: Vec<String> = found
         .iter()
         .filter_map(|path| {
             let text = std::fs::read_to_string(path).unwrap();
-            gone.iter().find(|name| text.contains(*name)).map(|name| format!("{} still names `{name}`", path.display()))
+            gone.iter()
+                .find(|name| text.contains(*name))
+                .map(|name| format!("{} still names `{name}`", path.display()))
         })
         .collect();
     assert_eq!(left, Vec::<String>::new());

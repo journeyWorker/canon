@@ -82,7 +82,9 @@ use crate::error::LearnError;
 macro_rules! ulid_id {
     ($name:ident, $doc:literal) => {
         #[doc = $doc]
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[derive(
+            Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+        )]
         #[serde(try_from = "String", into = "String")]
         pub struct $name(Ulid);
 
@@ -96,7 +98,12 @@ macro_rules! ulid_id {
             }
 
             pub fn parse(s: &str) -> Result<Self, LearnError> {
-                Ulid::from_string(s).map(Self).map_err(|e| LearnError::InvalidId { value: s.to_string(), reason: e.to_string() })
+                Ulid::from_string(s)
+                    .map(Self)
+                    .map_err(|e| LearnError::InvalidId {
+                        value: s.to_string(),
+                        reason: e.to_string(),
+                    })
             }
         }
 
@@ -127,7 +134,10 @@ macro_rules! ulid_id {
     };
 }
 
-ulid_id!(TrajectoryId, "Identifies one raw [`crate::trajectory::Trajectory`] row.");
+ulid_id!(
+    TrajectoryId,
+    "Identifies one raw [`crate::trajectory::Trajectory`] row."
+);
 
 ulid_id!(
     StrategyId,
@@ -216,17 +226,28 @@ impl StrategyId {
         absorb(&mut hasher, identity.title.as_bytes());
         absorb(&mut hasher, identity.description.as_bytes());
         absorb(&mut hasher, identity.content.as_bytes());
-        absorb(&mut hasher, &(identity.source_trajectory_ids.len() as u64).to_be_bytes());
+        absorb(
+            &mut hasher,
+            &(identity.source_trajectory_ids.len() as u64).to_be_bytes(),
+        );
         for source in identity.source_trajectory_ids {
             absorb(&mut hasher, source.to_string().as_bytes());
         }
         let digest = hasher.finalize();
-        let random = u128::from_be_bytes(digest[0..16].try_into().expect("a sha256 digest is 32 bytes, so its first 16 always convert"));
+        let random = u128::from_be_bytes(
+            digest[0..16]
+                .try_into()
+                .expect("a sha256 digest is 32 bytes, so its first 16 always convert"),
+        );
         // Negative epoch millis (a pre-1970 `recorded_at`, only
         // reachable from a hand-built fixture) clamp to 0 rather than
         // wrapping into a nonsense u64 — the same `.max(0)` guard
         // `deterministic_run_id` applies.
-        let millis = identity.recorded_at.timestamp_millis().max(0).cast_unsigned();
+        let millis = identity
+            .recorded_at
+            .timestamp_millis()
+            .max(0)
+            .cast_unsigned();
         Self(Ulid::from_parts(millis, random))
     }
 }
@@ -275,13 +296,20 @@ mod tests {
     impl Fields {
         fn new() -> Self {
             Self {
-                regime_key: RegimeKey::parse(canon_model::ids::regime_key("dev", "repo", "auth", "abc123")).unwrap(),
+                regime_key: RegimeKey::parse(canon_model::ids::regime_key(
+                    "dev", "repo", "auth", "abc123",
+                ))
+                .unwrap(),
                 role: RoleId::parse("dev").unwrap(),
                 title: "batch the writes".to_string(),
                 description: "Validated strategy distilled from trajectory X.".to_string(),
                 content: "ctx text".to_string(),
-                source_trajectory_ids: vec![TrajectoryId::parse("01ARZ3NDEKTSV4RRFFQ69G5FB0").unwrap()],
-                recorded_at: DateTime::parse_from_rfc3339("2026-01-04T09:00:00Z").unwrap().with_timezone(&Utc),
+                source_trajectory_ids: vec![
+                    TrajectoryId::parse("01ARZ3NDEKTSV4RRFFQ69G5FB0").unwrap()
+                ],
+                recorded_at: DateTime::parse_from_rfc3339("2026-01-04T09:00:00Z")
+                    .unwrap()
+                    .with_timezone(&Utc),
             }
         }
 
@@ -319,7 +347,10 @@ mod tests {
         let base = Fields::new().id();
 
         let mut f = Fields::new();
-        f.regime_key = RegimeKey::parse(canon_model::ids::regime_key("dev", "repo", "auth", "def456")).unwrap();
+        f.regime_key = RegimeKey::parse(canon_model::ids::regime_key(
+            "dev", "repo", "auth", "def456",
+        ))
+        .unwrap();
         assert_ne!(f.id(), base, "regime_key");
 
         let mut f = Fields::new();
@@ -343,7 +374,10 @@ mod tests {
         assert_ne!(f.id(), base, "source_trajectory_ids");
 
         let mut f = Fields::new();
-        f.recorded_at = f.recorded_at.checked_add_signed(chrono::Duration::milliseconds(1)).unwrap();
+        f.recorded_at = f
+            .recorded_at
+            .checked_add_signed(chrono::Duration::milliseconds(1))
+            .unwrap();
         assert_ne!(f.id(), base, "recorded_at");
     }
 

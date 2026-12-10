@@ -24,9 +24,9 @@
 //!   (`demo review`, `dispatch begin`, `divergence accept|defer|resolve`) add
 //!   a record per run by contract: there is nothing to hold them to.
 
+mod harness;
 #[path = "support/hermetic.rs"]
 mod hermetic;
-mod harness;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -64,11 +64,23 @@ struct Row {
 }
 
 const fn lit(leaf: &'static str, argv: &'static [&'static str], code: &'static str) -> Row {
-    Row { leaf, argv: Argv::Lit(argv), setup: &[], code, exit: 2 }
+    Row {
+        leaf,
+        argv: Argv::Lit(argv),
+        setup: &[],
+        code,
+        exit: 2,
+    }
 }
 
 const fn example(leaf: &'static str, extra: &'static [&'static str], code: &'static str) -> Row {
-    Row { leaf, argv: Argv::Example(extra), setup: &[], code, exit: 2 }
+    Row {
+        leaf,
+        argv: Argv::Example(extra),
+        setup: &[],
+        code,
+        exit: 2,
+    }
 }
 
 impl Row {
@@ -180,12 +192,14 @@ const IDEMPOTENCY_NEEDS_STATE: &[(&str, &str)] = &[
 ];
 
 /// Declared-idempotent leaves not run twice at all.
-const IDEMPOTENCY_EXCLUDED: &[(&str, &str)] = &[("dashboard", "binds a port and serves until the process is stopped")];
+const IDEMPOTENCY_EXCLUDED: &[(&str, &str)] = &[(
+    "dashboard",
+    "binds a port and serves until the process is stopped",
+)];
 
 /// Paths a second run of a replay-safe leaf may rewrite, by the leaf's own declaration: (leaf, path prefix, why).
-const IDEMPOTENCY_ALLOWED_DIFF: &[(&str, &str, &str)] = &[
-    ("export", ".canon/audit/", "one access-audit line per run"),
-];
+const IDEMPOTENCY_ALLOWED_DIFF: &[(&str, &str, &str)] =
+    &[("export", ".canon/audit/", "one access-audit line per run")];
 
 fn write_leaves() -> Vec<&'static Value> {
     leaves_with_effect(&["write", "destructive"])
@@ -239,7 +253,11 @@ fn trial(base: &Path, setup: &[Setup]) -> Trial {
     }
     let scratch = TempDir::new().unwrap();
     std::fs::create_dir(scratch.path().join("empty")).unwrap();
-    Trial { _guard: guard, repo, scratch }
+    Trial {
+        _guard: guard,
+        repo,
+        scratch,
+    }
 }
 
 struct Snap {
@@ -254,13 +272,22 @@ struct Snap {
 /// The files under `repo/.git`, relative, without the index (refreshed by any `git status`) and `logs/`.
 fn git_files(repo: &Path) -> std::collections::BTreeSet<String> {
     fn walk(root: &Path, dir: &Path, out: &mut std::collections::BTreeSet<String>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
-            let relative = path.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+            let relative = path
+                .strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
             if entry.file_type().unwrap().is_dir() {
                 walk(root, &path, out);
-            } else if relative != "index" && !relative.starts_with("logs/") && !relative.ends_with(".lock") {
+            } else if relative != "index"
+                && !relative.starts_with("logs/")
+                && !relative.ends_with(".lock")
+            {
                 out.insert(relative);
             }
         }
@@ -272,25 +299,58 @@ fn git_files(repo: &Path) -> std::collections::BTreeSet<String> {
 }
 
 fn snap(t: &Trial) -> Snap {
-    Snap { repo: tree(&t.repo), scratch: tree(t.scratch.path()), status: git(&t.repo, &["status", "--porcelain"]), git: git_files(&t.repo) }
+    Snap {
+        repo: tree(&t.repo),
+        scratch: tree(t.scratch.path()),
+        status: git(&t.repo, &["status", "--porcelain"]),
+        git: git_files(&t.repo),
+    }
 }
 
 /// What differs between two snapshots, as readable lines.
 fn differences(before: &Snap, after: &Snap) -> Vec<String> {
-    let mut out: Vec<String> = changed(&before.repo, &after.repo).iter().map(|p| format!("repo/{}", p.display())).collect();
-    out.extend(changed(&before.scratch, &after.scratch).iter().map(|p| format!("scratch/{}", p.display())));
+    let mut out: Vec<String> = changed(&before.repo, &after.repo)
+        .iter()
+        .map(|p| format!("repo/{}", p.display()))
+        .collect();
+    out.extend(
+        changed(&before.scratch, &after.scratch)
+            .iter()
+            .map(|p| format!("scratch/{}", p.display())),
+    );
     if before.status != after.status {
-        out.push(format!("git status: `{}` became `{}`", before.status.trim(), after.status.trim()));
+        out.push(format!(
+            "git status: `{}` became `{}`",
+            before.status.trim(),
+            after.status.trim()
+        ));
     }
-    out.extend(after.git.difference(&before.git).map(|f| format!(".git/{f} appeared")));
-    out.extend(before.git.difference(&after.git).map(|f| format!(".git/{f} vanished")));
+    out.extend(
+        after
+            .git
+            .difference(&before.git)
+            .map(|f| format!(".git/{f} appeared")),
+    );
+    out.extend(
+        before
+            .git
+            .difference(&after.git)
+            .map(|f| format!(".git/{f} vanished")),
+    );
     out
 }
 
 fn resolve(tokens: &[String], t: &Trial) -> Vec<String> {
     let empty = t.scratch.path().join("empty").display().to_string();
     let missing = t.scratch.path().join("missing").display().to_string();
-    tokens.iter().map(|token| token.replace("@empty", &empty).replace("@missing", &missing)).collect()
+    tokens
+        .iter()
+        .map(|token| {
+            token
+                .replace("@empty", &empty)
+                .replace("@missing", &missing)
+        })
+        .collect()
 }
 
 fn recipe_argv(row: &Row) -> Vec<String> {
@@ -298,7 +358,12 @@ fn recipe_argv(row: &Row) -> Vec<String> {
         Argv::Lit(tokens) => strs(tokens),
         Argv::Example(extra) => {
             let mut argv = example_argv(leaf(row.leaf));
-            assert_eq!(argv.pop().as_deref(), Some("--json"), "{} example", row.leaf);
+            assert_eq!(
+                argv.pop().as_deref(),
+                Some("--json"),
+                "{} example",
+                row.leaf
+            );
             argv.extend(strs(extra));
             argv
         }
@@ -306,7 +371,10 @@ fn recipe_argv(row: &Row) -> Vec<String> {
 }
 
 fn error_code(document: &Value) -> String {
-    document["error"]["code"].as_str().unwrap_or_default().to_string()
+    document["error"]["code"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string()
 }
 
 fn parse(out: &Output) -> Option<Value> {
@@ -322,7 +390,8 @@ fn run(t: &Trial, home: &Path, argv: &[String], envs: &[(&str, &str)]) -> Output
 
 /// Applies the known-bug entries of `check` to what the check found: an unlisted problem, or a listed bug that no longer shows, fails.
 fn settle(check: &str, found: Vec<(String, String)>) {
-    let known: Vec<&(&str, &str, &str)> = KNOWN_BUGS.iter().filter(|(_, c, _)| *c == check).collect();
+    let known: Vec<&(&str, &str, &str)> =
+        KNOWN_BUGS.iter().filter(|(_, c, _)| *c == check).collect();
     let mut unexpected = Vec::new();
     for (leaf, problem) in &found {
         if !known.iter().any(|(l, _, _)| l == leaf) {
@@ -331,7 +400,9 @@ fn settle(check: &str, found: Vec<(String, String)>) {
     }
     for (leaf, _, what) in &known {
         if !found.iter().any(|(l, _)| l == leaf) {
-            unexpected.push(format!("{leaf}: the known bug no longer shows ({what}); remove it from KNOWN_BUGS"));
+            unexpected.push(format!(
+                "{leaf}: the known bug no longer shows ({what}); remove it from KNOWN_BUGS"
+            ));
         }
     }
     assert!(unexpected.is_empty(), "{check}:\n{}", unexpected.join("\n"));
@@ -356,20 +427,43 @@ fn every_write_leaf_has_one_refusal_recipe_naming_a_code_it_lists() {
         let explicit = error_codes(node);
         let implied = atip::catalog::implied_codes(node, &catalog.full_arguments(node));
         if !explicit.iter().any(|code| code == row.code) && !implied.contains(&row.code) {
-            problems.push(format!("{}: the spec neither lists nor implies `{}`", row.leaf, row.code));
+            problems.push(format!(
+                "{}: the spec neither lists nor implies `{}`",
+                row.leaf, row.code
+            ));
         }
         match registry.iter().find(|info| info.code == row.code) {
             Some(info) if i32::from(exit_of(info)) == row.exit => {}
-            Some(info) => problems.push(format!("{}: `{}` exits {} in the registry, the row says {}", row.leaf, row.code, exit_of(info), row.exit)),
-            None => problems.push(format!("{}: `{}` is not a registered code", row.leaf, row.code)),
+            Some(info) => problems.push(format!(
+                "{}: `{}` exits {} in the registry, the row says {}",
+                row.leaf,
+                row.code,
+                exit_of(info),
+                row.exit
+            )),
+            None => problems.push(format!(
+                "{}: `{}` is not a registered code",
+                row.leaf, row.code
+            )),
         }
         let argv = recipe_argv(row);
         let words: Vec<&str> = row.leaf.split(' ').collect();
-        if argv.iter().take(words.len()).map(String::as_str).ne(words.iter().copied()) {
-            problems.push(format!("{}: the recipe does not invoke it: {argv:?}", row.leaf));
+        if argv
+            .iter()
+            .take(words.len())
+            .map(String::as_str)
+            .ne(words.iter().copied())
+        {
+            problems.push(format!(
+                "{}: the recipe does not invoke it: {argv:?}",
+                row.leaf
+            ));
         }
         if argv.iter().any(|a| a == "--json") {
-            problems.push(format!("{}: the recipe carries --json, the test adds it", row.leaf));
+            problems.push(format!(
+                "{}: the recipe carries --json, the test adds it",
+                row.leaf
+            ));
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
@@ -390,13 +484,28 @@ fn a_refused_write_leaves_the_tree_and_git_status_unchanged() {
         let after = snap(&t);
         let document = parse(&out);
         let code = document.as_ref().map_or_default(error_code);
-        if out.status.code() != Some(row.exit) || code != row.code || document.as_ref().is_some_and(|d| d["ok"] != false) {
-            found.push((row.leaf.to_string(), format!("exit {:?} `{code}`, expected {} `{}`: {}", out.status.code(), row.exit, row.code, String::from_utf8_lossy(&out.stdout))));
+        if out.status.code() != Some(row.exit)
+            || code != row.code
+            || document.as_ref().is_some_and(|d| d["ok"] != false)
+        {
+            found.push((
+                row.leaf.to_string(),
+                format!(
+                    "exit {:?} `{code}`, expected {} `{}`: {}",
+                    out.status.code(),
+                    row.exit,
+                    row.code,
+                    String::from_utf8_lossy(&out.stdout)
+                ),
+            ));
             continue;
         }
         let diff = differences(&before, &after);
         if !diff.is_empty() {
-            found.push((row.leaf.to_string(), format!("refused with {} but wrote: {diff:?}", row.code)));
+            found.push((
+                row.leaf.to_string(),
+                format!("refused with {} but wrote: {diff:?}", row.code),
+            ));
         }
     }
     settle("refusal", found);
@@ -404,21 +513,106 @@ fn a_refused_write_leaves_the_tree_and_git_status_unchanged() {
 
 /// A read leaf's refusal: the leaf, its command line (no `canon`, no `--json`), and the code it refuses with.
 const READ_REFUSALS: &[(&str, &[&str], &str)] = &[
-    ("evidence approval-payload", &["evidence", "approval-payload", "--project", "root", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z"], "EVIDENCE_REQUIRED"),
-    ("evidence approval-payload", &["evidence", "approval-payload", "--scenario", "nosuch.scenario.01", "--project", "root", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z"], "SCENARIO_INDEX_REQUIRED"),
-    ("evidence approval-payload", &["evidence", "approval-payload", "--scenario", "auth.login.01", "--approver", "alice", "--approval-at", "yesterday"], "INPUT_INVALID"),
-    ("briefs get", &["briefs", "get", "no-such-change"], "BRIEF_NOT_FOUND"),
-    ("briefs check", &["briefs", "check", "no-such-change"], "BRIEF_NOT_FOUND"),
-    ("context-packs get", &["context-packs", "get", "sha256:0000000000000000000000000000000000000000000000000000000000000000"], "CONTEXT_PACK_NOT_FOUND"),
-    ("context-packs verify", &["context-packs", "verify", "sha256:0000000000000000000000000000000000000000000000000000000000000000"], "CONTEXT_PACK_NOT_FOUND"),
-    ("subjects get", &["subjects", "get", "no-such"], "SUBJECT_NOT_FOUND"),
+    (
+        "evidence approval-payload",
+        &[
+            "evidence",
+            "approval-payload",
+            "--project",
+            "root",
+            "--approver",
+            "alice",
+            "--approval-at",
+            "2030-01-01T00:00:00Z",
+        ],
+        "EVIDENCE_REQUIRED",
+    ),
+    (
+        "evidence approval-payload",
+        &[
+            "evidence",
+            "approval-payload",
+            "--scenario",
+            "nosuch.scenario.01",
+            "--project",
+            "root",
+            "--approver",
+            "alice",
+            "--approval-at",
+            "2030-01-01T00:00:00Z",
+        ],
+        "SCENARIO_INDEX_REQUIRED",
+    ),
+    (
+        "evidence approval-payload",
+        &[
+            "evidence",
+            "approval-payload",
+            "--scenario",
+            "auth.login.01",
+            "--approver",
+            "alice",
+            "--approval-at",
+            "yesterday",
+        ],
+        "INPUT_INVALID",
+    ),
+    (
+        "briefs get",
+        &["briefs", "get", "no-such-change"],
+        "BRIEF_NOT_FOUND",
+    ),
+    (
+        "briefs check",
+        &["briefs", "check", "no-such-change"],
+        "BRIEF_NOT_FOUND",
+    ),
+    (
+        "context-packs get",
+        &[
+            "context-packs",
+            "get",
+            "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        ],
+        "CONTEXT_PACK_NOT_FOUND",
+    ),
+    (
+        "context-packs verify",
+        &[
+            "context-packs",
+            "verify",
+            "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        ],
+        "CONTEXT_PACK_NOT_FOUND",
+    ),
+    (
+        "subjects get",
+        &["subjects", "get", "no-such"],
+        "SUBJECT_NOT_FOUND",
+    ),
     ("trace", &["trace", "no-such_9_9"], "TRACE_NOT_FOUND"),
     ("search", &["search", ""], "INPUT_INVALID"),
-    ("query", &["query", "--kind", "evidence", "--cursor", "zz"], "CURSOR_INVALID"),
-    ("retrieve", &["retrieve", "--for-role", "reviewer"], "INPUT_INVALID"),
+    (
+        "query",
+        &["query", "--kind", "evidence", "--cursor", "zz"],
+        "CURSOR_INVALID",
+    ),
+    (
+        "retrieve",
+        &["retrieve", "--for-role", "reviewer"],
+        "INPUT_INVALID",
+    ),
     ("status", &["status", "--fields", "nosuch"], "INPUT_INVALID"),
-    ("gate check", &["gate", "check", "--repo", "@missing"], "CONFIG_REQUIRED"),
-    ("adapter-validate", &["adapter-validate", "--response", "missing.json"], "ADAPTER_FILE_NOT_FOUND"),
+    (
+        "gate check",
+        &["gate", "check", "--repo", "@missing"],
+        "CONFIG_REQUIRED",
+    ),
+    (
+        "adapter-validate",
+        &["adapter-validate", "--response", "missing.json"],
+        "ADAPTER_FILE_NOT_FOUND",
+    ),
 ];
 
 /// A refusal of a leaf that only reads leaves the repository as it was, `.git` included: the code tree of the
@@ -436,12 +630,18 @@ fn atip_contract11_15_a_refused_read_leaves_the_tree_and_dot_git_as_they_were() 
         let document = parse(&out);
         let got = document.as_ref().map_or_default(error_code);
         if out.status.code() != Some(2) || got != *code {
-            problems.push(format!("{leaf_path} {argv:?}: exit {:?} `{got}`, expected 2 `{code}`: {}", out.status.code(), String::from_utf8_lossy(&out.stdout)));
+            problems.push(format!(
+                "{leaf_path} {argv:?}: exit {:?} `{got}`, expected 2 `{code}`: {}",
+                out.status.code(),
+                String::from_utf8_lossy(&out.stdout)
+            ));
             continue;
         }
         let diff = differences(&before, &after);
         if !diff.is_empty() {
-            problems.push(format!("{leaf_path} {argv:?} refused with {code} but changed: {diff:?}"));
+            problems.push(format!(
+                "{leaf_path} {argv:?} refused with {code} but changed: {diff:?}"
+            ));
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
@@ -466,7 +666,10 @@ fn atip_contract11_15_computing_the_code_tree_adds_nothing_to_dot_git_and_gives_
         git(&t.repo, &["add", "-A", "--", "untracked-code.rs"]);
         git(&t.repo, &["write-tree"]).trim().to_string()
     };
-    assert_ne!(want, first.tree, "the whole repo tree (docs, .canon) is not the code tree: a filter applies");
+    assert_ne!(
+        want, first.tree,
+        "the whole repo tree (docs, .canon) is not the code tree: a filter applies"
+    );
     let at_head = canon_cli::git_rev::code_tree(&t.repo, Some("HEAD")).expect("a code tree");
     assert!(!at_head.dirty && at_head.tree != first.tree);
 }
@@ -480,10 +683,32 @@ fn a_refusal_never_refreshes_the_scenario_index() {
     // the fixture's index is stale: a call that is accepted refreshes it (so that what follows is not vacuous)
     let t = trial(base.path(), &[]);
     let before = snap(&t);
-    let accepted = run(&t, home.path(), &["subjects".to_string(), "get".to_string(), "demo".to_string(), "--json".to_string()], &[]);
-    assert_eq!(accepted.status.code(), Some(0), "{}", String::from_utf8_lossy(&accepted.stdout));
+    let accepted = run(
+        &t,
+        home.path(),
+        &[
+            "subjects".to_string(),
+            "get".to_string(),
+            "demo".to_string(),
+            "--json".to_string(),
+        ],
+        &[],
+    );
+    assert_eq!(
+        accepted.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&accepted.stdout)
+    );
     let refreshed = changed(&before.repo, &snap(&t).repo);
-    assert!(!refreshed.is_empty() && refreshed.iter().all(|p| p.starts_with(".canon/ledger/kind=scenario") || p.starts_with(".canon/archive/kind=scenario")), "the fixture's index is not stale any more: {refreshed:?}");
+    assert!(
+        !refreshed.is_empty()
+            && refreshed
+                .iter()
+                .all(|p| p.starts_with(".canon/ledger/kind=scenario")
+                    || p.starts_with(".canon/archive/kind=scenario")),
+        "the fixture's index is not stale any more: {refreshed:?}"
+    );
 
     let mut found = Vec::new();
     for row in REFUSALS {
@@ -492,8 +717,17 @@ fn a_refusal_never_refreshes_the_scenario_index() {
         let _ = run(&t, home.path(), &recipe_argv(row), &[]);
         let after = snap(&t);
         let paths = changed(&before.repo, &after.repo);
-        if paths.iter().any(|p| p.starts_with(".canon/ledger/kind=scenario") || p.starts_with(".canon/archive/kind=scenario")) {
-            found.push((row.leaf.to_string(), format!("refreshed the scenario index and then refused {}: {paths:?}", row.code)));
+        if paths.iter().any(|p| {
+            p.starts_with(".canon/ledger/kind=scenario")
+                || p.starts_with(".canon/archive/kind=scenario")
+        }) {
+            found.push((
+                row.leaf.to_string(),
+                format!(
+                    "refreshed the scenario index and then refused {}: {paths:?}",
+                    row.code
+                ),
+            ));
         }
     }
     settle("stale-index", found);
@@ -526,7 +760,14 @@ fn a_write_leaf_that_needs_canon_state_refuses_a_directory_without_a_config() {
         let after = snap(&t);
         let code = parse(&out).as_ref().map_or_default(error_code);
         if out.status.code() != Some(2) || code != "CONFIG_REQUIRED" {
-            found.push((name, format!("exit {:?} `{code}`: {}", out.status.code(), String::from_utf8_lossy(&out.stdout))));
+            found.push((
+                name,
+                format!(
+                    "exit {:?} `{code}`: {}",
+                    out.status.code(),
+                    String::from_utf8_lossy(&out.stdout)
+                ),
+            ));
             continue;
         }
         let diff = differences(&before, &after);
@@ -560,16 +801,35 @@ fn a_dry_run_refuses_with_the_code_of_the_real_run_and_writes_nothing() {
         let after = snap(&t);
         let code = parse(&out).as_ref().map_or_default(error_code);
         if out.status.code() != Some(row.exit) || code != row.code {
-            found.push((row.leaf.to_string(), format!("the dry run exits {:?} `{code}`, the real run {} `{}`: {}", out.status.code(), row.exit, row.code, String::from_utf8_lossy(&out.stdout))));
+            found.push((
+                row.leaf.to_string(),
+                format!(
+                    "the dry run exits {:?} `{code}`, the real run {} `{}`: {}",
+                    out.status.code(),
+                    row.exit,
+                    row.code,
+                    String::from_utf8_lossy(&out.stdout)
+                ),
+            ));
             continue;
         }
         let diff = differences(&before, &after);
         if !diff.is_empty() {
-            found.push((row.leaf.to_string(), format!("the dry run refused with {code} but wrote: {diff:?}")));
+            found.push((
+                row.leaf.to_string(),
+                format!("the dry run refused with {code} but wrote: {diff:?}"),
+            ));
         }
     }
-    let with_dry_run: BTreeSet<String> = leaves().into_iter().filter(|n| has_option(n, "dryRun")).map(path_of).collect();
-    assert_eq!(checked, with_dry_run, "every leaf with --dry-run has a recipe");
+    let with_dry_run: BTreeSet<String> = leaves()
+        .into_iter()
+        .filter(|n| has_option(n, "dryRun"))
+        .map(path_of)
+        .collect();
+    assert_eq!(
+        checked, with_dry_run,
+        "every leaf with --dry-run has a recipe"
+    );
     assert!(!checked.is_empty(), "{checked:?}");
     settle("dry-run", found);
 }
@@ -583,22 +843,44 @@ fn an_idempotency_exception_names_a_declared_idempotent_leaf_that_cannot_run() {
     let base = fixture(home.path());
     let declared = declared_idempotent();
     for (name, state) in IDEMPOTENCY_NEEDS_STATE {
-        assert!(declared.contains(*name), "`{name}` is not a replay-safe, content-keyed or once write leaf");
+        assert!(
+            declared.contains(*name),
+            "`{name}` is not a replay-safe, content-keyed or once write leaf"
+        );
         let c = case(name, base.path(), home.path());
         let out = run_case(&c, home.path());
-        assert_ne!(out.status.code(), Some(0), "`{name}` now runs to success ({state}): remove it from IDEMPOTENCY_NEEDS_STATE");
+        assert_ne!(
+            out.status.code(),
+            Some(0),
+            "`{name}` now runs to success ({state}): remove it from IDEMPOTENCY_NEEDS_STATE"
+        );
     }
     for (name, _) in IDEMPOTENCY_EXCLUDED {
-        assert!(declared.contains(*name), "`{name}` is not a declared-idempotent write leaf");
+        assert!(
+            declared.contains(*name),
+            "`{name}` is not a declared-idempotent write leaf"
+        );
     }
     for (name, _, _) in IDEMPOTENCY_ALLOWED_DIFF {
-        assert!(declared.contains(*name), "`{name}` is not a declared-idempotent write leaf");
+        assert!(
+            declared.contains(*name),
+            "`{name}` is not a declared-idempotent write leaf"
+        );
     }
 }
 
 /// The write leaves that declare `replay-safe`, `content-keyed` or `once`.
 fn declared_idempotent() -> BTreeSet<String> {
-    write_leaves().into_iter().filter(|n| matches!(n["idempotency"].as_str(), Some("replay-safe" | "content-keyed" | "once"))).map(path_of).collect()
+    write_leaves()
+        .into_iter()
+        .filter(|n| {
+            matches!(
+                n["idempotency"].as_str(),
+                Some("replay-safe" | "content-keyed" | "once")
+            )
+        })
+        .map(path_of)
+        .collect()
 }
 
 #[test]
@@ -614,14 +896,28 @@ fn a_declared_idempotent_write_leaf_is_a_no_op_the_second_time() {
         if kind == "appends" {
             continue;
         }
-        assert!(matches!(kind, "replay-safe" | "content-keyed" | "once"), "`{name}` declares `{kind}`");
-        if IDEMPOTENCY_NEEDS_STATE.iter().chain(IDEMPOTENCY_EXCLUDED).any(|(l, _)| *l == name) {
+        assert!(
+            matches!(kind, "replay-safe" | "content-keyed" | "once"),
+            "`{name}` declares `{kind}`"
+        );
+        if IDEMPOTENCY_NEEDS_STATE
+            .iter()
+            .chain(IDEMPOTENCY_EXCLUDED)
+            .any(|(l, _)| *l == name)
+        {
             continue;
         }
         let c = case(&name, base.path(), home.path());
         let first = run_case(&c, home.path());
         if first.status.code() != Some(0) {
-            found.push((name, format!("the example does not run to success: exit {:?}: {}", first.status.code(), String::from_utf8_lossy(&first.stdout))));
+            found.push((
+                name.clone(),
+                format!(
+                    "the example does not run to success: exit {:?}: {}",
+                    first.status.code(),
+                    String::from_utf8_lossy(&first.stdout)
+                ),
+            ));
             continue;
         }
         ran.insert(name.clone());
@@ -641,45 +937,90 @@ fn a_declared_idempotent_write_leaf_is_a_no_op_the_second_time() {
         }
         if kind == "once" {
             if second.status.code() != Some(2) {
-                found.push((name.clone(), format!("a `once` leaf: the second run exits {:?}, not 2: {}", second.status.code(), String::from_utf8_lossy(&second.stdout))));
+                found.push((
+                    name.clone(),
+                    format!(
+                        "a `once` leaf: the second run exits {:?}, not 2: {}",
+                        second.status.code(),
+                        String::from_utf8_lossy(&second.stdout)
+                    ),
+                ));
             }
         } else {
             if second.status.code() != Some(0) {
-                found.push((name, format!("the second run exits {:?}: {}", second.status.code(), String::from_utf8_lossy(&second.stdout))));
+                found.push((
+                    name.clone(),
+                    format!(
+                        "the second run exits {:?}: {}",
+                        second.status.code(),
+                        String::from_utf8_lossy(&second.stdout)
+                    ),
+                ));
                 continue;
             }
             // A replay-safe or content-keyed leaf says its no-op: `unchanged` is true, in `data` (or in
             // `meta.x-canon` when the report is a stored record verbatim), never in `meta`. A destructive
             // leaf's example is its bare preview, which is a read of the plan and not a no-op: its
             // `--commit` repeat is held to `unchanged` by `contract_d5.rs`.
-            let unchanged_of = |document: &Value| document["data"].get("unchanged").or_else(|| document["meta"]["x-canon"].get("unchanged")).cloned();
+            let unchanged_of = |document: &Value| {
+                document["data"]
+                    .get("unchanged")
+                    .or_else(|| document["meta"]["x-canon"].get("unchanged"))
+                    .cloned()
+            };
             match parse(&second) {
                 _ if node["effect"] == "destructive" => {}
                 Some(document) if unchanged_of(&document) == Some(Value::Bool(true)) => {}
-                other => found.push((name.clone(), format!("a `{kind}` leaf: the second run does not report unchanged = true: {}", other.map_or_default(|d| d.to_string())))),
+                other => found.push((
+                    name.clone(),
+                    format!(
+                        "a `{kind}` leaf: the second run does not report unchanged = true: {}",
+                        other.map_or_default(|d| d.to_string())
+                    ),
+                )),
             }
             // `unchanged` is the report's own word for a no-op: when it is there it is true, and `meta` has none.
             if let Some(document) = parse(&second) {
                 if document["meta"].get("unchanged").is_some() {
-                    found.push((name.clone(), "the second run reports meta.unchanged: it moved into data".to_string()));
+                    found.push((
+                        name.clone(),
+                        "the second run reports meta.unchanged: it moved into data".to_string(),
+                    ));
                 }
                 if let Some(unchanged) = unchanged_of(&document) {
                     if unchanged != true {
-                        found.push((name.clone(), format!("the second run reports unchanged = {unchanged}")));
+                        found.push((
+                            name.clone(),
+                            format!("the second run reports unchanged = {unchanged}"),
+                        ));
                     }
                 }
             }
         }
         if !diff.is_empty() {
-            found.push((name, format!("the second run changed {diff:?}")));
+            found.push((name.clone(), format!("the second run changed {diff:?}")));
         }
     }
     for (name, prefix, _) in IDEMPOTENCY_ALLOWED_DIFF {
-        assert!(used_allowance.contains(name), "`{name}` no longer rewrites {prefix}: remove it from IDEMPOTENCY_ALLOWED_DIFF");
+        assert!(
+            used_allowance.contains(name),
+            "`{name}` no longer rewrites {prefix}: remove it from IDEMPOTENCY_ALLOWED_DIFF"
+        );
     }
-    let expected: BTreeSet<String> = declared_idempotent().into_iter().filter(|l| !IDEMPOTENCY_NEEDS_STATE.iter().chain(IDEMPOTENCY_EXCLUDED).any(|(n, _)| *n == l)).collect();
+    let expected: BTreeSet<String> = declared_idempotent()
+        .into_iter()
+        .filter(|l| {
+            !IDEMPOTENCY_NEEDS_STATE
+                .iter()
+                .chain(IDEMPOTENCY_EXCLUDED)
+                .any(|(n, _)| *n == l)
+        })
+        .collect();
     settle("idempotency", found);
-    assert_eq!(ran, expected, "every declared-idempotent write leaf not in the allowlists was run twice");
+    assert_eq!(
+        ran, expected,
+        "every declared-idempotent write leaf not in the allowlists was run twice"
+    );
 }
 
 /// The exit of a registry row: 2 when the code is a refusal, 1 when the command ran and stopped.

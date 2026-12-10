@@ -1,0 +1,32 @@
+# revert: tree at da2b3784195069500e9d3b447d7e9f44c29b6f1a, git status: 0 changed files
+   Compiling canon-cli v0.52.1 (/scratch/fix053/crates/canon-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.75s
+────────────
+ Nextest run ID 3521d84b-6106-4154-9c25-9a7dfdb560cc with nextest profile: default
+    Starting 16 tests across 2 binaries (19 tests skipped)
+        PASS [   1.536s] ( 1/16) canon-cli::delegation f6_the_policy_guide_describes_the_scope_keys_of_an_entry
+        PASS [   2.264s] ( 2/16) canon-cli::delegation authoring_release053_11_the_guides_carry_the_touches_rule_and_the_scaffold_does_not_write_it
+        PASS [   3.963s] ( 3/16) canon-cli::delegation authoring_release053_08_touches_is_checked_in_the_frontmatter
+        PASS [   4.199s] ( 4/16) canon-cli::delegation f6_the_denied_hint_names_the_delegated_call_only_for_briefs_inside_the_scope_and_an_unreadable_brief_refuses
+        PASS [   4.497s] ( 5/16) canon-cli::delegation f6_status_names_the_delegated_steps_only_with_an_entry_and_the_denied_hint_names_the_call
+        PASS [   5.582s] ( 6/16) canon-cli::delegation review_release053_03_when_reads_the_change_record_and_a_record_that_is_missing_or_a_value_that_is_no_bool_refuses
+        PASS [   6.131s] ( 7/16) canon-cli::delegation review_release053_01_kinds_takes_a_chore_brief_and_refuses_a_feature_one
+        PASS [   7.037s] ( 8/16) canon-cli::delegation review_release053_02_untouched_takes_an_empty_declaration_and_refuses_an_absent_or_a_matching_one
+        PASS [   6.126s] ( 9/16) canon-cli::delegation review_release053_05_briefs_get_and_status_judge_each_entry_on_its_own_scope
+        PASS [   7.304s] (10/16) canon-cli::delegation review_release053_04_an_unscoped_entry_takes_every_brief_and_the_first_failing_key_is_the_reason
+        PASS [   4.993s] (11/16) canon-cli::delegation review_release053_05_status_names_each_role_for_the_briefs_of_its_own_entry_only
+        PASS [   3.002s] (12/16) canon-cli::delegation review_release053_13_a_human_approves_what_the_scope_refused
+        PASS [   5.024s] (13/16) canon-cli::delegation review_release053_06_a_changed_scope_needs_the_policy_approved_again
+        PASS [   3.936s] (14/16) canon-cli::delegation review_release053_12_declaring_touches_on_an_old_brief_needs_a_new_plan_review
+        PASS [   3.665s] (15/16) canon-cli::migrate_plans_and_scaffold migrate_release053_09_the_skills_comment_names_all_three_commands_and_migrate_brings_the_old_lines_up
+        PASS [  12.975s] (16/16) canon-cli::delegation review_release053_07_a_wrong_scope_key_makes_the_entry_invalid_and_a_right_one_does_not
+────────────
+     Summary [  17.475s] 16 tests run: 16 passed, 19 skipped
+   Compiling canon-cli v0.52.1 (/scratch/fix053/crates/canon-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.53s
+────────────
+ Nextest run ID a59b8574-9f18-48ac-aff9-0bacddea319b with nextest profile: default
+    Starting 1 test across 1 binary (534 tests skipped)
+        PASS [   0.019s] (1/1) canon-cli evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once
+────────────
+     Summary [   0.021s] 1 test run: 1 passed, 534 skipped

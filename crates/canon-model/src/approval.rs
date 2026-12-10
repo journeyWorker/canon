@@ -51,7 +51,17 @@ pub struct ApprovalPayload<'a> {
 /// Surface and effect collections are normalized as sorted sets. The timestamp
 /// is RFC3339 with nanosecond precision, as emitted by `DateTime<Utc>`.
 pub fn approval_payload_bytes(fields: &ApprovalPayload<'_>) -> Vec<u8> {
-    let ApprovalPayload { namespace, subject, project, artifact_sha, run_id, surface, effects, actor, timestamp } = *fields;
+    let ApprovalPayload {
+        namespace,
+        subject,
+        project,
+        artifact_sha,
+        run_id,
+        surface,
+        effects,
+        actor,
+        timestamp,
+    } = *fields;
     let mut normalized_surface: Vec<&str> = surface.iter().map(String::as_str).collect();
     normalized_surface.sort_unstable();
     normalized_surface.dedup();
@@ -81,11 +91,36 @@ mod tests {
     fn payload_normalizes_sets_and_binds_domain() {
         let at = "2026-10-01T00:00:00Z".parse().unwrap();
         let p = |namespace, surface: &[String], effects: &[String]| {
-            approval_payload_bytes(&ApprovalPayload { namespace, subject: "task:t", project: Some("p"), artifact_sha: "a", run_id: None, surface, effects, actor: "alice", timestamp: &at })
+            approval_payload_bytes(&ApprovalPayload {
+                namespace,
+                subject: "task:t",
+                project: Some("p"),
+                artifact_sha: "a",
+                run_id: None,
+                surface,
+                effects,
+                actor: "alice",
+                timestamp: &at,
+            })
         };
-        let a = p(APPROVAL_NAMESPACE, &["b".into(), "a".into(), "a".into()], &["z".into(), "x".into()]);
-        let b = p(APPROVAL_NAMESPACE, &["a".into(), "b".into()], &["x".into(), "z".into()]);
+        let a = p(
+            APPROVAL_NAMESPACE,
+            &["b".into(), "a".into(), "a".into()],
+            &["z".into(), "x".into()],
+        );
+        let b = p(
+            APPROVAL_NAMESPACE,
+            &["a".into(), "b".into()],
+            &["x".into(), "z".into()],
+        );
         assert_eq!(a, b);
-        assert_ne!(a, p("other", &["a".into(), "b".into()], &["x".into(), "z".into()]));
+        assert_ne!(
+            a,
+            p(
+                "other",
+                &["a".into(), "b".into()],
+                &["x".into(), "z".into()]
+            )
+        );
     }
 }

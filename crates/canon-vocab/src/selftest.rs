@@ -36,10 +36,16 @@ struct ScratchDir(PathBuf);
 impl ScratchDir {
     fn new() -> Result<Self, String> {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
         let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("canon-vocab-selftest-{}-{nanos}-{unique}", std::process::id()));
-        std::fs::create_dir_all(&path).map_err(|e| format!("create scratch dir {}: {e}", path.display()))?;
+        let path = std::env::temp_dir().join(format!(
+            "canon-vocab-selftest-{}-{nanos}-{unique}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&path)
+            .map_err(|e| format!("create scratch dir {}: {e}", path.display()))?;
         Ok(Self(path))
     }
 
@@ -55,12 +61,19 @@ impl Drop for ScratchDir {
 }
 
 fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().and_then(Path::parent).expect("crate sits two levels below the repo root").to_path_buf()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("crate sits two levels below the repo root")
+        .to_path_buf()
 }
 
 fn fixture(name: &str) -> Result<String, String> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/atoms").join(name);
-    std::fs::read_to_string(&path).map_err(|e| format!("read fixture {name} ({}): {e}", path.display()))
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures/atoms")
+        .join(name);
+    std::fs::read_to_string(&path)
+        .map_err(|e| format!("read fixture {name} ({}): {e}", path.display()))
 }
 
 fn copy_dir(src: &Path, dst: &Path) -> Result<(), String> {
@@ -71,7 +84,13 @@ fn copy_dir(src: &Path, dst: &Path) -> Result<(), String> {
         if entry.path().is_dir() {
             copy_dir(&entry.path(), &dst_path)?;
         } else {
-            std::fs::copy(entry.path(), &dst_path).map_err(|e| format!("copy {} -> {}: {e}", entry.path().display(), dst_path.display()))?;
+            std::fs::copy(entry.path(), &dst_path).map_err(|e| {
+                format!(
+                    "copy {} -> {}: {e}",
+                    entry.path().display(),
+                    dst_path.display()
+                )
+            })?;
         }
     }
     Ok(())
@@ -83,9 +102,15 @@ fn copy_dir(src: &Path, dst: &Path) -> Result<(), String> {
 fn project_with_real_canon_core() -> Result<ScratchDir, String> {
     let scratch = ScratchDir::new()?;
     let core_rel = format!("{}canon.core", canon_model::paths::VOCAB_DIR);
-    copy_dir(&repo_root().join(&core_rel), &scratch.path().join(&core_rel))?;
-    std::fs::write(scratch.path().join(canon_model::paths::POLICY_FILE), "trust_required:\n  test-run: agent\n  manual-review: human\n")
-        .map_err(|e| format!("write selftest .canon/policy.yaml: {e}"))?;
+    copy_dir(
+        &repo_root().join(&core_rel),
+        &scratch.path().join(&core_rel),
+    )?;
+    std::fs::write(
+        scratch.path().join(canon_model::paths::POLICY_FILE),
+        "trust_required:\n  test-run: agent\n  manual-review: human\n",
+    )
+    .map_err(|e| format!("write selftest .canon/policy.yaml: {e}"))?;
     Ok(scratch)
 }
 
@@ -102,12 +127,24 @@ pub fn selftest() -> Result<usize, Vec<String>> {
 
     let scratch = match project_with_real_canon_core() {
         Ok(s) => s,
-        Err(e) => return Err(vec![format!("could not build the canon.core fixture project: {e}")]),
+        Err(e) => {
+            return Err(vec![format!(
+                "could not build the canon.core fixture project: {e}"
+            )])
+        }
     };
 
     let (snap, resolve_diags) = crate::resolve_snapshot(scratch.path(), None);
     if resolve_diags.is_empty() {
-        let has_directives = ["task", "handoff-dev", "handoff-design", "handoff-content", "handoff-test"].iter().all(|d| snap.directive(d).is_some());
+        let has_directives = [
+            "task",
+            "handoff-dev",
+            "handoff-design",
+            "handoff-content",
+            "handoff-test",
+        ]
+        .iter()
+        .all(|d| snap.directive(d).is_some());
         let mut kinds = snap.evidence_kinds.clone();
         kinds.sort();
         if has_directives && kinds == vec!["manual-review".to_string(), "test-run".to_string()] {
@@ -116,10 +153,14 @@ pub fn selftest() -> Result<usize, Vec<String>> {
             failures.push(format!("canon.core: resolved but shape mismatch (directives ok={has_directives}, evidence_kinds={kinds:?})"));
         }
     } else {
-        failures.push(format!("canon.core: resolution produced diagnostics: {resolve_diags:?}"));
+        failures.push(format!(
+            "canon.core: resolution produced diagnostics: {resolve_diags:?}"
+        ));
     }
 
-    let good_atoms = match fixture("good.yaml").and_then(|s| crate::atom::parse_atoms_file(&s).map_err(|e| format!("{e:?}"))) {
+    let good_atoms = match fixture("good.yaml")
+        .and_then(|s| crate::atom::parse_atoms_file(&s).map_err(|e| format!("{e:?}")))
+    {
         Ok(atoms) => Some(atoms),
         Err(e) => {
             failures.push(format!("good.yaml: {e}"));
@@ -132,7 +173,9 @@ pub fn selftest() -> Result<usize, Vec<String>> {
         if diags.is_empty() {
             passed += 1;
         } else {
-            failures.push(format!("good.yaml: expected zero diagnostics, got {diags:?}"));
+            failures.push(format!(
+                "good.yaml: expected zero diagnostics, got {diags:?}"
+            ));
         }
     }
 
@@ -145,7 +188,9 @@ pub fn selftest() -> Result<usize, Vec<String>> {
         ("bad-unknown-evidence-field.yaml", "E-UNKNOWN-ATTR"),
     ];
     for (file, expected_code) in bad_cases {
-        match fixture(file).and_then(|s| crate::atom::parse_atoms_file(&s).map_err(|e| format!("{e:?}"))) {
+        match fixture(file)
+            .and_then(|s| crate::atom::parse_atoms_file(&s).map_err(|e| format!("{e:?}")))
+        {
             Ok(atoms) => {
                 let diags = crate::atom::validate_atoms(&atoms, &snap);
                 if diags.iter().any(|d| d.code == expected_code) {
@@ -169,7 +214,11 @@ pub fn selftest() -> Result<usize, Vec<String>> {
                 failures.push("task round-trip: RoleId::parse(\"implementer\") failed".to_string());
                 break;
             };
-            let envelope = Envelope::current(RecordKind::Task, chrono::Utc::now(), Actor::new("selftest-agent", role));
+            let envelope = Envelope::current(
+                RecordKind::Task,
+                chrono::Utc::now(),
+                Actor::new("selftest-agent", role),
+            );
             let task1 = match crate::compile_task(atom, &snap, envelope.clone()) {
                 Ok(t) => t,
                 Err(d) => {
@@ -186,7 +235,10 @@ pub fn selftest() -> Result<usize, Vec<String>> {
                     continue;
                 }
             };
-            if decompiled.id != atom.id || decompiled.tag != atom.tag || decompiled.attrs != atom.attrs {
+            if decompiled.id != atom.id
+                || decompiled.tag != atom.tag
+                || decompiled.attrs != atom.attrs
+            {
                 task_ok = false;
                 failures.push(format!("{}: decompiled atom does not round-trip", atom.id));
                 continue;
@@ -195,27 +247,46 @@ pub fn selftest() -> Result<usize, Vec<String>> {
                 Ok(t) => t,
                 Err(d) => {
                     task_ok = false;
-                    failures.push(format!("{}: recompile after decompile failed: {d:?}", atom.id));
+                    failures.push(format!(
+                        "{}: recompile after decompile failed: {d:?}",
+                        atom.id
+                    ));
                     continue;
                 }
             };
-            if task1.task_id != task2.task_id || task1.title != task2.title || task1.status != task2.status || task1.evidence_note != task2.evidence_note {
+            if task1.task_id != task2.task_id
+                || task1.title != task2.title
+                || task1.status != task2.status
+                || task1.evidence_note != task2.evidence_note
+            {
                 task_ok = false;
-                failures.push(format!("{}: recompiled task diverges from the original compile", atom.id));
+                failures.push(format!(
+                    "{}: recompiled task diverges from the original compile",
+                    atom.id
+                ));
             }
         }
         if task_ok {
             passed += 1;
         } else if task_atoms.len() != 2 {
-            failures.push(format!("good.yaml: expected exactly two task atoms, found {}", task_atoms.len()));
+            failures.push(format!(
+                "good.yaml: expected exactly two task atoms, found {}",
+                task_atoms.len()
+            ));
         }
     }
 
     if let Some(atoms) = &good_atoms {
-        let handoff_atoms: Vec<_> = atoms.iter().filter(|a| a.tag.starts_with("handoff-")).collect();
+        let handoff_atoms: Vec<_> = atoms
+            .iter()
+            .filter(|a| a.tag.starts_with("handoff-"))
+            .collect();
         let mut handoff_ok = handoff_atoms.len() == 2;
         if handoff_atoms.len() != 2 {
-            failures.push(format!("good.yaml: expected exactly two handoff atoms, found {}", handoff_atoms.len()));
+            failures.push(format!(
+                "good.yaml: expected exactly two handoff atoms, found {}",
+                handoff_atoms.len()
+            ));
         }
         for atom in &handoff_atoms {
             match crate::compile_handoff_body(atom, &snap) {
@@ -223,7 +294,10 @@ pub fn selftest() -> Result<usize, Vec<String>> {
                     let rendered = crate::render_handoff_body(&body);
                     if rendered.is_empty() || !rendered.contains(body.domain.as_str()) {
                         handoff_ok = false;
-                        failures.push(format!("{}: rendered handoff body missing its own domain", atom.id));
+                        failures.push(format!(
+                            "{}: rendered handoff body missing its own domain",
+                            atom.id
+                        ));
                     }
                 }
                 Err(d) => {

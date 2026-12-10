@@ -30,7 +30,11 @@ use inputs::{Corpus, InputError};
 
 /// The node kinds: every record kind `canon query` reads, and `brief` (a section or a flow step).
 pub fn kind_names() -> Vec<&'static str> {
-    RecordKind::ALL.iter().map(|kind| kind.as_str()).chain(std::iter::once("brief")).collect()
+    RecordKind::ALL
+        .iter()
+        .map(|kind| kind.as_str())
+        .chain(std::iter::once("brief"))
+        .collect()
 }
 
 /// One node a search found.
@@ -146,7 +150,9 @@ fn load_corpus(command: &str, repo: &std::path::Path, json: bool) -> Result<Corp
             return Err(ExitCode::from(crate::read_cause::config_error(why).hint(atip::Hint::text("fix canon.yaml so it parses and names usable spec roots (`canon init-check` reports what is wrong), then run the command again")).emit(command, json)));
         }
         Err(InputError::Storage(error)) => {
-            return Err(ExitCode::from(crate::read_cause::store_cli_error(&error).emit(command, json)));
+            return Err(ExitCode::from(
+                crate::read_cause::store_cli_error(&error).emit(command, json),
+            ));
         }
         Err(InputError::Unreadable(why)) => {
             return Err(ExitCode::from(crate::cli_error::failed("SEARCH_INDEX_FAILED", format!("the records the index is built from cannot be read: {why}")).hint(atip::Hint::text("fix or restore what the message names, then run the command again; `canon gate check` shows the state of the ledger")).emit(command, json)));
@@ -159,7 +165,12 @@ fn load_corpus(command: &str, repo: &std::path::Path, json: bool) -> Result<Corp
 }
 
 /// Bring the index file up to date with `corpus`, building and writing it when it is missing or stale.
-fn persist_index(command: &str, repo: &std::path::Path, json: bool, corpus: &Corpus) -> Result<Index, ExitCode> {
+fn persist_index(
+    command: &str,
+    repo: &std::path::Path,
+    json: bool,
+    corpus: &Corpus,
+) -> Result<Index, ExitCode> {
     let mut warnings = Vec::new();
     let opened = index::open(repo, corpus, &mut warnings);
     for (code, warning) in warnings {
@@ -180,22 +191,62 @@ fn index_failed(command: &str, json: bool, error: &IndexError) -> ExitCode {
 
 /// `canon search "<text>"`.
 pub(crate) fn run_search(args: SearchArgs) -> ExitCode {
-    let SearchArgs { text, kind, expand, limit, repo, json } = args;
+    let SearchArgs {
+        text,
+        kind,
+        expand,
+        limit,
+        repo,
+        json,
+    } = args;
     let command = "canon search";
     let query = text.trim();
     let index = match open_index(command, &repo, json) {
         Ok(index) => index,
         Err(code) => return code,
     };
-    let kinds: Vec<String> = kind.into_iter().collect::<BTreeSet<_>>().into_iter().collect();
-    let found = index.seeds(query, &kinds, usize::try_from(limit).unwrap_or(usize::MAX)).and_then(|(seeds, matched)| expand_from(&index, &seeds, expand as usize).map(|(neighbors, edges)| (seeds, matched, neighbors, edges)));
+    let kinds: Vec<String> = kind
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let found = index
+        .seeds(query, &kinds, usize::try_from(limit).unwrap_or(usize::MAX))
+        .and_then(|(seeds, matched)| {
+            expand_from(&index, &seeds, expand as usize)
+                .map(|(neighbors, edges)| (seeds, matched, neighbors, edges))
+        });
     let (seeds, matched, neighbors, edges) = match found {
         Ok(found) => found,
         Err(error) => return index_failed(command, json, &error),
     };
-    let hits: Vec<SearchHit> = seeds.iter().enumerate().map(|(n, seed)| SearchHit { id: seed.id.clone(), kind: seed.kind.clone(), rank: n + 1, score: (seed.score * 1e6).round() / 1e6, title: seed.title.clone(), snippet: snippet(query, &seed.title, &seed.body), placeholder: false }).collect();
-    let counts = SearchCounts { matched, hits: hits.len(), neighbors: neighbors.len(), edges: edges.len() };
-    let report = SearchReport { query: query.to_string(), hits, neighbors, edges, counts, index: index.info };
+    let hits: Vec<SearchHit> = seeds
+        .iter()
+        .enumerate()
+        .map(|(n, seed)| SearchHit {
+            id: seed.id.clone(),
+            kind: seed.kind.clone(),
+            rank: n + 1,
+            score: (seed.score * 1e6).round() / 1e6,
+            title: seed.title.clone(),
+            snippet: snippet(query, &seed.title, &seed.body),
+            placeholder: false,
+        })
+        .collect();
+    let counts = SearchCounts {
+        matched,
+        hits: hits.len(),
+        neighbors: neighbors.len(),
+        edges: edges.len(),
+    };
+    let report = SearchReport {
+        query: query.to_string(),
+        hits,
+        neighbors,
+        edges,
+        counts,
+        index: index.info.clone(),
+    };
     if json {
         crate::json_out::data("search", &report);
     } else {
@@ -205,8 +256,15 @@ pub(crate) fn run_search(args: SearchArgs) -> ExitCode {
 }
 
 /// The neighbors of `seeds` out to `hops` edges, and the edges walked.
-fn expand_from(index: &Index, seeds: &[Seed], hops: usize) -> Result<(Vec<SearchNeighbor>, Vec<SearchEdge>), IndexError> {
-    let mut seen: BTreeMap<String, (usize, String, String)> = seeds.iter().map(|s| (s.id.clone(), (0, String::new(), String::new()))).collect();
+fn expand_from(
+    index: &Index,
+    seeds: &[Seed],
+    hops: usize,
+) -> Result<(Vec<SearchNeighbor>, Vec<SearchEdge>), IndexError> {
+    let mut seen: BTreeMap<String, (usize, String, String)> = seeds
+        .iter()
+        .map(|s| (s.id.clone(), (0, String::new(), String::new())))
+        .collect();
     let mut edges: BTreeSet<(String, String, String)> = BTreeSet::new();
     let mut frontier: Vec<String> = seeds.iter().map(|s| s.id.clone()).collect();
     for hop in 1..=hops {
@@ -227,26 +285,80 @@ fn expand_from(index: &Index, seeds: &[Seed], hops: usize) -> Result<(Vec<Search
     }
     let mut neighbors = Vec::new();
     for (id, (hops, via, from)) in seen.into_iter().filter(|(_, (hops, _, _))| *hops > 0) {
-        let Some(node) = index.node(&id)? else { continue };
-        neighbors.push(SearchNeighbor { id, kind: node.kind, hops, via, from, title: node.title, placeholder: node.placeholder, refs: node.placeholder.then_some(node.refs) });
+        let Some(node) = index.node(&id)? else {
+            continue;
+        };
+        neighbors.push(SearchNeighbor {
+            id,
+            kind: node.kind,
+            hops,
+            via,
+            from,
+            title: node.title,
+            placeholder: node.placeholder,
+            refs: node.placeholder.then_some(node.refs),
+        });
     }
     neighbors.sort_by(|a, b| (a.hops, &a.id).cmp(&(b.hops, &b.id)));
-    let edges = edges.into_iter().map(|(from, to, rel)| SearchEdge { from, to, rel }).collect();
+    let edges = edges
+        .into_iter()
+        .map(|(from, to, rel)| SearchEdge { from, to, rel })
+        .collect();
     Ok((neighbors, edges))
 }
 
 fn format_search(report: &SearchReport) -> String {
     use std::fmt::Write;
     let mut out = String::new();
-    let _ = writeln!(out, "canon search \"{}\": {} hit(s) of {} match(es), {} neighbor(s), {} edge(s)", report.query, report.counts.hits, report.counts.matched, report.counts.neighbors, report.counts.edges);
-    let _ = writeln!(out, "index {}: {} nodes, {} edges, {}", report.index.path, report.index.nodes, report.index.edges, if report.index.rebuilt { "rebuilt" } else { "reused" });
+    let _ = writeln!(
+        out,
+        "canon search \"{}\": {} hit(s) of {} match(es), {} neighbor(s), {} edge(s)",
+        report.query,
+        report.counts.hits,
+        report.counts.matched,
+        report.counts.neighbors,
+        report.counts.edges
+    );
+    let _ = writeln!(
+        out,
+        "index {}: {} nodes, {} edges, {}",
+        report.index.path,
+        report.index.nodes,
+        report.index.edges,
+        if report.index.rebuilt {
+            "rebuilt"
+        } else {
+            "reused"
+        }
+    );
     for hit in &report.hits {
-        let _ = writeln!(out, "\n{:>3}. {}  [{}]  score {:.3}\n     {}\n     {}", hit.rank, hit.id, hit.kind, hit.score, hit.title, hit.snippet);
+        let _ = writeln!(
+            out,
+            "\n{:>3}. {}  [{}]  score {:.3}\n     {}\n     {}",
+            hit.rank, hit.id, hit.kind, hit.score, hit.title, hit.snippet
+        );
     }
     if !report.neighbors.is_empty() {
         let _ = writeln!(out, "\nneighbors:");
         for n in &report.neighbors {
-            let _ = writeln!(out, "  {}  [{}]  {} hop(s), via {} from {}{}  {}", n.id, n.kind, n.hops, n.via, n.from, if n.placeholder { format!("  (no committed source, {} reference(s))", n.refs.unwrap_or(0)) } else { String::new() }, n.title);
+            let _ = writeln!(
+                out,
+                "  {}  [{}]  {} hop(s), via {} from {}{}  {}",
+                n.id,
+                n.kind,
+                n.hops,
+                n.via,
+                n.from,
+                if n.placeholder {
+                    format!(
+                        "  (no committed source, {} reference(s))",
+                        n.refs.unwrap_or(0)
+                    )
+                } else {
+                    String::new()
+                },
+                n.title
+            );
         }
     }
     out
@@ -254,7 +366,11 @@ fn format_search(report: &SearchReport) -> String {
 
 /// `canon trace <id>`.
 pub(crate) fn run_trace(args: TraceArgs) -> ExitCode {
-    let TraceArgs { trace: id, repo, json } = args;
+    let TraceArgs {
+        trace: id,
+        repo,
+        json,
+    } = args;
     let command = "canon trace";
     // A refusal changes nothing (spec 8.2): the index file is derived state, and a run that refuses must not
     // create or rewrite it. The operand is judged first, then against an index that is only read, or built in
@@ -298,7 +414,16 @@ pub(crate) fn run_trace(args: TraceArgs) -> ExitCode {
         Err(error) => return index_failed(command, json, &error),
     };
     let archived = chain.items.iter().filter(|item| item.archived).count();
-    let report = TraceReport { operand: id.trim().to_string(), resolved_as: chain.resolved_as, counts: TraceCounts { items: chain.items.len(), archived }, chain: chain.items, index: index.info };
+    let report = TraceReport {
+        operand: id.trim().to_string(),
+        resolved_as: chain.resolved_as,
+        counts: TraceCounts {
+            items: chain.items.len(),
+            archived,
+        },
+        chain: chain.items,
+        index: index.info.clone(),
+    };
     if json {
         crate::json_out::data("trace", &report);
     } else {
@@ -310,14 +435,48 @@ pub(crate) fn run_trace(args: TraceArgs) -> ExitCode {
 fn format_trace(report: &TraceReport) -> String {
     use std::fmt::Write;
     let mut out = String::new();
-    let _ = writeln!(out, "canon trace {}: {} item(s) from the {} {}", report.operand, report.counts.items, serde_json::to_value(report.resolved_as).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default(), report.operand);
-    let _ = writeln!(out, "index {}: {}", report.index.path, if report.index.rebuilt { "rebuilt" } else { "reused" });
+    let _ = writeln!(
+        out,
+        "canon trace {}: {} item(s) from the {} {}",
+        report.operand,
+        report.counts.items,
+        serde_json::to_value(report.resolved_as)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_default(),
+        report.operand
+    );
+    let _ = writeln!(
+        out,
+        "index {}: {}",
+        report.index.path,
+        if report.index.rebuilt {
+            "rebuilt"
+        } else {
+            "reused"
+        }
+    );
     for item in &report.chain {
-        let sha = item.sha.as_deref().map_or("-".to_string(), |sha| sha.chars().take(10).collect());
-        let _ = writeln!(out, "{}  {:<8} {:<8} {}  {sha}{}", item.at, item.kind, item.role, item.id, if item.archived { "  (archived)" } else { "" });
+        let sha = item
+            .sha
+            .as_deref()
+            .map_or("-".to_string(), |sha| sha.chars().take(10).collect());
+        let _ = writeln!(
+            out,
+            "{}  {:<8} {:<8} {}  {sha}{}",
+            item.at,
+            item.kind,
+            item.role,
+            item.id,
+            if item.archived { "  (archived)" } else { "" }
+        );
         for edge in &item.edges {
             let arrow = if edge.direction == "out" { "->" } else { "<-" };
-            let _ = writeln!(out, "      {arrow} {}  {} ({})", edge.rel, edge.id, edge.role);
+            let _ = writeln!(
+                out,
+                "      {arrow} {}  {} ({})",
+                edge.rel, edge.id, edge.role
+            );
         }
     }
     out

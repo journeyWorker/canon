@@ -59,19 +59,31 @@ pub const RECORDS_GITIGNORE: &[&str] = &[
 /// Whether `branch` is a product branch whose records canon does not write in remote mode: the progress namespace and
 /// the two branches of the move between modes.
 pub fn reserved_branch(branch: &str) -> bool {
-    branch == PROGRESS_NAMESPACE || branch.starts_with("progress/") || branch == ENABLE_BRANCH || branch == DISABLE_BRANCH
+    branch == PROGRESS_NAMESPACE
+        || branch.starts_with("progress/")
+        || branch == ENABLE_BRANCH
+        || branch == DISABLE_BRANCH
 }
 
 /// The id of a records repository in the server's operations: `<owner>:<name>` (an ATIP id has no `/`, and a Forgejo
 /// owner has no `:`). Owner and name are lowercased.
 pub fn repository_id(owner: &str, name: &str) -> String {
-    format!("{}:{}", owner.to_ascii_lowercase(), name.to_ascii_lowercase())
+    format!(
+        "{}:{}",
+        owner.to_ascii_lowercase(),
+        name.to_ascii_lowercase()
+    )
 }
 
 /// The owner and name of a repository id, when it is one.
 pub fn parse_repository_id(id: &str) -> Option<(&str, &str)> {
     let (owner, name) = id.split_once(':')?;
-    let valid = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    let valid = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
     (valid(owner) && valid(name) && !name.contains(':')).then_some((owner, name))
 }
 
@@ -101,7 +113,14 @@ pub enum Op {
 }
 
 impl Op {
-    pub const ALL: [Op; 6] = [Op::Write, Op::Sync, Op::Publish, Op::Land, Op::Enable, Op::Disable];
+    pub const ALL: [Op; 6] = [
+        Op::Write,
+        Op::Sync,
+        Op::Publish,
+        Op::Land,
+        Op::Enable,
+        Op::Disable,
+    ];
 
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -140,7 +159,9 @@ impl LandShape {
     }
 
     pub fn parse(text: &str) -> Option<LandShape> {
-        [LandShape::Merge, LandShape::Empty, LandShape::Import].into_iter().find(|shape| shape.as_str() == text)
+        [LandShape::Merge, LandShape::Empty, LandShape::Import]
+            .into_iter()
+            .find(|shape| shape.as_str() == text)
     }
 }
 
@@ -159,7 +180,15 @@ pub struct Trailers {
 impl Trailers {
     /// The trailer block, one `Key: value` line each, in the order of the layout.
     pub fn render(&self) -> String {
-        let mut out = format!("{}: git:{}\n{}: refs/heads/{}\n{}: {}\n", trailer::PRODUCT_REV, self.product_rev, trailer::PRODUCT_REF, self.product_branch, trailer::OP, self.op.as_str());
+        let mut out = format!(
+            "{}: git:{}\n{}: refs/heads/{}\n{}: {}\n",
+            trailer::PRODUCT_REV,
+            self.product_rev,
+            trailer::PRODUCT_REF,
+            self.product_branch,
+            trailer::OP,
+            self.op.as_str()
+        );
         if let Some(shape) = self.land {
             out.push_str(&format!("{}: {}\n", trailer::LAND, shape.as_str()));
         }
@@ -174,9 +203,18 @@ impl Trailers {
 
     /// The trailers of a commit message, when it carries every one a records commit must (a land commit its shape too).
     pub fn parse(message: &str) -> Option<Trailers> {
-        let value = |key: &str| message.lines().rev().find_map(|line| line.strip_prefix(key)?.strip_prefix(':').map(str::trim));
-        let product_rev = value(trailer::PRODUCT_REV)?.strip_prefix("git:")?.to_string();
-        let product_branch = value(trailer::PRODUCT_REF)?.strip_prefix("refs/heads/")?.to_string();
+        let value = |key: &str| {
+            message
+                .lines()
+                .rev()
+                .find_map(|line| line.strip_prefix(key)?.strip_prefix(':').map(str::trim))
+        };
+        let product_rev = value(trailer::PRODUCT_REV)?
+            .strip_prefix("git:")?
+            .to_string();
+        let product_branch = value(trailer::PRODUCT_REF)?
+            .strip_prefix("refs/heads/")?
+            .to_string();
         let op = Op::parse(value(trailer::OP)?)?;
         let land = match value(trailer::LAND) {
             Some(text) => Some(LandShape::parse(text)?),
@@ -187,7 +225,13 @@ impl Trailers {
         }
         let layout = value(trailer::LAYOUT)?.parse().ok()?;
         let sha = |text: &str| text.len() >= 40 && text.chars().all(|c| c.is_ascii_hexdigit());
-        (sha(&product_rev) && !product_branch.is_empty()).then_some(Trailers { product_rev, product_branch, op, land, layout })
+        (sha(&product_rev) && !product_branch.is_empty()).then_some(Trailers {
+            product_rev,
+            product_branch,
+            op,
+            land,
+            layout,
+        })
     }
 }
 
@@ -197,9 +241,20 @@ mod tests {
 
     #[test]
     fn trailers_read_back_what_they_write_and_a_land_needs_its_shape() {
-        let land = Trailers { product_rev: "a".repeat(40), product_branch: "main".into(), op: Op::Land, land: Some(LandShape::Import), layout: LAYOUT };
+        let land = Trailers {
+            product_rev: "a".repeat(40),
+            product_branch: "main".into(),
+            op: Op::Land,
+            land: Some(LandShape::Import),
+            layout: LAYOUT,
+        };
         assert_eq!(Trailers::parse(&land.message("land")), Some(land.clone()));
-        let write = Trailers { op: Op::Write, land: None, product_branch: "feat/x".into(), ..land.clone() };
+        let write = Trailers {
+            op: Op::Write,
+            land: None,
+            product_branch: "feat/x".into(),
+            ..land.clone()
+        };
         assert_eq!(Trailers::parse(&write.message("write")), Some(write));
         let shapeless = Trailers { land: None, ..land };
         assert_eq!(Trailers::parse(&shapeless.message("land")), None);
@@ -207,7 +262,13 @@ mod tests {
 
     #[test]
     fn the_reserved_branches_are_the_progress_namespace_and_the_two_moves() {
-        for name in ["progress", "progress/x", "progress/feat/deep", ENABLE_BRANCH, DISABLE_BRANCH] {
+        for name in [
+            "progress",
+            "progress/x",
+            "progress/feat/deep",
+            ENABLE_BRANCH,
+            DISABLE_BRANCH,
+        ] {
             assert!(reserved_branch(name), "{name}");
         }
         for name in ["main", "progressive", "feat/progress", "canon/enable"] {

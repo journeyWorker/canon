@@ -73,8 +73,14 @@ mod tests {
                     join_key: vec!["project_id".to_string(), "scenario_id".to_string()],
                 },
                 fields: vec![
-                    FieldDecl { name: "covered".to_string(), ty: Type::Bool },
-                    FieldDecl { name: "surface_ref".to_string(), ty: Type::List(Box::new(Type::Str)) },
+                    FieldDecl {
+                        name: "covered".to_string(),
+                        ty: Type::Bool,
+                    },
+                    FieldDecl {
+                        name: "surface_ref".to_string(),
+                        ty: Type::List(Box::new(Type::Str)),
+                    },
                 ],
             }],
         }

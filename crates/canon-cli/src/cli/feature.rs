@@ -1,8 +1,8 @@
 //! `canon features` — the clap tree of the group.
 
+use crate::scaffold::AreaSurface;
 use canon_model::ProjectId;
 use clap::{Args, Subcommand};
-use crate::scaffold::AreaSurface;
 
 #[derive(Debug, Subcommand)]
 pub enum FeatureCommand {

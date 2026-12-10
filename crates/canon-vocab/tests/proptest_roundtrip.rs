@@ -24,20 +24,50 @@ fn snapshot() -> CapabilitySnapshot {
         DirectiveDecl {
             name: "task".into(),
             attrs: vec![
-                AttrDecl { name: "desc".into(), required: true, ty: Type::Str, default: None },
-                AttrDecl { name: "owner".into(), required: false, ty: Type::Str, default: None },
-                AttrDecl { name: "status".into(), required: true, ty: Type::Domain("task-status".into()), default: None },
-                AttrDecl { name: "evidence".into(), required: true, ty: Type::Evidence, default: None },
+                AttrDecl {
+                    name: "desc".into(),
+                    required: true,
+                    ty: Type::Str,
+                    default: None,
+                },
+                AttrDecl {
+                    name: "owner".into(),
+                    required: false,
+                    ty: Type::Str,
+                    default: None,
+                },
+                AttrDecl {
+                    name: "status".into(),
+                    required: true,
+                    ty: Type::Domain("task-status".into()),
+                    default: None,
+                },
+                AttrDecl {
+                    name: "evidence".into(),
+                    required: true,
+                    ty: Type::Evidence,
+                    default: None,
+                },
             ],
         },
     );
-    snap.enums.insert("task-status".to_string(), vec!["open".into(), "done".into()]);
-    snap.evidence_kinds = EVIDENCE_KINDS.iter().map(std::string::ToString::to_string).collect();
+    snap.enums.insert(
+        "task-status".to_string(),
+        vec!["open".into(), "done".into()],
+    );
+    snap.evidence_kinds = EVIDENCE_KINDS
+        .iter()
+        .map(std::string::ToString::to_string)
+        .collect();
     snap
 }
 
 fn envelope() -> Envelope {
-    Envelope::current(RecordKind::Task, chrono::Utc::now(), Actor::new("proptest-agent", RoleId::parse("implementer").unwrap()))
+    Envelope::current(
+        RecordKind::Task,
+        chrono::Utc::now(),
+        Actor::new("proptest-agent", RoleId::parse("implementer").unwrap()),
+    )
 }
 
 /// A valid task atom, generated from independently-arbitrary field values —
@@ -48,23 +78,36 @@ fn valid_task_atom() -> impl Strategy<Value = AtomRecord> {
     let desc = "[a-zA-Z0-9 ,.'-]{1,80}";
     let owner = prop::option::of("[a-z]{1,20}");
     let status = prop_oneof![Just("open".to_string()), Just("done".to_string())];
-    let kind = prop_oneof![Just(EVIDENCE_KINDS[0].to_string()), Just(EVIDENCE_KINDS[1].to_string()), Just(EVIDENCE_KINDS[2].to_string())];
+    let kind = prop_oneof![
+        Just(EVIDENCE_KINDS[0].to_string()),
+        Just(EVIDENCE_KINDS[1].to_string()),
+        Just(EVIDENCE_KINDS[2].to_string())
+    ];
     let evidence_ref = "[a-zA-Z0-9:/._-]{1,60}";
     let n = 1u32..999u32;
 
-    (desc, owner, status, kind, evidence_ref, n).prop_map(|(desc, owner, status, kind, evidence_ref, n)| {
-        let mut attrs: BTreeMap<String, serde_yaml::Value> = BTreeMap::new();
-        attrs.insert("desc".to_string(), serde_yaml::Value::String(desc));
-        if let Some(owner) = owner {
-            attrs.insert("owner".to_string(), serde_yaml::Value::String(owner));
-        }
-        attrs.insert("status".to_string(), serde_yaml::Value::String(status));
-        let mut evidence = BTreeMap::new();
-        evidence.insert("kind".to_string(), serde_yaml::Value::String(kind));
-        evidence.insert("ref".to_string(), serde_yaml::Value::String(evidence_ref));
-        attrs.insert("evidence".to_string(), serde_yaml::to_value(evidence).unwrap());
-        AtomRecord { id: format!("s10-typed-authoring-vocabulary#{n}"), tag: "task".to_string(), attrs }
-    })
+    (desc, owner, status, kind, evidence_ref, n).prop_map(
+        |(desc, owner, status, kind, evidence_ref, n)| {
+            let mut attrs: BTreeMap<String, serde_yaml::Value> = BTreeMap::new();
+            attrs.insert("desc".to_string(), serde_yaml::Value::String(desc));
+            if let Some(owner) = owner {
+                attrs.insert("owner".to_string(), serde_yaml::Value::String(owner));
+            }
+            attrs.insert("status".to_string(), serde_yaml::Value::String(status));
+            let mut evidence = BTreeMap::new();
+            evidence.insert("kind".to_string(), serde_yaml::Value::String(kind));
+            evidence.insert("ref".to_string(), serde_yaml::Value::String(evidence_ref));
+            attrs.insert(
+                "evidence".to_string(),
+                serde_yaml::to_value(evidence).unwrap(),
+            );
+            AtomRecord {
+                id: format!("s10-typed-authoring-vocabulary#{n}"),
+                tag: "task".to_string(),
+                attrs,
+            }
+        },
+    )
 }
 
 proptest! {

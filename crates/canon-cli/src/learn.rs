@@ -53,9 +53,11 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use canon_learn::{
-    CrnPromotionGate, DemotionPolicy, LearnConfig, LearnError, OccurrencePromotionGate, ParquetStrategyStore, ParquetTrajectoryStore, Promotion,
-    PromotionApproval, PromotionDecision, PromotionEvaluation, PromotionMode, StrategyId, StrategyLifecycle, StrategyStore, TrajectoryStore,
-    demote_strategy, evaluate_now, plan_promotion, promote_strategy, promote_strategy_approved, rollback_strategy_authenticated, AuthenticatedRollback,
+    demote_strategy, evaluate_now, plan_promotion, promote_strategy, promote_strategy_approved,
+    rollback_strategy_authenticated, AuthenticatedRollback, CrnPromotionGate, DemotionPolicy,
+    LearnConfig, LearnError, OccurrencePromotionGate, ParquetStrategyStore, ParquetTrajectoryStore,
+    Promotion, PromotionApproval, PromotionDecision, PromotionEvaluation, PromotionMode,
+    StrategyId, StrategyLifecycle, StrategyStore, TrajectoryStore,
 };
 use chrono::Utc;
 use schemars::JsonSchema;
@@ -94,11 +96,15 @@ pub fn run_promote_with_evidence(
     let learn_config = match LearnConfig::from_manifest(&canon_yaml_text) {
         Ok(config) => config,
         Err(err) => {
-            return ExitCode::from(crate::read_cause::config_error(err.to_string()).emit("canon strategies promote", json));
+            return ExitCode::from(
+                crate::read_cause::config_error(err.to_string())
+                    .emit("canon strategies promote", json),
+            );
         }
     };
 
-    let strategy_store = ParquetStrategyStore::open(repo.join(&learn_config.root).join("strategies"));
+    let strategy_store =
+        ParquetStrategyStore::open(repo.join(&learn_config.root).join("strategies"));
 
     let evidence = match (evaluation_path, approval_path) {
         (None, None) => None,
@@ -119,7 +125,9 @@ pub fn run_promote_with_evidence(
                 match canon_store::eio::read_to_string(signature) {
                     Ok(value) => {
                         approval.signature = Some(value);
-                        approval.signer_key.get_or_insert_with(|| approval.approver_identity.clone());
+                        approval
+                            .signer_key
+                            .get_or_insert_with(|| approval.approver_identity.clone());
                         approval.integrity_digest = approval.recomputed_integrity_digest();
                     }
                     Err(error) => {
@@ -146,9 +154,23 @@ pub fn run_promote_with_evidence(
         }
     };
     // A promotion writes the strategy store and the strategy files: refused before the first write. A blocked or already-recorded one writes nothing here.
-    if !dry_run && decision.as_ref().is_some_and(canon_learn::PromotionDecision::is_promote) && !already_promoted(&strategy_store, strategy_id, &git_tier_root, evidence.as_ref()) {
+    if !dry_run
+        && decision
+            .as_ref()
+            .is_some_and(canon_learn::PromotionDecision::is_promote)
+        && !already_promoted(
+            &strategy_store,
+            strategy_id,
+            &git_tier_root,
+            evidence.as_ref(),
+        )
+    {
         let strategy_dir = repo.join(&learn_config.root).join("strategies");
-        if let Some(code) = crate::write_mode::refuse_unwritable(&[strategy_dir.as_path(), git_tier_root.as_path()], "canon strategies promote", json) {
+        if let Some(code) = crate::write_mode::refuse_unwritable(
+            &[strategy_dir.as_path(), git_tier_root.as_path()],
+            "canon strategies promote",
+            json,
+        ) {
             return ExitCode::from(code);
         }
     }
@@ -158,12 +180,29 @@ pub fn run_promote_with_evidence(
     if blocked && !dry_run {
         if let Ok(Some(item)) = strategy_store.find_by_id(strategy_id) {
             if item.lifecycle == Some(StrategyLifecycle::Active) {
-                if let Ok(samples) = ParquetTrajectoryStore::open(repo.join(&learn_config.root).join("trajectories")).query_by_regime_key(&item.regime_key) {
+                if let Ok(samples) =
+                    ParquetTrajectoryStore::open(repo.join(&learn_config.root).join("trajectories"))
+                        .query_by_regime_key(&item.regime_key)
+                {
                     if let Some(contradiction) = samples.iter().find(|sample| {
-                        matches!(sample.verdict_record.outcome, canon_learn::VerdictOutcome::Failure | canon_learn::VerdictOutcome::RolledBack)
+                        matches!(
+                            sample.verdict_record.outcome,
+                            canon_learn::VerdictOutcome::Failure
+                                | canon_learn::VerdictOutcome::RolledBack
+                        )
                     }) {
-                        let demotion_policy = if learn_config.demotion.hard_delete { DemotionPolicy::HARD_DELETE } else { DemotionPolicy::SOFT_FLAG };
-                        if let Err(error) = demote_strategy(&strategy_store, *strategy_id, contradiction.id, &git_tier_root, demotion_policy) {
+                        let demotion_policy = if learn_config.demotion.hard_delete {
+                            DemotionPolicy::HARD_DELETE
+                        } else {
+                            DemotionPolicy::SOFT_FLAG
+                        };
+                        if let Err(error) = demote_strategy(
+                            &strategy_store,
+                            *strategy_id,
+                            contradiction.id,
+                            &git_tier_root,
+                            demotion_policy,
+                        ) {
                             demotion_failure = Some(error.to_string());
                         } else {
                             demoted = true;
@@ -181,15 +220,32 @@ pub fn run_promote_with_evidence(
     // alongside the refusal reason is the whole point of a preview — but
     // its exit code stays honest about the refusal.
     if blocked && !dry_run {
-        return report_block(decision.as_ref().expect("blocked implies a decision"), demotion_failure.as_deref(), demoted.then_some(*strategy_id), json);
+        return report_block(
+            decision.as_ref().expect("blocked implies a decision"),
+            demotion_failure.as_deref(),
+            demoted.then_some(*strategy_id),
+            json,
+        );
     }
 
     // A repeat of a promotion that is already in place writes nothing.
-    let already = !dry_run && already_promoted(&strategy_store, strategy_id, &git_tier_root, evidence.as_ref());
+    let already = !dry_run
+        && already_promoted(
+            &strategy_store,
+            strategy_id,
+            &git_tier_root,
+            evidence.as_ref(),
+        );
     let outcome = if dry_run || already {
         plan_promotion(&strategy_store, strategy_id, &git_tier_root)
     } else if let Some((evaluation, approval)) = evidence.as_ref() {
-        promote_strategy_approved(&strategy_store, strategy_id, &git_tier_root, evaluation, approval)
+        promote_strategy_approved(
+            &strategy_store,
+            strategy_id,
+            &git_tier_root,
+            evaluation,
+            approval,
+        )
     } else {
         promote_strategy(&strategy_store, strategy_id, &git_tier_root)
     };
@@ -200,18 +256,39 @@ pub fn run_promote_with_evidence(
                 crate::human_err!("canon strategies promote: advisory: {warning}");
             }
             if dry_run {
-                crate::say!(json, "[dry-run] would promote {strategy_id} -> {}", path.display());
+                crate::say!(
+                    json,
+                    "[dry-run] would promote {strategy_id} -> {}",
+                    path.display()
+                );
                 if blocked {
-                    return report_block(decision.as_ref().expect("blocked implies a decision"), None, None, json);
+                    return report_block(
+                        decision.as_ref().expect("blocked implies a decision"),
+                        None,
+                        None,
+                        json,
+                    );
                 }
             } else if already {
                 crate::json_out::mark_unchanged();
-                crate::say!(json, "unchanged: {strategy_id} is already promoted at {}; nothing written", path.display());
+                crate::say!(
+                    json,
+                    "unchanged: {strategy_id} is already promoted at {}; nothing written",
+                    path.display()
+                );
             } else {
                 crate::say!(json, "promoted {strategy_id} -> {}", path.display());
             }
             if json {
-                crate::json_out::data("strategies promote", &StrategyPromoteReport { strategy_id: strategy_id.to_string(), path: path.display().to_string(), dry_run, advisories: warnings });
+                crate::json_out::data(
+                    "strategies promote",
+                    &StrategyPromoteReport {
+                        strategy_id: strategy_id.to_string(),
+                        path: path.display().to_string(),
+                        dry_run,
+                        advisories: warnings.clone(),
+                    },
+                );
             }
             ExitCode::SUCCESS
         }
@@ -225,20 +302,34 @@ pub fn run_promote_with_evidence(
 /// Whether the strategy is already active with its git-tier file in place:
 /// byte-identical to a re-render, or, for an activation with evidence, carrying
 /// the digests of this very evaluation and approval.
-fn already_promoted(store: &ParquetStrategyStore, id: &StrategyId, git_tier_root: &Path, evidence: Option<&(PromotionEvaluation, PromotionApproval)>) -> bool {
-    let Ok(Some(item)) = store.find_by_id(id) else { return false };
+fn already_promoted(
+    store: &ParquetStrategyStore,
+    id: &StrategyId,
+    git_tier_root: &Path,
+    evidence: Option<&(PromotionEvaluation, PromotionApproval)>,
+) -> bool {
+    let Ok(Some(item)) = store.find_by_id(id) else {
+        return false;
+    };
     if item.lifecycle != Some(StrategyLifecycle::Active) || item.demotion.is_some() {
         return false;
     }
-    let Ok(plan) = plan_promotion(store, id, git_tier_root) else { return false };
-    let Ok(on_disk) = std::fs::read_to_string(&plan.path) else { return false };
+    let Ok(plan) = plan_promotion(store, id, git_tier_root) else {
+        return false;
+    };
+    let Ok(on_disk) = std::fs::read_to_string(&plan.path) else {
+        return false;
+    };
     match evidence {
         None => on_disk == plan.rendered,
         Some((evaluation, approval)) => on_disk
             .strip_prefix("---\n")
             .and_then(|rest| rest.split_once("\n---\n"))
             .and_then(|(front, _)| serde_yaml::from_str::<serde_yaml::Value>(front).ok())
-            .is_some_and(|front| front["evaluation_digest"].as_str() == Some(evaluation.digest().as_str()) && front["approval_digest"].as_str() == Some(approval.integrity_digest.as_str())),
+            .is_some_and(|front| {
+                front["evaluation_digest"].as_str() == Some(evaluation.digest().as_str())
+                    && front["approval_digest"].as_str() == Some(approval.integrity_digest.as_str())
+            }),
     }
 }
 
@@ -286,12 +377,14 @@ impl From<&canon_learn::RollbackRecord> for StrategyRollbackReport {
             rolled_back_at: record.rolled_back_at,
             evaluation_digest: record.evaluation_digest.clone(),
             approval_digest: record.approval_digest.clone(),
-            contradicting_trajectory_id: record.contradicting_trajectory_id.as_ref().map(ToString::to_string),
+            contradicting_trajectory_id: record
+                .contradicting_trajectory_id
+                .as_ref()
+                .map(ToString::to_string),
             outcome_provenance: record.outcome_provenance.clone(),
         }
     }
 }
-
 
 /// `canon strategies approval-payload --json`: the payload an external signer signs.
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
@@ -315,22 +408,46 @@ impl crate::json_out::Report for StrategyApprovalPayloadReport {}
 /// signed into the bytes, so identical arguments give identical bytes and no
 /// clock is consulted. This command never reads a private key and never sets
 /// `verified`.
-pub fn run_approval_payload(repo: &Path, strategy_id: &StrategyId, evaluation_path: &Path, approver: &str, approval_at: chrono::DateTime<Utc>, json: bool) -> ExitCode {
+pub fn run_approval_payload(
+    repo: &Path,
+    strategy_id: &StrategyId,
+    evaluation_path: &Path,
+    approver: &str,
+    approval_at: chrono::DateTime<Utc>,
+    json: bool,
+) -> ExitCode {
     let repo = resolve_repo_root(repo);
-    let config = match LearnConfig::from_manifest(&std::fs::read_to_string(repo.join("canon.yaml")).unwrap_or_default()) {
+    let config = match LearnConfig::from_manifest(
+        &std::fs::read_to_string(repo.join("canon.yaml")).unwrap_or_default(),
+    ) {
         Ok(value) => value,
         Err(error) => {
-            return ExitCode::from(crate::read_cause::config_error(error.to_string()).emit("canon strategies approval-payload", json));
+            return ExitCode::from(
+                crate::read_cause::config_error(error.to_string())
+                    .emit("canon strategies approval-payload", json),
+            );
         }
     };
     let store = ParquetStrategyStore::open(repo.join(&config.root).join("strategies"));
     let Some(candidate) = (match store.find_by_id(strategy_id) {
         Ok(value) => value,
         Err(error) => {
-            return ExitCode::from(crate::read_cause::repo_error(error.to_string()).emit("canon strategies approval-payload", json));
+            return ExitCode::from(
+                crate::read_cause::repo_error(error.to_string())
+                    .emit("canon strategies approval-payload", json),
+            );
         }
     }) else {
-        return ExitCode::from(crate::cli_error::refused("STRATEGY_NOT_FOUND", format!("unknown strategy {strategy_id}")).hint(atip::Hint::text("check the StrategyId (a ULID) against the strategies this repository holds")).emit("canon strategies approval-payload", json));
+        return ExitCode::from(
+            crate::cli_error::refused(
+                "STRATEGY_NOT_FOUND",
+                format!("unknown strategy {strategy_id}"),
+            )
+            .hint(atip::Hint::text(
+                "check the StrategyId (a ULID) against the strategies this repository holds",
+            ))
+            .emit("canon strategies approval-payload", json),
+        );
     };
     let evaluation: PromotionEvaluation = match read_json(evaluation_path) {
         Ok(value) => value,
@@ -367,7 +484,11 @@ pub fn run_approval_payload(repo: &Path, strategy_id: &StrategyId, evaluation_pa
             actor: crate::status::StepActor::Human,
             role: None,
         };
-        crate::json_out::data_with_next("strategies approval-payload", &report, &crate::next::After::fixed(vec![step]));
+        crate::json_out::data_with_next(
+            "strategies approval-payload",
+            &report,
+            &crate::next::After::fixed(vec![step]),
+        );
     } else {
         use std::io::Write;
         let mut out = std::io::stdout().lock();
@@ -392,12 +513,26 @@ pub struct RollbackRequest<'a> {
 }
 
 pub fn run_rollback(request: &RollbackRequest<'_>) -> ExitCode {
-    let RollbackRequest { repo, strategy_id, reason, actor, contradicting, signature_path, approved_at, json } = *request;
+    let RollbackRequest {
+        repo,
+        strategy_id,
+        reason,
+        actor,
+        contradicting,
+        signature_path,
+        approved_at,
+        json,
+    } = *request;
     let repo = resolve_repo_root(repo);
-    let config = match LearnConfig::from_manifest(&std::fs::read_to_string(repo.join("canon.yaml")).unwrap_or_default()) {
+    let config = match LearnConfig::from_manifest(
+        &std::fs::read_to_string(repo.join("canon.yaml")).unwrap_or_default(),
+    ) {
         Ok(value) => value,
         Err(error) => {
-            return ExitCode::from(crate::read_cause::config_error(error.to_string()).emit("canon strategies rollback", json));
+            return ExitCode::from(
+                crate::read_cause::config_error(error.to_string())
+                    .emit("canon strategies rollback", json),
+            );
         }
     };
     let store = ParquetStrategyStore::open(repo.join(&config.root).join("strategies"));
@@ -405,19 +540,35 @@ pub fn run_rollback(request: &RollbackRequest<'_>) -> ExitCode {
     match store.find_by_id(strategy_id) {
         Ok(Some(_)) => {}
         Ok(None) => {
-            return ExitCode::from(crate::cli_error::refused("STRATEGY_NOT_FOUND", format!("unknown strategy {strategy_id}")).hint(atip::Hint::text("check the StrategyId (a ULID) against the strategies this repository holds")).emit("canon strategies rollback", json));
+            return ExitCode::from(
+                crate::cli_error::refused(
+                    "STRATEGY_NOT_FOUND",
+                    format!("unknown strategy {strategy_id}"),
+                )
+                .hint(atip::Hint::text(
+                    "check the StrategyId (a ULID) against the strategies this repository holds",
+                ))
+                .emit("canon strategies rollback", json),
+            );
         }
         Err(error) => {
-            return ExitCode::from(crate::read_cause::repo_error(error.to_string()).emit("canon strategies rollback", json));
+            return ExitCode::from(
+                crate::read_cause::repo_error(error.to_string())
+                    .emit("canon strategies rollback", json),
+            );
         }
     }
-    let contradicting = match contradicting.map(canon_learn::TrajectoryId::parse).transpose() {
+    let contradicting = match contradicting
+        .map(canon_learn::TrajectoryId::parse)
+        .transpose()
+    {
         Ok(value) => value,
         Err(error) => {
             return ExitCode::from(crate::cli_error::failed("STRATEGY_ARGUMENT_INVALID", format!("invalid contradicting trajectory id: {error}")).hint(atip::Hint::text("`canon schema strategies.rollback` lists the accepted arguments and their forms")).emit("canon strategies rollback", json));
         }
     };
-    let trajectory_store = ParquetTrajectoryStore::open(repo.join(&config.root).join("trajectories"));
+    let trajectory_store =
+        ParquetTrajectoryStore::open(repo.join(&config.root).join("trajectories"));
     if let Some(id) = contradicting.as_ref() {
         match trajectory_store.find_by_id(id) {
             Ok(Some(_)) => {}
@@ -425,14 +576,28 @@ pub fn run_rollback(request: &RollbackRequest<'_>) -> ExitCode {
                 return ExitCode::from(crate::cli_error::refused("TRAJECTORY_NOT_FOUND", "contradicting trajectory does not exist").hint(atip::Hint::text("check --contradicting-trajectory against the recorded trajectories, or omit it")).emit("canon strategies rollback", json));
             }
             Err(error) => {
-                return ExitCode::from(crate::read_cause::repo_error(format!("cannot verify contradicting trajectory: {error}")).emit("canon strategies rollback", json));
+                return ExitCode::from(
+                    crate::read_cause::repo_error(format!(
+                        "cannot verify contradicting trajectory: {error}"
+                    ))
+                    .emit("canon strategies rollback", json),
+                );
             }
         }
     }
     let signature = match canon_store::eio::read_to_string(signature_path) {
         Ok(value) => value,
         Err(error) => {
-            return ExitCode::from(crate::cli_error::refused(crate::read_cause::signature_code(&error), format!("cannot read detached signature: {error}")).hint(atip::Hint::text("pass --signature <file> pointing at a readable detached SSH signature")).emit("canon strategies rollback", json));
+            return ExitCode::from(
+                crate::cli_error::refused(
+                    crate::read_cause::signature_code(&error),
+                    format!("cannot read detached signature: {error}"),
+                )
+                .hint(atip::Hint::text(
+                    "pass --signature <file> pointing at a readable detached SSH signature",
+                ))
+                .emit("canon strategies rollback", json),
+            );
         }
     };
     let approved_at = match crate::timestamp::parse_date_time(approved_at) {
@@ -444,28 +609,62 @@ pub fn run_rollback(request: &RollbackRequest<'_>) -> ExitCode {
     let was_rolled_back = matches!(store.find_by_id(strategy_id), Ok(Some(item)) if item.lifecycle == Some(StrategyLifecycle::RolledBack));
     // A rollback that is not already recorded writes the strategy store and the strategy files: refused before the first write.
     if !was_rolled_back {
-        let (strategy_dir, files_dir) = (repo.join(&config.root).join("strategies"), repo.join(&config.strategies_root));
-        if let Some(code) = crate::write_mode::refuse_unwritable(&[strategy_dir.as_path(), files_dir.as_path()], "canon strategies rollback", json) {
+        let (strategy_dir, files_dir) = (
+            repo.join(&config.root).join("strategies"),
+            repo.join(&config.strategies_root),
+        );
+        if let Some(code) = crate::write_mode::refuse_unwritable(
+            &[strategy_dir.as_path(), files_dir.as_path()],
+            "canon strategies rollback",
+            json,
+        ) {
             return ExitCode::from(code);
         }
     }
-    match rollback_strategy_authenticated(AuthenticatedRollback { strategy_store: &store, strategy_id: *strategy_id, reason, actor, contradicting_trajectory_id: contradicting, git_tier_root: &repo.join(&config.strategies_root), signature: &signature, approved_at }) {
+    match rollback_strategy_authenticated(AuthenticatedRollback {
+        strategy_store: &store,
+        strategy_id: *strategy_id,
+        reason,
+        actor,
+        contradicting_trajectory_id: contradicting,
+        git_tier_root: &repo.join(&config.strategies_root),
+        signature: &signature,
+        approved_at,
+    }) {
         Ok(record) => {
             if was_rolled_back {
                 crate::json_out::mark_unchanged();
             }
             if json {
                 let data = StrategyRollbackReport::from(&record);
-                crate::next::finish(&repo, "strategies rollback", &crate::next::Scope::Repo, false, true, &data);
+                crate::next::finish(
+                    &repo,
+                    "strategies rollback",
+                    &crate::next::Scope::Repo,
+                    false,
+                    true,
+                    &data,
+                );
             } else {
-                println!("{}", serde_json::to_string(&record).expect("rollback record serializes"));
+                println!(
+                    "{}",
+                    serde_json::to_string(&record).expect("rollback record serializes")
+                );
             }
             ExitCode::SUCCESS
         }
         // The signature, the signer and the verifier are judged before anything is recorded (exit 2), each by its own condition; a failure of the
         // record is a failure of the work (exit 1).
-        Err(canon_learn::LearnError::InvalidPromotionEvidence(evidence)) => ExitCode::from(rollback_refusal(&evidence, reason, actor).emit("canon strategies rollback", json)),
-        Err(error) => ExitCode::from(crate::cli_error::failed("STRATEGY_ROLLBACK_FAILED", error.to_string()).hint(atip::Hint::text("the message names the cause; fix it and run `canon strategies rollback` again")).emit("canon strategies rollback", json)),
+        Err(canon_learn::LearnError::InvalidPromotionEvidence(evidence)) => ExitCode::from(
+            rollback_refusal(&evidence, reason, actor).emit("canon strategies rollback", json),
+        ),
+        Err(error) => ExitCode::from(
+            crate::cli_error::failed("STRATEGY_ROLLBACK_FAILED", error.to_string())
+                .hint(atip::Hint::text(
+                    "the message names the cause; fix it and run `canon strategies rollback` again",
+                ))
+                .emit("canon strategies rollback", json),
+        ),
     }
 }
 
@@ -481,7 +680,11 @@ const POLICY_UNREADABLE: &str = "make `.canon/policy.yaml` and the allowed-signe
 /// - an actor the allowed-signers file does not list is `STRATEGY_SIGNER_DENIED`;
 /// - an empty signature file is `STRATEGY_SIGNATURE_REQUIRED`;
 /// - only a signature that does not verify is `STRATEGY_SIGNATURE_INVALID`.
-fn rollback_refusal(evidence: &canon_learn::PromotionEvidenceError, reason: &str, actor: &str) -> CliError {
+fn rollback_refusal(
+    evidence: &canon_learn::PromotionEvidenceError,
+    reason: &str,
+    actor: &str,
+) -> CliError {
     use canon_learn::PromotionEvidenceError as Evidence;
     let message = evidence.to_string();
     match evidence {
@@ -514,7 +717,12 @@ fn rollback_refusal(evidence: &canon_learn::PromotionEvidenceError, reason: &str
 /// `demoted` is the strategy the refused run demoted (a contradicting trajectory turned an active strategy off): that is an effect
 /// the refusal came after, so the answer is `STRATEGY_INCOMPLETE` (spec 8.3.2) with the refusal as its reason, and its first next step reads
 /// what was done. A refusal that changed nothing is exit 2.
-fn report_block(decision: &PromotionDecision, demotion_failure: Option<&str>, demoted: Option<StrategyId>, json: bool) -> ExitCode {
+fn report_block(
+    decision: &PromotionDecision,
+    demotion_failure: Option<&str>,
+    demoted: Option<StrategyId>,
+    json: bool,
+) -> ExitCode {
     if let (Some(id), None) = (demoted, demotion_failure) {
         crate::incomplete::read_first(&format!("canon strategies promote {id} --dry-run --json"), "read what the run already did (the strategy was demoted by a contradicting trajectory) before running anything again");
         let error = crate::cli_error::failed("STRATEGY_INCOMPLETE", format!("the strategy was demoted, then the promotion gate blocked it: {}", decision.reason()))
@@ -550,7 +758,8 @@ fn promotion_decision(
         return Ok(None);
     };
 
-    let trajectory_store = ParquetTrajectoryStore::open(repo.join(&learn_config.root).join("trajectories"));
+    let trajectory_store =
+        ParquetTrajectoryStore::open(repo.join(&learn_config.root).join("trajectories"));
     let samples = trajectory_store.query_by_regime_key(&item.regime_key)?;
     let promotion_config = learn_config.promotion_config_for(&item.role);
 
@@ -559,7 +768,11 @@ fn promotion_decision(
     // occurrence gate wants are exactly "ending now" for a live caller.
     let decision = match promotion_config.mode {
         PromotionMode::Crn => evaluate_now(&CrnPromotionGate, &item.regime_key, &samples),
-        PromotionMode::Occurrence => evaluate_now(&OccurrencePromotionGate::from_config(promotion_config), &item.regime_key, &samples),
+        PromotionMode::Occurrence => evaluate_now(
+            &OccurrencePromotionGate::from_config(promotion_config),
+            &item.regime_key,
+            &samples,
+        ),
     };
     Ok(Some(decision))
 }
@@ -583,16 +796,62 @@ mod tests {
             (error.code(), error.exit(), error.retryable())
         };
         let eio = || std::io::Error::from_raw_os_error(5);
-        assert_eq!(code(Evidence::RollbackActorNotListed), ("STRATEGY_SIGNER_DENIED", 2, false));
-        assert_eq!(code(Evidence::RollbackSignatureRequired), ("STRATEGY_SIGNATURE_REQUIRED", 2, false));
-        assert_eq!(code(Evidence::NoVerifierConfigured), ("STRATEGY_VERIFIER_REQUIRED", 2, false));
-        assert_eq!(code(Evidence::RollbackReasonAndActor), ("STRATEGY_ARGUMENT_INVALID", 2, false));
-        assert_eq!(code(Evidence::AllowedSignersUnreadable(eio())), ("CONFIG_UNAVAILABLE", 2, true));
-        assert_eq!(code(Evidence::AllowedSignersUnreadable(std::io::Error::from_raw_os_error(13))), ("CONFIG_DENIED", 2, false));
-        assert_eq!(code(Evidence::AllowedSignersUnreadable(std::io::Error::from_raw_os_error(2))), ("CONFIG_INVALID", 2, false));
-        assert_eq!(code(Evidence::AllowedSigners(canon_gate::AllowedSignersError::Read { path: "policy.yaml".into(), source: eio() })), ("CONFIG_UNAVAILABLE", 2, true));
-        assert_eq!(code(Evidence::AllowedSigners(canon_gate::AllowedSignersError::Empty)), ("CONFIG_INVALID", 2, false));
-        let blank = |reason: &str, actor: &str| rollback_refusal(&Evidence::RollbackReasonAndActor, reason, actor);
-        assert_eq!((blank(" ", "alice").field_pointer(), blank("r", " ").field_pointer()), (Some("--reason"), Some("--actor")));
+        assert_eq!(
+            code(Evidence::RollbackActorNotListed),
+            ("STRATEGY_SIGNER_DENIED", 2, false)
+        );
+        assert_eq!(
+            code(Evidence::RollbackSignatureRequired),
+            ("STRATEGY_SIGNATURE_REQUIRED", 2, false)
+        );
+        assert_eq!(
+            code(Evidence::NoVerifierConfigured),
+            ("STRATEGY_VERIFIER_REQUIRED", 2, false)
+        );
+        assert_eq!(
+            code(Evidence::RollbackReasonAndActor),
+            ("STRATEGY_ARGUMENT_INVALID", 2, false)
+        );
+        assert_eq!(
+            code(Evidence::AllowedSignersUnreadable(eio())),
+            ("CONFIG_UNAVAILABLE", 2, true)
+        );
+        assert_eq!(
+            code(Evidence::AllowedSignersUnreadable(
+                std::io::Error::from_raw_os_error(13)
+            )),
+            ("CONFIG_DENIED", 2, false)
+        );
+        assert_eq!(
+            code(Evidence::AllowedSignersUnreadable(
+                std::io::Error::from_raw_os_error(2)
+            )),
+            ("CONFIG_INVALID", 2, false)
+        );
+        assert_eq!(
+            code(Evidence::AllowedSigners(
+                canon_gate::AllowedSignersError::Read {
+                    path: "policy.yaml".into(),
+                    source: eio()
+                }
+            )),
+            ("CONFIG_UNAVAILABLE", 2, true)
+        );
+        assert_eq!(
+            code(Evidence::AllowedSigners(
+                canon_gate::AllowedSignersError::Empty
+            )),
+            ("CONFIG_INVALID", 2, false)
+        );
+        let blank = |reason: &str, actor: &str| {
+            rollback_refusal(&Evidence::RollbackReasonAndActor, reason, actor)
+        };
+        assert_eq!(
+            (
+                blank(" ", "alice").field_pointer(),
+                blank("r", " ").field_pointer()
+            ),
+            (Some("--reason"), Some("--actor"))
+        );
     }
 }

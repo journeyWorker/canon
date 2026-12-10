@@ -90,7 +90,9 @@ fn learn_store_schema() -> Arc<Schema> {
 /// decision here only needs "is this source truly empty", not a
 /// precise re-implementation of DuckDB's own glob semantics.
 fn has_any_parquet(dir: &Path) -> bool {
-    let Ok(entries) = fs::read_dir(dir) else { return false };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -117,7 +119,11 @@ fn link_dir(target: &Path, link: &Path) -> Result<(), ReportError> {
             for entry in fs::read_dir(from)? {
                 let entry = entry?;
                 let dest = to.join(entry.file_name());
-                if entry.path().is_dir() { copy(&entry.path(), &dest)? } else { fs::copy(entry.path(), dest)?; }
+                if entry.path().is_dir() {
+                    copy(&entry.path(), &dest)?
+                } else {
+                    fs::copy(entry.path(), dest)?;
+                }
             }
             Ok(())
         }
@@ -126,19 +132,33 @@ fn link_dir(target: &Path, link: &Path) -> Result<(), ReportError> {
     Ok(())
 }
 
-fn write_seed_parquet(path: &Path, schema: Arc<Schema>, columns: Vec<ArrayRef>) -> Result<(), ReportError> {
+fn write_seed_parquet(
+    path: &Path,
+    schema: Arc<Schema>,
+    columns: Vec<ArrayRef>,
+) -> Result<(), ReportError> {
     fs::create_dir_all(path.parent().expect("seed path always has a parent"))?;
-    let batch = RecordBatch::try_new(Arc::clone(&schema), columns).map_err(|e| ReportError::Seed(e.to_string()))?;
+    let batch = RecordBatch::try_new(Arc::clone(&schema), columns)
+        .map_err(|e| ReportError::Seed(e.to_string()))?;
     let file = fs::File::create(path)?;
-    let mut writer = ArrowWriter::try_new(file, schema, None).map_err(|e| ReportError::Seed(e.to_string()))?;
-    writer.write(&batch).map_err(|e| ReportError::Seed(e.to_string()))?;
-    writer.close().map_err(|e| ReportError::Seed(e.to_string()))?;
+    let mut writer =
+        ArrowWriter::try_new(file, schema, None).map_err(|e| ReportError::Seed(e.to_string()))?;
+    writer
+        .write(&batch)
+        .map_err(|e| ReportError::Seed(e.to_string()))?;
+    writer
+        .close()
+        .map_err(|e| ReportError::Seed(e.to_string()))?;
     Ok(())
 }
 
 impl Roots {
     pub fn new(git_root: impl Into<PathBuf>, learn_root: impl Into<PathBuf>) -> Self {
-        Self { git_root: git_root.into(), learn_root: learn_root.into(), progress_db: None }
+        Self {
+            git_root: git_root.into(),
+            learn_root: learn_root.into(),
+            progress_db: None,
+        }
     }
 
     /// These roots, also reading the sqlite progress store at `progress_db`.
@@ -160,13 +180,23 @@ impl Roots {
     /// database makes the progress store unavailable ([`ReportError::ProgressStore`],
     /// naming the path) instead of reading as no progress records.
     pub fn materialize_progress(&self, dir: &Path) -> Result<(), ReportError> {
-        let Some(db) = self.progress_db.as_deref().filter(|db| fs::symlink_metadata(db).is_ok()) else {
+        let Some(db) = self
+            .progress_db
+            .as_deref()
+            .filter(|db| fs::symlink_metadata(db).is_ok())
+        else {
             return Ok(());
         };
-        let progress_error = |source| ReportError::ProgressStore { path: db.to_path_buf(), source };
+        let progress_error = |source| ReportError::ProgressStore {
+            path: db.to_path_buf(),
+            source,
+        };
         let tier = SqliteTier::connect(db).map_err(progress_error)?;
         for kind in RecordKind::ALL {
-            let rows = tier.read(&TierQuery::kind(kind)).map_err(progress_error)?.records;
+            let rows = tier
+                .read(&TierQuery::kind(kind))
+                .map_err(progress_error)?
+                .records;
             if rows.is_empty() {
                 continue;
             }
@@ -174,7 +204,10 @@ impl Roots {
             fs::create_dir_all(&kind_dir)?;
             for (n, raw) in rows.iter().enumerate() {
                 let body = serde_json::to_vec_pretty(&raw.0)?;
-                fs::write(kind_dir.join(format!("{n}_{}.json", content_digest(&raw.0))), body)?;
+                fs::write(
+                    kind_dir.join(format!("{n}_{}.json", content_digest(&raw.0))),
+                    body,
+                )?;
             }
         }
         Ok(())
@@ -200,7 +233,10 @@ impl Roots {
         }
 
         let stores = ["strategies", "trajectories"];
-        if stores.iter().any(|store| !has_any_parquet(&self.learn_root.join(store))) {
+        if stores
+            .iter()
+            .any(|store| !has_any_parquet(&self.learn_root.join(store)))
+        {
             roots.learn_root = scratch.join("learn");
             for store in stores {
                 let real = self.learn_root.join(store);
@@ -211,9 +247,20 @@ impl Roots {
                 } else {
                     let empty: ArrayRef = Arc::new(StringArray::from(Vec::<&str>::new()));
                     write_seed_parquet(
-                        &seeded.join(SEED_MARKER).join(SEED_MARKER).join(SEED_MARKER).join(SEED_MARKER).join(format!("{SEED_MARKER}.parquet")),
+                        &seeded
+                            .join(SEED_MARKER)
+                            .join(SEED_MARKER)
+                            .join(SEED_MARKER)
+                            .join(SEED_MARKER)
+                            .join(format!("{SEED_MARKER}.parquet")),
                         learn_store_schema(),
-                        vec![Arc::clone(&empty), Arc::clone(&empty), Arc::clone(&empty), Arc::clone(&empty), empty],
+                        vec![
+                            Arc::clone(&empty),
+                            Arc::clone(&empty),
+                            Arc::clone(&empty),
+                            Arc::clone(&empty),
+                            empty,
+                        ],
                     )?;
                 }
             }
@@ -228,11 +275,20 @@ impl Roots {
     /// read no archive.
     pub fn env_pairs(&self) -> Vec<(&'static str, String)> {
         let mut pairs = vec![
-            (canon_store::CANON_GIT_ROOT_ENV, self.git_root.display().to_string()),
-            (canon_store::CANON_LEARN_ROOT_ENV, self.learn_root.display().to_string()),
+            (
+                canon_store::CANON_GIT_ROOT_ENV,
+                self.git_root.display().to_string(),
+            ),
+            (
+                canon_store::CANON_LEARN_ROOT_ENV,
+                self.learn_root.display().to_string(),
+            ),
         ];
         if let Some(archive) = canon_store::archive::archive_root_of(&self.git_root) {
-            pairs.push((canon_store::CANON_ARCHIVE_ROOT_ENV, archive.display().to_string()));
+            pairs.push((
+                canon_store::CANON_ARCHIVE_ROOT_ENV,
+                archive.display().to_string(),
+            ));
         }
         pairs
     }
@@ -243,16 +299,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn seeded_in_replaces_every_empty_parquet_source_with_a_seeded_scratch_copy_and_leaves_the_repo_alone() {
+    fn seeded_in_replaces_every_empty_parquet_source_with_a_seeded_scratch_copy_and_leaves_the_repo_alone(
+    ) {
         let dir = tempfile::tempdir().unwrap();
         let scratch = tempfile::tempdir().unwrap();
         let roots = Roots::new(dir.path().join("git"), dir.path().join("learn"));
         let seeded = roots.seeded_in(scratch.path()).unwrap();
 
-        assert!(has_any_parquet(&seeded.learn_root.join("strategies")), "strategies store must be seeded when empty");
-        assert!(has_any_parquet(&seeded.learn_root.join("trajectories")), "trajectories store must be seeded when empty");
-        assert!(seeded.git_root.is_dir(), "a missing ledger directory is answered by an empty one");
-        assert!(fs::read_dir(dir.path()).unwrap().next().is_none(), "nothing is written under the repo roots");
+        assert!(
+            has_any_parquet(&seeded.learn_root.join("strategies")),
+            "strategies store must be seeded when empty"
+        );
+        assert!(
+            has_any_parquet(&seeded.learn_root.join("trajectories")),
+            "trajectories store must be seeded when empty"
+        );
+        assert!(
+            seeded.git_root.is_dir(),
+            "a missing ledger directory is answered by an empty one"
+        );
+        assert!(
+            fs::read_dir(dir.path()).unwrap().next().is_none(),
+            "nothing is written under the repo roots"
+        );
     }
 
     #[test]
@@ -261,19 +330,44 @@ mod tests {
         let scratch = tempfile::tempdir().unwrap();
         let roots = Roots::new(dir.path().join("git"), dir.path().join("learn"));
         for store in ["strategies", "trajectories"] {
-            let real = roots.learn_root.join(store).join("a").join("b").join("c").join("d").join("real.parquet");
+            let real = roots
+                .learn_root
+                .join(store)
+                .join("a")
+                .join("b")
+                .join("c")
+                .join("d")
+                .join("real.parquet");
             let one: ArrayRef = Arc::new(StringArray::from(vec!["x"]));
-            write_seed_parquet(&real, learn_store_schema(), vec![Arc::clone(&one), Arc::clone(&one), Arc::clone(&one), Arc::clone(&one), one]).unwrap();
+            write_seed_parquet(
+                &real,
+                learn_store_schema(),
+                vec![
+                    Arc::clone(&one),
+                    Arc::clone(&one),
+                    Arc::clone(&one),
+                    Arc::clone(&one),
+                    one,
+                ],
+            )
+            .unwrap();
         }
 
         let seeded = roots.seeded_in(scratch.path()).unwrap();
 
-        assert_eq!(seeded.learn_root, roots.learn_root, "a populated source is not replaced");
+        assert_eq!(
+            seeded.learn_root, roots.learn_root,
+            "a populated source is not replaced"
+        );
         let mut names = Vec::new();
         for entry in walk(&roots.learn_root) {
             names.push(entry.file_name().unwrap().to_string_lossy().to_string());
         }
-        assert_eq!(names, vec!["real.parquet", "real.parquet"], "an already-populated source must not be seeded");
+        assert_eq!(
+            names,
+            vec!["real.parquet", "real.parquet"],
+            "an already-populated source must not be seeded"
+        );
     }
 
     fn walk(dir: &Path) -> Vec<PathBuf> {

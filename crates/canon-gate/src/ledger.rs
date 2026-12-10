@@ -109,10 +109,15 @@ pub fn latest_verdicts(ctx: &GateContext) -> &BTreeMap<CellKey, LedgerEntry> {
 /// The cells of one `subject` in `verdicts`, in role order (`None` first): a
 /// key-range lookup, never a scan of the whole ledger. `verdicts` is
 /// [`latest_verdicts`]'s map.
-pub fn verdicts_of<'a>(verdicts: &'a BTreeMap<CellKey, LedgerEntry>, subject: &'a str) -> impl Iterator<Item = (&'a CellKey, &'a LedgerEntry)> + 'a {
+pub fn verdicts_of<'a>(
+    verdicts: &'a BTreeMap<CellKey, LedgerEntry>,
+    subject: &'a str,
+) -> impl Iterator<Item = (&'a CellKey, &'a LedgerEntry)> + 'a {
     // `None` sorts before every `Some`, so this key is the first possible cell of `subject`.
     let first: CellKey = (subject.to_string(), None);
-    verdicts.range(first..).take_while(move |((cell_subject, _), _)| cell_subject == subject)
+    verdicts
+        .range(first..)
+        .take_while(move |((cell_subject, _), _)| cell_subject == subject)
 }
 
 fn fold_verdicts(ctx: &GateContext) -> BTreeMap<CellKey, LedgerEntry> {
@@ -127,21 +132,44 @@ fn fold_verdicts(ctx: &GateContext) -> BTreeMap<CellKey, LedgerEntry> {
     }
     let stamps = &ctx.evidence_index().stamps;
     let candidates = ctx.evidence.iter().enumerate().flat_map(|(i, record)| {
-        let role = record.envelope.actor.role.as_ref().map(|r| r.as_str().to_string());
+        let role = record
+            .envelope
+            .actor
+            .role
+            .as_ref()
+            .map(|r| r.as_str().to_string());
         // The record's digest is the one the shared stamp already holds.
         let digest = match &stamps[i] {
             Some(stamp) => stamp.digest.clone(),
-            None => canon_store::partition::content_digest(&serde_json::to_value(record).unwrap_or_default()),
+            None => canon_store::partition::content_digest(
+                &serde_json::to_value(record).unwrap_or_default(),
+            ),
         };
         CellSubject::all_of(record).map(move |subject| {
-            let entry = LedgerEntry { subject: subject.as_str().to_string(), role: role.clone(), verdict: record.verdict, agent_id: record.envelope.actor.agent_id.clone(), at: record.envelope.at };
-            Candidate { entry, schema: record.envelope.schema, digest: digest.clone() }
+            let entry = LedgerEntry {
+                subject: subject.as_str().to_string(),
+                role: role.clone(),
+                verdict: record.verdict,
+                agent_id: record.envelope.actor.agent_id.clone(),
+                at: record.envelope.at,
+            };
+            Candidate {
+                entry,
+                schema: record.envelope.schema,
+                digest: digest.clone(),
+            }
         })
     });
-    fold_latest_by_key(candidates, |c| (c.entry.subject.clone(), c.entry.role.clone()), |c| c.entry.at, |c| c.schema, |c| c.digest.as_str())
-        .into_iter()
-        .map(|(key, c)| (key, c.entry))
-        .collect()
+    fold_latest_by_key(
+        candidates,
+        |c| (c.entry.subject.clone(), c.entry.role.clone()),
+        |c| c.entry.at,
+        |c| c.schema,
+        |c| c.digest.as_str(),
+    )
+    .into_iter()
+    .map(|(key, c)| (key, c.entry))
+    .collect()
 }
 
 /// The dynamic verdict-ledger [`crate::GateCheck`] (D3b) — surfaces
@@ -162,8 +190,16 @@ impl GateCheck for LedgerCheck {
             .iter()
             .map(|violation| match violation.class {
                 // A file named by the 0.29 rule: its own code, its detail already carries the `canon migrate` hint.
-                canon_model::FailureClass::OldLayout => Violation::new(FailureClass::OldLayout, violation.subject.clone(), violation.detail.clone()),
-                _ => Violation::new(FailureClass::MalformedEvidence, violation.subject.clone(), format!("{} ({})", violation.detail, violation.class.as_str())),
+                canon_model::FailureClass::OldLayout => Violation::new(
+                    FailureClass::OldLayout,
+                    violation.subject.clone(),
+                    violation.detail.clone(),
+                ),
+                _ => Violation::new(
+                    FailureClass::MalformedEvidence,
+                    violation.subject.clone(),
+                    format!("{} ({})", violation.detail, violation.class.as_str()),
+                ),
             })
             .collect()
     }
@@ -171,8 +207,10 @@ impl GateCheck for LedgerCheck {
 
 #[cfg(test)]
 mod tests {
-    use canon_model::{Actor, Envelope, EvidenceRecord, EvidenceViolation, RecordKind, RoleId, TaskId};
     use canon_model::evidence::FailureClass as EvidenceFailureClass;
+    use canon_model::{
+        Actor, Envelope, EvidenceRecord, EvidenceViolation, RecordKind, RoleId, TaskId,
+    };
     use chrono::Duration;
 
     use super::*;
@@ -181,16 +219,36 @@ mod tests {
     use crate::context::GateCtx;
     use crate::policy::{PolicyField, PolicyResolution, StalenessPolicy};
 
-    fn record_at(task: &str, role: &str, agent: &str, verdict: EvidenceVerdict, at: DateTime<Utc>) -> EvidenceRecord {
-        let envelope = Envelope::new(1, RecordKind::Evidence, at, Actor::new(agent, RoleId::parse(role).unwrap()));
-        EvidenceRecord::new(envelope, Some(TaskId::parse(task).unwrap()), None, None, verdict)
+    fn record_at(
+        task: &str,
+        role: &str,
+        agent: &str,
+        verdict: EvidenceVerdict,
+        at: DateTime<Utc>,
+    ) -> EvidenceRecord {
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            at,
+            Actor::new(agent, RoleId::parse(role).unwrap()),
+        );
+        EvidenceRecord::new(
+            envelope,
+            Some(TaskId::parse(task).unwrap()),
+            None,
+            None,
+            verdict,
+        )
     }
 
     fn empty_policy() -> PolicyResolution {
         PolicyResolution {
             trust_required: BTreeMap::new(),
             trust_sample: BTreeMap::new(),
-            staleness: StalenessPolicy { max_commits_behind: PolicyField::Flat(50), surface_scoped: PolicyField::Flat(true) },
+            staleness: StalenessPolicy {
+                max_commits_behind: PolicyField::Flat(50),
+                surface_scoped: PolicyField::Flat(true),
+            },
             risk_routing: BTreeMap::new(),
             risk_tiers: BTreeMap::new(),
             spec_coverage: None,
@@ -205,7 +263,10 @@ mod tests {
     /// `corpus_violations_are_not_surfaced_by_this_check` pins that.
     fn ctx_with(evidence: Vec<EvidenceRecord>, violations: Vec<EvidenceViolation>) -> GateContext {
         GateContext {
-            ctx: GateCtx { repo: "/tmp/repo".into(), ledger_root: "/tmp/repo/.canon/ledger".into() },
+            ctx: GateCtx {
+                repo: "/tmp/repo".into(),
+                ledger_root: "/tmp/repo/.canon/ledger".into(),
+            },
             policy: empty_policy(),
             evidence,
             audits: Vec::new(),
@@ -228,7 +289,11 @@ mod tests {
 
     #[test]
     fn ledger_check_surfaces_every_evidence_violation_as_malformed_evidence() {
-        let violations = vec![EvidenceViolation::new(EvidenceFailureClass::Malformed, "kind=evidence-record/bad.json", "missing field `at`")];
+        let violations = vec![EvidenceViolation::new(
+            EvidenceFailureClass::Malformed,
+            "kind=evidence-record/bad.json",
+            "missing field `at`",
+        )];
         let ctx = ctx_with(Vec::new(), violations);
 
         let out = LedgerCheck.run(&ctx);
@@ -248,10 +313,17 @@ mod tests {
         let mut ctx = ctx_with(Vec::new(), Vec::new());
         ctx.corpus_violations = vec![(
             RecordKind::Scenario,
-            EvidenceViolation::new(EvidenceFailureClass::Malformed, "scenario", "scenario row does not deserialize: missing field `title`"),
+            EvidenceViolation::new(
+                EvidenceFailureClass::Malformed,
+                "scenario",
+                "scenario row does not deserialize: missing field `title`",
+            ),
         )];
 
-        assert!(LedgerCheck.run(&ctx).is_empty(), "a corpus read problem is not an evidence-ledger violation");
+        assert!(
+            LedgerCheck.run(&ctx).is_empty(),
+            "a corpus read problem is not an evidence-ledger violation"
+        );
     }
 
     #[test]
@@ -260,7 +332,16 @@ mod tests {
         // never a `GateCheck` violation (module doc — no FAILURE_CLASSES
         // member exists for it).
         let now = Utc::now();
-        let ctx = ctx_with(vec![record_at("s5-trust-spine-gate#1.3", "implementer", "agent-a", EvidenceVerdict::Divergent, now)], Vec::new());
+        let ctx = ctx_with(
+            vec![record_at(
+                "s5-trust-spine-gate#1.3",
+                "implementer",
+                "agent-a",
+                EvidenceVerdict::Divergent,
+                now,
+            )],
+            Vec::new(),
+        );
 
         assert!(LedgerCheck.run(&ctx).is_empty());
     }
@@ -270,14 +351,31 @@ mod tests {
         let earlier = Utc::now() - Duration::days(2);
         let later = Utc::now();
         let evidence = vec![
-            record_at("s5-trust-spine-gate#1.3", "implementer", "agent-a", EvidenceVerdict::Divergent, earlier),
-            record_at("s5-trust-spine-gate#1.3", "implementer", "agent-b", EvidenceVerdict::Faithful, later),
+            record_at(
+                "s5-trust-spine-gate#1.3",
+                "implementer",
+                "agent-a",
+                EvidenceVerdict::Divergent,
+                earlier,
+            ),
+            record_at(
+                "s5-trust-spine-gate#1.3",
+                "implementer",
+                "agent-b",
+                EvidenceVerdict::Faithful,
+                later,
+            ),
         ];
         let ctx = ctx_with(evidence, Vec::new());
 
         let verdicts = latest_verdicts(&ctx);
         assert_eq!(verdicts.len(), 1);
-        let entry = verdicts.get(&("s5-trust-spine-gate#1.3".to_string(), Some("implementer".to_string()))).unwrap();
+        let entry = verdicts
+            .get(&(
+                "s5-trust-spine-gate#1.3".to_string(),
+                Some("implementer".to_string()),
+            ))
+            .unwrap();
         assert!(entry.is_green());
         assert_eq!(entry.agent_id, "agent-b");
         assert_eq!(entry.at, later);
@@ -287,21 +385,56 @@ mod tests {
     fn latest_verdicts_tracks_distinct_roles_for_the_same_subject_independently() {
         let now = Utc::now();
         let evidence = vec![
-            record_at("s5-trust-spine-gate#1.3", "implementer", "agent-a", EvidenceVerdict::Faithful, now),
-            record_at("s5-trust-spine-gate#1.3", "reviewer", "agent-b", EvidenceVerdict::Divergent, now),
+            record_at(
+                "s5-trust-spine-gate#1.3",
+                "implementer",
+                "agent-a",
+                EvidenceVerdict::Faithful,
+                now,
+            ),
+            record_at(
+                "s5-trust-spine-gate#1.3",
+                "reviewer",
+                "agent-b",
+                EvidenceVerdict::Divergent,
+                now,
+            ),
         ];
         let ctx = ctx_with(evidence, Vec::new());
 
         let verdicts = latest_verdicts(&ctx);
         assert_eq!(verdicts.len(), 2);
-        assert!(verdicts.get(&("s5-trust-spine-gate#1.3".to_string(), Some("implementer".to_string()))).unwrap().is_green());
-        assert!(!verdicts.get(&("s5-trust-spine-gate#1.3".to_string(), Some("reviewer".to_string()))).unwrap().is_green());
+        assert!(verdicts
+            .get(&(
+                "s5-trust-spine-gate#1.3".to_string(),
+                Some("implementer".to_string())
+            ))
+            .unwrap()
+            .is_green());
+        assert!(!verdicts
+            .get(&(
+                "s5-trust-spine-gate#1.3".to_string(),
+                Some("reviewer".to_string())
+            ))
+            .unwrap()
+            .is_green());
     }
 
     #[test]
     fn a_record_with_no_join_key_is_excluded_from_the_verdict_fold() {
-        let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("agent-a", RoleId::parse("implementer").unwrap()));
-        let evidence = vec![EvidenceRecord::new(envelope, None, None, None, EvidenceVerdict::Faithful)];
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            Utc::now(),
+            Actor::new("agent-a", RoleId::parse("implementer").unwrap()),
+        );
+        let evidence = vec![EvidenceRecord::new(
+            envelope,
+            None,
+            None,
+            None,
+            EvidenceVerdict::Faithful,
+        )];
         let ctx = ctx_with(evidence, Vec::new());
 
         assert!(latest_verdicts(&ctx).is_empty());
@@ -313,13 +446,29 @@ mod tests {
     /// status` saw no verdict for scenarios `spec_coverage` counted.
     #[test]
     fn a_task_and_scenario_keyed_record_is_the_verdict_of_both_cells() {
-        let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("agent-a", RoleId::parse("implementer").unwrap()));
-        let record = EvidenceRecord::new(envelope, Some(TaskId::parse("cats#1").unwrap()), Some(canon_model::ScenarioId::parse("game.run.01").unwrap()), None, EvidenceVerdict::Faithful);
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            Utc::now(),
+            Actor::new("agent-a", RoleId::parse("implementer").unwrap()),
+        );
+        let record = EvidenceRecord::new(
+            envelope,
+            Some(TaskId::parse("cats#1").unwrap()),
+            Some(canon_model::ScenarioId::parse("game.run.01").unwrap()),
+            None,
+            EvidenceVerdict::Faithful,
+        );
         let ctx = ctx_with(vec![record], Vec::new());
         let verdicts = latest_verdicts(&ctx);
         assert_eq!(verdicts.len(), 2, "{verdicts:?}");
         for subject in ["cats#1", "game.run.01"] {
-            assert!(verdicts.get(&(subject.to_string(), Some("implementer".to_string()))).is_some_and(LedgerEntry::is_green), "{subject}");
+            assert!(
+                verdicts
+                    .get(&(subject.to_string(), Some("implementer".to_string())))
+                    .is_some_and(LedgerEntry::is_green),
+                "{subject}"
+            );
         }
     }
 
@@ -330,15 +479,41 @@ mod tests {
         let now = Utc::now();
         let ctx = ctx_with(
             vec![
-                record_at("a#1", "reviewer", "agent-b", EvidenceVerdict::Divergent, now),
-                record_at("a#1", "implementer", "agent-a", EvidenceVerdict::Faithful, now),
-                record_at("a#10", "implementer", "agent-a", EvidenceVerdict::Faithful, now),
-                record_at("a#0", "implementer", "agent-a", EvidenceVerdict::Faithful, now),
+                record_at(
+                    "a#1",
+                    "reviewer",
+                    "agent-b",
+                    EvidenceVerdict::Divergent,
+                    now,
+                ),
+                record_at(
+                    "a#1",
+                    "implementer",
+                    "agent-a",
+                    EvidenceVerdict::Faithful,
+                    now,
+                ),
+                record_at(
+                    "a#10",
+                    "implementer",
+                    "agent-a",
+                    EvidenceVerdict::Faithful,
+                    now,
+                ),
+                record_at(
+                    "a#0",
+                    "implementer",
+                    "agent-a",
+                    EvidenceVerdict::Faithful,
+                    now,
+                ),
             ],
             Vec::new(),
         );
         let verdicts = latest_verdicts(&ctx);
-        let roles: Vec<Option<&str>> = verdicts_of(verdicts, "a#1").map(|((_, role), _)| role.as_deref()).collect();
+        let roles: Vec<Option<&str>> = verdicts_of(verdicts, "a#1")
+            .map(|((_, role), _)| role.as_deref())
+            .collect();
         assert_eq!(roles, vec![Some("implementer"), Some("reviewer")]);
         assert_eq!(verdicts_of(verdicts, "a#").count(), 0);
         assert_eq!(verdicts_of(verdicts, "a#10").count(), 1);

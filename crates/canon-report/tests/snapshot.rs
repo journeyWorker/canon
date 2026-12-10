@@ -19,24 +19,84 @@ use parquet::file::reader::{FileReader, SerializedFileReader};
 /// locked contract (Main's directive: "same column set per mart" is a
 /// TEST FAILURE, not a local-only pass).
 const EXPECTED_CONTRACT: &[(&str, &[&str])] = &[
-    ("mart_trust_matrix", &["task_id", "change_id", "title", "task_status", "covered", "green", "who", "evidence_count", "latest_at"]),
+    (
+        "mart_trust_matrix",
+        &[
+            "task_id",
+            "change_id",
+            "title",
+            "task_status",
+            "covered",
+            "green",
+            "who",
+            "evidence_count",
+            "latest_at",
+        ],
+    ),
     (
         "mart_role_memory",
-        &["role", "regime_key", "strategy_count", "active_count", "demoted_count", "hit_rate", "avg_source_trajectories", "latest_recorded_at"],
+        &[
+            "role",
+            "regime_key",
+            "strategy_count",
+            "active_count",
+            "demoted_count",
+            "hit_rate",
+            "avg_source_trajectories",
+            "latest_recorded_at",
+        ],
     ),
     (
         "mart_flywheel_funnel",
-        &["role", "verdicts", "distilled", "retrieved", "applied", "applied_attributed", "applied_proxy"],
+        &[
+            "role",
+            "verdicts",
+            "distilled",
+            "retrieved",
+            "applied",
+            "applied_attributed",
+            "applied_proxy",
+        ],
     ),
     (
         "mart_review_burndown",
-        &["day", "evidence_faithful", "evidence_divergent", "evidence_not_applicable", "divergence_opened", "divergence_resolved", "divergence_open_running_total"],
+        &[
+            "day",
+            "evidence_faithful",
+            "evidence_divergent",
+            "evidence_not_applicable",
+            "divergence_opened",
+            "divergence_resolved",
+            "divergence_open_running_total",
+        ],
     ),
     (
         "mart_scope_status",
-        &["project_id", "scenario_id", "title", "subject_id", "task_id", "declaring_task_count", "task_status", "evidence_covered", "green", "scenario_verdict", "spec_covered"],
+        &[
+            "project_id",
+            "scenario_id",
+            "title",
+            "subject_id",
+            "task_id",
+            "declaring_task_count",
+            "task_status",
+            "evidence_covered",
+            "green",
+            "scenario_verdict",
+            "spec_covered",
+        ],
     ),
-    ("mart_subjects", &["domain", "subject_id", "title", "status", "scenario_count", "covered_scenarios"]),
+    (
+        "mart_subjects",
+        &[
+            "domain",
+            "subject_id",
+            "title",
+            "status",
+            "scenario_count",
+            "covered_scenarios",
+        ],
+    ),
     (
         "mart_review_rounds",
         &[
@@ -82,11 +142,27 @@ const EXPECTED_CONTRACT: &[(&str, &[&str])] = &[
     (
         "mart_run_observability",
         &[
-            "run_id", "session_id", "project_key", "task_id", "parent_run_id", "status",
-            "started_at", "ended_at", "latency_ms", "child_run_count", "guidance_count",
-            "provider", "model", "session_id_unknown", "project_key_unknown",
-            "task_id_unknown", "parent_run_id_unknown", "ended_at_unknown", "provider_unknown",
-            "model_unknown", "guidance_unknown",
+            "run_id",
+            "session_id",
+            "project_key",
+            "task_id",
+            "parent_run_id",
+            "status",
+            "started_at",
+            "ended_at",
+            "latency_ms",
+            "child_run_count",
+            "guidance_count",
+            "provider",
+            "model",
+            "session_id_unknown",
+            "project_key_unknown",
+            "task_id_unknown",
+            "parent_run_id_unknown",
+            "ended_at_unknown",
+            "provider_unknown",
+            "model_unknown",
+            "guidance_unknown",
         ],
     ),
 ];
@@ -94,7 +170,14 @@ const EXPECTED_CONTRACT: &[(&str, &[&str])] = &[
 fn parquet_columns(path: &std::path::Path) -> Vec<String> {
     let file = std::fs::File::open(path).unwrap();
     let reader = SerializedFileReader::new(file).unwrap();
-    reader.metadata().file_metadata().schema().get_fields().iter().map(|f| f.name().to_string()).collect()
+    reader
+        .metadata()
+        .file_metadata()
+        .schema()
+        .get_fields()
+        .iter()
+        .map(|f| f.name().to_string())
+        .collect()
 }
 
 #[test]
@@ -112,10 +195,19 @@ fn report_generation_07_snapshot_writes_nine_parquet_files_and_a_manifest_listin
 
     // Exactly the 9 contracted tables, in the report's declared order
     // — never a superset/subset, never reordered.
-    assert_eq!(manifest.tables.len(), 9, "manifest.tables must list exactly 9 marts, got {:?}", manifest.tables);
+    assert_eq!(
+        manifest.tables.len(),
+        9,
+        "manifest.tables must list exactly 9 marts, got {:?}",
+        manifest.tables
+    );
     for (entry, (table, _columns)) in manifest.tables.iter().zip(EXPECTED_CONTRACT) {
         assert_eq!(entry.table, *table);
-        assert_eq!(entry.file, format!("{table}.parquet"), "filename must be byte-identical to the table name (design D3)");
+        assert_eq!(
+            entry.file,
+            format!("{table}.parquet"),
+            "filename must be byte-identical to the table name (design D3)"
+        );
     }
 
     // "exactly them": no stray parquet files in the output dir beyond
@@ -125,7 +217,11 @@ fn report_generation_07_snapshot_writes_nine_parquet_files_and_a_manifest_listin
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .filter(|name| name.ends_with(".parquet"))
         .collect();
-    assert_eq!(parquet_files.len(), 9, "expected exactly 9 parquet files, found {parquet_files:?}");
+    assert_eq!(
+        parquet_files.len(),
+        9,
+        "expected exactly 9 parquet files, found {parquet_files:?}"
+    );
 
     // manifest.json on disk round-trips to the identical declared shape.
     let manifest_path = out_dir.join("manifest.json");
@@ -146,7 +242,10 @@ fn report_generation_07_snapshot_writes_nine_parquet_files_and_a_manifest_listin
         let path = out_dir.join(format!("{table}.parquet"));
         assert!(path.is_file(), "missing {table}.parquet");
         let columns = parquet_columns(&path);
-        assert_eq!(&columns, expected_columns, "{table}'s exported parquet columns must match views.sql exactly (name + order)");
+        assert_eq!(
+            &columns, expected_columns,
+            "{table}'s exported parquet columns must match views.sql exactly (name + order)"
+        );
     }
 }
 
@@ -174,17 +273,31 @@ fn snapshot_into_a_directory_whose_path_contains_an_apostrophe_succeeds() {
 
     let manifest = snapshot(&inputs, &out_dir).unwrap();
 
-    assert_eq!(manifest.tables.len(), 9, "manifest.tables must list exactly 9 marts, got {:?}", manifest.tables);
+    assert_eq!(
+        manifest.tables.len(),
+        9,
+        "manifest.tables must list exactly 9 marts, got {:?}",
+        manifest.tables
+    );
     for (entry, (table, _columns)) in manifest.tables.iter().zip(EXPECTED_CONTRACT) {
         assert_eq!(entry.table, *table);
         let parquet_path = out_dir.join(&entry.file);
-        assert!(parquet_path.is_file(), "missing {} at {}", entry.file, parquet_path.display());
+        assert!(
+            parquet_path.is_file(),
+            "missing {} at {}",
+            entry.file,
+            parquet_path.display()
+        );
     }
     let parquet_files: Vec<_> = std::fs::read_dir(&out_dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .filter(|name| name.ends_with(".parquet"))
         .collect();
-    assert_eq!(parquet_files.len(), 9, "expected exactly 9 parquet files, found {parquet_files:?}");
+    assert_eq!(
+        parquet_files.len(),
+        9,
+        "expected exactly 9 parquet files, found {parquet_files:?}"
+    );
     assert!(out_dir.join("manifest.json").is_file());
 }
