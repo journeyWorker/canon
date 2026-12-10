@@ -311,7 +311,7 @@ fn check_one(repo: &Path, item: Item<'_>, by: &str, note: &str, policy_approved:
     // Under a delegation (0.46) the name, the words and the marker are canon's, read per id from the plan review the approval rests on; the
     // conditions are checked here, after the refusals every approval makes, so an unmet one writes nothing.
     let granted = match opts.delegated {
-        Some(call) => Some(crate::delegation::evaluate(&call.ctx, &call.standing, &checked.change, &approval_digest(&text), call.role, &call.actor)?),
+        Some(call) => Some(crate::delegation::evaluate(&call.ctx, &call.standing, &checked.change, &crate::delegation::BriefFacts::of(&text), call.role, &call.actor)?),
         None => None,
     };
     let (by, note) = match &granted {

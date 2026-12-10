@@ -801,7 +801,7 @@ fn apply_waivers(findings: Vec<Finding>, frontmatter: Option<&Frontmatter>) -> (
             line: *line,
             excerpt: excerpt(message),
             matched: None,
-            hint: "the frontmatter is YAML with the keys `kind` (`chore`) and `waive` (a list of `rule`, `section`, `reason`, optionally `match`); fix it, and no waiver is read until it parses"
+            hint: "the frontmatter is YAML with the keys `kind` (`chore`), `waive` (a list of `rule`, `section`, `reason`, optionally `match`) and `touches` (a list of `deletion`, `contact`, `hands`, `money`; `[]` for none); fix it, and no waiver is read until it parses"
                 .to_string(),
         });
     }
@@ -1753,7 +1753,7 @@ fn rel(repo: &Path, path: &Path) -> String {
 }
 
 /// The change to check: `requested`, or the repo's only live change.
-fn resolve_change(repo: &Path, requested: Option<&ChangeId>) -> Result<(ChangeId, PathBuf), CliError> {
+pub(crate) fn resolve_change(repo: &Path, requested: Option<&ChangeId>) -> Result<(ChangeId, PathBuf), CliError> {
     if let Some(change) = requested {
         return crate::brief::canon_brief(repo, change)
             .map(|path| (change.clone(), path))
@@ -2130,8 +2130,8 @@ fn delegation_view(repo: &Path, checked: &Checked) -> (Vec<Step>, Vec<crate::del
     }
     let ev = &checked.evaluation;
     let Ok(ctx) = crate::delegation::load_context(repo) else { return (Vec::new(), Vec::new()) };
-    let Some(digest) = crate::delegation::digest_of(repo, &checked.brief) else { return (Vec::new(), Vec::new()) };
-    let entries = crate::delegation::entries(&ctx, &standing, &checked.change, &digest);
+    let Some(facts) = crate::delegation::facts_of(repo, &checked.brief) else { return (Vec::new(), Vec::new()) };
+    let entries = crate::delegation::entries(&ctx, &standing, &checked.change, &facts);
     let waiting = !ev.approved && !ev.old_format && !ev.legacy && ev.counts().blockers == 0;
     let steps = if waiting {
         crate::delegation::steps(&ctx, &standing, &checked.change, &checked.brief)

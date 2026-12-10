@@ -64,17 +64,21 @@ pub const ROWS: &[Row] = &[
         since: "0.49.0",
     },
     Row {
-        current: &["# (`[]` for none). `canon skills-install|check|doctor` follow this list;"],
-        old: &[Old { lines: &["# (`[]` for none). `canon skills install|check|doctor` follow this list;"], written: "0.17.0–0.48.1" }],
-        since: "0.49.0",
+        current: &["# (`[]` for none). `canon skills-install`, `canon skills-check` and `canon skills-doctor`"],
+        old: &[
+            Old { lines: &["# (`[]` for none). `canon skills install|check|doctor` follow this list;"], written: "0.17.0–0.48.1" },
+            Old { lines: &["# (`[]` for none). `canon skills-install|check|doctor` follow this list;"], written: "0.49.0–0.52.1" },
+        ],
+        since: "0.53.0",
     },
     Row {
-        current: &["# `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it."],
+        current: &["# follow this list; `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it."],
         old: &[
             Old { lines: &["# `canon skills install --providers=<list>` rewrites it."], written: "0.17.0–0.37.0" },
             Old { lines: &["# `canon skills install --harness <name>` (once per name) or `--no-harness` rewrites it."], written: "0.38.0–0.48.1" },
+            Old { lines: &["# `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it."], written: "0.49.0–0.52.1" },
         ],
-        since: "0.49.0",
+        since: "0.53.0",
     },
     Row {
         current: &["# `.canon/progress.db` (never committed), every other kind in `.canon/ledger/`."],

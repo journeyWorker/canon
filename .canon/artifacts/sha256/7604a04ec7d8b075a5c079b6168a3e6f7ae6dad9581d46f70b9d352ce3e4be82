@@ -1,0 +1,41 @@
+# mutation mr21_system_out_second_unescape on crates/canon-cli/src/evidence_attach.rs at da2b3784195069500e9d3b447d7e9f44c29b6f1a
+diff --git a/crates/canon-cli/src/evidence_attach.rs b/crates/canon-cli/src/evidence_attach.rs
+index 3ee81c1ae..17a251c99 100644
+--- a/crates/canon-cli/src/evidence_attach.rs
++++ b/crates/canon-cli/src/evidence_attach.rs
+@@ -1164,3 +1164,3 @@ fn attachment_lines(text: &str) -> Vec<CaseFile> {
+         .filter(|path| !path.is_empty())
+-        .map(|path| CaseFile::Path(path.to_string()))
++        .map(|path| CaseFile::Path(quick_xml::escape::unescape(path).map_or_else(|_| path.to_string(), |u| u.into_owned())))
+         .collect()
+# cargo nextest run -p canon-cli --lib -E test(evidence_release053_10)
+   Compiling canon-cli v0.52.1 (/scratch/fix053/crates/canon-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.19s
+────────────
+ Nextest run ID 44e71851-d716-4083-b60d-956bbb7c6334 with nextest profile: default
+    Starting 1 test across 1 binary (534 tests skipped)
+        FAIL [   0.019s] (1/1) canon-cli evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once
+  stdout ───
+
+    running 1 test
+    test evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once ... FAILED
+
+    failures:
+
+    failures:
+        evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 534 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once' (3684929) panicked at crates/canon-cli/src/evidence_attach.rs:1968:9:
+    assertion `left == right` failed: text and references decode, CDATA stays literal, and `&amp;lt;` is decoded once, to `&lt;`
+      left: ["shots/a&b.png", "shots/x<y.png", "shots/<raw>&.png", "shots/c/d.png"]
+     right: ["shots/a&b.png", "shots/x&lt;y.png", "shots/<raw>&amp;.png", "shots/c/d.png"]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [   0.022s] 1 test run: 0 passed, 1 failed, 534 skipped
+        FAIL [   0.019s] (1/1) canon-cli evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once
+error: test run failed
