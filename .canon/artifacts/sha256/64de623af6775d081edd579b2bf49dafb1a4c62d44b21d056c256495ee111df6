@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="bun test" tests="27" assertions="137" failures="0" skipped="0" time="0.030325796">
+  <testsuite name="test/briefs-render.test.ts" file="test/briefs-render.test.ts" tests="27" assertions="137" failures="0" skipped="0" time="0.019717799" hostname="orca-server-0">
+    <testcase name="brief text is shown as text: markup in any field never becomes an element" classname="" time="0.002947" file="test/briefs-render.test.ts" line="96" assertions="38" />
+    <testcase name="the page code never assigns HTML" classname="" time="0.00093" file="test/briefs-render.test.ts" line="145" assertions="4" />
+    <testcase name="a brief shows its change id, subjects, and each section with its heading" classname="" time="0.000569" file="test/briefs-render.test.ts" line="154" assertions="7" />
+    <testcase name="flow steps keep their ids in an ordered list" classname="" time="0.000344" file="test/briefs-render.test.ts" line="165" assertions="2" />
+    <testcase name="a section with a Korean heading is shown under that heading" classname="" time="0.000355" file="test/briefs-render.test.ts" line="174" assertions="1" />
+    <testcase name="blockers are red and listed first, advisories muted" classname="" time="0.000156" file="test/briefs-render.test.ts" line="190" assertions="3" />
+    <testcase name="a coverage blocker does not stop approval and is not drawn red" classname="" time="0.000175" file="test/briefs-render.test.ts" line="202" assertions="2" />
+    <testcase name="report.dashboard.13: a brief with blockers cannot be selected, an approvable one can" classname="" time="0.000458" file="test/briefs-render.test.ts" line="224" assertions="4" />
+    <testcase name="report.dashboard.13: the page has one name, one answer and one button, and shows how many are selected" classname="" time="0.001018" file="test/briefs-render.test.ts" line="237" assertions="7" />
+    <testcase name="report.dashboard.13: Approve waits for a selection, the name and the answer, and for a request in flight" classname="" time="0.000048" file="test/briefs-render.test.ts" line="256" assertions="5" />
+    <testcase name="report.dashboard.13: the request carries the name and answer once and each selected brief&apos;s change id and sha256" classname="" time="0.000067" file="test/briefs-render.test.ts" line="264" assertions="1" />
+    <testcase name="report.dashboard.14: a refused multi-brief approval names each refused brief and says to read it again" classname="" time="0.000159" file="test/briefs-render.test.ts" line="279" assertions="4" />
+    <testcase name="report.dashboard.14: refusal text from the server is shown as text, never markup" classname="" time="0.00007" file="test/briefs-render.test.ts" line="297" assertions="2" />
+    <testcase name="atip/1: an error without a hint member has no hint, and a null hint is tolerated" classname="" time="0.00024" file="test/briefs-render.test.ts" line="313" assertions="7" />
+    <testcase name="atip/1: no dashboard source reads an old canon JSON key" classname="" time="0.001008" file="test/briefs-render.test.ts" line="341" assertions="6" />
+    <testcase name="the selection boxes are empty on load and the fields hold no value, autofill off" classname="" time="0.000321" file="test/briefs-render.test.ts" line="356" assertions="5" />
+    <testcase name="no briefs shows the empty message" classname="" time="0.000033" file="test/briefs-render.test.ts" line="369" assertions="2" />
+    <testcase name="a brief with no sections (pre-0.19) shows its text" classname="" time="0.000079" file="test/briefs-render.test.ts" line="374" assertions="1" />
+    <testcase name="markdown subset: paragraphs join, lists group, sub-headings, key-sentence marks drop" classname="" time="0.000147" file="test/briefs-render.test.ts" line="380" assertions="4" />
+    <testcase name="report.dashboard.11: advisories are grouped by rule, with the count, line and matched text" classname="" time="0.000354" file="test/briefs-render.test.ts" line="414" assertions="6" />
+    <testcase name="report.dashboard.11: the badge sits next to the blocker count and is absent with none" classname="" time="0.000207" file="test/briefs-render.test.ts" line="446" assertions="2" />
+    <testcase name="report.dashboard.11: advisory text is a text node, never markup" classname="" time="0.000222" file="test/briefs-render.test.ts" line="453" assertions="2" />
+    <testcase name="report.dashboard.12: the page total counts advisories across briefs and says when there are none" classname="" time="0.0004" file="test/briefs-render.test.ts" line="463" assertions="4" />
+    <testcase name="each brief card names the language it was judged in and where that came from" classname="" time="0.000247" file="test/briefs-render.test.ts" line="478" assertions="2" />
+    <testcase name="subject.lifecycle.52: the page lists the approvals an agent recorded for the human, and says so on an edited brief" classname="" time="0.00019" file="test/briefs-render.test.ts" line="492" assertions="6" />
+    <testcase name="subject.lifecycle.52: the relayed panel stays on the page when the last waiting brief is approved" classname="" time="0.000235" file="test/briefs-render.test.ts" line="515" assertions="4" />
+    <testcase name="approval delegation: the page lists delegated approvals in a panel of their own, apart from the relayed ones" classname="" time="0.000179" file="test/briefs-render.test.ts" line="533" assertions="6" />
+  </testsuite>
+</testsuites>

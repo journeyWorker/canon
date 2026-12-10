@@ -1,0 +1,42 @@
+   Compiling canon-cli v0.52.1 (/scratch/review053/crates/canon-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.00s
+────────────
+ Nextest run ID 15a75c64-6c70-4a1c-a80a-d28f472e6276 with nextest profile: default
+    Starting 1 test across 1 binary (534 tests skipped)
+        FAIL [   0.029s] (1/1) canon-cli evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once
+  stdout ───
+
+    running 1 test
+    test evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once ... FAILED
+
+    failures:
+
+    failures:
+        evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 534 filtered out; finished in 0.01s
+
+  stderr ───
+
+    thread 'evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once' (2530130) panicked at crates/canon-cli/src/evidence_attach.rs:1968:9:
+    assertion `left == right` failed: text and references decode, CDATA stays literal, and `&amp;lt;` is decoded once, to `&lt;`
+      left: ["shots/a&b.png", "shots/x<y.png", "shots/<raw>&.png", "shots/c/d.png"]
+     right: ["shots/a&b.png", "shots/x&lt;y.png", "shots/<raw>&amp;.png", "shots/c/d.png"]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [   0.036s] 1 test run: 0 passed, 1 failed, 534 skipped
+        FAIL [   0.029s] (1/1) canon-cli evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once
+error: test run failed
+
+=== mr21_system_out_second_unescape: MUTATED exit=100
+=== mr21_system_out_second_unescape: reverted; git status --short: ''
+   Compiling canon-cli v0.52.1 (/scratch/review053/crates/canon-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.85s
+────────────
+ Nextest run ID b9a503d2-bb4c-4977-85ca-cac9c2891df3 with nextest profile: default
+    Starting 1 test across 1 binary (534 tests skipped)
+        PASS [   0.024s] (1/1) canon-cli evidence_attach::tests::evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once
+────────────
+     Summary [   0.028s] 1 test run: 1 passed, 534 skipped
+=== mr21_system_out_second_unescape: REVERTED exit=0

@@ -208,7 +208,7 @@ mod tests {
     }
 
     #[test]
-    fn default_policy_soft_flags_an_existing_git_tier_file_leaving_other_front_matter_intact() {
+    fn learn_promotion_09_default_policy_soft_flags_an_existing_git_tier_file_leaving_other_front_matter_intact() {
         let dir = tempfile::tempdir().unwrap();
         let store = ParquetStrategyStore::open(dir.path().join("strategies"));
         let item = strategy_item();

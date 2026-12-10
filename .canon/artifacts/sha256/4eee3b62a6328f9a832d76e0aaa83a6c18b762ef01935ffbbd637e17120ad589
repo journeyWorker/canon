@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="1" skipped="0" failures="0" errors="0" uuid="eb8a1c0c-9459-4d75-bef9-c4c4ea148866" timestamp="2026-12-10T05:29:30.111+00:00" time="0.036">
+    <testsuite name="canon-cli::context_capability_grammar" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="context_capability_25_the_schema_reports_no_repo_default" classname="canon-cli::context_capability_grammar" timestamp="2026-12-10T05:29:30.112+00:00" time="0.034"/>
+    </testsuite>
+</testsuites>
