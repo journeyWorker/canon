@@ -107,7 +107,7 @@
 //! Design D6 has S12's `resolve_surface`/`AuthoringSurface` (in
 //! `canon-cli`) gain a `policy` section populated by
 //! [`bindings::bindings_for`]. As of this change, S12
-//! (`openspec/changes/s12-canon-context`) is proposal-only — no
+//! (the s12-canon-context change) is proposal-only — no
 //! `resolve_surface`/`AuthoringSurface` exists anywhere in the repo yet —
 //! and `canon-cli` is outside this change's territory (the S11Finish/
 //! S13Policy split for this batch). [`bindings::bindings_for`] is the

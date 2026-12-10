@@ -93,7 +93,7 @@
       "type": "string"
     },
     "ChangeStatus": {
-      "description": "A `Change`'s lifecycle state (mirrors an openspec change's own\nproposal → tasks → archive flow).",
+      "description": "A `Change`'s lifecycle state (proposal → tasks → archive).",
       "type": "string",
       "enum": [
         "proposed",

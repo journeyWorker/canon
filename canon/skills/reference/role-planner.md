@@ -291,7 +291,7 @@ ids); the human step comes after it. A policy that no longer matches its approva
    ask "which language?" in the questions). Anything that could change
    policy goes to the questions: never decide it yourself. A change that
    comes from an external plan the human
-   prepared (an openspec `proposal.md` read through `plans.sources`) gets a
+   prepared (a superpowers plan document read through `plans.sources`) gets a
    `brief.md` whose `Source: <path>` line points at the plan; canon never
    edits the plan.
 3. **Check it.** `briefs check` (read-only) lists findings: fix every blocker

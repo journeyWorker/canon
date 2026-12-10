@@ -321,19 +321,14 @@ fn repo_with_dashboard() -> TempDir {
     dir
 }
 
-/// A repo with a `canon.yaml` whose `plans.sources` names `root`, and the openspec change `widget` under `openspec/`.
-fn repo_with_openspec(root: &str) -> TempDir {
+/// A repo whose own `.canon/changes` holds the change `widget` with its `tasks.md` and no `brief.md`: not a change canon reads.
+fn repo_with_unbriefed_change() -> TempDir {
     let dir = git_repo();
     let d = dir.path();
-    std::fs::write(d.join("canon.yaml"), format!("storage:\n  mode: local\nplans:\n  sources:\n    - dialect: openspec\n      root: {root}\n")).unwrap();
-    std::fs::create_dir_all(d.join("openspec/changes/widget")).unwrap();
+    std::fs::write(d.join("canon.yaml"), "storage:\n  mode: local\n").unwrap();
+    std::fs::create_dir_all(d.join(".canon/changes/widget")).unwrap();
     std::fs::write(
-        d.join("openspec/changes/widget/proposal.md"),
-        "## Why\n\nWidgets.\n",
-    )
-    .unwrap();
-    std::fs::write(
-        d.join("openspec/changes/widget/tasks.md"),
+        d.join(".canon/changes/widget/tasks.md"),
         "- [ ] 1.1 wire it\n",
     )
     .unwrap();
@@ -386,11 +381,7 @@ fn atip_codeexit_01_the_task_evidence_refusals_are_exit_2_and_write_nothing() {
     let repo_with_atom = |kind: &str, evidence_ref: &str| {
         let dir = git_repo();
         let repo = dir.path();
-        std::fs::write(
-            repo.join("canon.yaml"),
-            "storage:\n  mode: local\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n",
-        )
-        .unwrap();
+        std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n").unwrap();
         std::fs::create_dir_all(repo.join(".canon/vocab/canon.core/directives")).unwrap();
         std::fs::write(
             repo.join(".canon/policy.yaml"),
@@ -409,19 +400,19 @@ fn atip_codeexit_01_the_task_evidence_refusals_are_exit_2_and_write_nothing() {
             "enums:\n  task-status:\n    - open\n    - done\n",
         )
         .unwrap();
-        std::fs::create_dir_all(repo.join("openspec/changes/it-typed")).unwrap();
+        std::fs::create_dir_all(repo.join(".canon/changes/it-typed")).unwrap();
         std::fs::write(
-            repo.join("openspec/changes/it-typed/tasks.md"),
+            repo.join(".canon/changes/it-typed/tasks.md"),
             "- [ ] 1 Do the typed thing\n",
         )
         .unwrap();
         std::fs::write(
-            repo.join("openspec/changes/it-typed/tasks.vocab.yaml"),
+            repo.join(".canon/changes/it-typed/tasks.vocab.yaml"),
             atom(kind, evidence_ref),
         )
         .unwrap();
         std::fs::write(
-            repo.join("openspec/changes/it-typed/proposal.md"),
+            repo.join(".canon/changes/it-typed/brief.md"),
             "## Why\n\nA typed task.\n",
         )
         .unwrap();
@@ -851,12 +842,16 @@ fn atip_codeexit_01_context_object_conflict_is_exit_2_and_writes_nothing() {
     );
 }
 
-/// `INGEST_SOURCE_INVALID`: `root:` one level above the `changes` directory; with the root right the same call takes the change.
+/// `INGEST_SOURCE_INVALID`: a change directory with tasks and no `brief.md`; with the brief written the same call takes the change.
 #[test]
 fn atip_codeexit_01_ingest_source_invalid_is_exit_2_and_writes_nothing() {
-    let dir = repo_with_openspec("openspec");
+    let dir = repo_with_unbriefed_change();
     refused(dir.path(), None, &["ingest-plans"], "INGEST_SOURCE_INVALID");
-    let dir = repo_with_openspec("openspec/changes");
+    std::fs::write(
+        dir.path().join(".canon/changes/widget/brief.md"),
+        "## Why\n\nWidgets.\n",
+    )
+    .unwrap();
     ok(dir.path(), &["ingest-plans"], None);
 }
 

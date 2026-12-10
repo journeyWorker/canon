@@ -1,5 +1,5 @@
-//! Overlay write + validation (s16 P2, `openspec/changes/
-//! s16-plugin-extensibility/`, design.md D4, tasks.md 2.4-2.6): canon-
+//! Overlay write + validation (s16 P2, the s16-plugin-extensibility
+//! change, design.md D4, tasks.md 2.4-2.6): canon-
 //! plugin's own record envelope ([`OverlayEnvelope`]), the manifest-schema
 //! body validator ([`validate_overlay_body`]), and the plugin-aware writer
 //! ([`write_overlay`]) that validates a candidate body, derives its

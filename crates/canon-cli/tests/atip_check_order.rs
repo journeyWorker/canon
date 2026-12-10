@@ -916,7 +916,7 @@ fn atip_checkorder_11_the_field_of_each_kind_of_rule_follows_the_contracts_table
     let implementer = [("CANON_ROLE", "implementer")];
     // requires: the first name of `then` the call does not give.
     assert_answer(
-        &empty("canon ingest-plans --dialect openspec", &[]),
+        &empty("canon ingest-plans --dialect superpowers", &[]),
         "INPUT_INVALID",
         "/planSource",
     );
@@ -1051,7 +1051,7 @@ fn atip_checkorder_19_a_call_that_satisfies_a_rule_is_not_answered_with_the_rule
     let implementer = [("CANON_ROLE", "implementer")];
     // (rule kind, the call that satisfies the rule, the call that breaks it, the field the broken call names)
     let pairs: [(&str, &str, &str, &str); 5] = [
-        ("requires", "canon ingest-plans --dialect openspec --plan-source plans", "canon ingest-plans --dialect openspec", "/planSource"),
+        ("requires", "canon ingest-plans --dialect superpowers --plan-source plans", "canon ingest-plans --dialect superpowers", "/planSource"),
         ("forbids", "canon briefs approve add-login --approver alice --note ok", "canon briefs approve add-login --delegated --approver alice", "/approver"),
         ("atMostOne", "canon findings create --change add-login --round 1 --seq 1 --severity note --actor a --summary s --promote", "canon findings create --change add-login --round 1 --seq 1 --severity note --actor a --summary s --promote --no-promote", "/noPromote"),
         ("exactlyOne", "canon retrieve --for-role reviewer --regime reviewer/canon/join-spine/9c93d024b1a2", "canon retrieve --for-role reviewer", "/regime"),

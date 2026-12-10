@@ -6,7 +6,7 @@
 //! the donor tuning project's `evaluatePreSweepLookup`/`manifestGuidanceForReplay` pair
 //! and the donor harness's fail-soft pre-edit pattern-lookup
 //! PreToolUse hook into one role-agnostic library surface any dispatch
-//! caller can use (`openspec/changes/s8-retrieve-before-task/design.md`).
+//! caller can use (the s8-retrieve-before-task design).
 //!
 //! **Reconciles with S6's actual shipped surface, not the design doc's
 //! aspirational one:** the design doc's decision 1 names

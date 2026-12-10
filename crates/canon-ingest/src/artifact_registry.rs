@@ -2,9 +2,10 @@
 //! a static, declaration-ordered table (no dynamic plugin loading) over
 //! [`crate::artifact_adapter::ArtifactAdapter`].
 //!
-//! FOUNDATION shipped this registry EMPTY; wave-2 appends four entries
-//! — `ledger`, `divergence`, `handoff`, `openspec-task` (S4 tasks
-//! groups 1-4), each landing independently. S15 P4 (design D7) appends
+//! FOUNDATION shipped this registry EMPTY; wave-2 appended entries
+//! — `ledger`, `divergence`, `handoff` (S4 tasks groups 1-3; the fourth,
+//! the task-state reader, was removed in 0.54), each landing
+//! independently. S15 P4 (design D7) appends
 //! two more — `review`, `divergence-native`, the NATIVE verdict
 //! records-source adapters over canon's OWN `Review`/`Divergence`
 //! records — WITHOUT touching
@@ -18,13 +19,13 @@ use crate::artifact_adapters::divergence::DivergenceAdapter;
 use crate::artifact_adapters::handoff::HandoffAdapter;
 use crate::artifact_adapters::ledger::LedgerAdapter;
 use crate::artifact_adapters::native_divergence::NativeDivergenceFlywheelAdapter;
-use crate::artifact_adapters::openspec_task::OpenspecTaskAdapter;
+
 use crate::artifact_adapters::review::ReviewFlywheelAdapter;
 
 /// Whether an adapter's [`ArtifactAdapter::resolve_source`] expects to
 /// find its input under the generic, `canon.yaml`-sourced
 /// [`ArtifactSourceConfig`] path fields (`Path` — `ledger`/
-/// `divergence`/`openspec-task`), or is fed an already-resolved
+/// `divergence`), or is fed an already-resolved
 /// [`crate::artifact_adapter::ArtifactSourceHandle::Records`] batch by
 /// a driver living OUTSIDE this crate (`Records` — `handoff`, whose
 /// production driver resolves canon's own `Handoff` records
@@ -90,8 +91,8 @@ impl ArtifactAdapterEntry {
 
 /// The static registry, in declaration order ("deterministic order, never
 /// `HashMap`-iteration-order dependent"). FOUNDATION shipped zero
-/// entries; wave-2 appended `ledger`/`divergence`/`handoff`/
-/// `openspec-task`, each tagged with its `ArtifactSourceKind`
+/// entries; wave-2 appended `ledger`/`divergence`/`handoff`, each
+/// tagged with its `ArtifactSourceKind`
 /// (`handoff` is the sole S4 `Records`-kind entry — see that type's
 /// doc comment). S15 P4 (design D7) appends `review`/
 /// `divergence-native` — also `Records`-kind, but additionally tagged
@@ -101,7 +102,7 @@ pub fn registry() -> &'static [ArtifactAdapterEntry] {
     static DIVERGENCE_NATIVE: NativeDivergenceFlywheelAdapter = NativeDivergenceFlywheelAdapter;
     static HANDOFF: HandoffAdapter = HandoffAdapter;
     static LEDGER: LedgerAdapter = LedgerAdapter;
-    static OPENSPEC_TASK: OpenspecTaskAdapter = OpenspecTaskAdapter;
+
     static REVIEW: ReviewFlywheelAdapter = ReviewFlywheelAdapter;
     const REGISTRY: &[ArtifactAdapterEntry] = &[
         ArtifactAdapterEntry {
@@ -116,11 +117,6 @@ pub fn registry() -> &'static [ArtifactAdapterEntry] {
         },
         ArtifactAdapterEntry {
             adapter: &LEDGER,
-            source_kind: ArtifactSourceKind::Path,
-            native_verdict: false,
-        },
-        ArtifactAdapterEntry {
-            adapter: &OPENSPEC_TASK,
             source_kind: ArtifactSourceKind::Path,
             native_verdict: false,
         },
@@ -215,6 +211,27 @@ mod tests {
         assert!(registry().iter().any(|e| e.adapter_id() == "divergence"));
     }
 
+    /// `plans.release054.03`: the registry holds exactly the ids listed here, so an adapter
+    /// that comes back (the task-state reader 0.54 removed included) fails this test.
+    #[test]
+    fn registry_holds_exactly_the_five_adapters_that_remain() {
+        let mut ids: Vec<&str> = registry()
+            .iter()
+            .map(ArtifactAdapterEntry::adapter_id)
+            .collect();
+        ids.sort_unstable();
+        assert_eq!(
+            ids,
+            vec![
+                "divergence",
+                "divergence-native",
+                "handoff",
+                "ledger",
+                "review"
+            ]
+        );
+    }
+
     #[test]
     fn registry_contains_the_handoff_adapter() {
         // Own coverage, not the single-owner count-agnostic test above
@@ -229,7 +246,7 @@ mod tests {
     fn handoff_is_tagged_records_and_every_other_s4_adapter_is_tagged_path() {
         let handoff = find("handoff").expect("handoff registered");
         assert_eq!(handoff.source_kind, ArtifactSourceKind::Records);
-        for id in ["divergence", "ledger", "openspec-task"] {
+        for id in ["divergence", "ledger"] {
             let entry = find(id).unwrap_or_else(|| panic!("{id} registered"));
             assert_eq!(
                 entry.source_kind,
@@ -257,7 +274,7 @@ mod tests {
 
     #[test]
     fn every_s4_adapter_is_tagged_native_verdict_false() {
-        for id in ["divergence", "ledger", "openspec-task", "handoff"] {
+        for id in ["divergence", "ledger", "handoff"] {
             let entry = find(id).unwrap_or_else(|| panic!("{id} registered"));
             assert!(
                 !entry.native_verdict,

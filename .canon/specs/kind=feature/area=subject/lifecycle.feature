@@ -274,12 +274,12 @@ Feature: subject lifecycle
   @subject:subject-lifecycle
   @case:failure
   @subject.lifecycle.28
-  Scenario: Shipping a change from an external plan needs its canon brief
-    Given a verifying subject that passes every technical gate, whose newest adopted change comes from an external openspec plan with no canon brief
+  Scenario: Shipping a change from an external plan needs its canon brief approved
+    Given a verifying subject that passes every technical gate, whose newest adopted change comes from an external superpowers plan and whose canon brief.md holds a "Source:" line and no "Approved:" line
     When the subject is moved to shipped
     Then the command exits 2 with an unreviewed-promotion naming the subject, and the subject stays verifying
-    And the "Approved:" line inside the external proposal.md is not read, and status reports the same brief as enforced and not approved, with .canon/changes/<change>/brief.md to create and the external proposal.md as its source
-    And once the canon brief.md holds the "Source:" and "Approved:" lines the same move ships the subject, and the external proposal.md is never edited
+    And status reports the same brief as enforced and not approved, with .canon/changes/<change>/brief.md and the plan doc as its source
+    And once the canon brief.md holds the "Approved:" line the same move ships the subject, and the external plan doc is never edited
 
   # canon: {"schema":1,"at":"2026-10-12T18:00:00Z","actor":{"agent_id":"018-n2-impl"}}
   @subject:subject-lifecycle

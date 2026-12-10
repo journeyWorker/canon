@@ -15,19 +15,6 @@
 //!   it is and only drops its `features/` level; no former root is needed
 //!   there, because the lookup lists every `.feature` file under the
 //!   root's directory at the pin.
-//! - **Changes `canon changes create` wrote under openspec** move to
-//!   `.canon/changes/<slug>/`, `proposal.md` renamed `brief.md` and
-//!   `tasks.md` alongside ([`canon_written`]). The native source then
-//!   re-imports each under the same change id, so its tasks
-//!   (`<slug>#<n>`) and its adoption keep joining. Every other openspec
-//!   change stays where it is and is named. The `{ dialect: openspec,
-//!   root: . }` plans source `canon init` 0.16 wrote is removed when no
-//!   change is left under it, with the `openspec/changes/.gitkeep` init
-//!   created for it.
-//! - **Approvals.** An external change whose `proposal.md` carries an
-//!   `Approved:` line (0.16 recorded it there) gets a canon pointer brief,
-//!   `.canon/changes/<change>/brief.md`, holding `Source:` and that line.
-//!   The external file is not edited; the leftover line is named.
 //! - **Skills.** `skills.providers` is written from the install lock when
 //!   `canon.yaml` has no `skills:` key.
 //! - **Storage.** The removed placement keys of `canon.yaml` (`tiers`, `routing`, `aging`, `artifact_store`) are deleted
@@ -60,30 +47,25 @@
 //! # Refusals (exit `2`, nothing written)
 //! A `canon.yaml` canon cannot read; uncommitted changes (untracked files
 //! included) under a path it moves; a destination that already exists; a
-//! change directory whose move could stop halfway ([`preflight_change`]);
-//! a `canon.yaml` edit it cannot make safely.
+//! `canon.yaml` edit it cannot make safely.
 //!
 //! # A stopped run is finished by the next
-//! `canon.yaml` is written atomically, after the moves, and the openspec
-//! source's placeholder and directories go only after that write. The next
+//! `canon.yaml` is written atomically, after the moves. The next
 //! run finishes what a stopped one left: a root already at `.canon/specs`
-//! while `canon.yaml` names `specs` gets its config edit, a
-//! `.canon/changes/<id>/proposal.md` its rename, a moved change its
-//! re-import ([`plan_unfinished`]). A failed `proposal.md` rename moves the
-//! change directory back. The source is dropped only after every pointer
-//! brief is written, and never while change material it has not read
-//! remains under `openspec/changes/` ([`unread_material`]).
+//! while `canon.yaml` names `specs` gets its config edit.
+//!
+//! # What it no longer does (0.54)
+//! It does not read `plans:`. The 0.16 and 0.17 steps that moved the
+//! change directories of a removed plan dialect, wrote pointer briefs
+//! for their approvals and edited the `plans.sources` entry for them
+//! are gone with that dialect; a repository that has not run `canon
+//! migrate` since 0.16 migrates with 0.53 first.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use canon_ingest::markdown::field;
-use canon_ingest::plan_adapters::openspec::proposal_path;
-use canon_ingest::{find_plan_adapter, PlanSourceHandle};
-use canon_model::{paths, ChangeId, RecordKind};
+use canon_model::paths;
 use canon_store::git::GitCall;
-use canon_store::tier::TierQuery;
 use serde_yaml::Value;
 
 use crate::cli_error::{CliError, CliErrorExt as _};
@@ -102,21 +84,6 @@ use serde::Serialize;
 
 /// The spec root 0.16 defaulted to, and the one that moves into `.canon/`.
 const OLD_DEFAULT_ROOT: &str = "specs";
-
-/// `proposal.md` as `canon changes create` wrote it from 0.14 through 0.16,
-/// up to and including the `## What Changes` comment.
-fn scaffold_proposal(title: &str) -> String {
-    format!(
-        "# {title}\n\n## Why\n\n{title}\n\n## What Changes\n\n<!-- What this change adds or changes, and the scenarios it covers (`@subject` tag, failure paths included). -->\n"
-    )
-}
-
-/// `tasks.md` as `canon change new` wrote it from 0.14 through 0.16: the bytes of that canon, which name its command words.
-fn scaffold_tasks(title: &str) -> String {
-    format!(
-        "# Tasks: {title}\n\n<!-- One checkbox row per task, numbered: `- [ ] 1 Write the failure-path scenarios`. Each row imports as task `<slug>#<n>`; flip it with `canon gate task` once evidence exists, never by hand. -->\n"
-    )
-}
 
 /// One spec root to move.
 #[derive(Debug, Clone)]
@@ -151,52 +118,16 @@ enum RootConfigEdit {
     Section { new_root: String, former: String },
 }
 
-/// One openspec change `canon changes create` wrote, to move.
-#[derive(Debug, Clone)]
-struct ChangeMove {
-    change: ChangeId,
-    from: PathBuf,
-    to: PathBuf,
-}
-
-/// One canon pointer brief to write for an external change.
-#[derive(Debug, Clone)]
-struct PointerBrief {
-    path: PathBuf,
-    source: String,
-    approval: String,
-}
-
 /// Everything one run would do ([`plan`]).
 #[derive(Debug, Default)]
 struct Plan {
     roots: Vec<RootMove>,
-    changes: Vec<ChangeMove>,
-    briefs: Vec<PointerBrief>,
-    /// Changes an interrupted run left half-moved: `from` is
-    /// `.canon/changes/<id>/proposal.md`, still to be renamed `to`,
-    /// `brief.md`.
-    renames: Vec<ChangeMove>,
-    /// Changes already in `.canon/changes/` whose latest stored version
-    /// still comes from the openspec import (an interrupted run moved them
-    /// but did not re-import them), with their directory.
-    reimport: Vec<(ChangeId, PathBuf)>,
-    /// The `{ dialect: openspec, root: . }` source entry to remove, by
-    /// its index in `plans.sources`.
-    drop_source: Option<usize>,
-    /// `openspec/changes/.gitkeep`, removed with that source.
-    gitkeep: Option<PathBuf>,
-    /// `canon.yaml` has no `plans:` key and change material stays under `openspec/changes/` after this run: the
-    /// `{ dialect: openspec, root: . }` source to write, since 0.52 reads only the external plans `plans.sources` names (#178).
-    add_source: bool,
     /// The scaffold comment lines of an earlier `canon init` to bring to the current ones (0.52 #182), numbered as in the file.
     comments: Vec<crate::scaffold_comments::Rewrite>,
     providers: Option<Vec<Provider>>,
     gitignore: Vec<&'static str>,
     /// `attachments: lfs` and `.canon/artifacts/.gitattributes` lacks the filter line.
     lfs_attributes: bool,
-    /// What stays, said once each: changes left in place and why.
-    left: Vec<String>,
     /// Paths it moves, checked for uncommitted changes.
     moved_paths: Vec<PathBuf>,
     /// The hooks, scripts, skill stubs and `AGENTS.md` block of an earlier canon it rewrites (0.28 D9, 0.49 F6).
@@ -206,12 +137,6 @@ struct Plan {
 impl Plan {
     fn changes_files(&self) -> bool {
         !self.roots.is_empty()
-            || !self.changes.is_empty()
-            || !self.briefs.is_empty()
-            || !self.renames.is_empty()
-            || !self.reimport.is_empty()
-            || self.drop_source.is_some()
-            || self.add_source
             || !self.comments.is_empty()
             || self.providers.is_some()
             || !self.gitignore.is_empty()
@@ -272,29 +197,6 @@ fn effects(
             );
         }
     }
-    for change in &plan.changes {
-        out.push(
-            Effect::path("move", rel(repo, &change.from)).detail(format!(
-                "to {}, proposal.md becomes brief.md",
-                rel(repo, &change.to)
-            )),
-        );
-    }
-    for rename in &plan.renames {
-        out.push(
-            Effect::path("rename", rel(repo, &rename.from))
-                .detail(format!("to {}", rel(repo, &rename.to))),
-        );
-    }
-    for brief in &plan.briefs {
-        out.push(
-            Effect::path("write", rel(repo, &brief.path))
-                .detail(format!("pointer brief for {}", brief.source)),
-        );
-    }
-    if let Some(gitkeep) = &plan.gitkeep {
-        out.push(Effect::path("remove", rel(repo, gitkeep)));
-    }
     if config_changes {
         let rewrite = Effect::path("rewrite", "canon.yaml");
         out.push(match storage_detail(storage) {
@@ -302,19 +204,8 @@ fn effects(
             None => rewrite,
         });
     }
-    if plan.add_source {
-        out.push(
-            Effect::path("rewrite", "canon.yaml")
-                .detail("add the plans source `{ dialect: openspec, root: . }`"),
-        );
-    }
     for line in &plan.comments {
-        out.push(Effect::path("rewrite", "canon.yaml").detail(format!(
-            "line {}: `{}` becomes `{}`",
-            line.line,
-            line.old.trim_start(),
-            line.new.trim_start()
-        )));
+        out.push(Effect::path("rewrite", "canon.yaml").detail(line.describe()));
     }
     if !plan.gitignore.is_empty() {
         out.push(
@@ -329,14 +220,6 @@ fn effects(
         );
     }
     out.extend(plan.legacy.effects());
-    out.extend(
-        plan.changes
-            .iter()
-            .chain(&plan.renames)
-            .map(|c| &c.change)
-            .chain(plan.reimport.iter().map(|(change, _)| change))
-            .map(|change| Effect::record("reimport", change.as_str())),
-    );
     out.extend(ledger);
     if let Some(pins) = pins {
         for rewrite in &pins.rewrites {
@@ -401,16 +284,13 @@ fn storage_detail(step: &migrate_storage::Step) -> Option<String> {
     })
 }
 
-/// Whether the index rebuild has anything to do: the plan moves a spec root or
-/// a change (the rebuild then reads another corpus), or a full sync of the
+/// Whether the index rebuild has anything to do: the plan moves a spec root
+/// (the rebuild then reads another corpus), or a full sync of the
 /// repo as it is now would write a record or find the corpus unclean. A
 /// repo that is migrated and indexed has nothing to rebuild.
 fn index_changes(repo: &Path, plan: &Plan, names: &migrate_names::Plan) -> bool {
     names.renames()
         || !plan.roots.is_empty()
-        || !plan.changes.is_empty()
-        || !plan.renames.is_empty()
-        || !plan.reimport.is_empty()
         || crate::inventory::preview_sync(repo, None).map_or(true, |outcome| {
             !outcome.is_clean() || outcome.total_written() > 0
         })
@@ -490,12 +370,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         }
         Err(refusal) => return refusal.emit("canon migrate", json),
     };
-    let config = match render_config(
-        &renamed_config,
-        &plan,
-        plan.roots.len(),
-        plan.drop_source.is_some(),
-    ) {
+    let config = match render_config(&renamed_config, &plan, plan.roots.len()) {
         Ok(config) => config,
         Err(e) => {
             return crate::cli_error::refused("CONFIG_INVALID", e)
@@ -824,10 +699,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         log.line(retired.done_line());
     }
     let applied = apply(&repo, &plan, git, &mut log);
-    // The openspec source goes only once every change moved and every
-    // pointer brief is written: a rerun reads the approvals still there.
-    let drop_source = applied.error.is_none() && applied.briefs_done;
-    let written = render_config(&renamed_config, &plan, applied.roots, drop_source)
+    let written = render_config(&renamed_config, &plan, applied.roots)
         .map_err(|e| format!("could not rewrite canon.yaml: {e}"))
         .and_then(|config| {
             if config == text {
@@ -845,43 +717,6 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     }
     if let Some(e) = applied.error {
         return stopped("STOPPED", format!("{e}; what moved is recorded in canon.yaml, so running `canon migrate` again finishes the rest"), "run `canon migrate` again; it finishes the rest").emit("canon migrate", json);
-    }
-    // Only now that canon.yaml no longer lists the openspec source do its
-    // placeholder and emptied directories go: removed earlier, a stopped
-    // run would leave a configured source whose `openspec/changes/` is
-    // gone, which the openspec reader then reads as the repo root.
-    if drop_source && plan.drop_source.is_some() {
-        if let Err(e) = remove_dropped_source(&repo, &plan, git, &mut log) {
-            return stopped(
-                "STOPPED",
-                format!("{e}; canon.yaml no longer lists the source, so remove it by hand"),
-                "remove the source from canon.yaml by hand, then run `canon migrate` again",
-            )
-            .emit("canon migrate", json);
-        }
-    }
-
-    let moved = plan.changes.iter().chain(&plan.renames).map(|c| {
-        (
-            &c.change,
-            if c.to.ends_with("brief.md") {
-                c.to.parent().unwrap_or(&c.to)
-            } else {
-                c.to.as_path()
-            },
-        )
-    });
-    for (change, dir) in moved.chain(
-        plan.reimport
-            .iter()
-            .map(|(change, dir)| (change, dir.as_path())),
-    ) {
-        match crate::plans::refresh_change(&repo, change) {
-            Ok(_) => log.line(format!("canon migrate: re-imported change `{}` from {} (same change id; its tasks and adoption keep joining)", change.as_str(), rel(&repo, dir))),
-            Err(e) => {
-                return stopped("STOPPED", format!("moved change `{}` but could not re-import it: {e}; run `canon migrate` again", change.as_str()), "run `canon migrate` again; it re-imports the moved change").emit("canon migrate", json);
-            }
-        }
     }
     // the progress database's line is replaced in place before the lines the repository lacks are added
     if let Err(e) = progress.apply_gitignore(&repo) {
@@ -1039,7 +874,6 @@ fn plan(repo: &Path, text: &str) -> Result<Plan, CliError> {
         .map_err(|e| refuse(format!("canon.yaml is not valid YAML: {e}")))?;
     let mut plan = Plan::default();
     plan_roots(repo, &doc, &mut plan).map_err(refuse)?;
-    plan_changes(repo, &doc, &mut plan).map_err(refuse)?;
     let selection = skills::select_providers(repo, None).map_err(|e| refuse(e.to_string()))?;
     if selection.origin == ProviderOrigin::Lock {
         plan.providers = Some(selection.providers);
@@ -1200,438 +1034,16 @@ fn plan_roots(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String> {
     Ok(())
 }
 
-/// The plan sources `canon.yaml` lists, as `(dialect, root)` written.
-fn plan_sources(doc: &Value) -> Vec<(String, String)> {
-    doc.get("plans")
-        .and_then(|plans| plans.get("sources"))
-        .and_then(Value::as_sequence)
-        .map_or_default(|sources| {
-            sources
-                .iter()
-                .map(|source| {
-                    let text = |key: &str| {
-                        source
-                            .get(key)
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_string()
-                    };
-                    (text("dialect"), text("root"))
-                })
-                .collect()
-        })
-}
-
-/// The openspec reader's diagnostics that mean a whole change directory
-/// went unread (as opposed to one task row of a change that was read).
-const UNREAD_DIR_REASONS: [&str; 3] = [
-    "missing-proposal-md",
-    "invalid-change-id-grammar",
-    "unreadable-directory",
-];
-
-/// [`ChangeMove`]s, [`PointerBrief`]s, what an interrupted run left
-/// unfinished, and the openspec source to drop (module doc).
-fn plan_changes(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String> {
-    // A `canon.yaml` with no `plans:` key: migrate alone still reads the repository's `openspec/changes/` as 0.51 did, the one
-    // command that knows the old layout, to move what canon wrote and to name what stays. Only that directory: the reader
-    // takes a root without it as a changes directory itself, and every directory of the repository would read as material.
-    let mut sources = crate::plans::load_plan_sources_from_config(&repo.join("canon.yaml"), repo)
-        .map_err(|e| e.to_string())?;
-    let no_plans_key = doc.get("plans").is_none();
-    if no_plans_key && repo.join("openspec/changes").is_dir() {
-        sources.push(crate::plans::PlanSource {
-            dialect: "openspec".to_string(),
-            root: repo.to_path_buf(),
-        });
-    }
-    let Some(entry) = find_plan_adapter("openspec") else {
-        return Ok(());
-    };
-    let versions = change_versions(repo);
-    let canon_changes = repo.join(paths::CHANGES_DIR);
-    plan_unfinished(repo, &canon_changes, &versions, plan)?;
-    // Per openspec source root, repo-relative: how much change material
-    // stays under it, read or not.
-    let mut staying: BTreeMap<String, usize> = BTreeMap::new();
-    let mut external = Vec::new();
-    for source in sources
-        .iter()
-        .filter(|source| source.dialect() == "openspec")
-    {
-        let root = source.root().to_path_buf();
-        let root_rel = normalized(repo, &root).unwrap_or_default();
-        let staying = staying.entry(root_rel.clone()).or_default();
-        let outcome = entry.adapter.parse(&PlanSourceHandle::Path(root.clone()));
-        for malformed in outcome
-            .malformed
-            .iter()
-            .filter(|m| UNREAD_DIR_REASONS.contains(&m.reason.as_str()))
-        {
-            *staying += 1;
-            let path = if root_rel.is_empty() {
-                malformed.path.clone()
-            } else {
-                format!("{root_rel}/{}", malformed.path)
-            };
-            let hint = malformed
-                .hint
-                .as_deref()
-                .map_or_default(|hint| format!("; {hint}"));
-            plan.left.push(format!(
-                "{path} stays where it is: the openspec reader cannot read it ({}{hint})",
-                malformed.reason
-            ));
-        }
-        for change in outcome.changes {
-            let id = change.change_id.as_str().to_string();
-            let Some(proposal) = proposal_path(&root, &change.change_id) else {
-                *staying += 1;
-                plan.left.push(format!(
-                    "change `{id}` stays where it is: its proposal.md was not found under {}",
-                    if root_rel.is_empty() { "." } else { &root_rel }
-                ));
-                continue;
-            };
-            let Some(dir) = proposal.parent().map(Path::to_path_buf) else {
-                continue;
-            };
-            let archived = dir
-                .parent()
-                .and_then(Path::file_name)
-                .is_some_and(|name| name == "archive");
-            match canon_written(&dir, versions.get(&id).map(|v| v.first_adopted)) {
-                Ok(()) => {
-                    let to = if archived {
-                        canon_changes.join("archive").join(&id)
-                    } else {
-                        canon_changes.join(&id)
-                    };
-                    if to.exists() {
-                        return Err(format!(
-                            "change `{id}`: {} would move to {}, which already exists",
-                            rel(repo, &dir),
-                            rel(repo, &to)
-                        ));
-                    }
-                    preflight_change(repo, &dir)?;
-                    plan.moved_paths.push(dir.clone());
-                    plan.changes.push(ChangeMove {
-                        change: change.change_id,
-                        from: dir,
-                        to,
-                    });
-                }
-                Err(why) => {
-                    *staying += 1;
-                    if let Some(why) = why {
-                        plan.left
-                            .push(format!("{} stays where it is: {why}", rel(repo, &dir)));
-                    } else {
-                        external.push(id.clone());
-                    }
-                    let text = fs::read_to_string(&proposal).unwrap_or_default();
-                    if let Some(approval) = field(&text, "Approved:") {
-                        let brief = canon_changes.join(&id).join("brief.md");
-                        let recorded = fs::read_to_string(&brief)
-                            .is_ok_and(|brief| field(&brief, "Approved:").is_some());
-                        if recorded {
-                            continue;
-                        }
-                        if canon_changes.join(&id).exists() {
-                            return Err(format!(
-                                "change `{id}`: its approval in {} would be copied to {}, but {} already exists without an `Approved:` line; record the approval there by hand",
-                                rel(repo, &proposal),
-                                rel(repo, &brief),
-                                rel(repo, &canon_changes.join(&id))
-                            ));
-                        }
-                        plan.briefs.push(PointerBrief {
-                            path: brief,
-                            source: rel(repo, &proposal),
-                            approval: approval.to_string(),
-                        });
-                    }
-                }
-            }
-        }
-    }
-    if !external.is_empty() {
-        plan.left.push(format!("{} openspec change(s) not written by `canon changes create` stay where they are, read as an external plan: {}", external.len(), external.join(", ")));
-    }
-    // The 0.16 init's `{ dialect: openspec, root: . }`, once nothing is
-    // left under it: no change that stays, and no file or directory in
-    // `openspec/changes/` this run does not move.
-    for (index, (dialect, root)) in plan_sources(doc).into_iter().enumerate() {
-        if dialect != "openspec" || normalized(repo, Path::new(&root)).as_deref() != Some("") {
-            continue;
-        }
-        if staying.get("").copied().unwrap_or_default() > 0 {
-            break;
-        }
-        let unread = unread_material(repo, plan);
-        if !unread.is_empty() {
-            plan.left.push(format!(
-                "the plans source `{{ dialect: openspec, root: . }}` stays: canon has not read {}",
-                unread.join(", ")
-            ));
-            break;
-        }
-        plan.drop_source = Some(index);
-        let gitkeep = repo.join("openspec/changes/.gitkeep");
-        if gitkeep.is_file() {
-            plan.gitkeep = Some(gitkeep);
-        }
-        break;
-    }
-    // No `plans:` key, and change material that this run does not move stays under `openspec/changes/` (archive included):
-    // the source that keeps reading it. A file that is no change is not counted.
-    plan.add_source = no_plans_key && staying.get("").copied().unwrap_or_default() > 0;
-    Ok(())
-}
-
-/// Every entry of `openspec/changes/` (and of its `archive/`) that is
-/// neither init's `.gitkeep` nor a change this run moves, repo-relative.
-fn unread_material(repo: &Path, plan: &Plan) -> Vec<String> {
-    let moved = |path: &Path| plan.changes.iter().any(|change| change.from == path);
-    let mut unread = Vec::new();
-    let changes = repo.join("openspec/changes");
-    for entry in fs::read_dir(&changes)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-    {
-        let path = entry.path();
-        if entry.file_name() == ".gitkeep" || moved(&path) {
-            continue;
-        }
-        if entry.file_name() == "archive" && path.is_dir() {
-            unread.extend(
-                fs::read_dir(&path)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Result::ok)
-                    .map(|e| e.path())
-                    .filter(|p| !moved(p))
-                    .map(|p| rel(repo, &p)),
-            );
-            continue;
-        }
-        unread.push(rel(repo, &path));
-    }
-    unread.sort();
-    unread
-}
-
-/// Refuse a change move that could stop halfway: both files must be there,
-/// no `brief.md` may be in the way, and the directory and its parent must
-/// be writable (the directory is moved, then `proposal.md` renamed in it).
-fn preflight_change(repo: &Path, dir: &Path) -> Result<(), String> {
-    let shown = rel(repo, dir);
-    for name in ["proposal.md", "tasks.md"] {
-        if !dir.join(name).is_file() {
-            return Err(format!("change dir {shown} has no {name}"));
-        }
-    }
-    if dir.join("brief.md").exists() {
-        return Err(format!("change dir {shown} already holds a brief.md, so its proposal.md cannot be renamed to it"));
-    }
-    for path in [dir, dir.parent().unwrap_or(repo)] {
-        if fs::metadata(path).map_or(true, |meta| meta.permissions().readonly()) {
-            return Err(format!(
-                "{} is not writable, so change dir {shown} cannot be moved",
-                rel(repo, path)
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// What an interrupted run left in `.canon/changes/` ([`Plan::renames`],
-/// [`Plan::reimport`]). A pointer brief (`Source:`) is not a change.
-fn plan_unfinished(
-    repo: &Path,
-    canon_changes: &Path,
-    versions: &BTreeMap<String, ChangeVersions>,
-    plan: &mut Plan,
-) -> Result<(), String> {
-    let subdirs = |dir: &Path| -> Vec<PathBuf> {
-        let mut dirs: Vec<PathBuf> = fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| p.is_dir())
-            .collect();
-        dirs.sort();
-        dirs
-    };
-    let dirs = subdirs(canon_changes)
-        .into_iter()
-        .filter(|dir| !dir.ends_with("archive"))
-        .chain(subdirs(&canon_changes.join("archive")));
-    for dir in dirs {
-        let Some(change) = dir
-            .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(|name| ChangeId::parse(name).ok())
-        else {
-            continue;
-        };
-        let (proposal, brief) = (dir.join("proposal.md"), dir.join("brief.md"));
-        if proposal.is_file() {
-            if brief.exists() {
-                return Err(format!("{} holds both proposal.md and brief.md; keep one as brief.md (the file canon reads), then run it again", rel(repo, &dir)));
-            }
-            plan.renames.push(ChangeMove {
-                change,
-                from: proposal,
-                to: brief,
-            });
-            continue;
-        }
-        let pointer =
-            fs::read_to_string(&brief).is_ok_and(|text| field(&text, "Source:").is_some());
-        if brief.is_file()
-            && !pointer
-            && versions
-                .get(change.as_str())
-                .is_some_and(|v| v.latest_actor == "canon-plan-import-openspec")
-        {
-            plan.reimport.push((change, dir));
-        }
-    }
-    Ok(())
-}
-
-/// What the ledger says about one change id ([`change_versions`]).
-struct ChangeVersions {
-    /// Whether its first stored version already names a subject.
-    first_adopted: bool,
-    /// The actor of its latest stored version.
-    latest_actor: String,
-}
-
-/// [`ChangeVersions`] of every stored change, by change id. A change tier
-/// this run cannot read gives none, so no change counts as canon-written.
-fn change_versions(repo: &Path) -> BTreeMap<String, ChangeVersions> {
-    let ledger =
-        canon_store::git_tier::GitTier::new(canon_gate::GateCtx::from_repo(repo).ledger_root);
-    let Ok(mut result) =
-        canon_store::tier::Tier::read(&ledger, &TierQuery::kind(RecordKind::Change))
-    else {
-        return BTreeMap::new();
-    };
-    // "First stored version" is a history read: archived versions count (0.23 D2).
-    if let Some(archive) = ledger.archive_tier() {
-        if let Ok(archived) =
-            canon_store::tier::Tier::read(&archive, &TierQuery::kind(RecordKind::Change))
-        {
-            result.records.extend(archived.records);
-        }
-    }
-    type At = chrono::DateTime<chrono::Utc>;
-    type Newest = ((At, bool), (At, String));
-    let mut seen: BTreeMap<String, Newest> = BTreeMap::new();
-    for raw in result.records {
-        let Some(id) = raw.0.get("change_id").and_then(serde_json::Value::as_str) else {
-            continue;
-        };
-        let Some(at) = raw
-            .0
-            .get("at")
-            .and_then(serde_json::Value::as_str)
-            .and_then(|at| at.parse::<At>().ok())
-        else {
-            continue;
-        };
-        let adopted = serde_json::from_value::<canon_model::Change>(raw.0.clone())
-            .is_ok_and(|change| !change.subject_ids.is_empty());
-        let actor = raw
-            .0
-            .get("actor")
-            .and_then(|a| a.get("agent_id"))
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        let slot = seen
-            .entry(id.to_string())
-            .or_insert(((at, adopted), (at, actor.clone())));
-        if at < slot.0 .0 {
-            slot.0 = (at, adopted);
-        }
-        if at >= slot.1 .0 {
-            slot.1 = (at, actor);
-        }
-    }
-    seen.into_iter()
-        .map(|(id, ((_, first_adopted), (_, latest_actor)))| {
-            (
-                id,
-                ChangeVersions {
-                    first_adopted,
-                    latest_actor,
-                },
-            )
-        })
-        .collect()
-}
-
-/// `Ok` when the change dir `dir` was written by `canon changes create`
-/// (0.14–0.16), which takes both signals: its files still open with that
-/// command's scaffold (`proposal.md` through the `## What Changes`
-/// comment, `tasks.md` through the row-grammar comment; what follows is
-/// free), and the change's first stored version is already adopted
-/// (`adopted`), because `changes create` adopts before any ingest. `Err(None)`
-/// when neither holds (an external change); `Err(Some(why))` when only
-/// one does, or the change has no stored version, naming why it stays.
-fn canon_written(dir: &Path, adopted: Option<bool>) -> Result<(), Option<String>> {
-    let read = |name: &str| {
-        fs::read_to_string(dir.join(name)).map_or_default(|text| text.replace("\r\n", "\n"))
-    };
-    let proposal = read("proposal.md");
-    let tasks = read("tasks.md");
-    let title = proposal
-        .lines()
-        .next()
-        .and_then(|line| line.strip_prefix("# "))
-        .unwrap_or_default();
-    let scaffold = !title.is_empty()
-        && proposal.starts_with(&scaffold_proposal(title))
-        && tasks.starts_with(&scaffold_tasks(title));
-    match (scaffold, adopted) {
-        (true, Some(true)) => Ok(()),
-        (false, None | Some(false)) => Err(None),
-        (true, None) => Err(Some("its files are `canon changes create`'s scaffold, but canon has no stored record of the change to confirm it".to_string())),
-        (true, Some(false)) => Err(Some("its files are `canon changes create`'s scaffold, but its first stored version was not adopted into a subject, as `canon changes create` adopts".to_string())),
-        (false, Some(true)) => Err(Some("its first stored version was adopted at once, as `canon changes create` adopts, but its files are not that command's scaffold".to_string())),
-    }
-}
-
 /// `text` with the plan's `canon.yaml` edits: the first `roots_done`
-/// root moves', the openspec source removal when `drop_source`, the
-/// openspec source an absent `plans:` key needs, `skills.providers`, and
+/// root moves', `skills.providers`, and
 /// last the scaffold comment lines. Each edit checks its own result; the
 /// comment lines change no value of the file, read once more.
-fn render_config(
-    text: &str,
-    plan: &Plan,
-    roots_done: usize,
-    drop_source: bool,
-) -> Result<String, String> {
+fn render_config(text: &str, plan: &Plan, roots_done: usize) -> Result<String, String> {
     let mut out = text.to_string();
     for root in plan.roots.iter().take(roots_done) {
         if let Some(edit) = &root.config {
             out = edit_spec_root(&out, edit)?;
         }
-    }
-    if drop_source {
-        if let Some(index) = plan.drop_source {
-            out = drop_plan_source(&out, index)?;
-        }
-    }
-    if plan.add_source {
-        out = add_plan_source(&out)?;
     }
     if let Some(providers) = &plan.providers {
         out = skills::rewrite_skills_section(&out, providers).map_err(|e| e.to_string())?;
@@ -1913,105 +1325,6 @@ fn describe_root_edit(edit: &RootConfigEdit) -> String {
     }
 }
 
-/// `text` without `plans.sources[index]`, an empty list written `[]`,
-/// checked like [`edit_spec_root`].
-fn drop_plan_source(text: &str, index: usize) -> Result<String, String> {
-    let refuse = || {
-        "could not remove the `{ dialect: openspec, root: . }` plans source from canon.yaml safely; remove it by hand".to_string()
-    };
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let span = section(&lines, "plans").ok_or_else(refuse)?;
-    let items = list_items(&lines, span, "sources");
-    let first = *items.get(index).ok_or_else(refuse)?;
-    let item_indent = indent(lines[first]);
-    let mut last = items.get(index + 1).copied().unwrap_or(span.1);
-    // Comments and blank lines after the entry belong to what follows.
-    while last > first + 1 && {
-        let line = lines[last - 1];
-        line.trim().is_empty()
-            || (line.trim_start().starts_with('#') && indent(line) <= item_indent)
-    } {
-        last -= 1;
-    }
-    let mut out: Vec<String> = lines.iter().map(std::string::ToString::to_string).collect();
-    out.drain(first..last);
-    if items.len() == 1 {
-        let key = (span.0..first)
-            .rev()
-            .find(|&i| lines[i].trim_start().starts_with("sources:"))
-            .ok_or_else(refuse)?;
-        let line = lines[key];
-        let ending = if line.ends_with("\r\n") {
-            "\r\n"
-        } else if line.ends_with('\n') {
-            "\n"
-        } else {
-            ""
-        };
-        out[key] = format!("{}sources: []{ending}", &line[..indent(line)]);
-    }
-    let rewritten = out.concat();
-    let expected = (|| -> Option<Value> {
-        let mut doc: Value = serde_yaml::from_str(text).ok()?;
-        let sources = doc
-            .get_mut("plans")?
-            .get_mut("sources")?
-            .as_sequence_mut()?;
-        sources.remove(index);
-        Some(doc)
-    })();
-    let parsed: Option<Value> = serde_yaml::from_str(&rewritten).ok();
-    if parsed.is_none() || parsed != expected {
-        return Err(refuse());
-    }
-    Ok(rewritten)
-}
-
-/// `text` with `plans: { sources: [{ dialect: openspec, root: . }] }` appended in block form, in the file's newline: the
-/// file has no `plans:` key. Checked like [`edit_spec_root`]: the result parses to the document with that key and no other
-/// key changed.
-fn add_plan_source(text: &str) -> Result<String, String> {
-    let refuse = || {
-        "could not add the plans source `{ dialect: openspec, root: . }` to canon.yaml safely; add it by hand".to_string()
-    };
-    let newline = newline_of(text);
-    let mut rewritten = text.to_string();
-    if !rewritten.is_empty() && !rewritten.ends_with('\n') {
-        rewritten.push_str(newline);
-    }
-    for line in [
-        "plans:",
-        "  sources:",
-        "    - dialect: openspec",
-        "      root: .",
-    ] {
-        rewritten.push_str(line);
-        rewritten.push_str(newline);
-    }
-    let expected = (|| -> Option<Value> {
-        let mut doc: Value = if text.trim().is_empty() {
-            Value::Mapping(serde_yaml::Mapping::new())
-        } else {
-            serde_yaml::from_str(text).ok()?
-        };
-        let source = Value::Mapping(serde_yaml::Mapping::from_iter([
-            ("dialect".into(), "openspec".into()),
-            ("root".into(), ".".into()),
-        ]));
-        let plans = Value::Mapping(serde_yaml::Mapping::from_iter([(
-            "sources".into(),
-            Value::Sequence(vec![source]),
-        )]));
-        doc.as_mapping_mut()?.insert("plans".into(), plans);
-        Some(doc)
-    })();
-    let parsed: Option<Value> = serde_yaml::from_str(&rewritten).ok();
-    if parsed.is_none() || parsed != expected {
-        return Err(refuse());
-    }
-    Ok(rewritten)
-}
-
 fn rel(repo: &Path, path: &Path) -> String {
     path.strip_prefix(repo)
         .unwrap_or(path)
@@ -2087,7 +1400,7 @@ fn print_plan(
         || !names.gitignore_lines.is_empty()
         || !storage.is_empty()
         || !retired.is_empty();
-    if !plan.changes_files() && plan.left.is_empty() {
+    if !plan.changes_files() {
         if !names_work && briefs.is_empty() {
             log.line("canon migrate: nothing to migrate; the repo is on the 0.17 layout, the 0.30 names and the `storage:` setting");
         }
@@ -2109,52 +1422,20 @@ fn print_plan(
             None => log.line(format!("  spec root `{}` is already at {} (an earlier run stopped before writing canon.yaml){config}", root.id, rel(repo, &root.to))),
         }
     }
-    for change in &plan.changes {
-        log.line(format!(
-            "  move {} -> {} (proposal.md -> brief.md; written by `canon changes create`)",
-            rel(repo, &change.from),
-            rel(repo, &change.to)
-        ));
-    }
-    for rename in &plan.renames {
-        log.line(format!(
-            "  rename {} -> {} (an earlier run moved change `{}` and stopped before this rename)",
-            rel(repo, &rename.from),
-            rel(repo, &rename.to),
-            rename.change.as_str()
-        ));
-    }
-    for (change, dir) in &plan.reimport {
-        log.line(format!("  re-import change `{}` from {} (an earlier run moved it and stopped before re-importing it)", change.as_str(), rel(repo, dir)));
-    }
-    for brief in &plan.briefs {
-        log.line(format!(
-            "  write {} (Source: {}; Approved: {}); the Approved: line stays in {}, which canon does not edit",
-            rel(repo, &brief.path),
-            brief.source,
-            brief.approval,
-            brief.source
-        ));
-    }
-    if plan.drop_source.is_some() {
-        log.line("  canon.yaml: remove the plans source `{ dialect: openspec, root: . }` canon init wrote; no change is left under it".to_string());
-    }
-    if plan.add_source {
-        log.line("  canon.yaml: add the plans source `{ dialect: openspec, root: . }`: change material stays under openspec/changes/, and canon reads external plans only from `plans.sources`".to_string());
-    }
     for line in &plan.comments {
-        log.line(format!(
-            "  canon.yaml line {}: `{}` -> `{}` (a scaffold comment an earlier `canon init` wrote)",
-            line.line,
-            line.old.trim_start(),
-            line.new.trim_start()
-        ));
-    }
-    if let Some(gitkeep) = &plan.gitkeep {
-        log.line(format!(
-            "  remove {} (canon init's placeholder for that source)",
-            rel(repo, gitkeep)
-        ));
+        log.line(match line.new {
+            Some(new) => format!(
+                "  canon.yaml line {}: `{}` -> `{}` (a scaffold comment an earlier `canon init` wrote)",
+                line.line,
+                line.old.trim_start(),
+                new.trim_start()
+            ),
+            None => format!(
+                "  canon.yaml line {}: `{}` is removed (a scaffold comment an earlier `canon init` wrote)",
+                line.line,
+                line.old.trim_start()
+            ),
+        });
     }
     if let Some(providers) = &plan.providers {
         log.line(format!(
@@ -2181,16 +1462,11 @@ fn print_plan(
     if index_changes {
         log.line("  rebuild the scenario index (full sync)");
     }
-    for left in &plan.left {
-        log.line(format!("  left: {left}"));
-    }
 }
 
 /// What [`apply`] got through.
 struct Applied {
     roots: usize,
-    /// Every pointer brief was written (so the openspec source may go).
-    briefs_done: bool,
     error: Option<String>,
 }
 
@@ -2199,7 +1475,6 @@ struct Applied {
 fn apply(repo: &Path, plan: &Plan, git: bool, log: &mut crate::json_out::Log) -> Applied {
     let mut applied = Applied {
         roots: 0,
-        briefs_done: false,
         error: None,
     };
     for root in &plan.roots {
@@ -2224,89 +1499,7 @@ fn apply(repo: &Path, plan: &Plan, git: bool, log: &mut crate::json_out::Log) ->
             }
         }
     }
-    for rename in &plan.renames {
-        if let Err(e) = move_file(repo, &rename.from, &rename.to, git) {
-            applied.error = Some(e);
-            return applied;
-        }
-        log.line(format!(
-            "canon migrate: renamed {} -> {}",
-            rel(repo, &rename.from),
-            rel(repo, &rename.to)
-        ));
-    }
-    for change in &plan.changes {
-        if let Err(e) = move_dir(repo, &change.from, &change.to, git) {
-            applied.error = Some(e);
-            return applied;
-        }
-        if let Err(e) = move_file(
-            repo,
-            &change.to.join("proposal.md"),
-            &change.to.join("brief.md"),
-            git,
-        ) {
-            // Put the directory back, so nothing is left half-moved.
-            let rolled_back = move_dir(repo, &change.to, &change.from, git);
-            applied.error = Some(match rolled_back {
-                Ok(()) => format!("{e}; moved {} back", rel(repo, &change.from)),
-                Err(back) => format!(
-                    "{e}; and moving it back failed ({back}), so a rerun finishes the rename in {}",
-                    rel(repo, &change.to)
-                ),
-            });
-            return applied;
-        }
-        log.line(format!(
-            "canon migrate: moved {} -> {} (proposal.md -> brief.md)",
-            rel(repo, &change.from),
-            rel(repo, &change.to)
-        ));
-    }
-    for brief in &plan.briefs {
-        let written = fs::create_dir_all(brief.path.parent().unwrap_or(repo)).and_then(|()| {
-            fs::write(
-                &brief.path,
-                format!("Source: {}\n\nApproved: {}\n", brief.source, brief.approval),
-            )
-        });
-        if let Err(e) = written {
-            applied.error = Some(format!("failed to write {}: {e}", rel(repo, &brief.path)));
-            return applied;
-        }
-        log.line(format!(
-            "canon migrate: wrote {} (Source: {}); the Approved: line left in {} is no longer read",
-            rel(repo, &brief.path),
-            brief.source,
-            brief.source
-        ));
-    }
-    applied.briefs_done = true;
     applied
-}
-
-/// Remove `openspec/changes/.gitkeep` and the emptied `openspec/`
-/// directories of the source this run dropped. Only empty directories go:
-/// whatever else the repo keeps there stays.
-fn remove_dropped_source(
-    repo: &Path,
-    plan: &Plan,
-    git: bool,
-    log: &mut crate::json_out::Log,
-) -> Result<(), String> {
-    if let Some(gitkeep) = &plan.gitkeep {
-        let removed = if git && is_tracked(repo, gitkeep) {
-            git_run(repo, &["rm", "-q", "--", &rel(repo, gitkeep)])
-        } else {
-            fs::remove_file(gitkeep).map_err(|e| e.to_string())
-        };
-        removed.map_err(|e| format!("failed to remove {}: {e}", rel(repo, gitkeep)))?;
-        log.line(format!("canon migrate: removed {}", rel(repo, gitkeep)));
-    }
-    for dir in ["openspec/changes/archive", "openspec/changes", "openspec"] {
-        let _ = fs::remove_dir(repo.join(dir));
-    }
-    Ok(())
 }
 
 fn move_dir(repo: &Path, from: &Path, to: &Path, git: bool) -> Result<(), String> {
@@ -2325,13 +1518,6 @@ fn move_dir(repo: &Path, from: &Path, to: &Path, git: bool) -> Result<(), String
             )
         })
     }
-}
-
-fn move_file(repo: &Path, from: &Path, to: &Path, git: bool) -> Result<(), String> {
-    if to.exists() {
-        return Err(format!("{} already exists", rel(repo, to)));
-    }
-    move_dir(repo, from, to, git)
 }
 
 fn git_run(repo: &Path, args: &[&str]) -> Result<(), String> {
@@ -2485,15 +1671,6 @@ fn snapshot_paths(plan: &Plan, names: &migrate_names::Plan) -> Vec<PathBuf> {
         out.push(root.to.clone());
         out.extend(root.emptied.iter().cloned());
     }
-    for change in plan.changes.iter().chain(&plan.renames) {
-        out.push(change.from.clone());
-        out.push(change.to.clone());
-    }
-    out.extend(plan.briefs.iter().map(|brief| brief.path.clone()));
-    if plan.drop_source.is_some() {
-        out.push(PathBuf::from("openspec"));
-    }
-    out.extend(plan.gitkeep.iter().cloned());
     out.extend(
         plan.legacy
             .effects()
@@ -2575,16 +1752,5 @@ mod tests {
             explicit_root: true,
         };
         edit_spec_root("specs: { roots: [{ id: root, root: specs }] }\n", &edit).unwrap_err();
-    }
-
-    #[test]
-    fn the_init_openspec_source_is_removed_and_an_empty_list_written() {
-        let text = "plans:\n  # Where changes live\n  sources:\n    - dialect: openspec\n      root: .\nwrite:\n  promote: auto\n";
-        assert_eq!(
-            drop_plan_source(text, 0).unwrap(),
-            "plans:\n  # Where changes live\n  sources: []\nwrite:\n  promote: auto\n"
-        );
-        let two = "plans:\n  sources:\n    - dialect: openspec\n      root: .\n    # superpowers\n    - dialect: superpowers\n      root: docs/plans\n";
-        assert_eq!(drop_plan_source(two, 0).unwrap(), "plans:\n  sources:\n    # superpowers\n    - dialect: superpowers\n      root: docs/plans\n");
     }
 }

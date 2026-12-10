@@ -2,8 +2,8 @@
 //! `s14-artifact-ingest-cli`): the artifact/verdict half of canon's
 //! join-spine driver — the exact "future `canon ingest-records` artifact-ingest
 //! CLI wiring" `crates/canon-ingest/src/artifact_registry.rs`'s own doc
-//! comment and `openspec/changes/{s4-artifact-ingest,s6-role-strategy-
-//! memory}/tasks.md`'s honesty notes name as a DEFERRED residual —
+//! comment and the s4-artifact-ingest and s6-role-strategy-memory
+//! tasks lists' honesty notes name as a DEFERRED residual —
 //! (adapters -> derive -> persist, with a documented seam for whatever
 //! couldn't be persisted) over `ArtifactAdapter`/canon-learn.
 //!
@@ -11,7 +11,7 @@
 //! `canon-ingest` stays canon-store-free at runtime (S4 task 0.1) —
 //! this module is where the two meet. Two adapter shapes, fed two
 //! different ways:
-//! - **`Path`-source adapters** (`ledger`/`divergence`/`openspec-task`)
+//! - **`Path`-source adapters** (`ledger`/`divergence`)
 //!   resolve their own root from the `canon.yaml`-configured
 //!   [`canon_ingest::ArtifactSourceConfig`] and scan it directly —
 //!   [`canon_ingest::artifact_registry::resolve_and_parse`]'s existing
@@ -258,7 +258,7 @@
 //! verdict source). They are driven ONLY when
 //! `ArtifactSourceConfig::native_records` is `true` — [`run`] validates
 //! ([`validate_artifact_source_config`]) that this switch is
-//! XOR-exclusive with `ledger_root`/`divergences_root`/`openspec_root`
+//! XOR-exclusive with `ledger_root`/`divergences_root`
 //! BEFORE any adapter read runs (spec `native-record-flywheel`
 //! Requirement 3: the raw and native paths' verdict rows differ
 //! slightly, so [`trajectory_content_digest`] would not dedupe them,
@@ -379,9 +379,14 @@ pub enum ArtifactIngestError {
     /// removed placement key — surfaced by `main.rs` as a refusal.
     #[error(transparent)]
     Open(#[from] StoreCliError),
+    /// `canon.yaml`'s `artifacts:` section still sets a key canon
+    /// removed (`openspec_root`, 0.54) — refused, never read as absent,
+    /// and surfaced as `CONFIG_INVALID` with reason `ARTIFACTS`.
+    #[error("canon.yaml `artifacts.{0}` was removed in canon 0.54.0 and is no longer read; remove the key")]
+    RemovedKey(&'static str),
     /// `artifacts.native_records: true` configured together with ANY
-    /// raw-artifact path field (`ledger_root`/`divergences_root`/
-    /// `openspec_root`) — design D7's XOR, rejected by
+    /// raw-artifact path field (`ledger_root`/`divergences_root`) —
+    /// design D7's XOR, rejected by
     /// [`validate_artifact_source_config`] BEFORE any adapter read
     /// runs (spec `native-record-flywheel` Requirement 3), surfaced by
     /// `main.rs` as a nonzero exit exactly like `Learn`/`RegimeKey`.
@@ -657,9 +662,25 @@ fn load_artifact_source_config(repo: &Path, canon_yaml_text: &str) -> ArtifactSo
     ArtifactSourceConfig {
         ledger_root: parsed.ledger_root.map(|p| repo.join(p)),
         divergences_root: parsed.divergences_root.map(|p| repo.join(p)),
-        openspec_root: parsed.openspec_root.map(|p| repo.join(p)),
         native_records: parsed.native_records,
     }
+}
+
+/// A key canon removed from the `artifacts:` section of `canon.yaml`,
+/// refused where it is found. The section does not reject unknown keys,
+/// so without this a removed key would read as absent and the source it
+/// named would silently stop being scanned.
+const REMOVED_ARTIFACT_KEYS: &[&str] = &["openspec_root"];
+
+/// The removed key `canon_yaml_text` still sets under `artifacts:`, if
+/// any. An unparseable file or a missing section holds none.
+fn removed_artifact_key(canon_yaml_text: &str) -> Option<&'static str> {
+    let doc = serde_yaml::from_str::<serde_yaml::Value>(canon_yaml_text).ok()?;
+    let artifacts = doc.get("artifacts")?.as_mapping()?;
+    REMOVED_ARTIFACT_KEYS
+        .iter()
+        .copied()
+        .find(|key| artifacts.contains_key(*key))
 }
 
 /// The design D7 XOR: `native_records: true` together with ANY
@@ -673,13 +694,10 @@ fn load_artifact_source_config(repo: &Path, canon_yaml_text: &str) -> ArtifactSo
 fn validate_artifact_source_config(
     config: &ArtifactSourceConfig,
 ) -> Result<(), ArtifactIngestError> {
-    if config.native_records
-        && (config.ledger_root.is_some()
-            || config.divergences_root.is_some()
-            || config.openspec_root.is_some())
+    if config.native_records && (config.ledger_root.is_some() || config.divergences_root.is_some())
     {
         return Err(ArtifactIngestError::ConfigXor(
-            "artifacts.native_records: true is XOR-exclusive with ledger_root/divergences_root/openspec_root — set at most one of them".to_string(),
+            "artifacts.native_records: true is XOR-exclusive with ledger_root/divergences_root — set at most one of them".to_string(),
         ));
     }
     Ok(())
@@ -2485,6 +2503,9 @@ fn run_pass(
 
     resolve_dispatched_run(&repo, run_id)?;
     let artifact_config = load_artifact_source_config(&repo, &canon_yaml_text);
+    if let Some(key) = removed_artifact_key(&canon_yaml_text) {
+        return Err(ArtifactIngestError::RemovedKey(key));
+    }
     validate_artifact_source_config(&artifact_config)?;
     // `LearnConfig::from_manifest`'s own contract (crates/canon-learn/
     // src/config.rs): a genuinely ABSENT `learn:` section (or an empty
@@ -3199,7 +3220,23 @@ mod tests {
         let config = load_artifact_source_config(repo, yaml);
         assert_eq!(config.ledger_root, Some(repo.join("fixtures/ledger")));
         assert_eq!(config.divergences_root, None);
-        assert_eq!(config.openspec_root, None);
+        assert!(!config.native_records);
+    }
+
+    /// artifacts.release054.openspec-root: the removed key is found, so
+    /// the caller can refuse it instead of reading it as absent.
+    #[test]
+    fn a_removed_artifacts_key_is_found_and_an_absent_one_is_not() {
+        assert_eq!(
+            removed_artifact_key("artifacts:\n  openspec_root: openspec/changes\n"),
+            Some("openspec_root")
+        );
+        assert_eq!(
+            removed_artifact_key("artifacts:\n  ledger_root: fixtures/ledger\n"),
+            None
+        );
+        assert_eq!(removed_artifact_key("project: demo\n"), None);
+        assert_eq!(removed_artifact_key(": : not yaml ["), None);
     }
 
     #[test]

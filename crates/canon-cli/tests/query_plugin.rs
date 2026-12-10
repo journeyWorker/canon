@@ -1,5 +1,5 @@
 //! Integration tests for `canon query --kind <k> --plugin <id> [--json]`
-//! (s16 P3, `openspec/changes/s16-plugin-extensibility/`, tasks.md
+//! (s16 P3, the s16-plugin-extensibility change, tasks.md
 //! 3.3/3.4, design.md D3, `plugin-overlay-projection` spec), invoking
 //! the actually-built `canon` binary against an offline git-tier
 //! fixture (`support::Fixture`) -- zero network, no credentials.

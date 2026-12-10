@@ -199,15 +199,14 @@ Feature: context status
   @case:edge
   @context.status.64
   Scenario: An external change is answered in a canon brief that points at it
-    Given canon.yaml configures a superpowers source, then an openspec source rooted at a changes dir, then a second openspec source
-    And a building subject's change exists in both openspec sources with an "Approved:" line in each proposal.md and no canon brief
-    And a shipped subject's archived external change has a canon brief.md holding a "Source:" line that points at it and the "Approved:" line
+    Given canon.yaml configures a superpowers source
+    And a building subject's change has no canon brief
+    And a shipped subject's external change has a canon brief.md holding a "Source:" line that points at the plan doc and the "Approved:" line
     When canon status runs
-    Then the building subject's brief is enforced and not approved: the proposal's own "Approved:" line is not read
-    And its human step reports the brief in the first openspec source's proposal.md and says to create .canon/changes/<change>/brief.md with a "Source:" line naming it and record the approval there
+    Then the building subject's change has no brief to answer: it is not enforced and no human step is asked for it
     And the shipped subject's brief reads as approved from its canon brief.md, naming its source
-    And no external proposal.md is edited
-    And with plans.sources empty the building subject's change has no brief to answer, while the shipped subject's canon brief still approves
+    And no external plan doc is edited
+    And with plans.sources empty the shipped subject's canon brief still approves
 
   # canon: {"schema":1,"at":"2026-10-11T15:16:45Z","actor":{"agent_id":"canon-scaffold"}}
   @subject:context-capability

@@ -32,8 +32,8 @@
 //!
 //! # `canon tasks done`'s typed-evidence path (S10 part2, design.md D4)
 //! [`run_task`] additionally consults the winning dialect's typed-atoms
-//! file (`PlanWriteBack::typed_atoms_path`, e.g. the openspec dialect's
-//! `<root>/openspec/changes/<change_id>/tasks.vocab.yaml`) — carrying
+//! file (`PlanWriteBack::typed_atoms_path`, e.g. canon's own
+//! `.canon/changes/<change_id>/tasks.vocab.yaml`) — carrying
 //! `{id, tag: "task", attrs}` typed atoms (`canon_vocab::atom::
 //! AtomRecord`, S10 design.md D2) for whichever task_ids the change has
 //! opted into the typed vocabulary. When `task_id` names such an atom,

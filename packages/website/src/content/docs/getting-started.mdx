@@ -75,8 +75,8 @@ is attributed, and is fresh — never on a self-report. See
    files at `<root>/kind=feature/area=<area>/<surface>.feature`, authored
    and git-tracked), and a `plans:` section with `sources: []`.
    Canon's own changes live in `.canon/changes/` and need no entry there;
-   its comments show how to list external plans you prepare (commented
-   `openspec` and `superpowers` examples), which canon only reads. It also
+   its comments show how to list external plans you prepare (a commented
+   `superpowers` example), which canon only reads. It also
    writes:
 
    - **`.canon/policy.yaml`**, a starter policy that turns `spec_coverage`
@@ -154,8 +154,8 @@ is attributed, and is fresh — never on a self-report. See
    for (tagged by its scenarios, approved, or a chore) and lists them in `briefs`, and asks for a human only when it
    is missing. Work that changes nothing a user can observe (a dependency,
    build or refactor change) is `canon changes create --id <slug> --change-kind chore`, with a
-   short brief and no new scenarios. A change from an external plan (an
-   openspec `proposal.md` listed under `plans.sources`) gets its brief in
+   short brief and no new scenarios. A change from an external plan (a
+   superpowers plan document listed under `plans.sources`) gets its brief in
    `.canon/changes/<change>/brief.md` too, with a `Source: <path>` line
    pointing at the plan; canon never edits the plan. Fixes and follow-ups
    stay in the approved change; a new `canon changes create` is a new scope

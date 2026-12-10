@@ -580,6 +580,16 @@ The progress database has a new name. `canon migrate` moves the file in every wo
 | `.canon/hot.db` | `.canon/progress.db` | `canon migrate` moves it in every work folder, and the `.gitignore` line moves with it |
 {/* canon:generated removed-051 end */}
 
+### Removed spellings (0.54)
+
+A plan dialect is gone. A `plans.sources` entry that names it is refused (`CONFIG_INVALID`, reason `PLANS`) by every command that reads the plan sources, and the one-shot `canon ingest-plans --dialect` value is `INPUT_INVALID`; remove the entry and keep the directory as history.
+
+{/* canon:generated removed-054 begin */}
+| 0.53.0 spelling | 0.54.0 spelling | What changed |
+|---|---|---|
+| the value `openspec` of `canon ingest-plans --dialect` and `plans.sources[].dialect` in canon.yaml | none | keep the directory as history and remove the source |
+{/* canon:generated removed-054 end */}
+
 ## Next
 
 - [Architecture](/architecture/) — the crate map these commands are built from

@@ -30,8 +30,7 @@ use crate::ids::{
 };
 use crate::trust::{FlaggedOverlay, TrustLifecycle};
 
-/// A `Change`'s lifecycle state (mirrors an openspec change's own
-/// proposal → tasks → archive flow).
+/// A `Change`'s lifecycle state (proposal → tasks → archive).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ChangeStatus {
@@ -396,7 +395,7 @@ pub struct Task {
     /// — which sibling `Task`(s) in the SAME change this task's own
     /// plan text declares it comes after. Populated ONLY from a
     /// dependency expression the dialect's corpus demonstrably uses
-    /// (the openspec dialect's in-row `depends on <n>`/`after <n>`
+    /// (canon's own change dirs' in-row `depends on <n>`/`after <n>`
     /// marker prose; the superpowers dialect's `- Consumes: … from
     /// Task <n>` interface line), never from a syntax invented for
     /// canon's convenience and never from dotted-numbering nesting —

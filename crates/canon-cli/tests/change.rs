@@ -107,10 +107,6 @@ fn change_new_scaffolds_imports_and_adopts_with_no_config_edit() {
         canon_yaml,
         "canon.yaml must not change"
     );
-    assert!(
-        !dir.path().join("openspec").exists(),
-        "canon writes no openspec directory"
-    );
 
     let brief =
         std::fs::read_to_string(dir.path().join(".canon/changes/add-login/brief.md")).unwrap();
@@ -657,26 +653,26 @@ fn change_new_failing_between_record_writes_prints_a_repair_that_completes_the_l
     );
 }
 
-/// 0.17 D2: an external openspec source configured beside canon's own
+/// 0.17 D2: an external superpowers source configured beside canon's own
 /// is never written into: `change new` writes `.canon/changes`, the
 /// external change dir stays byte for byte, and the two import side by
 /// side, each with its own provenance.
 #[test]
-fn change_new_writes_canon_changes_beside_an_external_openspec_source_it_never_touches() {
+fn change_new_writes_canon_changes_beside_an_external_superpowers_source_it_never_touches() {
     let dir = TempDir::new().unwrap();
     std::fs::write(
         dir.path().join("canon.yaml"),
-        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - { dialect: openspec, root: . }\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - { dialect: superpowers, root: docs/plans }\n",
     )
     .unwrap();
-    let external = dir.path().join("openspec/changes/ext-plan");
+    let external = dir.path().join("docs/plans");
     std::fs::create_dir_all(&external).unwrap();
     std::fs::write(
-        external.join("proposal.md"),
-        "# Ext\n\n## Why\n\nA human's plan.\n",
+        external.join("ext-plan.md"),
+        "# Ext Implementation Plan\n\n**Goal:** A human's plan.\n\n### Task 1: Do it\n- [ ] step\n",
     )
     .unwrap();
-    let before = std::fs::read(external.join("proposal.md")).unwrap();
+    let before = std::fs::read(external.join("ext-plan.md")).unwrap();
     assert!(run(
         dir.path(),
         &["subjects", "create", "--id", "auth", "--domain", "dev", "--title", "Auth"]
@@ -703,10 +699,10 @@ fn change_new_writes_canon_changes_beside_an_external_openspec_source_it_never_t
         .join(".canon/changes/add-login/brief.md")
         .is_file());
     assert!(
-        !dir.path().join("openspec/changes/add-login").exists(),
+        !external.join("add-login.md").exists(),
         "nothing is written under the external source"
     );
-    assert_eq!(std::fs::read(external.join("proposal.md")).unwrap(), before);
+    assert_eq!(std::fs::read(external.join("ext-plan.md")).unwrap(), before);
 
     assert!(run(dir.path(), &["ingest-plans"]).status.success());
     let changes = query(dir.path(), "change");
@@ -723,7 +719,7 @@ fn change_new_writes_canon_changes_beside_an_external_openspec_source_it_never_t
     );
     assert_eq!(
         actor("ext-plan"),
-        Some(Value::from("canon-plan-import-openspec")),
+        Some(Value::from("canon-plan-import-superpowers")),
         "{changes:?}"
     );
 }

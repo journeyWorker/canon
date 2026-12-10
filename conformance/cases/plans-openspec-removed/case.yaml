@@ -1,0 +1,13 @@
+description: "0.54: a canon.yaml whose plans.sources entry names the removed openspec dialect is refused by every command that reads it as CONFIG_INVALID (reason PLANS, refused, exit 2, expected superpowers, no field or received): `tasks done`, `ingest-plans`; the one-shot `ingest-plans --dialect openspec` is INPUT_INVALID (INVALID_VALUE, field /dialect, exit 2); `init-check` fails its plans section (exit 1); `status` goes on with the references unchecked (exit 0)"
+env: { CANON_ACTOR: canon }
+steps:
+  - args: [tasks, done, "1", --parent, demo, --json]
+    exit: 2
+  - args: [ingest-plans, --json]
+    exit: 2
+  - args: [ingest-plans, --dialect, openspec, --plan-source, plans, --json]
+    exit: 2
+  - args: [init-check, --json]
+    exit: 1
+  - args: [status, --json]
+    exit: 0

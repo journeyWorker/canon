@@ -686,6 +686,24 @@ pub fn removed_table(spec: &Value, since: &str) -> String {
                 },
             ),
             Some("file") => (format!("`{old}`"), format!("`{new}`")),
+            Some("value") => {
+                let at = scope
+                    .iter()
+                    .map(|s| match s.strip_prefix("canon.yaml ") {
+                        Some(key) => format!("`{key}` in canon.yaml"),
+                        None => format!("`canon {s}`"),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" and ");
+                (
+                    format!("the value `{old}` of {at}"),
+                    if none {
+                        "none".to_string()
+                    } else {
+                        format!("`{new}`")
+                    },
+                )
+            }
             _ => (
                 format!("`canon {old}`"),
                 if none {
@@ -734,6 +752,7 @@ pub fn render(spec: &Value, name: &str, ko: bool) -> Option<String> {
         "removed-031" => Some(removed_table(spec, "0.31.0")),
         "removed-049" => Some(removed_table(spec, "0.49.0")),
         "removed-051" => Some(removed_table(spec, "0.51.0")),
+        "removed-054" => Some(removed_table(spec, "0.54.0")),
         _ => None,
     }
 }
@@ -873,7 +892,11 @@ pub fn required_blocks(spec: &Value, rel: &str) -> Vec<String> {
         return groups(spec)
             .iter()
             .map(|g| format!("cli-{g}"))
-            .chain(["removed-049".to_string(), "removed-051".to_string()])
+            .chain([
+                "removed-049".to_string(),
+                "removed-051".to_string(),
+                "removed-054".to_string(),
+            ])
             .collect();
     }
     if rel == "CHANGELOG.md" {
@@ -882,6 +905,7 @@ pub fn required_blocks(spec: &Value, rel: &str) -> Vec<String> {
             "removed-031".into(),
             "removed-049".into(),
             "removed-051".into(),
+            "removed-054".into(),
         ];
     }
     Vec::new()

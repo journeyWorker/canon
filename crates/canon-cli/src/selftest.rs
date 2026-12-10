@@ -22,9 +22,9 @@
 //! end to end, registered the SAME way.
 //!
 //! s17 P4 (tasks.md §4.1) adds an 11th, `canon_ingest::plan_selftest::selftest`
-//! — canon-ingest's own SYNTHETIC openspec change-tree fixture (live/
-//! archive/malformed/proposal-only dirs, rebindable scratch root)
-//! driving the REAL `plan_registry`-resolved `openspec` `PlanAdapter`
+//! — canon-ingest's own SYNTHETIC superpowers plan-tree fixture
+//! (rebindable scratch root) driving the REAL `plan_registry`-resolved
+//! `superpowers` `PlanAdapter`
 //! end to end, two-sided exact-set diffed against the emitted
 //! Change/Task ids + statuses + named drop counts, registered the
 //! SAME way.

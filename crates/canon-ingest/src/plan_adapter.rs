@@ -1,12 +1,12 @@
 //! The `PlanAdapter` trait + `PlanParseOutcome` normalization target
-//! (s17 P1 FOUNDATION, design D1/D5 — frozen for P2's openspec dialect
-//! adapter and any deferred dialect after it).
+//! (s17 P1 FOUNDATION, design D1/D5 — frozen for the dialect adapters
+//! and any deferred dialect after it).
 //!
 //! Distinct from [`crate::artifact_adapter::ArtifactAdapter`] (S4): an
 //! `ArtifactAdapter` reads a review/CI/handoff/task-state ARTIFACT and
 //! derives a verdict EVENT keyed by the S1 join spine; a `PlanAdapter`
-//! reads a foreign PLAN dialect (an openspec change dir, s17's
-//! reference dialect) and normalizes it into `Change`/`Task` record
+//! reads a foreign PLAN dialect (a `superpowers` plan doc) and
+//! normalizes it into `Change`/`Task` record
 //! CANDIDATES — plan STATE, not verdict events. Both families are
 //! trait-plus-static-registry connectors (design D1): a static
 //! table, no dynamic plugin loading, and — the load-bearing boundary
@@ -32,23 +32,23 @@
 //! Every dialect maps foreign constructs onto ONLY `Change`/`Task`
 //! (design D3) — the closed 12-member `RecordKind` set is the
 //! acceptance bar, never a 13th kind. A foreign construct with no home
-//! among the twelve (e.g. openspec's `#### Scenario:` spec-delta
-//! blocks, or a `design.md`) is dropped with a NAMED diagnostic count,
+//! among the twelve (e.g. a spec-delta `#### Scenario:`
+//! block, or a `design.md`) is dropped with a NAMED diagnostic count,
 //! keyed by a stable construct-name string
 //! (`unmapped.get("spec-delta-scenario")`) rather than a fixed struct
 //! field — this is deliberate: the spec's own "adding a dialect
 //! requires exactly one registry entry plus one adapter module — no
 //! change to the trait, the outcome type, the driver, or any other
 //! adapter" (`plan-import-connector` spec) rules out a struct with
-//! openspec-specific field names, since a second dialect's unmapped
+//! dialect-specific field names, since a second dialect's unmapped
 //! constructs would then force a breaking change to this shared type.
 //! `malformed` is a Vec of NAMED entries (s18 `loud-plan-import-
 //! diagnostics` spec) for a construct that is not merely unmappable but
-//! structurally broken (an unreadable `proposal.md`, a change dir whose
+//! structurally broken (an unreadable `brief.md`, a change dir whose
 //! basename fails `ChangeId::parse`) — each entry carries the
 //! construct's relative path, a reason drawn from a fixed per-adapter
-//! vocabulary, and an optional actionable hint (e.g. the openspec
-//! dialect's root-one-level-too-high `changes`-basename signature) —
+//! vocabulary, and an optional actionable hint for a near-miss
+//! signature —
 //! "malformed evidence is no evidence," never a crash (spec "Malformed
 //! plan sources fail soft per construct"), and never an anonymous
 //! increment with no way to identify WHICH construct failed or WHY.
@@ -74,17 +74,17 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanSourceConfig {
     /// The root this call should scan, already resolved relative to
-    /// the `canon.yaml` directory (P3 CLI wiring) — a repo root
-    /// containing `openspec/changes/`, a changes dir directly, or a
-    /// fixture tree; each dialect's own `resolve_source`/`parse` decide
-    /// how much of that shape tolerance they need.
+    /// the `canon.yaml` directory (P3 CLI wiring) — a changes dir, a
+    /// plan-docs dir, or a fixture tree; each dialect's own
+    /// `resolve_source`/`parse` decide how much of that shape tolerance
+    /// they need.
     #[serde(default)]
     pub root: Option<PathBuf>,
 }
 
 /// What one [`PlanAdapter::parse`] call actually reads — resolved from
 /// [`PlanSourceConfig`]. A single `Path` variant today (every plan
-/// dialect canon ships — openspec, superpowers — or defers —
+/// dialect canon ships — superpowers — or defers —
 /// donor-JSON — is a file-tree source, design.md's architecture
 /// diagram); kept as an enum rather than a bare `PathBuf` so a future
 /// non-path-based dialect can add a variant without a breaking change
@@ -104,9 +104,7 @@ pub enum PlanSourceHandle {
 /// fixed, per-adapter reason vocabulary — never an anonymous increment
 /// to a bare count with no way to identify WHICH construct failed or
 /// WHY. `hint` carries an additional actionable hint for a specific
-/// near-miss signature (e.g. the openspec dialect's root-one-level-
-/// too-high `changes`-basename hint) — `None` for every ordinary
-/// malformed entry.
+/// near-miss signature — `None` for every ordinary malformed entry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct MalformedEntry {
     /// The construct's path (relative to the source root when
@@ -114,7 +112,7 @@ pub struct MalformedEntry {
     /// layout into a persisted/printed diagnostic).
     pub path: String,
     /// A stable reason string drawn from the adapter's own fixed
-    /// vocabulary (e.g. the openspec dialect's `"missing-proposal-md"`,
+    /// vocabulary (e.g. `"missing-brief-md"`,
     /// `"invalid-change-id-grammar"`, `"unreadable-directory"`).
     pub reason: String,
     /// An additional actionable hint for a specific near-miss
@@ -136,8 +134,8 @@ pub struct PlanParseOutcome {
     pub changes: Vec<Change>,
     pub tasks: Vec<Task>,
     /// Per-construct unmapped-drop counts, keyed by a stable construct
-    /// name (e.g. `"spec-delta-scenario"`, `"design-doc"` for the
-    /// openspec dialect, design D3). A `BTreeMap`, never a `HashMap` —
+    /// name (e.g. `"spec-delta-scenario"`, `"design-doc"` for a
+    /// change directory, design D3). A `BTreeMap`, never a `HashMap` —
     /// deterministic iteration order for any rendered pass summary,
     /// this crate's established "never HashMap-iteration-order
     /// dependent" discipline (mirrors `plan_registry`'s own ordering
@@ -179,9 +177,7 @@ impl PlanParseOutcome {
     }
 
     /// Record one malformed construct at `path` with `reason` PLUS an
-    /// additional actionable `hint` — the near-miss variant (e.g. the
-    /// openspec dialect's root-one-level-too-high `changes`-basename
-    /// hint).
+    /// additional actionable `hint` — the near-miss variant.
     pub fn record_malformed_with_hint(
         &mut self,
         path: impl Into<String>,
@@ -196,12 +192,11 @@ impl PlanParseOutcome {
     }
 }
 
-/// One plan-dialect adapter (s17 P1 FOUNDATION, frozen for P2's
-/// openspec adapter and any dialect after it — mirrors
+/// One plan-dialect adapter (s17 P1 FOUNDATION, frozen for the
+/// dialect adapters and any dialect after it — mirrors
 /// [`crate::artifact_adapter::ArtifactAdapter`]'s "trait + static
 /// table" shape).
-/// `dialect_id()` names the dialect (`"openspec"`, the reference
-/// dialect s17 shipped; `"superpowers"`, s30's `plan-dialect-
+/// `dialect_id()` names the dialect (`"superpowers"`, s30's `plan-dialect-
 /// superpowers` shipped against the superpowers `writing-plans`
 /// skill's grammar; `"donor-json"` stays deferred, design.md's
 /// architecture diagram); `resolve_source` turns

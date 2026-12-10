@@ -39,7 +39,13 @@ fn renamed_leaves_and_options_exit_2_and_name_the_new_spelling() {
         "ingest-records"
     );
     let hint = usage_hint(
-        &["ingest-plans", "--dialect", "openspec", "--source", "plans"],
+        &[
+            "ingest-plans",
+            "--dialect",
+            "superpowers",
+            "--source",
+            "plans",
+        ],
         "INPUT_INVALID",
     );
     assert_eq!(hint["arguments"]["planSource"], "plans", "{hint}");

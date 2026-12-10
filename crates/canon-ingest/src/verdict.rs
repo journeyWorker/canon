@@ -1,6 +1,5 @@
 //! The review→verdict mapping table (S4 design §5, reproduced verbatim
-//! in `openspec/changes/s4-artifact-ingest/specs/review-verdict-mapping/
-//! spec.md`) — a pure, table-driven function from a normalized
+//! in the S4 `review-verdict-mapping` spec) — a pure, table-driven function from a normalized
 //! [`crate::artifact_adapter::ArtifactEventKind`] to an optional verdict
 //! `{role, polarity, becomes}` (task 5.1). Table-driven, never
 //! per-adapter logic (design D5) — every wave-2 adapter calls the SAME
@@ -122,7 +121,7 @@ fn role(slug: &'static str) -> RoleId {
 /// kind, this function returns `None` rather than guessing a role —
 /// synthesizing a verdict with a fabricated role would violate the same
 /// "malformed evidence is no evidence" principle design D4 states for
-/// the openspec task-state adapter, applied here to a missing role
+/// task-state evidence, applied here to a missing role
 /// instead of missing PR/CI evidence.
 ///
 /// Returns `None` for [`ArtifactEventKind::NonVerdict`] and for

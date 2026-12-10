@@ -1,6 +1,6 @@
 //! `canon migrate --revert` (0.30 `ledger-naming`, migration step 8): after a committed migrate it puts every file the
 //! migrate touched back byte for byte (moves undone, `hot.db` restored, files the migrate wrote removed), and the git
-//! index with them. Through the real binary on a 0.29 ledger fixture and on a 0.16 spec/openspec layout.
+//! index with them. Through the real binary on a 0.29 ledger fixture and on a 0.16 spec layout.
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
@@ -347,13 +347,13 @@ fn a_repo_no_migrate_ran_in_refuses_the_revert() {
 
 #[test]
 fn the_revert_names_a_backup_and_undoes_the_other_steps_too() {
-    // A 0.16 layout: spec corpus under specs/features, an openspec change canon wrote, an openspec source in canon.yaml.
+    // A 0.16 layout: spec corpus under specs/features.
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().to_path_buf();
     write(
         &repo,
         "canon.yaml",
-        "storage:\n  mode: local\n  attachments: git\nspecs:\n  roots:\n    - id: root\n      root: specs\nplans:\n  sources:\n    - dialect: openspec\n      root: .\nwrite:\n  promote: auto\n",
+        "storage:\n  mode: local\n  attachments: git\nspecs:\n  roots:\n    - id: root\n      root: specs\nwrite:\n  promote: auto\n",
     );
     write(
         &repo,

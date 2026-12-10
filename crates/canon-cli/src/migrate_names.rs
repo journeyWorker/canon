@@ -1022,7 +1022,7 @@ fn in_scope(scope: &[String], relative: &str) -> bool {
 }
 
 /// The scope of the snapshot: `canon.yaml`, `.gitignore`, `AGENTS.md`, `.canon/` and every path in `extra` (the
-/// places the other migrate steps read and write: spec roots, openspec changes, hooks, the skill install), repo-relative
+/// places the other migrate steps read and write: spec roots, hooks, the skill install), repo-relative
 /// and without the paths another entry holds.
 pub fn scope(repo: &Path, extra: impl IntoIterator<Item = PathBuf>) -> Vec<String> {
     let mut all: BTreeSet<String> = [".canon", "canon.yaml", ".gitignore", "AGENTS.md"]

@@ -114,7 +114,7 @@ pub struct SourceCursor {
     /// compared against a stored cursor simply lands on a different id
     /// (canon-cli's `ingest::session_source_cursor_id` — `omp`,
     /// `omp-v2`; `plans::plan_source_cursor_id` —
-    /// `plan-openspec-v2-<digest12>`). Always a safe bare filename
+    /// `plan-superpowers-v2-<digest12>`). Always a safe bare filename
     /// component.
     pub source_id: String,
     /// The max `FileSeen.mtime_ms` across `files`, as a timestamp —

@@ -11,8 +11,8 @@
 //! per-trajectory over time. S4's stabilized [`VerdictRow`] (this
 //! crate's ONLY verdict input, design D1's frozen boundary) carries
 //! just `{role, polarity, becomes}` — S4's own review→verdict table
-//! (`openspec/changes/s4-artifact-ingest/specs/review-verdict-mapping/
-//! spec.md`) already COLLAPSES `PrMergeNoRevert`/`RemediationResolved`/
+//! (the s4-artifact-ingest review-verdict-mapping
+//! spec) already COLLAPSES `PrMergeNoRevert`/`RemediationResolved`/
 //! `ReviewPromotion` into one identical `(Success, StrategyCandidate)`
 //! shape for `dev`, and `CodeReviewFinding`/`CiFailOrPrRevert` into one
 //! identical `(Failure, GuardrailCandidate)` shape — there is no field

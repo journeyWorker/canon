@@ -1,5 +1,5 @@
 //! canon-plugin's own shared-contract selftest entry point (s16 P6,
-//! `openspec/changes/s16-plugin-extensibility/`, tasks.md 6.1): the
+//! the s16-plugin-extensibility change, tasks.md 6.1): the
 //! 10th `canon selftest` suite (registered as `"plugin-overlays"` in
 //! `canon-cli`'s `crate::selftest::suites`). A SYNTHETIC fixture corpus
 //! -- a `.canon/plugins/<id>/plugin.yaml` manifest plus overlay records,

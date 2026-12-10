@@ -8,7 +8,7 @@
 //! is derived by walking the JSON Schema `schemars::schema_for!` produces
 //! directly from each record type's Rust definition.
 //!
-//! Scope note: S12 (`openspec/changes/s12-canon-context`) specifies a
+//! Scope note: S12 (the s12-canon-context change) specifies a
 //! `SchemaRegistry::load(repo: &Path) -> SchemaRegistry` living IN
 //! `canon-model` itself, shared by `canon format`/`canon gate`/`canon
 //! context`. That type has not landed yet — S12 is proposal-only as of

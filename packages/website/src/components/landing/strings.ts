@@ -353,8 +353,8 @@ const matrix: MatrixRow[] = [
         source: "Trust spine",
         href: "/concepts/trust-spine/",
         note: {
-          en: "Scaffolds and checks a PRD brief (canon briefs check <ID>); imports openspec and superpowers plans and gates each task row",
-          ko: "PRD 브리프를 만들고 검사(canon briefs check <ID>)하며, openspec·superpowers 플랜을 가져와 태스크 행마다 게이트",
+          en: "Scaffolds and checks a PRD brief (canon briefs check <ID>); imports superpowers plans and gates each task row",
+          ko: "PRD 브리프를 만들고 검사(canon briefs check <ID>)하며, superpowers 플랜을 가져와 태스크 행마다 게이트",
         },
       },
       {

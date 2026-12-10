@@ -91,6 +91,13 @@ fn run_ingest_records(
                     crate::artifact_ingest::ArtifactIngestError::Open(open) => {
                         crate::read_cause::store_cli_error(open)
                     }
+                    crate::artifact_ingest::ArtifactIngestError::RemovedKey(_) => {
+                        crate::cli_error::refused("CONFIG_INVALID", err.to_string())
+                            .reason("ARTIFACTS")
+                            .hint(atip::Hint::text(
+                                "remove the key from the `artifacts:` section; nothing replaces it",
+                            ))
+                    }
                     _ => crate::cli_error::failed("INGEST_FAILED", err.to_string()).hint(
                         atip::Hint::text(
                             "check that the source is readable and run the command again",
@@ -131,6 +138,19 @@ fn run_ingest_plans(
     dry_run: bool,
     json: bool,
 ) -> ExitCode {
+    // A dialect canon removed is refused as a value of `--dialect`, before anything is read or written (0.54).
+    if let Some(removed) =
+        dialect.and_then(|value| crate::removed::removed_value("ingest-plans", "--dialect", value))
+    {
+        return ExitCode::from(
+            crate::cli_error::refused("INPUT_INVALID", removed.message())
+                .reason("INVALID_VALUE")
+                .field(removed.field.clone())
+                .expected(removed.expected_values())
+                .hint(atip::Hint::text(removed.hint()))
+                .emit("canon ingest-plans", json),
+        );
+    }
     match crate::plans::run(repo, dialect, source, dry_run) {
         Ok(mut outcome) => {
             let progress = (!outcome.dry_run).then_some(crate::progress_store::ProgressStore);
@@ -162,11 +182,12 @@ fn run_ingest_plans(
                 crate::plans::PlansError::Unavailable(error) => error.clone(),
                 // canon.yaml, where the sources are configured, cannot be read: nothing was persisted, and it is the refusal every plan-corpus
                 // reader gives (`PLAN_CORPUS_UNAVAILABLE`, `CONFIG_DENIED` or `CONFIG_INVALID`).
-                crate::plans::PlansError::CanonYamlRead { .. } | crate::plans::PlansError::Open(_) => err.cli_error().expect("a canon.yaml read has its refusal"),
+                // A source naming a dialect canon removed is refused with the replacement named (`CONFIG_INVALID`, reason `PLANS`).
+                crate::plans::PlansError::CanonYamlRead { .. } | crate::plans::PlansError::Open(_) | crate::plans::PlansError::DialectRemoved { .. } => err.cli_error().expect("a canon.yaml read has its refusal"),
                 // Several malformed constructs are `error.details`, one entry each: nothing was persisted.
                 crate::plans::PlansError::SourcesInvalid(causes) => crate::gate_refusal::refusal(
                     causes.iter().map(|cause| crate::gate_refusal::Cause::new("INGEST_SOURCE_INVALID", cause.clone())).collect(),
-                    "fix the plan source named (a `root:` that points one level too high is the usual cause), then run `canon ingest-plans` again; nothing was persisted",
+                    "fix the plan source named, then run `canon ingest-plans` again; nothing was persisted",
                 ),
                 _ => crate::cli_error::failed("INGEST_FAILED", err.to_string()).hint(atip::Hint::text("check that the source is readable and run the command again")),
             };

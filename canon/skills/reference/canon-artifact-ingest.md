@@ -3,7 +3,7 @@
 `canon ingest-records` turns a repo's canon-native ARTIFACTS — the
 outputs of review/divergence/task/handoff work — into the regime-keyed
 verdict trajectories that strategy memory and the reward gate consume
-(see `canon-learn`). One pass runs the four adapters, normalizes, derives
+(see `canon-learn`). One pass runs the adapters, normalizes, derives
 verdicts, and writes idempotently.
 
 ## `canon ingest-records [--repo <dir>] [--watch]`
@@ -18,7 +18,7 @@ canon ingest-records --watch
 ```
 
 Source roots resolve from `canon.yaml`'s `artifacts.sources` config
-(`openspec_root`, ledger/divergence/handoff roots) — generic, never a
+(ledger/divergence roots and `native_records`) — generic, never a
 hardcoded path; ordinarily the consumer repo's own roots. Unconfigured =
 no scan for that family.
 
@@ -26,7 +26,7 @@ no scan for that family.
 `canon query --kind trajectory` lists the new trajectories. A rerun over an
 unchanged corpus writes nothing (`trajectories_skipped_duplicate`).
 
-## The four adapters
+## The adapters
 
 Each reads one artifact family and emits a normalized event keyed by that
 family's join key:
@@ -36,11 +36,7 @@ family's join key:
 - **`ledger`** — review ledger records → verdict; the record's
   trust-level tag (`@reviewed`/`@ratified`) rides through as a
   passthrough `trust_level` field, not collapsed into one "success"
-  bucket. (The other three adapters carry no trust-level concept.)
-- **`openspec_task`** — `tasks.md` checkbox rows: a `- [ ]` → `- [x] … —
-  ✅ <evidence>` flip, or a `**DEFERRED**`/`**DROPPED**` rewrite, keyed by
-  `task_id` (`<change_id>#<n>`). The evidence string is parsed for a
-  mergeable PR / CI reference where present (CI-first).
+  bucket. (The other adapters carry no trust-level concept.)
 - **`handoff`** — handoff transitions, keyed by `handoff_id`.
 
 ## Verdict derivation

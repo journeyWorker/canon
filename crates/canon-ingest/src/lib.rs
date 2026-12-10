@@ -7,26 +7,26 @@
 //! -> normalized [`artifact_adapter::ArtifactEvent`]s keyed by the S1
 //! join spine, which [`verdict::derive_verdict`] folds into an optional
 //! `{role, polarity, becomes}` verdict. [`artifact_registry`] is its
-//! (currently empty) adapter registry — S4's FOUNDATION wave freezes
+//! adapter registry — S4's FOUNDATION wave freezes
 //! this trait + the verdict-mapping table + `canon_model::ids::regime_key`;
-//! wave-2 appends the four concrete adapters (ledger, divergence,
-//! handoff, openspec-task) without touching any of it.
+//! wave-2 appended the concrete adapters (ledger, divergence,
+//! handoff) without touching any of it.
 //!
 //! `artifact_adapters` holds the concrete implementations themselves,
 //! registered in [`artifact_registry`].
 //!
 //! [`plan_adapter::PlanAdapter`] is the third connector family (s17
-//! P1, design D1): reads a foreign PLAN dialect (an openspec change
-//! dir, s17's reference dialect) and normalizes it into `Change`/
-//! `Task` record CANDIDATES — plan STATE, not verdict events, and a
-//! DISTINCT job from `ArtifactAdapter`'s openspec-task reader even
-//! though both read `openspec/changes/**` (design R5). `plan_registry`
-//! is its static registry; `plan_adapters` holds the concrete dialect
-//! adapters (mirrors `artifact_adapters`'s per-adapter layout).
+//! P1, design D1): reads a foreign PLAN dialect (a `superpowers` plan
+//! doc) and normalizes it into `Change`/
+//! `Task` record CANDIDATES — plan STATE, not verdict events.
+//! `plan_registry` is its static registry; `plan_adapters` holds the
+//! concrete dialect adapters (mirrors `artifact_adapters`'s per-adapter
+//! layout) and `plan_adapters::change_dir`, the change-directory engine
+//! canon's own `.canon/changes` runs on.
 //! [`task_rows`] is canon's own dialect-neutral checkbox-row grammar
 //! (s35 `gate-plan-dialect-seam`, design D2) — the SINGLE reader +
-//! writer `artifact_adapters::openspec_task`, `plan_adapters::{openspec,
-//! superpowers}`, and `plan_writeback` all share, formerly split
+//! writer `plan_adapters::{change_dir, superpowers}` and
+//! `plan_writeback` share, formerly split
 //! between `canon-gate::checkbox` and this crate's own read-only mirror.
 //! [`plan_writeback::PlanWriteBack`] is s35's per-dialect write-back
 //! capability (locate/flip/typed-atoms-path); canon-gate keeps only the

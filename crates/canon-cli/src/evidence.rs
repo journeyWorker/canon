@@ -310,9 +310,6 @@ fn brief_refusals(
     task_id: Option<&TaskId>,
     scenario: Option<(&ProjectId, &ScenarioId)>,
 ) -> Result<Vec<BriefRefusal>, CliError> {
-    // An unreadable `plans:` section finds no external proposal.md;
-    // `canon status` warns about it.
-    let plan_roots = crate::brief::plan_roots(repo).unwrap_or_default();
     let what = [
         scenario.map(|(_, s)| s.as_str().to_string()),
         task_id.map(ToString::to_string),
@@ -321,8 +318,7 @@ fn brief_refusals(
     .flatten()
     .collect::<Vec<_>>()
     .join(" and ");
-    let attested =
-        crate::brief::attested_briefs(repo, &plan_roots, ctx, flow_changes, task_id, scenario);
+    let attested = crate::brief::attested_briefs(repo, ctx, flow_changes, task_id, scenario);
     // 0.31: a brief in the 0.30 format is not judged but refused, approved or not, and `--override-reason` does not waive it.
     let mut old: Vec<crate::old_briefs::OldBrief> = Vec::new();
     for found in attested
@@ -2217,13 +2213,11 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     let flow_changes = crate::brief_check::FlowChangesIndex::lazy();
     // 0.48: every scenario answers to its own briefs ([`crate::brief::attested_briefs`], [`crate::brief::hold_code`]). Unlike a single add, which also refuses on the 0.30-format briefs of every change governing the subject, the batch looks only at the briefs the scenario answers to.
     // A scenario a brief stops is skipped and reported; the rest are recorded. `--override-reason` waives the approval refusals, never a brief in the 0.30 format.
-    let plan_roots = crate::brief::plan_roots(repo).unwrap_or_default();
     let held: Vec<Vec<BriefHold>> = scenario_ids
         .iter()
         .map(|id| {
             holds_of(crate::brief::attested_briefs(
                 repo,
-                &plan_roots,
                 &gate_context,
                 &flow_changes,
                 None,
@@ -3140,25 +3134,25 @@ mod tests {
     }
 
     /// The smallest repo `canon evidence add` → `canon gate promote` →
-    /// `canon tasks done` can actually run against: one configured
-    /// openspec plan source carrying one change with an open row `1.1`.
-    /// `proposal.md` is the openspec dialect's own admission bar — a
+    /// `canon tasks done` can actually run against: canon's own
+    /// `.canon/changes` carrying one change with an open row `1.1`.
+    /// `brief.md` is the admission bar of that source — a
     /// change dir without one yields no `Task` candidate at all, so no
     /// id under it would be bindable.
     fn repo_with_plan_corpus() -> TempDir {
         let tmp = TempDir::new().expect("a temp dir");
-        std::fs::write(
-            tmp.path().join("canon.yaml"),
-            "plans:\n  sources:\n    - dialect: openspec\n      root: plans\n",
-        )
-        .expect("writing canon.yaml");
-        let change_dir = tmp.path().join("plans").join("demo-change");
+        std::fs::write(tmp.path().join("canon.yaml"), "project: demo\n")
+            .expect("writing canon.yaml");
+        let change_dir = tmp
+            .path()
+            .join(canon_model::paths::CHANGES_DIR)
+            .join("demo-change");
         std::fs::create_dir_all(&change_dir).expect("creating the change dir");
         std::fs::write(
-            change_dir.join("proposal.md"),
+            change_dir.join("brief.md"),
             "# demo-change\n\n## Why\n\nTo exercise the evidence loop.\n",
         )
-        .expect("writing proposal.md");
+        .expect("writing brief.md");
         std::fs::write(
             change_dir.join("tasks.md"),
             "# demo-change — tasks\n\n- [ ] 1.1 Author evidence for a real flip\n",
@@ -3168,8 +3162,12 @@ mod tests {
     }
 
     fn tasks_md(repo: &Path) -> String {
-        std::fs::read_to_string(repo.join("plans").join("demo-change").join("tasks.md"))
-            .expect("reading tasks.md")
+        std::fs::read_to_string(
+            repo.join(canon_model::paths::CHANGES_DIR)
+                .join("demo-change")
+                .join("tasks.md"),
+        )
+        .expect("reading tasks.md")
     }
 
     fn args(summary: Option<&str>) -> EvidenceArgs {

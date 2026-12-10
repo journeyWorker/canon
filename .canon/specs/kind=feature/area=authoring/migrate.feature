@@ -6,13 +6,12 @@ Feature: canon migrate
   @case:happy
   @authoring.migrate.01
   Scenario: A repo canon 0.16 set up moves onto the 0.17 layout: a preview, then the commit of that plan
-    Given a git repo canon 0.16 set up: its corpus under specs/features/kind=feature/, a change canon change new wrote under openspec/changes/ and adopted, the init openspec source, an install lock and a gitignore missing canon's newer lines
+    Given a git repo canon 0.16 set up: its corpus under specs/features/kind=feature/, an install lock and a gitignore missing canon's newer lines
     When canon migrate runs without --commit
     Then it previews the moves, the canon.yaml and gitignore edits, names the command that commits the plan, and writes nothing
     When canon migrate --commit --plan-digest <the previewed digest> runs
     Then the corpus is at .canon/specs/kind=feature/ by git mv and canon.yaml names root .canon/specs with former_roots [specs], every other byte kept
-    And the change is at .canon/changes/<slug>/ with proposal.md renamed brief.md, re-imported from canon's own source under the same change id with its adoption and task ids
-    And the init openspec source and its .gitkeep are gone, skills.providers holds the lock's providers and the missing gitignore lines are added
+    And skills.providers holds the lock's providers and the missing gitignore lines are added
     And a second run changes nothing
 
   # canon: {"schema":1,"at":"2026-10-12T11:44:52Z","actor":{"agent_id":"canon"}}
@@ -46,28 +45,6 @@ Feature: canon migrate
 
   # canon: {"schema":1,"at":"2026-10-12T11:44:52Z","actor":{"agent_id":"canon"}}
   @subject:authoring-scaffold
-  @case:edge
-  @authoring.migrate.05
-  Scenario: An approval 0.16 recorded in an external proposal moves into a canon pointer brief
-    Given an external openspec change whose proposal.md holds the Approved: line canon 0.16 recorded there
-    When canon migrate is committed with the digest of its preview
-    Then .canon/changes/<change>/brief.md holds a Source: line pointing at the proposal and that Approved: line
-    And the proposal is not edited
-    And the openspec source stays because a change is still under it, and canon status reads the approval from the canon brief
-    And a second run writes no brief
-
-  # canon: {"schema":1,"at":"2026-10-12T11:44:52Z","actor":{"agent_id":"canon"}}
-  @subject:authoring-scaffold
-  @case:edge
-  @authoring.migrate.06
-  Scenario: A change with only one sign that canon change new wrote it stays where it is and is named
-    Given one openspec change in canon change new's scaffold whose first stored version was not adopted, and one adopted at once whose files are not the scaffold
-    When canon migrate runs and previews the plan
-    Then both stay where they are and the plan names each
-    And the change that carries both signals still moves
-
-  # canon: {"schema":1,"at":"2026-10-12T11:44:52Z","actor":{"agent_id":"canon"}}
-  @subject:authoring-scaffold
   @case:happy
   @authoring.migrate.07
   Scenario: Reviews pinned before the move stay current after the spec root moves into .canon
@@ -90,45 +67,11 @@ Feature: canon migrate
   @case:failure
   @authoring.migrate.09
   Scenario: A migrate run that stopped before writing canon.yaml is finished by the next run
-    Given a repo canon 0.16 set up, and a committed canon migrate run whose canon.yaml write fails after the corpus and the change moved
+    Given a repo canon 0.16 set up, and a committed canon migrate run whose canon.yaml write fails after the corpus moved
     Then that run exits 1 with MIGRATION_INCOMPLETE, and canon.yaml is byte-identical, never half-written
     When canon migrate is committed again
     Then it writes root .canon/specs with former_roots [specs] although the corpus is already at .canon/specs
-    And it re-imports the moved change under the same change id with its adoption, removes the init openspec source, and a third run leaves canon.yaml as it is
-
-  # canon: {"schema":1,"at":"2026-10-12T12:49:07Z","actor":{"agent_id":"canon"}}
-  @subject:authoring-scaffold
-  @case:failure
-  @authoring.migrate.10
-  Scenario: A pointer brief that cannot be written keeps the openspec source that holds the approval
-    Given an external openspec change whose proposal.md holds an Approved: line, the init openspec source, and a .canon/changes directory canon cannot write into
-    When canon migrate is committed with the digest of its preview
-    Then it exits 1 with MIGRATION_INCOMPLETE, and canon.yaml still lists the init openspec source and its .gitkeep stays
-    When the directory is writable again and canon migrate is committed
-    Then it writes the pointer brief with Source: and that Approved: line, and only then removes the init openspec source
-
-  # canon: {"schema":1,"at":"2026-10-12T12:49:07Z","actor":{"agent_id":"canon"}}
-  @subject:authoring-scaffold
-  @case:failure
-  @authoring.migrate.11
-  Scenario: A change move that could stop halfway is refused, and a half-moved change is finished by the next run
-    Given a repo canon 0.16 set up whose canon-written change directory is not writable
-    When canon migrate runs
-    Then it exits 2 with MIGRATION_INVALID before anything moves, and canon.yaml is unchanged
-    Given an earlier run moved that change to .canon/changes/<slug>/ and stopped before renaming proposal.md
-    When canon migrate is committed
-    Then it renames proposal.md to brief.md, re-imports the change from canon's own source, and finishes the rest of the migration
-
-  # canon: {"schema":1,"at":"2026-10-12T12:49:07Z","actor":{"agent_id":"canon"}}
-  @subject:authoring-scaffold
-  @case:failure
-  @authoring.migrate.12
-  Scenario: Change material the openspec reader cannot read keeps the openspec source
-    Given a repo canon 0.16 set up with a canon-written change, a change directory with no proposal.md and a loose file under openspec/changes/
-    When canon migrate runs and previews the plan
-    Then the directory is named with the openspec reader's diagnostic and the canon-written change still moves
-    When only the loose file is left and canon migrate is committed
-    Then the output names the loose file, and the file and the source stay
+    And a third run leaves canon.yaml as it is
 
   # canon: {"schema":1,"at":"2026-10-21T16:36:09Z","actor":{"agent_id":"canon-impl-026"}}
   @subject:authoring-scaffold

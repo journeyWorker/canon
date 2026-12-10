@@ -47,9 +47,8 @@
 //! The same transition also refuses when the subject's brief is
 //! enforced and not approved, through [`crate::brief::brief_of`], the
 //! one call `canon status` reports the brief with: its newest adopted
-//! change has a brief to answer (its `.canon/changes/<change>/brief.md`,
-//! or an external openspec `proposal.md` while that canon file does not
-//! exist), and the canon `brief.md` carries no `Approved:` line outside
+//! change has a brief to answer (its `.canon/changes/<change>/brief.md`),
+//! and the canon `brief.md` carries no `Approved:` line outside
 //! HTML comments and code fences. The refusal names that `brief.md`
 //! (with the `Source:` pointer to write, for an external plan) and says
 //! a human must answer the brief; the agent records the line only from
@@ -2032,21 +2031,17 @@ fn brief_gap(
     transition: &str,
     verb: &str,
 ) -> Option<BriefGap> {
-    let (roots, unreadable) = match crate::brief::plan_roots(repo) {
-        Ok(roots) => (roots, None),
-        Err(e) => (Vec::new(), Some(e)),
-    };
     let id = subject.subject_id.as_str();
     // No adopted change at all: one status with no change, an advisory only.
     let briefs: Vec<crate::brief::BriefStatus> = if judged.is_empty() {
-        crate::brief::brief_of(repo, &roots, subject, &[])
+        crate::brief::brief_of(repo, subject, &[])
             .into_iter()
             .collect()
     } else {
         judged
             .iter()
             .filter_map(|change| {
-                crate::brief::brief_of(repo, &roots, subject, std::slice::from_ref(change))
+                crate::brief::brief_of(repo, subject, std::slice::from_ref(change))
             })
             .collect()
     };
@@ -2056,11 +2051,12 @@ fn brief_gap(
             blockers.push(brief);
             continue;
         }
-        let why = match (&unreadable, &brief.change) {
-            (Some(e), Some(change)) => format!("its adopted change `{change}` has no brief, and canon.yaml's `plans:` section cannot be read ({e}), so no external proposal.md is found"),
-            (Some(e), None) => format!("canon.yaml's `plans:` section cannot be read ({e}), and {id} adopts no change"),
-            (None, Some(change)) => format!("its adopted change `{change}` has no brief (no {}/{change}/brief.md, no openspec proposal.md)", canon_model::paths::CHANGES_DIR),
-            (None, None) => format!("{id} adopts no change"),
+        let why = match &brief.change {
+            Some(change) => format!(
+                "its adopted change `{change}` has no brief (no {}/{change}/brief.md)",
+                canon_model::paths::CHANGES_DIR
+            ),
+            None => format!("{id} adopts no change"),
         };
         crate::warn_err!("BRIEF_UNAPPROVED_NOT_ENFORCED", "canon subjects move: advisory: {id}'s brief is not approved — {why}, so there is no brief to answer and {verb} is not refused");
     }

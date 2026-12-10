@@ -2486,47 +2486,45 @@ fn evidence_add_71_the_approval_lifts_the_refusal() {
 
 // ── a change from an external plan is answered in a canon brief (0.17 D3) ──
 
-/// The external openspec proposal of `change`, holding a 0.16-style
-/// `Approved:` line that is never read, under an explicit openspec plan
-/// source at the repo root.
-fn write_external_proposal(repo: &Path, change: &str) -> std::path::PathBuf {
+/// The external `superpowers` plan of `change` at `docs/plans/<change>.md`, with one task, under an explicit plan source.
+fn write_external_plan(repo: &Path, change: &str) -> std::path::PathBuf {
     let config = std::fs::read_to_string(repo.join("canon.yaml")).unwrap();
     std::fs::write(
         repo.join("canon.yaml"),
-        format!("{config}plans:\n  sources:\n    - dialect: openspec\n      root: .\n"),
+        format!("{config}plans:\n  sources:\n    - dialect: superpowers\n      root: docs/plans\n"),
     )
     .unwrap();
-    let dir = repo.join("openspec/changes").join(change);
+    let dir = repo.join("docs/plans");
     std::fs::create_dir_all(&dir).unwrap();
-    let proposal = dir.join("proposal.md");
+    let plan = dir.join(format!("{change}.md"));
     std::fs::write(
-        &proposal,
-        format!("## Why\n\nA human's plan.\n\n{APPROVED}\n"),
+        &plan,
+        "# Ext Implementation Plan\n\n**Goal:** A human's plan.\n\n### Task 1: Build the demo\n- [ ] build it\n",
     )
     .unwrap();
-    proposal
+    plan
 }
 
-/// The canon brief a change from an external plan is answered in: a
-/// `Source:` pointer to the plan and, from the human's answer, the
-/// approval.
-fn write_pointer_brief(repo: &Path, change: &str) {
+/// The canon brief a change from an external plan is answered in: a `Source:` pointer to the plan and, once the human has
+/// answered, the approval.
+fn write_pointer_brief(repo: &Path, change: &str, approved: bool) {
+    let approval = if approved {
+        format!("{APPROVED}\n")
+    } else {
+        String::new()
+    };
     write_brief(
         repo,
         change,
-        &format!("Source: openspec/changes/{change}/proposal.md\n\n{APPROVED}\n"),
+        &format!("Source: docs/plans/{change}.md\n\n{approval}"),
     );
 }
 
-/// evidence.add.72: a subject adopting a change from an external openspec
-/// plan with no canon brief has a brief to answer. `canon evidence add`
-/// refuses its scenario and its task, naming the canon `brief.md` to
-/// create with its `Source:` pointer; the `Approved:` line inside the
-/// external proposal is not read. Once the canon brief records the
-/// approval both attest, the external proposal is never edited, and
-/// `canon gate task` still flips the external task row (0.17 D4).
+/// evidence.add.72: a subject adopting a change from an external plan, answered in a canon brief that points at it and carries no
+/// approval yet, has a brief to answer. `canon evidence add` refuses its scenario and its task; once the canon brief records the
+/// approval both attest, and canon never edits the external plan.
 #[test]
-fn evidence_add_72_an_external_change_is_answered_in_a_canon_brief_and_its_rows_still_flip() {
+fn evidence_add_72_an_external_change_is_answered_in_a_canon_brief() {
     let dir = repo();
     seed_subject_with_changes(
         dir.path(),
@@ -2535,10 +2533,8 @@ fn evidence_add_72_an_external_change_is_answered_in_a_canon_brief_and_its_rows_
         &["world.demo.01"],
         &["c-ext"],
     );
-    let proposal = write_external_proposal(dir.path(), "c-ext");
-    let tasks = dir.path().join("openspec/changes/c-ext/tasks.md");
-    std::fs::write(&tasks, "## 1. Build\n\n- [ ] 1.1 Build the demo\n").unwrap();
-    let proposal_before = std::fs::read(&proposal).unwrap();
+    let plan = write_external_plan(dir.path(), "c-ext");
+    let plan_before = std::fs::read(&plan).unwrap();
     let attest_ext_task = |repo: &Path| {
         run(
             repo,
@@ -2546,7 +2542,7 @@ fn evidence_add_72_an_external_change_is_answered_in_a_canon_brief_and_its_rows_
                 "evidence",
                 "add",
                 "--task",
-                "c-ext#1.1",
+                "c-ext#1",
                 "--class",
                 "test-run",
                 "--ref",
@@ -2560,9 +2556,10 @@ fn evidence_add_72_an_external_change_is_answered_in_a_canon_brief_and_its_rows_
         )
     };
 
+    write_pointer_brief(dir.path(), "c-ext", false);
     for (what, out) in [
         ("world.demo.01", attest_scenario(dir.path(), &[])),
-        ("c-ext#1.1", attest_ext_task(dir.path())),
+        ("c-ext#1", attest_ext_task(dir.path())),
     ] {
         assert_eq!(
             out.status.code(),
@@ -2581,7 +2578,7 @@ fn evidence_add_72_an_external_change_is_answered_in_a_canon_brief_and_its_rows_
         "a refused add stages and commits nothing"
     );
 
-    write_pointer_brief(dir.path(), "c-ext");
+    write_pointer_brief(dir.path(), "c-ext", true);
     for out in [
         attest_scenario(dir.path(), &[]),
         attest_ext_task(dir.path()),
@@ -2590,79 +2587,17 @@ fn evidence_add_72_an_external_change_is_answered_in_a_canon_brief_and_its_rows_
         assert!(!stderr(&out).contains("brief"), "{}", stderr(&out));
     }
     assert_eq!(
-        std::fs::read(&proposal).unwrap(),
-        proposal_before,
-        "canon never edits the external plan's proposal"
-    );
-
-    let flip = run(dir.path(), &["tasks", "done", "1.1", "--parent", "c-ext"]);
-    assert!(flip.status.success(), "{}{}", stdout(&flip), stderr(&flip));
-    assert!(
-        std::fs::read_to_string(&tasks)
-            .unwrap()
-            .contains("- [x] 1.1 Build the demo"),
-        "the external task row flips"
+        std::fs::read(&plan).unwrap(),
+        plan_before,
+        "canon never edits the external plan"
     );
 }
 
-/// plans.release052.11: with no `plans:` key (0.52 #178) the external proposal is not read, so the change has no brief and the
-/// subject's evidence is recorded with no hold; once `canon migrate` writes the openspec source the hold is back, as in 0.51.
+/// subject.lifecycle.28: the ship guard refuses a subject whose newest change comes from an external plan and whose canon
+/// `brief.md` (the `Source:` pointer) carries no approval; status agrees. Once the canon brief records the approval the same move
+/// ships, and the external plan is never edited.
 #[test]
-fn plans_release052_11_an_external_proposal_holds_evidence_only_once_migrate_names_its_source() {
-    let dir = repo();
-    seed_subject_with_changes(
-        dir.path(),
-        "demo-subject",
-        SubjectStatus::Building,
-        &["world.demo.01"],
-        &["c-ext"],
-    );
-    let ext = dir.path().join("openspec/changes/c-ext");
-    std::fs::create_dir_all(&ext).unwrap();
-    std::fs::write(ext.join("proposal.md"), "## Why\n\nA human's plan.\n").unwrap();
-    std::fs::write(ext.join("tasks.md"), "- [ ] 1 Build the demo\n").unwrap();
-    let brief = run(dir.path(), &["briefs", "get", "c-ext", "--json"]);
-    let body: serde_json::Value = serde_json::from_slice(&brief.stdout).expect("one JSON document");
-    assert!(
-        body["data"].get("source").is_none() && body["error"].get("source").is_none(),
-        "no external proposal is found: {body}"
-    );
-
-    let out = attest_scenario(dir.path(), &[]);
-    assert!(
-        out.status.success(),
-        "no brief holds the evidence: {}",
-        stderr(&out)
-    );
-
-    let preview: serde_json::Value =
-        serde_json::from_slice(&run(dir.path(), &["migrate", "--json"]).stdout)
-            .expect("one JSON document");
-    let digest = preview["data"]["planDigest"]
-        .as_str()
-        .unwrap_or_else(|| panic!("{preview}"))
-        .to_string();
-    let done = run(
-        dir.path(),
-        &["migrate", "--commit", "--plan-digest", &digest, "--json"],
-    );
-    assert!(done.status.success(), "{}{}", stdout(&done), stderr(&done));
-    let out = attest_scenario(dir.path(), &[]);
-    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(
-        stderr(&out).contains("BRIEF_APPROVAL_REQUIRED"),
-        "{}",
-        stderr(&out)
-    );
-}
-
-/// subject.lifecycle.28: the ship guard refuses a subject whose newest
-/// change comes from an external openspec plan with no canon brief,
-/// naming the canon `brief.md` to create with its `Source:` pointer;
-/// status agrees. Once the canon brief records the approval the same
-/// move ships, and the external proposal is never edited.
-#[test]
-fn subject_lifecycle_28_shipping_an_external_change_needs_its_canon_brief() {
+fn subject_lifecycle_28_shipping_an_external_change_needs_its_canon_brief_approved() {
     let dir = repo();
     seed_technically_ship_ready(dir.path(), "unused\n");
     std::fs::remove_dir_all(dir.path().join(".canon/changes")).unwrap();
@@ -2674,8 +2609,9 @@ fn subject_lifecycle_28_shipping_an_external_change_needs_its_canon_brief() {
         &[],
         &["c-demo", "c-ext"],
     );
-    let proposal = write_external_proposal(dir.path(), "c-ext");
-    let proposal_before = std::fs::read(&proposal).unwrap();
+    let plan = write_external_plan(dir.path(), "c-ext");
+    let plan_before = std::fs::read(&plan).unwrap();
+    write_pointer_brief(dir.path(), "c-ext", false);
 
     let out = run(
         dir.path(),
@@ -2686,10 +2622,10 @@ fn subject_lifecycle_28_shipping_an_external_change_needs_its_canon_brief() {
     assert_eq!(current_subject(dir.path())["status"], "verifying");
     assert_eq!(
         status_brief(dir.path()),
-        serde_json::json!({"status": "unapproved", "enforced": true, "change": "c-ext", "brief": ".canon/changes/c-ext/brief.md", "briefExists": false, "source": "openspec/changes/c-ext/proposal.md", "heldScenarios": 1})
+        serde_json::json!({"status": "unapproved", "enforced": true, "change": "c-ext", "brief": ".canon/changes/c-ext/brief.md", "briefExists": true, "source": "docs/plans/c-ext.md", "heldScenarios": 1})
     );
 
-    write_pointer_brief(dir.path(), "c-ext");
+    write_pointer_brief(dir.path(), "c-ext", true);
     let out = run(
         dir.path(),
         &["subjects", "move", "demo-subject", "--to", "shipped"],
@@ -2697,9 +2633,9 @@ fn subject_lifecycle_28_shipping_an_external_change_needs_its_canon_brief() {
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     assert_eq!(current_subject(dir.path())["status"], "shipped");
     assert_eq!(
-        std::fs::read(&proposal).unwrap(),
-        proposal_before,
-        "canon never edits the external plan's proposal"
+        std::fs::read(&plan).unwrap(),
+        plan_before,
+        "canon never edits the external plan"
     );
 }
 

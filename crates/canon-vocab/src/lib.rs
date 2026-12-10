@@ -1,5 +1,5 @@
-//! `canon-vocab` (S10 foundation, `openspec/changes/
-//! s10-typed-authoring-vocabulary/`): canon's typed authoring vocabulary —
+//! `canon-vocab` (S10 foundation, the
+//! s10-typed-authoring-vocabulary change): canon's typed authoring vocabulary —
 //! the donor vocabulary system's plugin/manifest/resolution/checker
 //! architecture retargeted at
 //! canon's task-atom + handoff-template domain (design doc §5 S10, design.md

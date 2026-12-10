@@ -5,7 +5,7 @@
 //!
 //! Covers every scenario spec.md names: a fresh repo's `init` writes a
 //! working skeleton plus the 0.14 starter policy, AGENTS.md block and
-//! commented plans examples (0.17 D2: no `openspec/` dir, no plans
+//! commented plans examples (0.17 D2: no plans
 //! source); a rerun keeps `canon.yaml`/`policy.yaml` and refreshes only
 //! the AGENTS.md block (refusing when `--no-agents-md` leaves nothing to
 //! do);
@@ -76,12 +76,8 @@ fn init_scaffolds_a_working_config_in_a_fresh_repo() {
         "init configures no plans source: {text}"
     );
     assert!(
-        text.contains("  #   - dialect: openspec") && text.contains("  #   - dialect: superpowers") && text.contains(".canon/changes/<slug>/"),
+        text.contains("  #   - dialect: superpowers") && text.contains(".canon/changes/<slug>/"),
         "the plans block shows commented external examples and names canon's own changes dir: {text}"
-    );
-    assert!(
-        !dir.path().join("openspec").exists(),
-        "init creates no openspec directory"
     );
 
     let policy = std::fs::read_to_string(dir.path().join(".canon/policy.yaml")).unwrap();
@@ -152,10 +148,6 @@ fn init_rerun_keeps_canon_yaml_and_policy_and_refreshes_only_the_agents_md_block
         std::fs::read(dir.path().join(".canon/policy.yaml")).unwrap(),
         policy,
         "policy.yaml must be byte-identical"
-    );
-    assert!(
-        !dir.path().join("openspec").exists(),
-        "a rerun leaves everything but the AGENTS.md block alone"
     );
 
     let agents = std::fs::read_to_string(dir.path().join("AGENTS.md")).unwrap();

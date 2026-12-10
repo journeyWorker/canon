@@ -592,6 +592,16 @@ canon migrate --commit --plan-digest <digest>
 | `.canon/hot.db` | `.canon/progress.db` | `canon migrate` moves it in every work folder, and the `.gitignore` line moves with it |
 {/* canon:generated removed-051 end */}
 
+### 0.54에서 제거된 철자
+
+제거된 plan 방언을 적은 `plans.sources` 항목은 plan 출처를 읽는 모든 명령이 거절하고(`CONFIG_INVALID`, 이유 `PLANS`), 한 번만 쓰는 `canon ingest-plans --dialect` 값도 `INPUT_INVALID`로 거절한다. 그 항목을 지우고 디렉터리는 기록으로 남긴다.
+
+{/* canon:generated removed-054 begin */}
+| 0.53.0 spelling | 0.54.0 spelling | What changed |
+|---|---|---|
+| the value `openspec` of `canon ingest-plans --dialect` and `plans.sources[].dialect` in canon.yaml | none | keep the directory as history and remove the source |
+{/* canon:generated removed-054 end */}
+
 ## Next
 
 - [아키텍처](/ko/architecture/) — 이 명령어들이 만들어진 크레이트 맵

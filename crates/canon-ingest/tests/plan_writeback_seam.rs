@@ -1,6 +1,6 @@
 //! s35 `gate-plan-dialect-seam`: the `PlanWriteBack` seam, exercised
 //! per dialect through the SAME `plan_registry` lookup `canon tasks done`
-//! uses — locate/flip round-trip (openspec), the loud
+//! uses — locate/flip round-trip (canon's own `.canon/changes`), the loud
 //! `WriteBackUnsupported` for a dialect that cannot flip (superpowers),
 //! the typed-atoms-path layout resolution, and (s42
 //! `close-the-open-loops`, review fix) the write-back's own,
@@ -8,14 +8,14 @@
 
 use std::fs;
 
-use canon_ingest::{find_plan_adapter, PlanWriteBack, WriteBackError};
+use canon_ingest::{find_plan_adapter, native_plan_adapter, PlanWriteBack, WriteBackError};
 use canon_model::ids::{ChangeId, TaskId};
 
-fn openspec_wb() -> &'static dyn PlanWriteBack {
-    find_plan_adapter("openspec")
-        .expect("openspec is registered")
+/// canon's own plan source, `.canon/changes/<change>/tasks.md`: the one dialect that flips.
+fn canon_wb() -> &'static dyn PlanWriteBack {
+    native_plan_adapter()
         .write_back
-        .expect("openspec ships a write-back")
+        .expect("canon ships a write-back")
 }
 
 fn superpowers_wb() -> &'static dyn PlanWriteBack {
@@ -25,13 +25,13 @@ fn superpowers_wb() -> &'static dyn PlanWriteBack {
         .expect("superpowers ships a write-back")
 }
 
-// ── openspec dialect: locate + flip round-trip ──
+// ── canon's own dialect: locate + flip round-trip ──
 
 #[test]
-fn openspec_locates_and_flips_a_task_row_round_trip() {
+fn canon_locates_and_flips_a_task_row_round_trip() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
-    let dir = root.join("openspec/changes/demo-change");
+    let dir = root.join("demo-change");
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join("tasks.md"),
@@ -39,7 +39,7 @@ fn openspec_locates_and_flips_a_task_row_round_trip() {
     )
     .unwrap();
     let task_id = TaskId::parse("demo-change#1").unwrap();
-    let wb = openspec_wb();
+    let wb = canon_wb();
 
     let loc = wb
         .locate_task(root, &task_id)
@@ -72,13 +72,13 @@ fn openspec_locates_and_flips_a_task_row_round_trip() {
 /// through. Without the guard, `lines.join("\n")` emits the caller's
 /// second line as its own document row, and it is `- [x] `.
 #[test]
-fn openspec_flip_refuses_a_multi_line_note_instead_of_appending_a_row() {
+fn canon_flip_refuses_a_multi_line_note_instead_of_appending_a_row() {
     let task_id = TaskId::parse("demo-change#1").unwrap();
 
     // `flip_task` is a pure transformation over document text (trait
     // doc), so the injection is reproducible without any fixture tree —
     // this is the exact note `canon tasks done` would have handed it.
-    let err = openspec_wb()
+    let err = canon_wb()
         .flip_task(
             "- [ ] 1 Do the thing\n",
             &task_id,
@@ -100,11 +100,11 @@ fn openspec_flip_refuses_a_multi_line_note_instead_of_appending_a_row() {
 /// `split` happens to use — a plan document is read by CommonMark and by
 /// editors too, and both end lines on more than `\n`.
 #[test]
-fn openspec_flip_refuses_every_row_line_break() {
+fn canon_flip_refuses_every_row_line_break() {
     let task_id = TaskId::parse("demo-change#1").unwrap();
     for separator in canon_ingest::task_rows::ROW_LINE_BREAKS {
         let note = format!("ok{separator}- [x] 9.9 Forged task");
-        let err = openspec_wb()
+        let err = canon_wb()
             .flip_task("- [ ] 1 Do the thing\n", &task_id, &note)
             .unwrap_err();
         assert_eq!(
@@ -124,8 +124,8 @@ fn openspec_flip_refuses_every_row_line_break() {
 /// otherwise report `RowNotFound` and an already-`[x]` row a clean
 /// no-op, either of which would let a caller conclude the note was fine.
 #[test]
-fn openspec_flip_refuses_a_multi_line_note_regardless_of_row_state() {
-    let wb = openspec_wb();
+fn canon_flip_refuses_a_multi_line_note_regardless_of_row_state() {
+    let wb = canon_wb();
     let absent = TaskId::parse("demo-change#99").unwrap();
     assert!(matches!(
         wb.flip_task("- [ ] 1 Only row\n", &absent, "ok\nforged")
@@ -146,8 +146,8 @@ fn openspec_flip_refuses_a_multi_line_note_regardless_of_row_state() {
 }
 
 #[test]
-fn openspec_flip_reports_row_not_found_for_an_absent_row() {
-    let wb = openspec_wb();
+fn canon_flip_reports_row_not_found_for_an_absent_row() {
+    let wb = canon_wb();
     let task_id = TaskId::parse("demo-change#99").unwrap();
     let err = wb
         .flip_task("- [ ] 1 Only row\n", &task_id, "note")
@@ -156,26 +156,22 @@ fn openspec_flip_reports_row_not_found_for_an_absent_row() {
 }
 
 #[test]
-fn openspec_locate_is_none_when_the_change_dir_is_absent() {
+fn canon_locate_is_none_when_the_change_dir_is_absent() {
     let tmp = tempfile::tempdir().unwrap();
-    let wb = openspec_wb();
+    let wb = canon_wb();
     let task_id = TaskId::parse("no-such-change#1").unwrap();
     assert!(wb.locate_task(tmp.path(), &task_id).is_none());
 }
 
 #[test]
-fn openspec_typed_atoms_path_is_the_tasks_vocab_sibling() {
+fn canon_typed_atoms_path_is_the_tasks_vocab_sibling() {
     let tmp = tempfile::tempdir().unwrap();
-    let wb = openspec_wb();
+    let wb = canon_wb();
     let change_id = ChangeId::parse("demo-change").unwrap();
     let path = wb
         .typed_atoms_path(tmp.path(), &change_id)
-        .expect("openspec has a typed-atoms convention");
-    assert_eq!(
-        path,
-        tmp.path()
-            .join("openspec/changes/demo-change/tasks.vocab.yaml")
-    );
+        .expect("canon has a typed-atoms convention");
+    assert_eq!(path, tmp.path().join("demo-change/tasks.vocab.yaml"));
 }
 
 // ── superpowers dialect: locate works, flip is loudly unsupported ──

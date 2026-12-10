@@ -173,8 +173,7 @@ scope (every change the subject answers for, see below) has a canon `.canon/chan
 with no `Approved:` line outside HTML comments and code fences, whose
 `Approved:` line carries a digest the brief's text no longer matches
 (`BRIEF_APPROVAL_STALE`; the brief was edited after the human
-answered), or has no canon `brief.md` yet but comes from an external
-openspec plan with a `proposal.md` under the plan sources. It also
+answered). It also
 refuses while `canon briefs check` has blocker findings for that change,
 which include a flow step with no scenario or no failure scenario (the
 coverage rules gate shipping, never approval). It runs with or without
@@ -186,19 +185,17 @@ output: canon subjects move: SUBJECT_INVALID — unreviewed-promotion demo-subje
 output: canon subjects move: refused — get the human's answer to the brief and record it with `canon briefs approve`, or pass --override-reason <text> to move anyway; the waiver is recorded on the subject
 ```
 
-For an external change with no canon brief yet, the reason reads
-``.canon/changes/<c>/brief.md does not exist yet: change `<c>` comes from
-the external plan <proposal>, which canon reads and never edits, so its
-approval lives in that canon file`` and the agent will ``create
-.canon/changes/<c>/brief.md holding a `Source: <proposal>` line, then
-record their words with `canon briefs approve <c> --approver <the human> --note "<their words>"` ``.
+For a change from an external plan, the canon `brief.md` holds a
+`Source: <path>` line pointing at the plan; the same reason applies to
+it, and the human's answer is recorded there with `canon briefs approve
+<c> --approver <the human> --note "<their words>"`.
 
 Never record the approval without the human's answer. When there is no brief to
-answer (no adopted change, or a newest change with neither a canon
-`brief.md` nor an external `proposal.md`), the move is not refused: it
+answer (no adopted change, or a newest change with no canon
+`brief.md`), the move is not refused: it
 prints ``canon subjects move: advisory: <id>'s brief is not approved —
 its newest adopted change `<c>` has no brief (no
-.canon/changes/<c>/brief.md, no openspec proposal.md), so there is no
+.canon/changes/<c>/brief.md), so there is no
 brief to answer and shipping is not refused`` (or `— <id> adopts no
 change, so …`), and status shows the brief as not approved, as an
 advisory. `subjects[].brief.enforced` in `canon status --json` says
@@ -500,8 +497,8 @@ output: canon changes create: recorded change `add-login` adopted into subject `
   external plans source is needed (see `canon-plan-import`).
 - **Reads** the files with the native `canon` plan adapter `canon ingest-plans` uses, then **records** the change already adopted, through the
   same write as `canon subjects adopt`. Its records carry the actor
-  `canon-plan-import-canon` (canon-written); an external openspec
-  change's carry `canon-plan-import-openspec`.
+  `canon-plan-import-canon` (canon-written); an external plan's carry
+  its dialect's own actor.
 - **What a failure leaves behind.** The files are staged under `.canon/`
   and the change dir is moved into place only once they parse. A failure
   before any record is written (staging, publishing the dir, or the
@@ -521,7 +518,7 @@ gates on. If one exists, rows added as `- [ ] <n> <title>` are flipped with
 --task` and the flip read the file as it is, so a new row needs no
 `canon ingest-plans` run.
 
-A change from an external plan (an openspec change listed under
+A change from an external plan (a plan document listed under
 `plans.sources`, imported by `canon ingest-plans` and adopted with
 `canon subjects adopt`) gets its brief as a canon file too:
 `.canon/changes/<change>/brief.md` holding a `Source: <path>` line that
@@ -668,15 +665,9 @@ uses, so status and the gate cannot disagree about a gap:
   new scope: an older change's approval does not cover it. A change from
   an external plan has its brief in the same canon file, with a
   `Source: <path>` line pointing at the external document; an `Approved:`
-  line inside an external `proposal.md` is not read. Before that canon
-  file exists, an external openspec `proposal.md` under the plan sources
-  (the first source holding the change; with no `plans:` section, the
-  `openspec` source rooted at the repo that `canon tasks done` also falls
-  back to) still makes the brief one to answer, and the line reads
-  ``brief: not approved (.canon/changes/<c>/brief.md does not exist yet:
-  change `<c>` comes from the external plan <proposal>, which canon reads
-  and never edits, so its approval lives in that canon file)``. With a
-  canon brief and no line it reads
+  line inside an external plan document is not read. A change with no
+  canon brief has no brief to answer: canon does not look for one in an
+  external plan. With a canon brief and no line it reads
   ``brief: not approved (<brief> has no `Approved:` line)``.
   There is no record kind for it; the file is the record. For a brief in
   the PRD format, `briefs check: <n> blocker(s), <n> advisory(ies)` follows
@@ -735,11 +726,9 @@ uses, so status and the gate cannot disagree about a gap:
   `write the brief: canon briefs check <slug> lists N blockers`
   (`role: planner`) instead. A subject whose brief is enforced (its
   newest change's canon
-  `brief.md` has no `Approved:` line, or it has no canon `brief.md` yet
-  and comes from an external openspec `proposal.md`) and clean gets
+  `brief.md` has no `Approved:` line) and clean gets
   `human: show the brief in <brief> to the human and ask; build and attest nothing for <id> until the human answers (one answer approves brief and policy)`,
-  where `<brief>` is the canon `brief.md`, or the external `proposal.md`
-  when no canon brief exists yet. Its reason reads ``<id>: <why
+  where `<brief>` is the canon `brief.md`. Its reason reads ``<id>: <why
   unanswered> (an older change's approval does not cover a new scope),
   and the approval is never assumed: `canon evidence add` refuses <id>'s
   scenarios and tasks until it is recorded; once the human answers,
@@ -784,7 +773,7 @@ Status fails closed rather than suggest progress the gate would refuse:
       "briefs": [{ "status": "approved", "reason": "tagged", "enforced": false, "change": "c-cart", "brief": ".canon/changes/c-cart/brief.md", "briefExists": true, "approval": "Journey 2026-10-11 — \"approved\"" }] },
     { "id": "promo", "title": "Promo", "status": "verifying", "scenarios": 1, "excluded": 0, "evidenced": 1, "divergent": 0,
       "reviewed": 1, "staleReviews": 0, "unsignedReviews": 0, "reviewDue": true, "openBlockers": 0, "missingCases": [],
-      "briefs": [{ "status": "unapproved", "reason": "tagged", "enforced": true, "change": "c-promo", "brief": ".canon/changes/c-promo/brief.md", "briefExists": false, "source": "openspec/changes/c-promo/proposal.md" }] }
+      "briefs": [{ "status": "unapproved", "reason": "tagged", "enforced": true, "change": "c-promo", "brief": ".canon/changes/c-promo/brief.md", "briefExists": true, "source": "docs/plans/c-promo.md" }] }
   ],
   "unowned": ["cart.promo.01"]
 }

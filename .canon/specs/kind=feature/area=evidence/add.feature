@@ -414,13 +414,13 @@ Feature: evidence add
   @subject:evidence-attestation
   @case:failure
   @evidence.add.72
-  Scenario: A change from an external plan is answered in a canon brief, and its task rows still flip
-    Given a building subject owning a scenario and adopting a change from an external openspec plan, whose proposal.md carries an "Approved:" line and whose tasks.md has a task row, and no canon brief
+  Scenario: A change from an external plan is answered in a canon brief
+    Given a building subject owning a scenario and adopting a change from an external superpowers plan, whose canon brief.md holds a "Source:" line pointing at the plan doc and no "Approved:" line
     When evidence is added for the scenario, and then for the task
     Then each add exits 2 with a BRIEF_APPROVAL_REQUIRED unreviewed-promotion line naming the subject and the scenario or task
     And nothing is staged or committed
-    And once that canon brief.md holds the "Source:" line and the "Approved:" line, both adds succeed
-    And the external proposal.md is never edited, and canon tasks done flips the external task row
+    And once that canon brief.md holds the "Approved:" line, both adds succeed
+    And the external plan doc is never edited
 
   # canon: {"schema":1,"at":"2026-10-12T15:00:00Z","actor":{"agent_id":"018-n1-impl"}}
   @subject:evidence-attestation

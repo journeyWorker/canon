@@ -26,6 +26,26 @@ fn retired_kind(value: &str) -> Option<&'static str> {
     canon_store::tier::RetiredKind::parse(value).map(canon_store::tier::RetiredKind::as_str)
 }
 
+/// The removal of `value` as the value of `option` on `command` (0.54), when the table has a [`Kind::Value`] row for it: the
+/// refusal of a value the clap tree accepts as any text and the command reads itself (`canon ingest-plans --dialect` with a dialect that was removed).
+pub fn removed_value(command: &str, option: &str, value: &str) -> Option<Removed> {
+    let place = format!("{command} {option}");
+    let row = ROWS.iter().find(|row| {
+        row.kind == Kind::Value && row.old == value && row.scope.contains(&place.as_str())
+    })?;
+    Some(Removed {
+        command: command.to_string(),
+        used: format!("{option} {}", row.old),
+        replacement: row.new.to_string(),
+        note: row.note,
+        field: option.to_string(),
+        since: row.since,
+        line: None,
+        retired_kind: false,
+        removed_value: Some(row.old),
+    })
+}
+
 /// The canonical `--kind` value a removed `<kind>_record` one stood for.
 fn kind_replacement(old: &str) -> Option<&'static str> {
     let stem = old.strip_suffix("_record")?;
@@ -55,6 +75,9 @@ pub struct Removed {
     /// Set when the spelling is a record kind that no longer exists (`--kind session`), not a renamed one: the
     /// refusal says so, lists the thirteen kinds that remain, and points at `canon migrate` for the rows already stored.
     pub retired_kind: bool,
+    /// Set when the spelling is a value of an option that no longer exists (the value `--dialect` took for a dialect removed in 0.54), not a renamed one: the
+    /// refusal lists the values that remain and says what to do with the source ([`removed_value`]).
+    pub removed_value: Option<&'static str>,
 }
 
 impl Removed {
@@ -88,6 +111,13 @@ impl Removed {
                 .map(|kind| kind.as_str().to_string())
                 .collect();
         }
+        // A removed value leaves the values that remain: the plan dialects canon still reads.
+        if self.removed_value.is_some() {
+            return crate::plans::registered_dialect_ids()
+                .into_iter()
+                .map(str::to_string)
+                .collect();
+        }
         // A spelling nothing replaced has no replacement to list (0.50, `removed_028::NONE`).
         if self.replacement == NONE {
             return Vec::new();
@@ -99,6 +129,12 @@ impl Removed {
     pub fn hint(&self) -> String {
         if self.retired_kind {
             return "rows of the retired kinds that are already stored stay in the store and nothing reads them; `canon migrate` deletes them".to_string();
+        }
+        if let Some(value) = self.removed_value {
+            return format!(
+                "the `{value}` dialect was removed in {}; remove the source and keep the directory as history",
+                self.since
+            );
         }
         if self.replacement == NONE {
             let reason = if self.note.is_empty() {
@@ -142,6 +178,7 @@ impl Removed {
             since: row.since,
             line: None,
             retired_kind: false,
+            removed_value: None,
         }
     }
 
@@ -197,6 +234,7 @@ impl Removed {
                 since: row.since,
                 line: None,
                 retired_kind: false,
+                removed_value: None,
             };
         };
         let mut words: Vec<String> = leaf.split(' ').map(str::to_string).collect();
@@ -217,6 +255,7 @@ impl Removed {
             since: row.since,
             line: Some(words),
             retired_kind: false,
+            removed_value: None,
         }
     }
 
@@ -253,6 +292,7 @@ impl Removed {
             since: row.since,
             line: Some(words),
             retired_kind: false,
+            removed_value: None,
         }
     }
 }
@@ -377,6 +417,7 @@ pub fn find(root: &Command, args: &[String]) -> Option<Removed> {
                                 since: "0.39.0",
                                 line: None,
                                 retired_kind: true,
+                                removed_value: None,
                             });
                         }
                     }
@@ -391,6 +432,7 @@ pub fn find(root: &Command, args: &[String]) -> Option<Removed> {
                                 since: "0.24.0",
                                 line: None,
                                 retired_kind: false,
+                                removed_value: None,
                             });
                         }
                     }

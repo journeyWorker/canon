@@ -15,18 +15,17 @@
 //! # Identity + the shared join key (design D2/D3)
 //! `change_id` is the filename stem, slugified ([`slugify`]) then
 //! validated through [`ChangeId::parse`] — forgiving of punctuation a
-//! raw basename-as-identity dialect (openspec's) would reject outright,
+//! raw basename-as-identity layout (canon's own change dirs) would reject outright,
 //! since the superpowers convention is prose-derived
 //! (`YYYY-MM-DD-<feature-name>.md`), not an author-picked slug. Every
 //! `Task`'s `task_id` still derives through the SAME shared
-//! [`crate::task_rows::task_id_for`] the openspec dialect and the
-//! S4 verdict adapter use — one join-key derivation for every reader
-//! (design D3, s17 D5/R5's "two readers, one join" extended to a third
-//! dialect).
+//! [`crate::task_rows::task_id_for`] canon's own change-dir reader
+//! uses — one join-key derivation for every reader
+//! (design D3, s17 D5/R5).
 //!
-//! # Status derivation is shared with the openspec dialect (design D4)
+//! # Status derivation is shared with canon's change dirs (design D4)
 //! A superpowers plan has no archive convention, so `Change` status is
-//! [`super::openspec::derive_status`] called with `archived: false` —
+//! [`super::change_dir::derive_status`] called with `archived: false` —
 //! the SAME tally semantics (`(done, open)` -> proposed/in_progress/
 //! completed), reused rather than re-derived so the two dialects can
 //! never silently drift on what "in progress" means. `done`/`open`
@@ -58,7 +57,7 @@ use chrono::{DateTime, TimeZone, Utc};
 use crate::plan_adapter::{
     resolve_path_source, PlanAdapter, PlanParseOutcome, PlanSourceConfig, PlanSourceHandle,
 };
-use crate::plan_adapters::openspec::derive_status;
+use crate::plan_adapters::change_dir::derive_status;
 use crate::plan_writeback::{FlipDocOutcome, PlanTaskLocation, PlanWriteBack, WriteBackError};
 use crate::task_rows;
 
@@ -86,10 +85,10 @@ pub(crate) const DIAG_NOT_A_PLAN_DOC: &str = "not-a-plan-doc";
 /// unresolvable token, never sinking the section's other well-formed
 /// dependencies or its own `Task` import. Keyed
 /// `"<DIAG_UNRESOLVABLE_TASK_DEP>:<task_id>"` for the same reason the
-/// openspec dialect's identically-named diagnostic is (a flat count
+/// the change-dir engine's identically-named diagnostic is (a flat count
 /// cannot tell an operator WHICH section to fix); a fresh per-module
 /// constant rather than a cross-module import, exactly like the
-/// openspec dialect's own identically-named constant.
+/// engine's own identically-named constant.
 pub(crate) const DIAG_UNRESOLVABLE_TASK_DEP: &str = "unresolvable-task-dep";
 
 #[derive(Debug)]
@@ -155,7 +154,7 @@ impl PlanWriteBack for SuperpowersPlanAdapter {
         // The plan doc whose slugified filename stem IS this task's
         // change (design D2's stem->slug->ChangeId identity), regardless
         // of whether the specific `### Task <n>` section exists inside —
-        // FILE existence only, mirroring the openspec dialect (module
+        // FILE existence only, mirroring canon's change dirs (module
         // doc).
         for file in discover_plan_files(root) {
             let Some(stem) = file.file_stem().and_then(|s| s.to_str()) else {
@@ -232,7 +231,7 @@ fn list_md_files(dir: &Path) -> Vec<PathBuf> {
 
 /// Render `path` relative to `root` (s18 `loud-plan-import-
 /// diagnostics` spec's "the construct's relative path" contract, same
-/// discipline as `openspec.rs`'s `relative_to_root`) — every path
+/// discipline as `change_dir.rs`'s `relative_to_root`) — every path
 /// this adapter derives is actually rooted under `root`, so
 /// `strip_prefix` always succeeds in practice; falling back to `path`
 /// verbatim on the (should-be-unreachable) failure case is a
@@ -245,7 +244,7 @@ fn relative_to_root(path: &Path, root: &Path) -> String {
 }
 
 /// Lowercase `stem`, collapse each `[^a-z0-9]+` run to one `-`, trim
-/// edge `-` (design D2). Unlike openspec's raw-basename identity, this
+/// edge `-` (design D2). Unlike a change dir's raw-basename identity, this
 /// is a forgiving transform — a stem that slugs to an EMPTY string
 /// (e.g. an all-punctuation filename) is the only way this adapter's
 /// `invalid-change-id-slug` malformed reason fires, since any
@@ -673,7 +672,7 @@ fn parse_plan_doc(path: &Path, root: &Path, outcome: &mut PlanParseOutcome) {
     }
 
     // No archive convention (design D4): `derive_status` shared
-    // verbatim with the openspec dialect, `archived: false` always.
+    // verbatim with canon's change dirs, `archived: false` always.
     let status = derive_status(false, done_count, open_count);
     let envelope = Envelope::current(RecordKind::Change, at, actor());
     outcome
@@ -685,7 +684,7 @@ fn parse_plan_doc(path: &Path, root: &Path, outcome: &mut PlanParseOutcome) {
 /// A plan doc carries no per-record timestamp of its own — the file's
 /// own mtime is the best available "when observed" signal (design D4,
 /// `file_modified_at` convention; mirrors
-/// `openspec.rs`'s `file_modified_at`'s identical fallback-to-now
+/// `change_dir.rs`'s `file_modified_at`'s identical fallback-to-now
 /// behavior, this crate's established per-adapter idiom for a source
 /// with no native timestamp field).
 fn file_modified_at(path: &Path) -> DateTime<Utc> {
@@ -842,7 +841,7 @@ mod tests {
         assert_eq!(
             find_change(&outcome, "2026-07-14-status-matrix").status,
             ChangeStatus::InProgress,
-            "1 done + 2 open tasks -> in_progress, same derive_status tally openspec uses"
+            "1 done + 2 open tasks -> in_progress, same derive_status tally canon's change dirs use"
         );
     }
 
@@ -1015,8 +1014,8 @@ mod tests {
             "# Nested Plan\n\n**Goal:** Discovered through the nested shape.\n",
         );
         // A decoy at root level must NOT be discovered once the nested
-        // substructure exists (mirrors the openspec dialect's own
-        // shape-tolerance discipline).
+        // substructure exists (the same shape-tolerance discipline the
+        // dialect's other shapes follow).
         write_plan(
             tmp.path(),
             "2026-07-14-decoy.md",

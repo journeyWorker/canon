@@ -1,6 +1,6 @@
 //! The `ArtifactAdapter` trait + `ArtifactEvent` normalization target
-//! (S4 FOUNDATION wave, frozen for Wave 2's ledger/divergence/handoff/
-//! openspec-task adapters).
+//! (S4 FOUNDATION wave, frozen for Wave 2's ledger/divergence/handoff
+//! adapters).
 //!
 //! An `ArtifactAdapter` is a **verdict-deriving** adapter
 //! — it reads a review/CI/handoff/task-state artifact and normalizes it
@@ -14,7 +14,7 @@
 //! sibling-repo path or a live hosted-Postgres connection.**
 //! [`ArtifactSourceConfig`] carries that configuration surface;
 //! [`ArtifactSourceHandle`] is what an adapter's `parse` call actually
-//! reads (a filesystem root for the ledger/divergence/openspec-task
+//! reads (a filesystem root for the ledger/divergence
 //! adapters, or already-fetched [`RawRecord`]s for the handoff adapter
 //! — `canon-ingest` has no `canon-store` dependency, so a DB-backed
 //! adapter never opens its own connection; its wave-2 driver resolves
@@ -59,14 +59,10 @@ pub struct ArtifactSourceConfig {
     /// (`lane=<l>/area=<a>/surface=<s>/*.jsonl`, S4 design D2).
     #[serde(default)]
     pub divergences_root: Option<PathBuf>,
-    /// Root under which `openspec/changes/*/tasks.md` files are scanned
-    /// (S4 design D4). Ordinarily the consumer repo's own root.
-    #[serde(default)]
-    pub openspec_root: Option<PathBuf>,
     /// Enables the S15 P4 NATIVE verdict records-source adapters
     /// (`review`/`divergence-native`, design D7) against canon's OWN
-    /// records. XOR-exclusive with `ledger_root`/`divergences_root`/
-    /// `openspec_root`: the two source families' verdict rows differ
+    /// records. XOR-exclusive with `ledger_root`/`divergences_root`:
+    /// the two source families' verdict rows differ
     /// slightly, so `trajectory_content_digest` (canon-cli) would not
     /// dedupe them, silently double-counting the same underlying
     /// evidence — `canon-cli::artifact_ingest`'s config-load step
@@ -83,8 +79,7 @@ pub struct ArtifactSourceConfig {
 /// sources, e.g. the handoff adapter's `Tier::read` result).
 #[derive(Debug, Clone, PartialEq)]
 pub enum ArtifactSourceHandle {
-    /// A filesystem root (a directory to walk, or — for the openspec
-    /// adapter — a single `tasks.md` file) this adapter scans directly.
+    /// A filesystem root (a directory to walk) this adapter scans directly.
     Path(PathBuf),
     /// Already-fetched raw candidate records (e.g. rows a `Store::query`
     /// call against canon's own `Handoff` records already
@@ -141,10 +136,7 @@ impl ArtifactJoinKey {
 /// collapses every explicit non-verdict case the design names: a
 /// divergence manifest line (D2), a ledger `run`/`drill` record (D1), a
 /// handoff state transition alone (D3 — "a handoff is management
-/// plumbing, not a review/CI/merge signal"), and an openspec task flip
-/// with no parseable merge/CI evidence or a `**DEFERRED**`/`**DROPPED**`
-/// rewrite (D4 — "malformed evidence is no evidence… at the verdict
-/// layer").
+/// plumbing, not a review/CI/merge signal").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ArtifactEventKind {
     /// Ledger `kind=code-review`, `verdict` absent or not `faithful` —
@@ -160,7 +152,7 @@ pub enum ArtifactEventKind {
     /// Divergence `type=remediation` followed by a `resolved` status
     /// (row 5).
     RemediationResolved,
-    /// A CI failure or PR revert observed via the openspec/handoff-
+    /// A CI failure or PR revert observed via the handoff-
     /// joined event stream (row 6).
     CiFailOrPrRevert,
     /// A PR merge with no revert recorded within the configured revert
@@ -203,7 +195,7 @@ impl ArtifactEventKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArtifactEvent {
     /// The emitting adapter's stable identity (`"ledger"` |
-    /// `"divergence"` | `"handoff"` | `"openspec-task"`, wave-2).
+    /// `"divergence"` | `"handoff"`, wave-2).
     pub adapter_id: &'static str,
     /// The S1 join-spine key this event is keyed by.
     pub join_key: ArtifactJoinKey,
@@ -245,15 +237,14 @@ pub struct ArtifactEvent {
 /// - `pin` — the reviewed commit pin every ledger/`Review` record
 ///   carries; not sentences, but it names WHAT was attested, which is
 ///   the whole evidentiary content of a promotion.
-/// - `evidence` — an openspec `tasks.md` checkbox flip's evidence note
-///   (`crate::artifact_adapters::openspec_task`).
+/// - `evidence` — the evidence note a source record carries.
 /// - `reason` — a deferral/exemption rationale. Resolved through
 ///   [`ArtifactEvent::prose_field`], which reads the top-level key OR
 ///   the typed nested location a serialized
 ///   `canon_model::records::DivergenceStatus::Deferred` puts it in
 ///   (see [`ArtifactEvent::deferred_reason`]).
-/// - `title` — an openspec task row's human title: for a flip with no
-///   evidence note this is the only prose the row has.
+/// - `title` — a record's human title: with no evidence note this is
+///   the only prose it has.
 /// - `disposition` — a divergence remediation's "what was done about
 ///   it" tag.
 ///
@@ -548,7 +539,7 @@ impl ArtifactParseOutcome {
 }
 
 /// One artifact-ingest adapter (S4 FOUNDATION, frozen for Wave 2's
-/// ledger/divergence/handoff/openspec-task adapters — a "trait +
+/// ledger/divergence/handoff adapters — a "trait +
 /// static table" shape over a source that is sometimes a path and sometimes an
 /// already-fetched record batch). `adapter_id()` names the adapter;
 /// `resolve_source` turns the generic, `canon.yaml`-sourced
@@ -565,7 +556,7 @@ impl ArtifactParseOutcome {
 /// calls `parse` with it, skipping `resolve_source`.
 pub trait ArtifactAdapter: Send + Sync {
     /// The adapter's stable identity (`"ledger"` | `"divergence"` |
-    /// `"handoff"` | `"openspec-task"`, wave-2).
+    /// `"handoff"`, wave-2).
     fn adapter_id(&self) -> &'static str;
 
     /// Resolve this adapter's source from the generic config surface.
@@ -600,7 +591,6 @@ mod tests {
         let config = ArtifactSourceConfig::default();
         assert_eq!(config.ledger_root, None);
         assert_eq!(config.divergences_root, None);
-        assert_eq!(config.openspec_root, None);
         assert!(!config.native_records);
     }
 
@@ -630,7 +620,6 @@ mod tests {
             config.divergences_root,
             Some(PathBuf::from("canon/fixtures/divergences"))
         );
-        assert_eq!(config.openspec_root, None);
     }
 
     #[test]

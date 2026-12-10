@@ -2,7 +2,7 @@
 //! [--json]` (s17 P3 `s17-plan-import`): the plan-import connector
 //! meets canon-store — the sibling of `crate::artifact_ingest`'s
 //! adapter -> normalize -> persist shape, over
-//! `canon_ingest::plan_registry`'s `PlanAdapter`s (`openspec`, s17's
+//! `canon_ingest::plan_registry`'s `PlanAdapter`s (`superpowers`, s17's
 //! reference dialect). `canon-ingest` itself has no `canon-store`
 //! dependency (pure scan/parse/normalize domain logic, P1/P2); this
 //! module is the one place a `PlanAdapter`'s `Change`/`Task`
@@ -40,7 +40,7 @@
 //! the `<repo>/.canon/ingest/cursors/` root (a distinct filename per
 //! source, [`plan_source_cursor_id`]). The gate digests exactly the files
 //! the source's dialect reads ([`canon_ingest::PlanAdapter::source_files`];
-//! for `openspec`, the change dirs under `openspec/changes/`), never
+//! for `superpowers`, the plan documents under its root), never
 //! a walk of the whole root: `canon init` writes `root: .`, and a
 //! source rooted at a JS repository must not read `node_modules` on
 //! every pass (0.14 acceptance rerun G1, where it cost ~10 s per
@@ -158,6 +158,11 @@ pub enum PlansError {
     /// (`INGEST_SOURCE_INVALID`, exit 2): one message per malformed construct, in the order of the sources.
     #[error("a plan source is malformed and yields nothing usable: {}", .0.join("; "))]
     SourcesInvalid(Vec<String>),
+    /// `canon.yaml` `plans.sources[index]` names a plan dialect canon removed (0.54, [`crate::removed_028::PLAN_DIALECT`]). Refused
+    /// where the sources are read, before the registry is asked, whatever else the section holds; the entry holds no value this
+    /// message repeats.
+    #[error("canon.yaml `plans.sources[{index}]` names the `{dialect}` plan dialect, which canon 0.54 removed. Remove that entry from `plans.sources` and keep the `{dialect}/` directory as history; canon reads nothing under it.", dialect = crate::removed_028::PLAN_DIALECT)]
+    DialectRemoved { index: usize },
 }
 
 impl PlansError {
@@ -171,6 +176,14 @@ impl PlansError {
                 self.to_string(),
             )),
             Self::Open(error) => Some(crate::read_cause::store_cli_error(error)),
+            Self::DialectRemoved { .. } => Some(
+                crate::cli_error::refused("CONFIG_INVALID", self.to_string())
+                    .reason("PLANS")
+                    .expected(registered_dialect_ids())
+                    .hint(atip::Hint::text(
+                        "remove that entry from `plans.sources` and keep the directory it names as history; canon reads nothing under it",
+                    )),
+            ),
             _ => None,
         }
     }
@@ -931,7 +944,7 @@ fn ensure_dialect_registered(dialect: &str) -> Result<(), PlansError> {
     )))
 }
 
-fn registered_dialect_ids() -> Vec<&'static str> {
+pub(crate) fn registered_dialect_ids() -> Vec<&'static str> {
     let mut ids: Vec<&str> = plan_registry::registry()
         .iter()
         .map(canon_ingest::PlanAdapterEntry::dialect_id)
@@ -1025,6 +1038,9 @@ fn configured_plan_sources(
 
     let mut sources = Vec::with_capacity(raw.sources.len());
     for (i, s) in raw.sources.into_iter().enumerate() {
+        if s.dialect == crate::removed_028::PLAN_DIALECT {
+            return Err(PlansError::DialectRemoved { index: i });
+        }
         if s.dialect == canon_ingest::NATIVE_DIALECT {
             return Err(PlansError::Config(format!(
                 "canon.yaml `plans.sources[{i}]` names `{}`, canon's own plan source: `{}` is always read with no entry, and `plans.sources` lists only external plans; remove the entry",
@@ -1247,9 +1263,9 @@ mod tests {
     /// finds nothing and every file is re-read.
     #[test]
     fn a_bumped_parse_version_yields_a_different_cursor_id_for_the_same_source() {
-        let root = Path::new("/tmp/plans/openspec");
-        let before = plan_source_cursor_id("openspec", 1, root);
-        let after = plan_source_cursor_id("openspec", 2, root);
+        let root = Path::new("/tmp/plans/superpowers");
+        let before = plan_source_cursor_id("superpowers", 1, root);
+        let after = plan_source_cursor_id("superpowers", 2, root);
         assert_ne!(before, after, "a parse-version bump must not reuse the prior cursor id, or the source is reported `skipped unchanged`");
     }
 
@@ -1258,9 +1274,9 @@ mod tests {
     /// dialects over one root, still never share a cursor file.
     #[test]
     fn cursor_ids_stay_distinct_per_dialect_and_per_root() {
-        let one = plan_source_cursor_id("openspec", 2, Path::new("/tmp/plans/a"));
-        let other_root = plan_source_cursor_id("openspec", 2, Path::new("/tmp/plans/b"));
-        let other_dialect = plan_source_cursor_id("superpowers", 2, Path::new("/tmp/plans/a"));
+        let one = plan_source_cursor_id("superpowers", 2, Path::new("/tmp/plans/a"));
+        let other_root = plan_source_cursor_id("superpowers", 2, Path::new("/tmp/plans/b"));
+        let other_dialect = plan_source_cursor_id("canon", 2, Path::new("/tmp/plans/a"));
         assert_ne!(one, other_root);
         assert_ne!(one, other_dialect);
     }
@@ -1272,12 +1288,12 @@ mod tests {
     #[test]
     fn a_cursor_id_stays_a_safe_bare_filename_component() {
         let id = plan_source_cursor_id(
-            "openspec",
+            "superpowers",
             2,
-            Path::new("/tmp/plans/../weird path/openspec"),
+            Path::new("/tmp/plans/../weird path/superpowers"),
         );
         assert!(
-            id.starts_with("plan-openspec-v2-"),
+            id.starts_with("plan-superpowers-v2-"),
             "expected the dialect and version segments up front, got `{id}`"
         );
         assert!(
