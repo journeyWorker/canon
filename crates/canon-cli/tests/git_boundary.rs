@@ -323,19 +323,19 @@ fn gate_git_boundary_02_a_git_index_file_in_the_shell_does_not_change_the_state_
 }
 
 /// gate.git-boundary.03 (F1): `GIT_DIR` in the shell, naming a repository that tracks the same path, does not make `migrate --commit` stage its removal of
-/// `openspec/changes/.gitkeep` in that repository's index: the move stays in the project.
+/// `specs/features/kind=feature/area=cart/notes.md` in that repository's index: the move stays in the project.
 #[test]
 fn gate_git_boundary_03_migrate_commit_does_not_change_the_index_of_the_repository_git_dir_names() {
     let dir = TempDir::new().unwrap();
     let repo = dir.path();
     git(repo, &["init", "-q", "-b", "main"]);
     write(repo, "canon.yaml", MIGRATE_YAML);
-    write(repo, "openspec/changes/.gitkeep", "");
+    write(repo, FEATURE, "notes\n");
     write(repo, ".gitignore", ".canon/hot.db*\n");
     commit_all(repo, "a 0.16 repo");
     let other = other_repo();
-    write(other.path(), "openspec/changes/.gitkeep", "");
-    commit_all(other.path(), "tracks the same placeholder");
+    write(other.path(), FEATURE, "notes\n");
+    commit_all(other.path(), "tracks the same spec file");
     let index_before = std::fs::read(other.path().join(".git/index")).unwrap();
     let env = [("GIT_DIR", other.path().join(".git").display().to_string())];
 
@@ -375,15 +375,15 @@ fn gate_git_boundary_03_migrate_commit_does_not_change_the_index_of_the_reposito
         "",
         "nothing of the project was staged in the other repository"
     );
+    assert!(!repo.join(FEATURE).exists(), "the migration ran in --repo");
     assert!(
-        !repo.join("openspec/changes/.gitkeep").exists(),
-        "the migration ran in --repo"
-    );
-    assert!(
-        git(repo, &["status", "--porcelain"]).contains("openspec/changes/.gitkeep"),
+        git(repo, &["status", "--porcelain"]).contains(FEATURE),
         "and git of --repo staged its removal"
     );
 }
+
+/// A file under the old spec layout; `canon migrate` moves it under `.canon/specs`.
+const FEATURE: &str = "specs/features/kind=feature/area=cart/notes.md";
 
 const MIGRATE_YAML: &str = "\
 tiers:
@@ -397,10 +397,6 @@ specs:
   roots:
     - id: root
       root: specs
-plans:
-  sources:
-    - dialect: openspec
-      root: .
 write:
   promote: auto
 ";

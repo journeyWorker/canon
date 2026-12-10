@@ -48,6 +48,8 @@ fn invocations(root: &clap::Command, row: &Row) -> Vec<Vec<String>> {
         }
         // a file is no spelling of the command line: its refusal is `STORAGE_MIGRATION_REQUIRED` (tests/migrate_progress.rs)
         Kind::File => Vec::new(),
+        // a value the clap tree accepts as any text: its refusal is read where the value is (tests/plans_dialect_removed.rs)
+        Kind::Value => Vec::new(),
         Kind::Bare => match resolve(root, row.old) {
             Some(group) if group.has_subcommands() => vec![words(row.old)],
             _ => Vec::new(),

@@ -222,19 +222,6 @@ fn write_brief(repo: &Path, change: &str, extra: &str) {
     .unwrap();
 }
 
-/// An external openspec `proposal.md` for `change` at
-/// `<root>/openspec/changes/<change>/`, with `extra` after the `## Why`
-/// paragraph.
-fn write_external_proposal(root: &Path, change: &str, extra: &str) {
-    let dir = root.join("openspec/changes").join(change);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(
-        dir.join("proposal.md"),
-        format!("# {change}\n\n## Why\n\nSeeded.\n\n{extra}"),
-    )
-    .unwrap();
-}
-
 /// A subject adopting `c-<id>`, whose brief.md carries an approval.
 fn seed_approved_subject(repo: &Path, id: &str, status: SubjectStatus) {
     let change = format!("c-{id}");
@@ -1386,24 +1373,18 @@ fn context_status_65_an_older_changes_approval_does_not_cover_a_newer_change() {
     );
 }
 
-/// context.status.64 (0.17 D3): an external openspec change with no
-/// canon brief is enforced, its own `Approved:` line is never read, and
-/// status names the canon file to create with its `Source:` pointer; the
-/// external proposal is found under canon.yaml's openspec sources in
-/// config order (a changes dir passed directly, an archived change
-/// included, other dialects not read). A canon brief pointing at an
-/// external change carries its approval, with or without plan sources,
-/// and status never edits the external document.
+/// context.status.64 (0.17 D3, 0.54): a change from an external plan is answered in a canon brief that points at it: the brief
+/// carries the approval and its `Source:` line, with or without plan sources, and status never edits the external document. A
+/// change with no canon brief is not enforced (the external plan is not looked for).
 #[test]
 fn context_status_64_an_external_change_is_answered_in_a_canon_brief_that_points_at_it() {
     let dir = repo();
-    let plans = "plans:\n  sources:\n    - dialect: superpowers\n      root: docs/plans\n    - dialect: openspec\n      root: plans/changes\n    - dialect: openspec\n      root: later\n";
+    let plans = "plans:\n  sources:\n    - dialect: superpowers\n      root: docs/plans\n";
     std::fs::write(
         dir.path().join("canon.yaml"),
         format!("{CANON_YAML}{plans}"),
     )
     .unwrap();
-    std::fs::create_dir_all(dir.path().join("docs/plans")).unwrap();
     write_policy(dir.path(), FULL_POLICY);
     seed_subject(
         dir.path(),
@@ -1417,60 +1398,44 @@ fn context_status_64_an_external_change_is_answered_in_a_canon_brief_that_points
         SubjectStatus::Shipped,
         &["c-old"],
     );
-    // `plans/changes` is a changes dir passed directly; `c-old` is
-    // archived. Both external proposals carry a 0.16-style approval,
-    // which is not read.
-    let direct = dir.path().join("plans/changes");
-    for change in ["c-live", "archive/c-old"] {
-        std::fs::create_dir_all(direct.join(change)).unwrap();
-        std::fs::write(
-            direct.join(change).join("proposal.md"),
-            format!("## Why\n\nSeeded.\n\n{APPROVED}\n"),
-        )
-        .unwrap();
-    }
-    write_external_proposal(
-        &dir.path().join("later"),
-        "c-live",
-        &format!("{APPROVED}\n"),
-    );
-    let external_before = std::fs::read(direct.join("c-live/proposal.md")).unwrap();
     // The old change's canon brief points at its external plan and holds
     // the approval.
+    let plan = dir.path().join("docs/plans/c-old.md");
+    std::fs::create_dir_all(plan.parent().unwrap()).unwrap();
+    std::fs::write(
+        &plan,
+        "# Old Implementation Plan\n\n**Goal:** Seeded.\n\n### Task 1: Do it\n- [ ] step\n",
+    )
+    .unwrap();
+    let external_before = std::fs::read(&plan).unwrap();
     write_brief(
         dir.path(),
         "c-old",
-        &format!("Source: plans/changes/archive/c-old/proposal.md\n\n{APPROVED}\n"),
+        &format!("Source: docs/plans/c-old.md\n\n{APPROVED}\n"),
     );
 
     let report = status_json(dir.path());
     assert_eq!(
         subject(&report, "live-subject")["briefs"],
-        serde_json::json!([{"status": "unapproved", "enforced": true, "change": "c-live", "brief": ".canon/changes/c-live/brief.md", "briefExists": false, "source": "plans/changes/c-live/proposal.md"}]),
-        "{report}"
+        serde_json::json!([{"status": "unapproved", "enforced": false, "change": "c-live", "briefExists": false}]),
+        "a change with no canon brief is not enforced: {report}"
     );
     let words = APPROVED.strip_prefix("Approved: ").unwrap();
     assert_eq!(
         subject(&report, "old-subject")["briefs"],
-        serde_json::json!([{"status": "approved", "reason": "approved", "enforced": false, "change": "c-old", "brief": ".canon/changes/c-old/brief.md", "briefExists": true, "source": "plans/changes/archive/c-old/proposal.md", "approval": words, "legacyApproval": true}]),
+        serde_json::json!([{"status": "approved", "reason": "approved", "enforced": false, "change": "c-old", "brief": ".canon/changes/c-old/brief.md", "briefExists": true, "source": "docs/plans/c-old.md", "approval": words, "legacyApproval": true}]),
         "{report}"
     );
-    let human: Vec<&Value> = report["next"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|n| n["actor"] == "human")
-        .collect();
-    assert_eq!(human.len(), 1, "{report}");
-    let why = human[0]["why"].as_str().unwrap();
     assert!(
-        why.contains(".canon/changes/c-live/brief.md")
-            && why.contains("`Source: plans/changes/c-live/proposal.md`")
-            && why.contains("`canon briefs approve c-live --approver"),
-        "{why}"
+        report["next"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|n| n["actor"] != "human"),
+        "no human step is asked for a change with no brief: {report}"
     );
     assert_eq!(
-        std::fs::read(direct.join("c-live/proposal.md")).unwrap(),
+        std::fs::read(&plan).unwrap(),
         external_before,
         "status never edits an external plan"
     );
@@ -1481,11 +1446,6 @@ fn context_status_64_an_external_change_is_answered_in_a_canon_brief_that_points
     )
     .unwrap();
     let report = status_json(dir.path());
-    assert_eq!(
-        subject(&report, "live-subject")["briefs"],
-        serde_json::json!([{"status": "unapproved", "enforced": false, "change": "c-live", "briefExists": false}]),
-        "{report}"
-    );
     assert_eq!(
         brief(&report, "old-subject")["status"],
         "approved",

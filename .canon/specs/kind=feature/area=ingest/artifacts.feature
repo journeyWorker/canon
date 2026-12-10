@@ -9,7 +9,7 @@ Feature: ingest artifacts
     Given the registered artifact adapters for reviews, divergences, tasks and handoffs
     When each entry is inspected
     Then the handoff adapter is tagged as reading canon's own records
-    And the divergence, ledger and openspec-task adapters are each tagged as reading a raw path
+    And the divergence and ledger adapters are each tagged as reading a raw path
     And the tag is a property of the adapter, not something a caller chooses per run
 
   @subject:ingest-pipelines

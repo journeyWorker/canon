@@ -9,7 +9,7 @@ Feature: authoring change
     Given a repo set up by canon init alone, whose canon.yaml lists no plans source, and a subject
     When canon changes create is run with a slug, --subject and --title
     Then .canon/changes/<slug>/brief.md is written, the title as the brief's Intent, and no tasks.md is written
-    And no openspec directory is created and canon.yaml is byte-identical
+    And canon.yaml is byte-identical
     And the change is imported with canon's own provenance and carries the subject, and the subject lists the change
     And a tasks.md written by hand imports its task row as <slug>#1, and canon tasks done 1 --parent <slug> flips it there
 
@@ -59,12 +59,12 @@ Feature: authoring change
   @subject:authoring-scaffold
   @case:edge
   @authoring.change.07
-  Scenario: A configured external openspec source is never written into by change new
-    Given a canon.yaml whose plans sources hold an external openspec source with a human-written change
+  Scenario: A configured external superpowers source is never written into by change new
+    Given a canon.yaml whose plans sources hold an external superpowers source with a human-written plan doc
     When canon changes create is run
     Then the change is written under .canon/changes and nothing is written under the external source
-    And the external change's proposal is byte-identical
-    And canon ingest-plans imports both, the canon change with canon's provenance and the external one with the openspec dialect's
+    And the external plan doc is byte-identical
+    And canon ingest-plans imports both, the canon change with canon's provenance and the external one with the superpowers dialect's
 
   # canon: {"schema":1,"at":"2026-10-27T12:04:48Z","actor":{"agent_id":"impl-031-bf","role":"implementer","session_id":"bf-2026-10-27"}}
   @subject:authoring-scaffold

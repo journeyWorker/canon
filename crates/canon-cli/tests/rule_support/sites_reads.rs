@@ -14,6 +14,7 @@ pub const SITES: &[Site] = &[
     site("run/entry.rs:usage_error:INPUT_INVALID#2", Kind::Other("the old composite task operand is refused with a structured step carrying id and parent")),
     site("run/entry.rs:usage_error:INPUT_INVALID#3", Kind::Other("a removed record kind is no longer a possible value of the argument")),
     site("run/entry.rs:usage_error:INPUT_INVALID#4", Kind::Other("a removed option is no argument of this operation")),
+    site("run/ingest.rs:run_ingest_plans:INPUT_INVALID#1", Kind::Other("a dialect canon removed is no possible value of `--dialect`: a row of the removed-spellings table refuses it, the argument declares no domain for it")),
     site("run/entry.rs:help_json_refusal:INPUT_INVALID#1", Kind::Other("the refusal of `--help` or `--version` with `--json` (spec 4.4.1): it maps a request for text to the envelope, it does not check an argument of a command")),
     site("run/entry.rs:usage_parts:INPUT_INVALID#1", Kind::Other("maps a CLI parser failure to its ATIP reason")),
     site("run/entry.rs:usage_parts:INPUT_INVALID#2", Kind::Other("maps a missing argument when the operation's clap node prints help")),

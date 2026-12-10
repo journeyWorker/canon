@@ -2,7 +2,7 @@
 //! change with it"): proves the typed task-atom mechanism against a real
 //! consumer change's atoms file (`fixtures/s10-vocab-pilot.tasks.vocab.yaml`,
 //! the pilot's `tasks.vocab.yaml` kept as a fixture since the repo's
-//! openspec tree was retired in 0.30), resolved against THIS repo's own
+//! old change tree was retired in 0.30), resolved against THIS repo's own
 //! real, checked-in `.canon/vocab/canon.core/` + `.canon/policy.yaml` (not a
 //! tempdir copy, unlike `canon_core_selftest.rs`'s own fixture-corpus
 //! proof). Read-only — never mutates the real repo.

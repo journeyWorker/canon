@@ -362,18 +362,14 @@ fn atip_codestored_02_a_plan_document_that_cannot_be_read_is_denied_and_one_with
     let dir = TempDir::new().unwrap();
     let repo = dir.path();
     git(repo, &["init", "-q"]);
+    fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n").unwrap();
+    fs::create_dir_all(repo.join(".canon/changes/widget")).unwrap();
     fs::write(
-        repo.join("canon.yaml"),
-        "storage:\n  mode: local\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n",
-    )
-    .unwrap();
-    fs::create_dir_all(repo.join("openspec/changes/widget")).unwrap();
-    fs::write(
-        repo.join("openspec/changes/widget/proposal.md"),
+        repo.join(".canon/changes/widget/brief.md"),
         "## Why\n\nWidgets.\n",
     )
     .unwrap();
-    let tasks = repo.join("openspec/changes/widget/tasks.md");
+    let tasks = repo.join(".canon/changes/widget/tasks.md");
     fs::write(&tasks, "- [ ] 1 wire it\n").unwrap();
     let done = ["tasks", "done", "1", "--parent", "widget", "--json"];
 

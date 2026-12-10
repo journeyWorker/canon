@@ -1,8 +1,7 @@
 //! `canon migrate` (0.17 D6) through the real binary, on repos laid out
 //! the way canon 0.16 left them: the spec corpus under
-//! `specs/features/kind=feature/`, `canon change new`'s changes under
-//! `openspec/changes/`, approvals in `proposal.md`, no `skills:` key and a
-//! `.gitignore` missing canon's newer lines.
+//! `specs/features/kind=feature/`, no `skills:` key and a `.gitignore`
+//! missing canon's newer lines.
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
@@ -43,11 +42,7 @@ specs:
     - id: root
       root: specs
 plans:
-  # Where changes and their tasks live: `canon change new` scaffolds
-  # openspec/changes/<slug>/, `canon ingest plans` imports it.
-  sources:
-    - dialect: openspec
-      root: .
+  sources: []
 write:
   promote: auto
 ";
@@ -59,9 +54,7 @@ specs:
     - id: root
       root: specs
 plans:
-  sources:
-    - dialect: openspec
-      root: .
+  sources: []
 write:
   promote: auto
 ";
@@ -187,43 +180,8 @@ fn plant(repo: &Path, kind: RecordKind, record: serde_json::Value) {
     std::fs::write(path, serde_json::to_vec_pretty(&record).unwrap()).unwrap();
 }
 
-/// `proposal.md` and `tasks.md` as `canon change new` 0.14–0.16 wrote
-/// them, with whatever the agent appended after.
-fn scaffold(repo: &Path, slug: &str, title: &str, proposal_tail: &str, tasks_tail: &str) {
-    write(
-        repo,
-        &format!("openspec/changes/{slug}/proposal.md"),
-        &format!("# {title}\n\n## Why\n\n{title}\n\n## What Changes\n\n<!-- What this change adds or changes, and the scenarios it covers (`@subject` tag, failure paths included). -->\n{proposal_tail}"),
-    );
-    write(
-        repo,
-        &format!("openspec/changes/{slug}/tasks.md"),
-        &format!("# Tasks: {title}\n\n<!-- One checkbox row per task, numbered: `- [ ] 1 Write the failure-path scenarios`. Each row imports as task `<slug>#<n>`; flip it with `canon gate task` once evidence exists, never by hand. -->\n{tasks_tail}"),
-    );
-}
-
-/// The first version `canon change new` 0.16 stored: imported by the
-/// openspec adapter and adopted in the same write.
-fn plant_change(repo: &Path, slug: &str, title: &str, subject: Option<&str>) {
-    let mut record = serde_json::json!({
-        "schema": 1,
-        "kind": "change",
-        "at": "2026-10-01T00:00:00.000000Z",
-        "actor": {"agent_id": "canon-plan-import-openspec"},
-        "change_id": slug,
-        "title": slug,
-        "summary": title,
-        "status": "proposed",
-    });
-    if let Some(subject) = subject {
-        record["subject_id"] = subject.into();
-    }
-    plant(repo, RecordKind::Change, record);
-}
-
 /// A git repo laid out as canon 0.16 left it: the cart scenario under
-/// `specs/features/kind=feature/`, subject `cart` adopting `add-cart`, a
-/// change `canon change new` wrote (one task row added since), a
+/// `specs/features/kind=feature/`, subject `cart`, a
 /// `.gitignore` with only the hot-db line, and an install lock for
 /// Claude and Codex. Everything committed.
 fn old_repo() -> tempfile::TempDir {
@@ -232,7 +190,6 @@ fn old_repo() -> tempfile::TempDir {
     git(repo, &["init", "-q"]);
     write(repo, "canon.yaml", SETUP_YAML);
     write(repo, ".gitignore", ".canon/hot.db*\n");
-    write(repo, "openspec/changes/.gitkeep", "");
     write(repo, OLD_FEATURE, CART);
     write(
         repo,
@@ -245,15 +202,6 @@ fn old_repo() -> tempfile::TempDir {
             "subjects", "create", "--id", "cart", "--domain", "shop", "--title", "Cart",
         ],
     );
-    scaffold(
-        repo,
-        "add-cart",
-        "Add the cart",
-        "",
-        "\n- [ ] 1 Write the cart scenarios\n",
-    );
-    plant_change(repo, "add-cart", "Add the cart", Some("cart"));
-    ok(repo, &["subjects", "adopt", "cart", "--change", "add-cart"]);
     write(repo, "canon.yaml", OLD_YAML);
     commit_all(repo, "a 0.16 repo");
     dir
@@ -277,25 +225,11 @@ fn files(repo: &Path, dir: &str) -> Vec<String> {
     out
 }
 
-fn query(repo: &Path, kind: &str) -> Vec<serde_json::Value> {
-    let out = ok(repo, &["query", "--kind", kind, "--json"]);
-    let start = out.find('{').unwrap();
-    let payload: serde_json::Value = serde_json::Deserializer::from_str(&out[start..])
-        .into_iter()
-        .next()
-        .unwrap()
-        .unwrap();
-    payload["data"]["records"].as_array().unwrap().clone()
-}
-
 /// authoring.migrate.01: `--dry-run` prints the whole plan and writes
 /// nothing; `canon migrate` then moves the corpus under `.canon/specs`
-/// with `git mv`, moves the change `canon change new` wrote into
-/// `.canon/changes/` (`proposal.md` → `brief.md`), re-imports it under the
-/// same change id with its adoption and task, drops the init openspec
-/// source, records `former_roots`, `skills.providers` and the missing
-/// gitignore lines, and rebuilds the index; a second run has nothing to
-/// move.
+/// with `git mv`, records `former_roots`, `skills.providers` and the
+/// missing gitignore lines, and rebuilds the index; a second run has
+/// nothing to move.
 #[test]
 fn authoring_migrate_01_a_0_16_repo_moves_onto_the_0_17_layout() {
     let dir = old_repo();
@@ -308,8 +242,6 @@ fn authoring_migrate_01_a_0_16_repo_moves_onto_the_0_17_layout() {
     let dry = ok(repo, &["migrate"]);
     for token in [
         "specs/features/kind=feature -> .canon/specs/kind=feature",
-        "openspec/changes/add-cart -> .canon/changes/add-cart",
-        "openspec/changes/.gitkeep",
         "skills.providers: [claude, codex]",
         ".canon/audit/",
         "canon migrate --commit --plan-digest=sha256:",
@@ -330,19 +262,13 @@ fn authoring_migrate_01_a_0_16_repo_moves_onto_the_0_17_layout() {
         "the feature file moved byte for byte"
     );
     assert!(
-        !repo.join("specs").exists() && !repo.join("openspec").exists(),
-        "the emptied directories are gone"
+        !repo.join("specs").exists(),
+        "the emptied directory is gone"
     );
     let status = git(repo, &["status", "--porcelain"]);
     assert!(
         status.contains(&format!("R  {OLD_FEATURE} -> {NEW_FEATURE}")),
         "moved with git mv:\n{status}"
-    );
-    assert!(
-        status.contains(
-            "R  openspec/changes/add-cart/proposal.md -> .canon/changes/add-cart/brief.md"
-        ),
-        "{status}"
     );
 
     let yaml = read(repo, "canon.yaml");
@@ -373,34 +299,6 @@ fn authoring_migrate_01_a_0_16_repo_moves_onto_the_0_17_layout() {
             "{line} once in:\n{gitignore}"
         );
     }
-
-    let changes = query(repo, "change");
-    let latest = changes
-        .iter()
-        .filter(|c| c["change_id"] == "add-cart")
-        .max_by_key(|c| c["at"].as_str().unwrap().to_string())
-        .unwrap();
-    assert_eq!(
-        latest["actor"]["agent_id"], "canon-plan-import-canon",
-        "re-imported from canon's own source: {changes:?}"
-    );
-    assert_eq!(
-        latest["subject_ids"],
-        serde_json::json!(["cart"]),
-        "the adoption carried over from the 0.16 record's `subject_id`: {changes:?}"
-    );
-    assert!(
-        query(repo, "task")
-            .iter()
-            .any(|t| t["task_id"] == "add-cart#1"),
-        "the task id is unchanged"
-    );
-    let subjects = query(repo, "subject");
-    assert!(subjects.iter().any(|s| s["change_ids"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|c| c == "add-cart")));
 
     let tree: Vec<String> = files(repo, "")
         .into_iter()
@@ -539,111 +437,7 @@ fn authoring_migrate_04_an_existing_destination_is_refused() {
         "{}",
         text(&out)
     );
-    assert!(
-        repo.join(OLD_FEATURE).is_file()
-            && repo.join("openspec/changes/add-cart/proposal.md").is_file(),
-        "nothing moved"
-    );
-}
-
-/// authoring.migrate.05: an external change whose `proposal.md` holds the
-/// `Approved:` line 0.16 recorded gets a canon pointer brief with its
-/// `Source:` and that line; the external file is not edited, the leftover
-/// line is named, the openspec source stays because a change is left
-/// under it, and `canon status` reads the approval from the canon file.
-#[test]
-fn authoring_migrate_05_an_external_approval_moves_into_a_pointer_brief() {
-    let dir = old_repo();
-    let repo = dir.path();
-    let proposal = "## Why\n\nShip checkout.\n\nApproved: ana 2026-10-10 — \"go\"\n";
-    write(repo, "openspec/changes/checkout/proposal.md", proposal);
-    write(repo, "openspec/changes/checkout/tasks.md", "- [ ] 1 Pay\n");
-    // The import runs on the 0.16 repo's config without the removed keys: a command that opens the record store refuses them.
-    write(repo, "canon.yaml", SETUP_YAML);
-    ok(repo, &["ingest-plans"]);
-    write(repo, "canon.yaml", OLD_YAML);
-    commit_all(repo, "an external change");
-
-    ok_commit(repo);
-    assert_eq!(
-        read(repo, ".canon/changes/checkout/brief.md"),
-        "Source: openspec/changes/checkout/proposal.md\n\nApproved: ana 2026-10-10 — \"go\"\n"
-    );
-    assert_eq!(
-        read(repo, "openspec/changes/checkout/proposal.md"),
-        proposal,
-        "the external plan is not edited"
-    );
-    assert!(
-        read(repo, "canon.yaml").contains("    - dialect: openspec\n      root: .\n"),
-        "the source stays"
-    );
-
-    ok(repo, &["subjects", "adopt", "cart", "--change", "checkout"]);
-    let status = ok(repo, &["status"]);
-    assert!(
-        status.contains(".canon/changes/checkout/brief.md") && status.contains("ana 2026-10-10"),
-        "{status}"
-    );
-    let again = ok(repo, &["migrate"]);
-    assert!(
-        !again.contains(".canon/changes/checkout/brief.md"),
-        "a second run writes no brief: {again}"
-    );
-}
-
-/// plans.release052.12: a `canon.yaml` with no `plans:` key whose `openspec/changes/` holds only a change `canon change new` wrote:
-/// migrate moves it into `.canon/changes/` as before and, with no change material left, writes no plans source (0.52 #178).
-#[test]
-fn plans_release052_12_a_repo_whose_only_openspec_change_canon_wrote_gets_no_source() {
-    let dir = old_repo();
-    let repo = dir.path();
-    let plans = "plans:\n  # Where changes and their tasks live: `canon change new` scaffolds\n  # openspec/changes/<slug>/, `canon ingest plans` imports it.\n  sources:\n    - dialect: openspec\n      root: .\n";
-    assert!(OLD_YAML.contains(plans));
-    write(repo, "canon.yaml", &OLD_YAML.replace(plans, ""));
-    commit_all(repo, "no plans key");
-    ok_commit(repo);
-    assert!(
-        repo.join(".canon/changes/add-cart/brief.md").is_file(),
-        "the change canon wrote moves"
-    );
-    let config: serde_yaml::Value = serde_yaml::from_str(&read(repo, "canon.yaml")).unwrap();
-    assert!(config.get("plans").is_none(), "{config:?}");
-}
-
-/// authoring.migrate.06: a change that carries only one of the two
-/// signals `canon change new` leaves (its scaffold, its first stored
-/// version adopted) is never guessed at: it stays where it is and the
-/// plan says which signal is missing.
-#[test]
-fn authoring_migrate_06_an_ambiguous_change_stays_and_is_named() {
-    let dir = old_repo();
-    let repo = dir.path();
-    scaffold(repo, "half-done", "Half done", "", "");
-    plant_change(repo, "half-done", "Half done", None);
-    write(
-        repo,
-        "openspec/changes/hand-written/proposal.md",
-        "## Why\n\nBy hand.\n",
-    );
-    plant_change(repo, "hand-written", "By hand.", Some("cart"));
-    commit_all(repo, "two ambiguous changes");
-
-    let out = ok(repo, &["migrate"]);
-    assert!(
-        out.lines()
-            .any(|l| l.starts_with("  left: openspec/changes/half-done")),
-        "{out}"
-    );
-    assert!(
-        out.lines()
-            .any(|l| l.starts_with("  left: openspec/changes/hand-written")),
-        "{out}"
-    );
-    assert!(
-        out.contains("  move openspec/changes/add-cart -> .canon/changes/add-cart"),
-        "the canon-written change still moves: {out}"
-    );
+    assert!(repo.join(OLD_FEATURE).is_file(), "nothing moved");
 }
 
 /// authoring.migrate.07: a review written before review pinning, pinned to
@@ -659,14 +453,7 @@ fn authoring_migrate_07_legacy_reviews_pinned_before_the_move_are_pinned_current
         let dir = tempfile::tempdir().unwrap();
         let repo = dir.path();
         git(repo, &["init", "-q"]);
-        write(
-            repo,
-            "canon.yaml",
-            &storage_applied(&OLD_YAML.replace(
-                "  sources:\n    - dialect: openspec\n      root: .\n",
-                "  sources: []\n",
-            )),
-        );
+        write(repo, "canon.yaml", &storage_applied(OLD_YAML));
         write(
             repo,
             ".canon/policy.yaml",
@@ -746,7 +533,7 @@ fn authoring_migrate_08_a_canon_yaml_it_cannot_edit_safely_is_refused() {
 
 /// `canon.yaml` once the `old_repo()` migration is complete.
 fn migrated_yaml() -> String {
-    storage_applied(&OLD_YAML.replace("      root: specs\n", "      root: .canon/specs\n      former_roots: [specs]\n").replace("  sources:\n    - dialect: openspec\n      root: .\n", "  sources: []\n"))
+    storage_applied(&OLD_YAML.replace("      root: specs\n", "      root: .canon/specs\n      former_roots: [specs]\n"))
         + "\n# Harnesses the canon skill is installed for: any of claude, codex, omp, pi\n# (`[]` for none). `canon skills-install`, `canon skills-check` and `canon skills-doctor`\n# follow this list; `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it.\nskills:\n  providers: [claude, codex]\n"
 }
 
@@ -779,21 +566,11 @@ impl Drop for ReadOnlyRoot {
     }
 }
 
-/// The latest stored version of change `id`.
-fn latest_change(repo: &Path, id: &str) -> serde_json::Value {
-    query(repo, "change")
-        .into_iter()
-        .filter(|c| c["change_id"] == id)
-        .max_by_key(|c| c["at"].as_str().unwrap().to_string())
-        .unwrap()
-}
-
 /// authoring.migrate.09: canon.yaml is written whole or not at all. A run
-/// whose canon.yaml write fails after the corpus and the change moved
+/// whose canon.yaml write fails after the corpus moved
 /// leaves canon.yaml byte-identical and exits 1 (it stopped after it had begun); the rerun sees the root
-/// already at `.canon/specs` while canon.yaml still names `specs`, writes
-/// the `root:`/`former_roots` edit and the source removal, and re-imports
-/// the change that was moved but not re-imported.
+/// already at `.canon/specs` while canon.yaml still names `specs` and writes
+/// the `root:`/`former_roots` edit.
 #[test]
 fn authoring_migrate_09_a_run_stopped_before_its_canon_yaml_write_is_finished_by_the_next() {
     let dir = old_repo();
@@ -811,23 +588,13 @@ fn authoring_migrate_09_a_run_stopped_before_its_canon_yaml_write_is_finished_by
     );
     assert_eq!(read(repo, "canon.yaml"), OLD_YAML, "never half-written");
     assert!(
-        repo.join(NEW_FEATURE).is_file() && repo.join(".canon/changes/add-cart/brief.md").is_file(),
-        "the moves happened before the write failed"
+        repo.join(NEW_FEATURE).is_file(),
+        "the move happened before the write failed"
     );
 
     drop(blocked);
     ok_commit(repo);
     assert_eq!(read(repo, "canon.yaml"), migrated_yaml());
-    let latest = latest_change(repo, "add-cart");
-    assert_eq!(
-        latest["actor"]["agent_id"], "canon-plan-import-canon",
-        "{latest}"
-    );
-    assert_eq!(
-        latest["subject_ids"],
-        serde_json::json!(["cart"]),
-        "{latest}"
-    );
     ok_commit(repo);
     assert_eq!(read(repo, "canon.yaml"), migrated_yaml());
 }
@@ -867,150 +634,6 @@ fn tier_durability_07_a_canon_yaml_that_cannot_be_replaced_stops_the_migrate_inc
         text(&finished)
     );
     assert_eq!(read(repo, "canon.yaml"), migrated_yaml());
-}
-
-/// authoring.migrate.10: when a pointer brief cannot be written, the
-/// openspec source that still holds the approval stays configured and the
-/// run exits 1 (it stopped after it had begun); the rerun writes the brief and only then removes the
-/// source canon init wrote.
-#[test]
-fn authoring_migrate_10_a_failed_pointer_brief_keeps_the_source_that_holds_the_approval() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = dir.path();
-    git(repo, &["init", "-q"]);
-    let yaml = OLD_YAML.replace(
-        "      root: .\n",
-        "      root: .\n    - dialect: openspec\n      root: ext\n",
-    );
-    write(repo, "canon.yaml", &yaml);
-    write(repo, ".gitignore", ".canon/hot.db*\n.canon/audit/\n.canon/ledger/kind=scenario/\n.canon/scenario-index.lock\n.canon/artifact-store.lock\n");
-    write(repo, "openspec/changes/.gitkeep", "");
-    write(
-        repo,
-        "ext/openspec/changes/checkout/proposal.md",
-        "## Why\n\nShip checkout.\n\nApproved: ana 2026-10-10 — \"go\"\n",
-    );
-    write(
-        repo,
-        "ext/openspec/changes/checkout/tasks.md",
-        "- [ ] 1 Pay\n",
-    );
-    std::fs::create_dir_all(repo.join(".canon/changes")).unwrap();
-    commit_all(repo, "an external approval and the init source");
-    set_mode(&repo.join(".canon/changes"), 0o555);
-
-    let out = commit(repo);
-    set_mode(&repo.join(".canon/changes"), 0o755);
-    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
-    assert!(
-        text(&out).contains("canon: MIGRATION_INCOMPLETE"),
-        "{}",
-        text(&out)
-    );
-    // The storage step comes first in the migration, so canon.yaml already carries the block when the run stops.
-    assert_eq!(
-        read(repo, "canon.yaml"),
-        storage_applied(&yaml),
-        "the source canon init wrote stays while the approval is not copied"
-    );
-    assert!(repo.join("openspec/changes/.gitkeep").is_file());
-
-    ok_commit(repo);
-    assert_eq!(
-        read(repo, ".canon/changes/checkout/brief.md"),
-        "Source: ext/openspec/changes/checkout/proposal.md\n\nApproved: ana 2026-10-10 — \"go\"\n"
-    );
-    assert!(
-        read(repo, "canon.yaml").contains("  sources:\n    - dialect: openspec\n      root: ext\n"),
-        "{}",
-        read(repo, "canon.yaml")
-    );
-    assert!(
-        !read(repo, "canon.yaml").contains("      root: .\n"),
-        "now the init source goes"
-    );
-}
-
-/// authoring.migrate.11: a change move that could stop halfway is refused
-/// before anything moves (here its directory is not writable); and a
-/// change an earlier run left at `.canon/changes/<id>/proposal.md` gets
-/// its rename to `brief.md` and its re-import on the next run.
-#[test]
-fn authoring_migrate_11_a_change_move_is_preflighted_and_a_half_moved_change_is_finished() {
-    let dir = old_repo();
-    let repo = dir.path();
-    set_mode(&repo.join("openspec/changes/add-cart"), 0o555);
-    let out = commit(repo);
-    set_mode(&repo.join("openspec/changes/add-cart"), 0o755);
-    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
-    assert!(
-        text(&out).contains("canon: MIGRATION_INVALID"),
-        "{}",
-        text(&out)
-    );
-    assert!(
-        repo.join(OLD_FEATURE).is_file()
-            && repo.join("openspec/changes/add-cart/proposal.md").is_file(),
-        "nothing moved"
-    );
-    assert_eq!(read(repo, "canon.yaml"), OLD_YAML);
-
-    // An earlier run moved the change dir and stopped before the rename.
-    std::fs::create_dir_all(repo.join(".canon/changes")).unwrap();
-    git(
-        repo,
-        &["mv", "openspec/changes/add-cart", ".canon/changes/add-cart"],
-    );
-    ok_commit(repo);
-    assert!(
-        repo.join(".canon/changes/add-cart/brief.md").is_file()
-            && !repo.join(".canon/changes/add-cart/proposal.md").exists()
-    );
-    assert_eq!(
-        latest_change(repo, "add-cart")["actor"]["agent_id"],
-        "canon-plan-import-canon"
-    );
-    assert_eq!(read(repo, "canon.yaml"), migrated_yaml());
-    ok_commit(repo);
-    assert_eq!(read(repo, "canon.yaml"), migrated_yaml());
-}
-
-/// authoring.migrate.12: change material the openspec reader cannot read
-/// (a directory with no `proposal.md`) and any other file under
-/// `openspec/changes/` keep the source canon init wrote; each is named,
-/// with the reader's diagnostic, and the canon-written change still moves.
-#[test]
-fn authoring_migrate_12_unread_openspec_material_keeps_the_source() {
-    let dir = old_repo();
-    let repo = dir.path();
-    write(
-        repo,
-        "openspec/changes/broken/tasks.md",
-        "- [ ] 1 Orphan task\n",
-    );
-    write(repo, "openspec/changes/notes.txt", "loose notes\n");
-    commit_all(repo, "unread material");
-
-    let out = ok(repo, &["migrate"]);
-    assert!(
-        out.contains("openspec/changes/broken") && out.contains("missing-proposal-md"),
-        "{out}"
-    );
-    assert!(
-        out.contains("  move openspec/changes/add-cart -> .canon/changes/add-cart"),
-        "{out}"
-    );
-
-    std::fs::remove_dir_all(repo.join("openspec/changes/broken")).unwrap();
-    commit_all(repo, "only the notes are left");
-    let out = ok_commit(repo);
-    assert!(out.contains("openspec/changes/notes.txt"), "{out}");
-    assert!(
-        read(repo, "canon.yaml").contains("    - dialect: openspec\n      root: .\n"),
-        "the source stays"
-    );
-    assert_eq!(read(repo, "openspec/changes/notes.txt"), "loose notes\n");
-    assert!(repo.join(".canon/changes/add-cart/brief.md").is_file());
 }
 
 /// authoring.migrate.13 (#105, #107): a repo whose `.gitignore` holds the

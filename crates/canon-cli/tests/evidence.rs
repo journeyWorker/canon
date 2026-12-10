@@ -44,11 +44,11 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-/// A repo with ONE configured openspec plan source carrying one change.
+/// A repo whose own `.canon/changes` carries one change.
 ///
-/// `proposal.md` is not decoration: `canon evidence add` admits a task
+/// `brief.md` is not decoration: `canon evidence add` admits a task
 /// through `crate::dispatch::validate_task_binding`, which decides by
-/// the IMPORTER's rule (`PlanAdapter::parse`), and the openspec dialect
+/// the IMPORTER's rule (`PlanAdapter::parse`), and canon's own source
 /// recognizes no change dir that lacks one. `tests/gate.rs`'s own
 /// fixtures omit it because `canon gate task` only needs the document to
 /// EXIST — that asymmetry is deliberate on both sides, and
@@ -56,30 +56,22 @@ fn stderr(output: &Output) -> String {
 /// this side of it.
 fn repo_with_plan_corpus(change_id: &str, rows: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("a temp dir");
-    std::fs::write(
-        dir.path().join("canon.yaml"),
-        "plans:\n  sources:\n    - dialect: openspec\n      root: openspec/changes\n",
-    )
-    .expect("writing canon.yaml");
-    let change_dir = dir.path().join("openspec/changes").join(change_id);
+    std::fs::write(dir.path().join("canon.yaml"), "project: demo\n").expect("writing canon.yaml");
+    let change_dir = dir.path().join(".canon/changes").join(change_id);
     std::fs::create_dir_all(&change_dir).expect("creating the change dir");
     std::fs::write(
-        change_dir.join("proposal.md"),
+        change_dir.join("brief.md"),
         format!("# {change_id}\n\n## Why\n\nTo exercise the authored-evidence loop.\n"),
     )
-    .expect("writing proposal.md");
+    .expect("writing brief.md");
     std::fs::write(change_dir.join("tasks.md"), rows).expect("writing tasks.md");
     git_commit_fixture(dir.path());
     dir
 }
 
 fn tasks_md(repo: &Path, change_id: &str) -> String {
-    std::fs::read_to_string(
-        repo.join("openspec/changes")
-            .join(change_id)
-            .join("tasks.md"),
-    )
-    .expect("reading tasks.md")
+    std::fs::read_to_string(repo.join(".canon/changes").join(change_id).join("tasks.md"))
+        .expect("reading tasks.md")
 }
 
 /// Whether anything is sitting in the evidence staging tier

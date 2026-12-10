@@ -4,11 +4,11 @@
 //! structural claim: adding a dialect touches exactly one registry
 //! entry plus one adapter module, with `PlanAdapter`,
 //! `PlanParseOutcome`, the driver's registry-lookup pattern, and the
-//! `openspec` adapter all byte-identical. This file's ENTIRE seam
+//! `superpowers` adapter all byte-identical. This file's ENTIRE seam
 //! extension is [`FixtureLineDialectAdapter`] (one `PlanAdapter` impl)
 //! plus one more [`PlanAdapterEntry`] pushed into a test-local `Vec` --
 //! it never edits `crate::plan_registry`, `crate::plan_adapter`, or
-//! `crate::plan_adapters::openspec`.
+//! `crate::plan_adapters::superpowers`.
 //!
 //! # A trivial one-line-per-change text dialect
 //! `changes.txt`: one `<change_id>|<status>|<title>` row per line
@@ -16,8 +16,8 @@
 //! A row failing `ChangeId::parse` or naming an unrecognized status
 //! token is skipped and counted (`malformed`/`unmapped`
 //! respectively) -- the SAME fail-soft-per-construct discipline design
-//! D3 documents for `openspec`, proving the discipline is a property
-//! of the trait's CONTRACT, not something `openspec` alone happens to
+//! D3 documents for `superpowers`, proving the discipline is a property
+//! of the trait's CONTRACT, not something `superpowers` alone happens to
 //! implement.
 
 use std::fs;
@@ -49,9 +49,9 @@ impl PlanAdapter for FixtureLineDialectAdapter {
     }
 
     fn resolve_source(&self, config: &PlanSourceConfig) -> Option<PlanSourceHandle> {
-        // The SAME shared helper `plan_adapters::openspec` resolves
+        // The SAME shared helper `plan_adapters::superpowers` resolves
         // through -- proving the config-vs-handle seam is generic
-        // infrastructure, not something the openspec module privately
+        // infrastructure, not something the superpowers module privately
         // owns.
         canon_ingest::plan_adapter::resolve_path_source(&config.root)
     }
@@ -120,7 +120,7 @@ fn parse_status(token: &str) -> Option<ChangeStatus> {
     }
 }
 
-/// A test-local registry carrying the REAL production `openspec` entry
+/// A test-local registry carrying the REAL production `superpowers` entry
 /// (borrowed straight out of [`canon_ingest::plan_adapter_registry`],
 /// never re-implemented) beside the fixture dialect -- D9's "one
 /// registry entry" claim, made concrete: this `Vec` is the entire
@@ -128,13 +128,13 @@ fn parse_status(token: &str) -> Option<ChangeStatus> {
 /// own array literal.
 fn local_registry() -> Vec<PlanAdapterEntry> {
     static FIXTURE: FixtureLineDialectAdapter = FixtureLineDialectAdapter;
-    let openspec_adapter = canon_ingest::plan_adapter_registry()
+    let superpowers_adapter = canon_ingest::plan_adapter_registry()
         .first()
-        .expect("production plan_registry ships the openspec entry")
+        .expect("production plan_registry ships the superpowers entry")
         .adapter;
     vec![
         PlanAdapterEntry {
-            adapter: openspec_adapter,
+            adapter: superpowers_adapter,
             write_back: None,
         },
         PlanAdapterEntry {
@@ -159,7 +159,8 @@ fn local_find<'a>(
 }
 
 #[test]
-fn the_fixture_dialect_extends_the_seam_by_exactly_one_entry_beside_the_untouched_openspec_one() {
+fn the_fixture_dialect_extends_the_seam_by_exactly_one_entry_beside_the_untouched_superpowers_one()
+{
     let local = local_registry();
     let ids: Vec<&str> = local
         .iter()
@@ -167,8 +168,8 @@ fn the_fixture_dialect_extends_the_seam_by_exactly_one_entry_beside_the_untouche
         .collect();
     assert_eq!(
         ids,
-        vec!["openspec", "fixture-line"],
-        "the fixture dialect is the ONLY addition -- openspec keeps its declared-order position"
+        vec!["superpowers", "fixture-line"],
+        "the fixture dialect is the ONLY addition -- superpowers keeps its declared-order position"
     );
 
     // Production's own registry is untouched by this test file's
@@ -181,8 +182,8 @@ fn the_fixture_dialect_extends_the_seam_by_exactly_one_entry_beside_the_untouche
         .collect();
     assert_eq!(
         production_ids,
-        vec!["openspec", "superpowers"],
-        "production plan_registry must still ship exactly openspec + superpowers (D9's proof: adding a THIRD dialect, or this test's fixture one, never touches it)"
+        vec!["superpowers"],
+        "production plan_registry must still ship exactly superpowers (D9's proof: adding a SECOND dialect, or this test's fixture one, never touches it)"
     );
 }
 
@@ -222,15 +223,15 @@ fn the_fixture_dialect_resolves_and_parses_through_the_same_trait_and_outcome_ty
         "the bogus-status row is unmappable, named and counted (design D3), never silently dropped"
     );
 
-    // The SAME registered openspec entry, reached through the SAME
+    // The SAME registered superpowers entry, reached through the SAME
     // local_find/resolve_source/parse seam, still behaves exactly as
     // `crate::plan_registry`'s own tests pin (an unconfigured root ->
-    // None; here we only prove the seam is generic, not openspec's
-    // own mapping logic, which `plan_adapters::openspec`'s own test
+    // None; here we only prove the seam is generic, not superpowers's
+    // own mapping logic, which `plan_adapters::superpowers`'s own test
     // suite already covers exhaustively).
-    let openspec_entry = local_find(&local, "openspec")
-        .expect("openspec still resolves through the SAME local_find helper");
-    assert!(openspec_entry.adapter.resolve_source(&PlanSourceConfig::default()).is_none(), "openspec's own resolve_source contract (None when unconfigured) is untouched by this file's existence");
+    let superpowers_entry = local_find(&local, "superpowers")
+        .expect("superpowers still resolves through the SAME local_find helper");
+    assert!(superpowers_entry.adapter.resolve_source(&PlanSourceConfig::default()).is_none(), "superpowers's own resolve_source contract (None when unconfigured) is untouched by this file's existence");
 }
 
 #[test]

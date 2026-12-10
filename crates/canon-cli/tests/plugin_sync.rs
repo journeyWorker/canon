@@ -1,5 +1,5 @@
 //! Integration tests for `canon plugin sync <plugin-id> [--spec-root <dir>]`
-//! (s16 P4, `openspec/changes/s16-plugin-extensibility/`, tasks.md 4.4,
+//! (s16 P4, the s16-plugin-extensibility change, tasks.md 4.4,
 //! design.md D5, `porting-plugin` spec) — the porting plugin as the
 //! acceptance vehicle for `canon-plugin`'s P1-P3 machinery. Invokes the
 //! actually-built `canon` binary (`env!("CARGO_BIN_EXE_canon")`) against

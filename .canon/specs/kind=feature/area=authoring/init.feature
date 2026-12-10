@@ -8,8 +8,7 @@ Feature: authoring init
   Scenario: A fresh init writes the config, a starter policy, the AGENTS.md block and commented plans examples
     Given an empty directory
     When canon init runs in it
-    Then canon.yaml's plans section configures no source and shows commented openspec and superpowers examples naming .canon/changes as canon's own changes dir
-    And no openspec directory is created
+    Then canon.yaml's plans section configures no source and shows a commented superpowers example naming .canon/changes as canon's own changes dir
     And .canon/policy.yaml turns spec_coverage on with require_evidence, require_cases [failure] and require_review
     And the policy says a human approves it, and so does the init output
     And AGENTS.md holds the canon block, which points at canon status

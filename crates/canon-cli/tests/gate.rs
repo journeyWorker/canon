@@ -1091,14 +1091,24 @@ fn risk_gate_accepts_a_known_unaffected_docs_artifact_without_approvals() {
 
 // ── canon gate task ──
 
-/// `body` as the `tasks.md` of the external openspec change `change_id`, and, in a repo with no `canon.yaml` yet, one that names
-/// the openspec source (0.52 #178: with no `plans:` key canon reads no external plan).
+/// `body` as the `tasks.md` of canon's own change `change_id` (with the `brief.md` that makes the directory a change), and, in a
+/// repo with no `canon.yaml` yet, a `canon.yaml` with no `plans:` key.
 fn write_tasks_md(repo: &Path, change_id: &str, body: &str) -> PathBuf {
     let config = repo.join("canon.yaml");
     if !config.exists() {
-        std::fs::write(&config, "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n").unwrap();
+        std::fs::write(&config, "storage:\n  mode: local\n  attachments: git\n").unwrap();
     }
-    let dir = repo.join("openspec/changes").join(change_id);
+    let dir = repo.join(".canon/changes").join(change_id);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("brief.md"), format!("# {change_id}\n")).unwrap();
+    let path = dir.join("tasks.md");
+    std::fs::write(&path, body).unwrap();
+    path
+}
+
+/// `body` as the `tasks.md` of a change directory under `plans/`, a place no reader looks at unless `plans.sources` names it.
+fn write_external_tasks(repo: &Path, change_id: &str, body: &str) -> PathBuf {
+    let dir = repo.join("plans").join(change_id);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("tasks.md");
     std::fs::write(&path, body).unwrap();
@@ -1261,26 +1271,18 @@ fn gate_task_reports_an_unknown_task_id_as_a_usage_failure() {
 
 // ── canon gate task: s35 dialect-seam plan-source resolution ──
 
-fn write_tasks_under(root: &Path, change_id: &str, body: &str) -> PathBuf {
-    let dir = root.join("openspec/changes").join(change_id);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("tasks.md");
-    std::fs::write(&path, body).unwrap();
-    path
-}
-
 /// plans.release052.11 (#178): a `canon.yaml` with no `plans:` key names no external plan, so a `tasks.md` under
-/// `openspec/changes/` is not read: `canon tasks done` refuses with `TASK_NOT_FOUND` (exit 2), as 0.51 did for
+/// `plans/<change>/` is not read: `canon tasks done` refuses with `TASK_NOT_FOUND` (exit 2), as 0.51 did for
 /// `plans: { sources: [] }`, and the row is left as it was.
 #[test]
-fn plans_release052_11_tasks_done_reads_no_openspec_source_without_a_plans_key() {
+fn plans_release052_11_tasks_done_reads_no_external_source_without_a_plans_key() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("canon.yaml"),
         "storage:\n  mode: local\n  attachments: git\n",
     )
     .unwrap();
-    let tasks_path = write_tasks_md(dir.path(), "it-no-plans-key", "- [ ] 1 Do the thing\n");
+    let tasks_path = write_external_tasks(dir.path(), "it-no-plans-key", "- [ ] 1 Do the thing\n");
     write_evidence(
         &dir.path().join(".canon/ledger"),
         "it-no-plans-key#1",
@@ -1304,98 +1306,13 @@ fn plans_release052_11_tasks_done_reads_no_openspec_source_without_a_plans_key()
     let err = stderr(&output);
     assert!(err.contains("TASK_NOT_FOUND"), "{err}");
     assert!(
-        !err.contains("openspec"),
-        "no openspec source is consulted: {err}"
+        !err.contains("plans/"),
+        "no external source is consulted: {err}"
     );
     assert_eq!(
         std::fs::read_to_string(&tasks_path).unwrap(),
         "- [ ] 1 Do the thing\n",
         "the row must stay byte-unchanged"
-    );
-}
-
-/// s35 multi-source resolution: sources are consulted in config order,
-/// first-hit-wins. The change lives only in the SECOND source, proving
-/// the driver keeps looking past a source that does not locate it.
-#[test]
-fn gate_task_resolves_the_task_in_a_later_configured_source() {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(
-        dir.path().join("canon.yaml"),
-        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: plansA\n    - dialect: openspec\n      root: plansB\n",
-    )
-    .unwrap();
-    let tasks_b = write_tasks_under(
-        &dir.path().join("plansB"),
-        "it-multi",
-        "- [ ] 1 Do the thing\n",
-    );
-    write_evidence(
-        &dir.path().join(".canon/ledger"),
-        "it-multi#1",
-        "implementer",
-        EvidenceVerdict::Faithful,
-    );
-
-    let output = run_canon(
-        &["tasks", "done", "1", "--parent", "it-multi", "--repo", "."],
-        dir.path(),
-    );
-    assert!(
-        output.status.success(),
-        "the second source must be consulted; stderr: {}",
-        stderr(&output)
-    );
-    assert!(
-        std::fs::read_to_string(&tasks_b)
-            .unwrap()
-            .starts_with("- [x] 1 Do the thing"),
-        "the plansB copy must flip"
-    );
-}
-
-/// s35 first-source-wins: when the change lives in BOTH configured
-/// sources, the FIRST one wins and the later one is never touched.
-#[test]
-fn gate_task_first_configured_source_wins_when_both_locate_the_task() {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(
-        dir.path().join("canon.yaml"),
-        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: plansA\n    - dialect: openspec\n      root: plansB\n",
-    )
-    .unwrap();
-    let tasks_a = write_tasks_under(
-        &dir.path().join("plansA"),
-        "it-both",
-        "- [ ] 1 Do the thing\n",
-    );
-    let tasks_b = write_tasks_under(
-        &dir.path().join("plansB"),
-        "it-both",
-        "- [ ] 1 Do the thing\n",
-    );
-    write_evidence(
-        &dir.path().join(".canon/ledger"),
-        "it-both#1",
-        "implementer",
-        EvidenceVerdict::Faithful,
-    );
-
-    let output = run_canon(
-        &["tasks", "done", "1", "--parent", "it-both", "--repo", "."],
-        dir.path(),
-    );
-    assert!(output.status.success(), "stderr: {}", stderr(&output));
-    assert!(
-        std::fs::read_to_string(&tasks_a)
-            .unwrap()
-            .starts_with("- [x] 1 Do the thing"),
-        "the first source must flip"
-    );
-    assert_eq!(
-        std::fs::read_to_string(&tasks_b).unwrap(),
-        "- [ ] 1 Do the thing\n",
-        "the later source must stay untouched"
     );
 }
 
@@ -1407,7 +1324,7 @@ fn gate_task_reports_when_no_plan_source_locates_the_task() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("canon.yaml"),
-        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: plansA\n",
+        "storage:\n  mode: local\n  attachments: git\n",
     )
     .unwrap();
 
@@ -1434,15 +1351,15 @@ fn gate_task_reports_when_no_plan_source_locates_the_task() {
 /// blaming a dialect the operator never named. Matches `canon dispatch
 /// begin --task`'s `NoPlanSources` refusal.
 #[test]
-fn gate_task_refuses_without_naming_openspec_when_plan_sources_is_explicitly_empty() {
+fn gate_task_refuses_without_naming_a_dialect_when_plan_sources_is_explicitly_empty() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("canon.yaml"),
         "storage:\n  mode: local\n  attachments: git\nplans:\n  sources: []\n",
     )
     .unwrap();
-    // A tasks.md sitting where an openspec source at the repo root would read it.
-    let tasks_path = write_tasks_md(dir.path(), "it-empty-sources", "- [ ] 1 Do the thing\n");
+    // A tasks.md sitting where an external source at the repo root would read it.
+    let tasks_path = write_external_tasks(dir.path(), "it-empty-sources", "- [ ] 1 Do the thing\n");
     write_evidence(
         &dir.path().join(".canon/ledger"),
         "it-empty-sources#1",
@@ -1474,7 +1391,7 @@ fn gate_task_refuses_without_naming_openspec_when_plan_sources_is_explicitly_emp
         "must name the real cause: {err}"
     );
     assert!(
-        !err.contains("openspec"),
+        !err.contains("dialect"),
         "must not blame an unconfigured dialect: {err}"
     );
     assert_eq!(
@@ -1487,7 +1404,7 @@ fn gate_task_refuses_without_naming_openspec_when_plan_sources_is_explicitly_emp
 // ── canon gate task: typed evidence path (S10 part2, design.md D4) ──
 
 fn write_tasks_vocab(repo: &Path, change_id: &str, yaml: &str) -> PathBuf {
-    let dir = repo.join("openspec/changes").join(change_id);
+    let dir = repo.join(".canon/changes").join(change_id);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("tasks.vocab.yaml");
     std::fs::write(&path, yaml).unwrap();
@@ -2518,18 +2435,17 @@ fn evidence_add_still_accepts_a_task_keyed_record() {
     let dir = tempfile::tempdir().unwrap();
     git_seed(dir.path());
     // `canon evidence add --task` admits the id through the PLAN
-    // corpus (`dispatch::validate_task_binding`), which has no compat
-    // default — a configured source is required, unlike `canon gate
-    // task`'s own resolution.
+    // corpus (`dispatch::validate_task_binding`): canon's own
+    // `.canon/changes` is read with no `plans:` entry.
     std::fs::write(
         dir.path().join("canon.yaml"),
-        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec/changes\n",
+        "storage:\n  mode: local\n  attachments: git\n",
     )
     .unwrap();
-    let change = dir.path().join("openspec/changes/it-task-keyed");
+    let change = dir.path().join(".canon/changes/it-task-keyed");
     std::fs::create_dir_all(&change).unwrap();
     std::fs::write(
-        change.join("proposal.md"),
+        change.join("brief.md"),
         "# it-task-keyed\n\n## Why\n\nTo exercise the task path.\n",
     )
     .unwrap();

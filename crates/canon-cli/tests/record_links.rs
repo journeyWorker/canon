@@ -1130,10 +1130,10 @@ fn authoring_init_102_init_check_fails_a_progress_store_it_cannot_open() {
 #[test]
 fn ingest_plans_14_the_other_progress_writers_print_the_progress_store_location_too() {
     fn change(repo: &Path, id: &str) {
-        let dir = repo.join("openspec/changes").join(id);
+        let dir = repo.join(".canon/changes").join(id);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
-            dir.join("proposal.md"),
+            dir.join("brief.md"),
             "## Why\n\nA reason.\n\n## What Changes\n\n- does the thing\n",
         )
         .unwrap();
@@ -1142,13 +1142,7 @@ fn ingest_plans_14_the_other_progress_writers_print_the_progress_store_location_
     const LINE: &str = "progress store: .canon/progress.db";
     let dir = init_repo(WITH_PROGRESS);
     let repo = dir.path();
-    let plans = [
-        "ingest-plans",
-        "--dialect",
-        "openspec",
-        "--plan-source",
-        ".",
-    ];
+    let plans = ["ingest-plans"];
     change(repo, "add-widget");
     let shown = canon(&plans, repo);
     assert!(

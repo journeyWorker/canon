@@ -547,7 +547,7 @@ fn registry_commands(spec: &Value, root: &clap::Command) -> Vec<Cmd> {
             ));
         }
         let new = row["new"].as_str().expect("new");
-        if !new.starts_with('-') {
+        if !new.starts_with('-') && new != canon_cli::removed_028::NONE {
             out.push(Cmd {
                 source: format!("removed table: replacement of `{old}`"),
                 text: format!("canon {new}"),

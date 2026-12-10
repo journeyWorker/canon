@@ -1,6 +1,6 @@
-//! 0.52 `canon migrate`: F3 (#178) writes the `{ dialect: openspec, root: . }` source a repository with no `plans:` key needs, and
-//! F5 (#182) brings the scaffold comment lines an earlier `canon init` wrote up to date. Against the built binary; machine values
-//! only. The scaffold fixtures are the `canon.yaml` `canon init` 0.48.1 and 0.50.0 wrote.
+//! `canon migrate` brings the scaffold comment lines an earlier `canon init` wrote up to date (0.52 #182; 0.54 also takes lines
+//! away). Against the built binary; machine values only. The scaffold fixtures are the `canon.yaml` `canon init` 0.48.1 and 0.50.0
+//! wrote.
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use canon_cli::scaffold_comments::ROWS;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 const STORAGE: &str = "storage:\n  mode: local\n  attachments: git\n";
 const V0_48: &str = include_str!("fixtures/v0_48/canon.yaml.fixture");
@@ -111,125 +111,6 @@ fn config_effects(preview: &Value) -> Vec<Value> {
         .collect()
 }
 
-fn external(name: &str) -> [(String, &'static str); 2] {
-    [
-        (format!("{name}/proposal.md"), "## Why\n\nA human's plan.\n"),
-        (format!("{name}/tasks.md"), "- [ ] 1 Do the thing\n"),
-    ]
-}
-
-/// plans.release052.10: with no `plans:` key and two external changes under `openspec/changes/` (one archived), the preview plans
-/// the openspec source and writes nothing; the commit appends it and changes no other byte, `canon tasks done` then finds the
-/// change's task, a second run has nothing to do, and `canon migrate-revert` gives `canon.yaml` its bytes back.
-#[test]
-fn plans_release052_10_migrate_writes_the_openspec_source_a_repository_without_a_plans_key_reads() {
-    let files: Vec<(String, &str)> = external("openspec/changes/ext-a")
-        .into_iter()
-        .chain(external("openspec/changes/archive/ext-b"))
-        .chain([("canon.yaml".to_string(), STORAGE)])
-        .collect();
-    let files: Vec<(&str, &str)> = files
-        .iter()
-        .map(|(path, body)| (path.as_str(), *body))
-        .collect();
-    let dir = repo(&files);
-    let root = dir.path();
-
-    let planned = preview(root);
-    assert!(!config_effects(&planned).is_empty(), "{planned}");
-    assert_eq!(
-        read(root, "canon.yaml"),
-        STORAGE,
-        "a preview writes nothing"
-    );
-
-    migrate(root);
-    let written = read(root, "canon.yaml");
-    assert!(
-        written.starts_with(STORAGE),
-        "every byte before it is kept: {written}"
-    );
-    let value: Value = serde_yaml::from_str(&written).unwrap();
-    assert_eq!(
-        value["plans"],
-        json!({ "sources": [{ "dialect": "openspec", "root": "." }] }),
-        "{written}"
-    );
-
-    assert_eq!(
-        config_effects(&preview(root)),
-        Vec::<Value>::new(),
-        "a second run has nothing to do"
-    );
-
-    let undo = ok(root, &["migrate-revert", "--json"]);
-    let digest = undo["data"]["planDigest"]
-        .as_str()
-        .unwrap_or_else(|| panic!("{undo}"))
-        .to_string();
-    ok(
-        root,
-        &[
-            "migrate-revert",
-            "--commit",
-            "--plan-digest",
-            &digest,
-            "--json",
-        ],
-    );
-    assert_eq!(
-        read(root, "canon.yaml"),
-        STORAGE,
-        "the revert gives canon.yaml its bytes back"
-    );
-
-    // Written again, the source is read: `canon tasks done` finds the external change's task.
-    migrate(root);
-    ok(
-        root,
-        &[
-            "evidence",
-            "add",
-            "--task",
-            "ext-a#1",
-            "--class",
-            "test-run",
-            "--ref",
-            "cargo test",
-            "--role",
-            "implementer",
-            "--actor",
-            "impl-agent",
-            "--promote",
-            "--json",
-        ],
-    );
-    ok(root, &["tasks", "done", "1", "--parent", "ext-a", "--json"]);
-    assert!(read(root, "openspec/changes/ext-a/tasks.md").starts_with("- [x] 1 Do the thing"));
-}
-
-/// plans.release052.12: a `plans:` key, even `sources: []`, is left as it is, and an `openspec/changes/` with no change material
-/// gets no source.
-#[test]
-fn plans_release052_12_a_plans_key_or_an_empty_openspec_directory_gets_no_source() {
-    let declared = format!("{STORAGE}plans:\n  sources: []\n");
-    let mut files: Vec<(String, &str)> = external("openspec/changes/ext-a").into_iter().collect();
-    files.push(("canon.yaml".into(), &declared));
-    let files: Vec<(&str, &str)> = files
-        .iter()
-        .map(|(path, body)| (path.as_str(), *body))
-        .collect();
-    let dir = repo(&files);
-    assert_eq!(config_effects(&preview(dir.path())), Vec::<Value>::new());
-    migrate(dir.path());
-    assert_eq!(read(dir.path(), "canon.yaml"), declared);
-
-    let empty = repo(&[("canon.yaml", STORAGE), ("openspec/changes/.gitkeep", "")]);
-    assert_eq!(config_effects(&preview(empty.path())), Vec::<Value>::new());
-    migrate(empty.path());
-    assert_eq!(read(empty.path(), "canon.yaml"), STORAGE);
-}
-
 /// `text` with every old spelling of the table brought to the current one, line by line (the expected result).
 fn brought_up(text: &str) -> String {
     canon_cli::scaffold_comments::rewrite(text).0
@@ -240,14 +121,7 @@ fn planned_lines(text: &str) -> Vec<String> {
     canon_cli::scaffold_comments::rewrite(text)
         .1
         .iter()
-        .map(|line| {
-            format!(
-                "line {}: `{}` becomes `{}`",
-                line.line,
-                line.old.trim(),
-                line.new.trim()
-            )
-        })
+        .map(canon_cli::scaffold_comments::Rewrite::describe)
         .collect()
 }
 
@@ -308,10 +182,12 @@ fn migrate_release052_15_the_scaffold_comments_of_an_earlier_init_are_brought_up
     migrate(dir.path());
     let written = read(dir.path(), "canon.yaml");
     assert_eq!(written, brought_up(&crlf));
+    let rewrites = canon_cli::scaffold_comments::rewrite(&crlf).1;
+    let removed = rewrites.iter().filter(|line| line.new.is_none()).count();
     assert_eq!(
-        written.matches("\r\n").count(),
+        written.matches("\r\n").count() + removed,
         crlf.matches("\r\n").count(),
-        "every ending stays \\r\\n"
+        "every ending that stays is still \\r\\n"
     );
     for old in old_lines() {
         assert!(
@@ -321,18 +197,19 @@ fn migrate_release052_15_the_scaffold_comments_of_an_earlier_init_are_brought_up
             "{old:?} is left"
         );
     }
-    let changed = written
-        .lines()
-        .zip(crlf.lines())
-        .filter(|(now, was)| now != was)
-        .count();
+    assert!(
+        removed > 0,
+        "the 0.48 scaffold holds lines the table removes"
+    );
     assert_eq!(
-        changed,
-        canon_cli::scaffold_comments::rewrite(&crlf).1.len()
+        written.lines().count() + removed,
+        crlf.lines().count(),
+        "only the removed lines are gone"
     );
     assert!(
-        changed >= 7,
-        "rows 1 to 5 of the brief, the approval line and the two skills lines: {changed}"
+        rewrites.len() >= 7,
+        "rows 1 to 5 of the brief, the approval line and the two skills lines: {}",
+        rewrites.len()
     );
 }
 
@@ -414,7 +291,7 @@ fn migrate_release052_16_init_writes_the_current_line_of_every_row() {
     );
     let written = read(dir.path(), "canon.yaml");
     let lines: Vec<&str> = written.lines().collect();
-    for row in ROWS {
+    for row in ROWS.iter().filter(|row| !row.current.is_empty()) {
         assert!(
             lines
                 .windows(row.current.len())
@@ -479,7 +356,11 @@ fn migrate_release053_09_the_skills_comment_names_all_three_commands_and_migrate
         migrate(root);
         let written = read(root, "canon.yaml");
         assert_eq!(
-            written.lines().skip(at).take(2).collect::<Vec<_>>(),
+            written
+                .lines()
+                .skip(skills_comment_at(&written))
+                .take(2)
+                .collect::<Vec<_>>(),
             SKILLS_COMMENT
         );
         for name in [
@@ -574,11 +455,20 @@ fn migrate_release053_09_the_skills_comment_names_all_three_commands_and_migrate
     migrate(dir.path());
     let written = read(dir.path(), "canon.yaml");
     assert_eq!(
-        written.lines().skip(at).take(2).collect::<Vec<_>>(),
+        written
+            .lines()
+            .skip(skills_comment_at(&written))
+            .take(2)
+            .collect::<Vec<_>>(),
         SKILLS_COMMENT
     );
+    let removed = canon_cli::scaffold_comments::rewrite(&crlf)
+        .1
+        .iter()
+        .filter(|line| line.new.is_none())
+        .count();
     assert_eq!(
-        written.matches("\r\n").count(),
+        written.matches("\r\n").count() + removed,
         crlf.matches("\r\n").count(),
         "every ending stays \\r\\n"
     );
@@ -586,4 +476,201 @@ fn migrate_release053_09_the_skills_comment_names_all_three_commands_and_migrate
         "{}\r\n{}\r\n",
         SKILLS_COMMENT[0], SKILLS_COMMENT[1]
     )));
+}
+
+/// The two 0.54 rows of the table: the one that takes the external-plan example lines away, and the one that shortens the
+/// sentence before them.
+fn rows_054() -> (
+    &'static canon_cli::scaffold_comments::Row,
+    &'static canon_cli::scaffold_comments::Row,
+) {
+    let gone = ROWS
+        .iter()
+        .find(|row| row.since == "0.54.0" && row.current.is_empty())
+        .expect("the row that removes the example lines");
+    let shorter = ROWS
+        .iter()
+        .find(|row| row.since == "0.54.0" && row.current.len() == 1)
+        .expect("the row that shortens the sentence");
+    (gone, shorter)
+}
+
+/// The scaffold `canon init` 0.52.1 wrote: the 0.50 one with the lines the 0.51 and 0.52 releases changed.
+fn scaffold_0_52_1() -> String {
+    let mut text = V0_50.to_string();
+    for row in ROWS
+        .iter()
+        .filter(|row| row.since == "0.51.0" || row.since == "0.52.0")
+    {
+        for old in row.old {
+            text = text.replace(&old.lines.join("\n"), &row.current.join("\n"));
+        }
+    }
+    text
+}
+
+/// migrate.release054.04: the scaffolds of 0.52.1, 0.48.1 and 0.17.0 hold the example lines and the sentence 0.54 takes away. The
+/// preview gives the number and the old line of each removed line (and no new line), the commit leaves one sentence and no
+/// example, a second run has nothing to do, `migrate-revert` gives the first bytes back, and the `canon init` of this release
+/// has the same lines.
+#[test]
+fn migrate_release054_04_the_external_plan_example_is_taken_out_of_every_earlier_scaffold() {
+    let (gone, shorter) = rows_054();
+    let removed = gone.old[0].lines;
+    let sentence = shorter.current[0];
+    let v0_52_1 = scaffold_0_52_1();
+    let v0_17 = V0_48.replace("`canon task done`", "`canon gate task`");
+    assert_ne!(v0_17, V0_48, "the 0.17.0 wording of the sentence");
+    for (release, yaml) in [
+        ("0.52.1", v0_52_1.as_str()),
+        ("0.48.1", V0_48),
+        ("0.17.0", v0_17.as_str()),
+    ] {
+        let dir = repo(&[("canon.yaml", yaml)]);
+        let root = dir.path();
+        let planned = preview(root);
+        let details = line_details(&planned);
+        for line in removed {
+            let at = yaml
+                .lines()
+                .position(|have| have == *line)
+                .unwrap_or_else(|| panic!("{release}: `{line}` is in the scaffold"));
+            assert!(
+                details.contains(&format!("line {}: `{}` is removed", at + 1, line.trim())),
+                "{release}: {details:?}"
+            );
+        }
+        assert!(
+            details
+                .iter()
+                .any(|detail| detail.ends_with(&format!("` becomes `{}`", sentence.trim()))),
+            "{release}: the first line of the old sentence becomes the new one: {details:?}"
+        );
+        assert_eq!(details, planned_lines(yaml), "{release}");
+        assert_eq!(
+            read(root, "canon.yaml"),
+            yaml,
+            "{release}: a preview writes nothing"
+        );
+
+        migrate(root);
+        let written = read(root, "canon.yaml");
+        for line in removed {
+            assert!(
+                !written.lines().any(|have| have == *line),
+                "{release}: {line}"
+            );
+        }
+        assert_eq!(
+            written.lines().filter(|have| *have == sentence).count(),
+            1,
+            "{release}: one sentence, and no line of the old two-line one: {written}"
+        );
+        assert!(
+            !written.contains("except that"),
+            "{release}: the old sentence is gone: {written}"
+        );
+        assert_eq!(
+            config_effects(&preview(root)),
+            Vec::<Value>::new(),
+            "{release}: a second run has nothing to do"
+        );
+
+        let backup = {
+            let out = ok(root, &["migrate-revert", "--json"]);
+            assert_eq!(out["data"]["committed"], false, "{out}");
+            out["data"]["planDigest"].as_str().unwrap().to_string()
+        };
+        ok(
+            root,
+            &[
+                "migrate-revert",
+                "--commit",
+                "--plan-digest",
+                &backup,
+                "--json",
+            ],
+        );
+        assert_eq!(
+            read(root, "canon.yaml"),
+            yaml,
+            "{release}: the revert gives the first bytes back"
+        );
+    }
+
+    // `canon init` writes the sentence and none of the removed lines, so a fresh repository has nothing to bring up.
+    let dir = tempfile::tempdir().unwrap();
+    ok(
+        dir.path(),
+        &[
+            "init",
+            "--repo",
+            ".",
+            "--no-harness",
+            "--no-agents-md",
+            "--no-policy",
+            "--json",
+        ],
+    );
+    let written = read(dir.path(), "canon.yaml");
+    assert!(written.lines().any(|have| have == sentence), "{written}");
+    for line in removed {
+        assert!(!written.lines().any(|have| have == *line), "{line}");
+    }
+}
+
+/// migrate.release054.04 (failure paths): a removed example line the user changed stays, and so does the line pair when another
+/// line stands between them; with `\r\n` endings the removed lines go with their endings and every other ending stays.
+#[test]
+fn migrate_release054_04_a_changed_or_split_example_stays_and_crlf_endings_stay() {
+    let (gone, _) = rows_054();
+    let removed = gone.old[0].lines;
+    let v0_52_1 = scaffold_0_52_1();
+
+    let by_hand = v0_52_1.replace(removed[1], &format!("{} # mine", removed[1]));
+    assert_ne!(by_hand, v0_52_1);
+    let dir = repo(&[("canon.yaml", &by_hand)]);
+    migrate(dir.path());
+    let written = read(dir.path(), "canon.yaml");
+    assert!(
+        written.contains(removed[0]) && written.contains(&format!("{} # mine", removed[1])),
+        "a pair with one changed line is the user's: {written}"
+    );
+
+    let split = v0_52_1.replace(
+        &format!("{}\n{}\n", removed[0], removed[1]),
+        &format!("{}\n  # (a line of mine)\n{}\n", removed[0], removed[1]),
+    );
+    assert_ne!(split, v0_52_1);
+    let dir = repo(&[("canon.yaml", &split)]);
+    migrate(dir.path());
+    let written = read(dir.path(), "canon.yaml");
+    assert!(
+        written.contains(&format!(
+            "{}\n  # (a line of mine)\n{}\n",
+            removed[0], removed[1]
+        )),
+        "{written}"
+    );
+
+    let crlf = v0_52_1.replace('\n', "\r\n");
+    let dir = repo(&[("canon.yaml", &crlf)]);
+    migrate(dir.path());
+    let written = read(dir.path(), "canon.yaml");
+    let gone_lines = canon_cli::scaffold_comments::rewrite(&crlf)
+        .1
+        .iter()
+        .filter(|line| line.new.is_none())
+        .count();
+    assert!(gone_lines >= removed.len(), "{gone_lines}");
+    assert_eq!(
+        written.matches("\r\n").count() + gone_lines,
+        crlf.matches("\r\n").count(),
+        "every ending that stays is still \\r\\n"
+    );
+    assert_eq!(
+        written.matches('\n').count(),
+        written.matches("\r\n").count(),
+        "no bare \\n appears"
+    );
 }
