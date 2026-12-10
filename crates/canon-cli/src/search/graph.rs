@@ -351,7 +351,7 @@ pub fn build(corpus: &Corpus) -> Graph {
         nodes.insert(
             id.clone(),
             Node {
-                id: id.clone(),
+                id,
                 kind: "brief".to_string(),
                 title: brief.title.clone(),
                 body: brief.text.clone(),

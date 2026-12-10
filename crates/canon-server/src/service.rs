@@ -260,12 +260,11 @@ impl Service {
     /// # Errors
     /// The Forgejo call that failed.
     pub fn bootstrap(&self, owner: &str, name: &str, branch: &str) -> Result<(), ForgejoError> {
-        let repo = match self.forgejo.repo(owner, name)? {
-            Some(repo) => repo,
-            None => {
-                self.forgejo.create_repo(owner, name, branch)?;
-                self.forgejo.repo(owner, name)?.unwrap_or_default()
-            }
+        let repo = if let Some(repo) = self.forgejo.repo(owner, name)? {
+            repo
+        } else {
+            self.forgejo.create_repo(owner, name, branch)?;
+            self.forgejo.repo(owner, name)?.unwrap_or_default()
         };
         if !self.forgejo.has_branch(owner, name, branch)? {
             self.forgejo.create_file(

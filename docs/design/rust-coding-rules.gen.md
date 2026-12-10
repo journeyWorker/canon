@@ -6,7 +6,7 @@
 
 | Topic | Decision | Same as lute? |
 | --- | --- | --- |
-| <a id="decision-lints"></a>Lints | Declared once in `[workspace.lints]`; every crate sets `lints.workspace = true`. `clippy.toml` holds the configuration. The pedantic group is not enabled as a whole; the lints in §1 are. A `clippy` CI job runs with `-D warnings` on the toolchain pinned in `rust-toolchain.toml`. | yes, plus the CI job canon lacks |
+| <a id="decision-lints"></a>Lints | Declared once in `[workspace.lints]`; every crate sets `lints.workspace = true`. `clippy.toml` holds the configuration. The `cargo`, `complexity`, `correctness`, `pedantic`, `perf`, `style` and `suspicious` groups are `warn`, and the lints in §1 are set one by one on top. A lint the code cannot meet is `allow` repo-wide with its row in `docs/rust-lint-decisions.md`, the decisions note of `pack-rust`; one site that cannot meet a lint is `#[expect]` with a reason. A `clippy` CI job runs with `-D warnings` on the toolchain pinned in `rust-toolchain.toml`. | yes, plus the CI job canon lacks |
 | <a id="decision-module-files"></a>Module files | `foo/mod.rs` for every module with submodules. Already true: 10 `mod.rs`, 0 self-named. The lint keeps it that way. | yes |
 | <a id="decision-visibility"></a>Visibility | Private, `pub(crate)`, `pub`. No `pub(super)` or `pub(in …)`. | yes |
 | <a id="decision-error-types"></a>Error types | User mistakes are `CliError`s with stable codes. Rust error types are per failure domain, implement `std::error::Error`, and are written with `thiserror`. A `pub fn` does not return `Result<_, String>`. No `anyhow`. | differs: canon keeps `thiserror` |
@@ -55,18 +55,9 @@
 
 | Lint or group | src sites | Reason |
 | --- | --- | --- |
-| <a id="not-enabled-clippy-pedantic-as-a-group"></a>`clippy::pedantic` as a group | 5,820 (all candidates) | Most of it is the lints below; the useful pedantic lints are enabled one by one. |
 | <a id="not-enabled-indexing-slicing"></a>`indexing_slicing` | 1,141 | Indexes whose bounds the code itself establishes; `get(..).expect(..)` adds noise without finding bugs. |
-| <a id="not-enabled-too-long-first-doc-paragraph"></a>`too_long_first_doc_paragraph` | 738 | Rustdoc is not published; the long module docs are deliberate design records. |
-| <a id="not-enabled-must-use-candidate-return-self-not-must-use"></a>`must_use_candidate`, `return_self_not_must_use` | 725 / 47 | Crates have no external consumers (§4). |
 | <a id="not-enabled-expect-used-panic-unreachable"></a>`expect_used`, `panic`, `unreachable` | 611 / 85 / 8 | The sanctioned panic forms (§5). |
-| <a id="not-enabled-missing-errors-doc-missing-panics-doc"></a>`missing_errors_doc`, `missing_panics_doc` | 334 / 67 | Internal crates; conditions are documented where not obvious. |
-| <a id="not-enabled-doc-markdown"></a>`doc_markdown` | 272 | Prose-heavy docs quote spec terms and ids that are not code. |
-| <a id="not-enabled-assert-is-empty"></a>`assert_is_empty` | 179 | Test-only style. |
-| <a id="not-enabled-format-push-string"></a>`format_push_string` | 146 | `write!` into a `String` returns a `Result` §5 would then need an `expect` for. Hot spots are found by profiling. |
 | <a id="not-enabled-result-large-err"></a>`result_large_err` | 43 | Not in the block, but on by default. 0.30 fixed it at the root rather than allowing it: `CliError` keeps its hot fields inline and boxes the optional detail, and the few other large `Err`s are boxed. |
-| <a id="not-enabled-cast-precision-loss"></a>`cast_precision_loss` | 17 | Integer-to-float feeds metrics and report ratios; the narrowing directions are covered. |
-| <a id="not-enabled-clippy-cargo"></a>`clippy::cargo` | — | Crates are not published to crates.io; the npm package ships the binary. |
 | <a id="not-enabled-mod-module-files"></a>`mod_module_files` | — | The opposite of §2. |
 
 ## 5. Panics, expect and unwrap

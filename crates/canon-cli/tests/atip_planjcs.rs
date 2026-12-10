@@ -790,7 +790,7 @@ fn atip_planjcs_06_a_writer_waits_for_a_commit_and_a_preview_does_not() {
     wait_until_held(root, &mut commit);
 
     let started = Instant::now();
-    let mut preview = args.clone();
+    let mut preview = args;
     preview.push("--json".to_string());
     let seen = canon_in(root, &preview, &[]);
     assert_eq!(seen.status.code(), Some(0), "{}", text(&seen));
@@ -890,12 +890,12 @@ fn atip_planjcs_08_only_a_run_that_writes_takes_the_lock() {
     );
     let (dir, args, _) = lock_repo();
     let root = dir.path();
-    let _held = FileLock::acquire(&lock_file(root), Duration::ZERO).unwrap();
+    let held = FileLock::acquire(&lock_file(root), Duration::ZERO).unwrap();
     let short = [(
         "CANON_TEST_REPO_LOCK_WAIT_MS".to_string(),
         "200".to_string(),
     )];
-    let mut preview = args.clone();
+    let mut preview = args;
     preview.push("--json".to_string());
     for (what, call) in [
         ("a read", words(&["status", "--json"])),
@@ -932,7 +932,7 @@ fn atip_planjcs_08_only_a_run_that_writes_takes_the_lock() {
         !root.join(".canon/ledger/kind=subject").exists(),
         "and wrote nothing"
     );
-    drop(_held);
+    drop(held);
 
     // A run that polls holds the lock for each pass, not for the polling: a writer is not blocked by a watcher that is running.
     let mut watcher = spawn(
@@ -1338,7 +1338,7 @@ fn atip_planjcs_13_the_report_schemas_hold_the_preview_and_their_minor_is_raised
             .rsplit('/')
             .next()
             .unwrap();
-        let mut schemas_args = args.clone();
+        let mut schemas_args = args;
         schemas_args.insert(schemas_args.len() - 1, "--schemas".to_string());
         let schemas = json_of(&canon_in(Path::new("."), &schemas_args, &[]));
         let schemas = &schemas["data"]["schemas"];
@@ -1504,7 +1504,7 @@ fn atip_planjcs_17_the_commit_call_of_a_preview_carries_a_document_as_argv_optio
         } else {
             again.root.as_path()
         };
-        let mut preview_again = again_args.clone();
+        let mut preview_again = again_args;
         if repo_word.is_some() {
             *preview_again.last_mut().unwrap() = "--repo=-dash-again".to_string();
         }

@@ -450,7 +450,7 @@ pub fn repair(
                     if !given.contains_key(name) {
                         continue;
                     }
-                    if (name == keep && !kept) || (!kept && !names.contains(&keep.to_string())) {
+                    if (!names.contains(&keep.to_string()) || name == keep) && !kept {
                         kept = true;
                     } else {
                         assignment.remove(name);

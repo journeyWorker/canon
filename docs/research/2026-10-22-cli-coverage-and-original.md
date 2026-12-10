@@ -1,5 +1,7 @@
 # canon CLI: original research report vs the draft plan, and a coverage mechanism for `canon schema` / `canon context`
 
+> Research record, values not updated
+
 Author: CoverageAndOriginal. Read-only on the canon checkout (`main`, 0.25.0). The only canon commands I ran were the installed 0.25.0 `canon schema`, `canon context`, `canon --help` and bare group invocations, in `<scratch>` (deleted afterwards).
 
 Citation keys:

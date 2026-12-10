@@ -434,8 +434,8 @@ fn scan(text: &str, first_body_line: usize) -> (Vec<Line>, Vec<Comment>) {
         let mut rest = raw;
         loop {
             match open.take() {
-                Some(mut comment) => match rest.find("-->") {
-                    Some(at) => {
+                Some(mut comment) => {
+                    if let Some(at) = rest.find("-->") {
                         comment.body.push_str(&rest[..at]);
                         rest = &rest[at + 3..];
                         comments.push(Comment {
@@ -444,16 +444,15 @@ fn scan(text: &str, first_body_line: usize) -> (Vec<Line>, Vec<Comment>) {
                             whole_line: comment.starts_clean && rest.trim().is_empty(),
                             body: comment.body.trim().to_string(),
                         });
-                    }
-                    None => {
+                    } else {
                         comment.body.push_str(rest);
                         comment.body.push(' ');
                         open = Some(comment);
                         break;
                     }
-                },
-                None => match rest.find("<!--") {
-                    Some(at) => {
+                }
+                None => {
+                    if let Some(at) = rest.find("<!--") {
                         out.push_str(&rest[..at]);
                         open = Some(Open {
                             line: no,
@@ -461,12 +460,11 @@ fn scan(text: &str, first_body_line: usize) -> (Vec<Line>, Vec<Comment>) {
                             body: String::new(),
                         });
                         rest = &rest[at + 4..];
-                    }
-                    None => {
+                    } else {
                         out.push_str(rest);
                         break;
                     }
-                },
+                }
             }
         }
         lines.push(Line {

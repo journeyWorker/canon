@@ -1,5 +1,7 @@
 # AI 에이전트를 위한 CLI 인터페이스 설계 연구
 
+> 조사 기록, 값 갱신 없음
+
 **조사 기준일: 2026년 10월 13일**
 
 이 보고서는 CLI를 단순히 “사람이 터미널에서 쓰는 UI”가 아니라, **LLM 기반 에이전트가 제한된 컨텍스트와 툴 호출 예산 안에서 외부 시스템을 제어하기 위한 프로토콜**로 보고 설계 원칙을 분석한다. kubectl, AWS CLI, GitHub CLI(`gh`), Git, Docker CLI, Google Cloud CLI(`gcloud`)의 공식 문서와 CLI 설계 가이드, SWE-agent의 Agent-Computer Interface 연구, 최신 Model Context Protocol(MCP) 및 OpenTelemetry 사양을 함께 검토했다. Kubernetes는 공식 한국어 문서도 제공하고 있어 한국어 자료를 우선 확인했다. citeturn11view0turn12academia26turn21view0

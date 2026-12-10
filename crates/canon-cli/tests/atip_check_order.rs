@@ -385,7 +385,7 @@ fn atip_checkorder_03_a_missing_required_argument_is_answered_after_a_failure_to
                 continue;
             }
             // A failure to parse beside it answers first.
-            let mut with_unknown = words.clone();
+            let mut with_unknown = words;
             with_unknown.push("--zz-first".to_string());
             let outcome = run(doc, &assignment, &with_unknown);
             if answer(&outcome)
@@ -406,7 +406,7 @@ fn atip_checkorder_03_a_missing_required_argument_is_answered_after_a_failure_to
                 .find(|(name, _)| !missing.contains(name))
             {
                 let mut broken = assignment.clone();
-                broken.insert(name.clone(), vec![value]);
+                broken.insert(name, vec![value]);
                 for reversed in [false, true] {
                     let call = render(doc, &broken, reversed);
                     let outcome = run(doc, &broken, &call);

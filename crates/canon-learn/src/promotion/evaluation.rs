@@ -262,11 +262,12 @@ impl PromotionEvaluation {
             .get("regressions")
             .copied()
             .ok_or(PromotionEvidenceError::RegressionCountMissing)?;
-        if pairs <= 0.0
-            || pairs != self.baseline_result_digests.len() as f64
-            || uplift <= 0.0
-            || regressions != 0.0
-        {
+        #[expect(
+            clippy::float_cmp,
+            reason = "pairs is a count carried as f64; it must equal the number of baseline digests exactly"
+        )]
+        let pairs_match_digests = pairs == self.baseline_result_digests.len() as f64;
+        if pairs <= 0.0 || !pairs_match_digests || uplift <= 0.0 || regressions != 0.0 {
             return Err(PromotionEvidenceError::NoMeasuredUplift);
         }
         let derived_pass = pairs > 0.0 && uplift > 0.0 && regressions == 0.0;

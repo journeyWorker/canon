@@ -387,10 +387,10 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
         .with_code(&commit.code_tree, commit.worktree_dirty)
         .with_review_id(review_id);
         review.outcome = args.outcome;
-        review.reviewer_provider = args.reviewer_provider.clone();
-        review.reviewer_model = args.reviewer_model.clone();
-        review.reviewer_harness = args.reviewer_harness.clone();
-        review.artifacts = artifacts.clone();
+        review.reviewer_provider.clone_from(&args.reviewer_provider);
+        review.reviewer_model.clone_from(&args.reviewer_model);
+        review.reviewer_harness.clone_from(&args.reviewer_harness);
+        review.artifacts.clone_from(&artifacts);
         let pinned = format!("{cmd}: pinned change {} at brief digest {}; the review counts only while the brief is unchanged", change.as_str(), &digest.as_str()[..12]);
         review.pins = Some(ReviewPins {
             scenario_digest: digest,
@@ -413,10 +413,10 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
         .with_code(&commit.code_tree, commit.worktree_dirty)
         .with_review_id(review_id);
         review.outcome = args.outcome;
-        review.reviewer_provider = args.reviewer_provider.clone();
-        review.reviewer_model = args.reviewer_model.clone();
-        review.reviewer_harness = args.reviewer_harness.clone();
-        review.artifacts = artifacts.clone();
+        review.reviewer_provider.clone_from(&args.reviewer_provider);
+        review.reviewer_model.clone_from(&args.reviewer_model);
+        review.reviewer_harness.clone_from(&args.reviewer_harness);
+        review.artifacts.clone_from(&artifacts);
         let pinned = format!(
             "{cmd}: pinned {} at {} {} and the verdict and checks of its {} role(s) of evidence; the review counts only while they are unchanged",
             scenario.scenario_id.as_str(),
@@ -789,9 +789,9 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
         },
     )
     .with_review_id(ReviewId::new());
-    review.reviewer_provider = args.reviewer_provider.clone();
-    review.reviewer_model = args.reviewer_model.clone();
-    review.reviewer_harness = args.reviewer_harness.clone();
+    review.reviewer_provider.clone_from(&args.reviewer_provider);
+    review.reviewer_model.clone_from(&args.reviewer_model);
+    review.reviewer_harness.clone_from(&args.reviewer_harness);
 
     let ledger_root = &gate_ctx.ledger_root;
     let body = serde_json::to_value(&review).expect("a Review always serializes");
@@ -829,7 +829,7 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
             existing.describe()
         );
         let entry = ReviewEntry {
-            location: existing.committed.clone(),
+            location: existing.committed,
             deduped: None,
             scenario_id: Some(checked.change.as_str().to_string()),
             review_id: stored_id.clone(),

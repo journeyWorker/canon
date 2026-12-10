@@ -89,7 +89,7 @@ fn bare_schema_lists_every_collection_and_operation_with_an_effect_in_a_stable_o
         .map(|c| c["operation"].as_str().unwrap())
         .collect();
     let mut sorted = names.clone();
-    sorted.sort();
+    sorted.sort_unstable();
     assert_eq!(names, sorted);
     assert!(names.contains(&"evidence.add") && names.contains(&"schema"));
     let purge = operations

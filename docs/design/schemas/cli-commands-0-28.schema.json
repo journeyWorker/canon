@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/journeyWorker/canon/docs/design/schemas/cli-commands-0-28.schema.json",
+  "$id": "https://github.com/monotide-haus/canon/docs/design/schemas/cli-commands-0-28.schema.json",
   "title": "Canon 0.28: per-leaf command tables",
   "type": "object",
   "required": [

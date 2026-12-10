@@ -206,7 +206,7 @@ fn plant_divergence_resolved_in_git(git_root: &Path) {
         run_seq: TotalOrder::new(1),
         round: 1,
         reviewer: "reviewer-1".into(),
-        detail: "".into(),
+        detail: String::new(),
     });
     GitTier::new(git_root)
         .write(&divergence)

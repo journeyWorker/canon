@@ -2,6 +2,10 @@
 
 The full release notes before 0.32 are readable with `git show e304d13b:README.md`.
 
+## Unreleased
+
+- The repository moved to `monotide-haus/canon`, and the server image and the Helm chart are now published to `ghcr.io/monotide-haus/canon-server` and `oci://ghcr.io/monotide-haus/charts/canon-remote`; the old `ghcr.io/journeyworker` addresses keep the versions pushed there so far.
+
 ## 0.53.0 (2026-12-10)
 
 A delegation entry can be limited to the briefs it is meant for, the `skills:` comment in `canon.yaml` names all three commands, and a JUnit test now catches a double decode (`canon-0-53`). Nothing that worked in 0.52.1 changes.

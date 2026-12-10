@@ -661,6 +661,10 @@ fn open_store(repo: &Path, canon_yaml_path: &Path) -> Result<(Store, PathBuf), P
 }
 
 /// One source's persisted/unwritten tallies.
+#[expect(
+    clippy::struct_field_names,
+    reason = "each field pairs a persisted count with its unwritten count"
+)]
 struct Persisted {
     changes_persisted: usize,
     changes_unwritten: usize,
@@ -875,7 +879,7 @@ pub(crate) fn admit_source_candidates(
     let mut accepted_changes = Vec::with_capacity(changes.len());
     for change in changes {
         if seen_change_ids.contains(&change.change_id) {
-            duplicate_change_ids.insert(change.change_id.clone());
+            duplicate_change_ids.insert(change.change_id);
         } else {
             seen_change_ids.insert(change.change_id.clone());
             accepted_changes.push(change);

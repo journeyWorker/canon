@@ -1,5 +1,7 @@
 # Verdict
 
+> Research record, values not updated
+
 **Not ready.** The per-leaf table closes most round-1 gaps and is substantially more usable, but it still violates its own one-name/one-meaning rule and contains non-runnable generated next steps. Resolve the blockers below, then re-run the table and generated-skill walk before implementation.
 
 ## Round-1 status

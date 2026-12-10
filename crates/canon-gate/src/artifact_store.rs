@@ -640,6 +640,10 @@ impl Drop for StagedBlob<'_> {
 /// Copy `reader` into `file`, returning the sha256 of the bytes copied.
 fn copy_hashed(reader: &mut impl Read, file: &mut File) -> std::io::Result<String> {
     let mut hasher = Sha256::new();
+    #[expect(
+        clippy::large_stack_arrays,
+        reason = "one 64 KiB read buffer, used by this call only"
+    )]
     let mut buffer = [0u8; 64 * 1024];
     loop {
         let read = reader.read(&mut buffer)?;
@@ -682,17 +686,17 @@ fn latest_records(ctx: &GateContext) -> Vec<&EvidenceRecord> {
         .collect();
     let mut latest: BTreeSet<*const EvidenceRecord> = BTreeSet::new();
     for record in latest_by_key(&by_task, |r| r.task_id.clone()) {
-        latest.insert(*record as *const canon_model::EvidenceRecord);
+        latest.insert(std::ptr::from_ref::<canon_model::EvidenceRecord>(*record));
     }
     for record in latest_by_key(&by_scenario, |r| {
         (r.project_id.clone(), r.scenario_id.clone())
     }) {
-        latest.insert(*record as *const canon_model::EvidenceRecord);
+        latest.insert(std::ptr::from_ref::<canon_model::EvidenceRecord>(*record));
     }
     let declared = ctx
         .evidence
         .iter()
-        .filter(|r| latest.contains(&(*r as *const canon_model::EvidenceRecord)));
+        .filter(|r| latest.contains(&std::ptr::from_ref::<canon_model::EvidenceRecord>(*r)));
     let audits = crate::audit::latest_audits(ctx).into_values();
     declared
         .chain(audits)
@@ -1015,11 +1019,11 @@ mod tests {
             findings: Vec::new(),
             violations: Vec::new(),
             corpus_violations: Vec::new(),
-            tombstoned_scenarios: Default::default(),
+            tombstoned_scenarios: BTreeSet::default(),
             change_states: Vec::new(),
-            set_aside: Default::default(),
+            set_aside: crate::set_aside::SetAside::default(),
             code_tree: None,
-            derived: Default::default(),
+            derived: crate::derived::Derived::default(),
             now: Utc::now(),
         }
     }
@@ -1402,7 +1406,7 @@ mod tests {
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .collect();
         left.sort();
-        let mut expected = vec![a.clone(), b.clone()];
+        let mut expected = vec![a, b];
         expected.sort();
         assert_eq!(
             left, expected,

@@ -769,28 +769,27 @@ fn execute(
         .iter()
         .map(|subject| subject.as_str().to_string())
         .collect();
-    let (stored, at) = match (unchanged, current) {
-        (true, Some(current)) => (current.clone(), current.envelope.at),
-        _ => {
-            let now = Utc::now();
-            let actor = match &relay {
-                Some(relay) => RoleId::parse(relay.role.clone()).map_or_else(
-                    |_| Actor::new_unattributed(&relay.actor),
-                    |role| Actor::new(&relay.actor, role),
-                ),
-                None => Actor::new_unattributed(call.approver),
-            };
-            let mut stored = ChangeState::new(
-                Envelope::current(RecordKind::ChangeState, now, actor),
-                change.clone(),
-                leaf.decision(),
-                call.reason,
-                call.refs.to_vec(),
-                call.approver,
-            );
-            stored.relay = relay;
-            (stored, now)
-        }
+    let (stored, at) = if let (true, Some(current)) = (unchanged, current) {
+        (current.clone(), current.envelope.at)
+    } else {
+        let now = Utc::now();
+        let actor = match &relay {
+            Some(relay) => RoleId::parse(relay.role.clone()).map_or_else(
+                |_| Actor::new_unattributed(&relay.actor),
+                |role| Actor::new(&relay.actor, role),
+            ),
+            None => Actor::new_unattributed(call.approver),
+        };
+        let mut stored = ChangeState::new(
+            Envelope::current(RecordKind::ChangeState, now, actor),
+            change.clone(),
+            leaf.decision(),
+            call.reason,
+            call.refs.to_vec(),
+            call.approver,
+        );
+        stored.relay = relay;
+        (stored, now)
     };
 
     let (set_aside, returned, kept) = match leaf {
@@ -867,7 +866,7 @@ fn execute(
         reason: stored.reason.clone(),
         refs: stored.refs.clone(),
         approver: stored.approver.clone(),
-        relay: stored.relay.clone(),
+        relay: stored.relay,
         at: at.to_rfc3339_opts(SecondsFormat::Secs, true),
         subjects: owners,
         set_aside_scenarios: ids(&set_aside),

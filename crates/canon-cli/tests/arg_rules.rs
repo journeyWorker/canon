@@ -194,7 +194,7 @@ fn drive_rule_with(doc: &Value, at: usize, find: Find<'_>) -> Vec<String> {
     // A call that meets it is not refused for it.
     match find(doc, &provision.example, Goal::Satisfy(at)) {
         None => {
-            if !matches!(
+            if matches!(
                 rule.rule,
                 RuleKind::AtLeastOne
                     | RuleKind::ExactlyOne
@@ -202,9 +202,9 @@ fn drive_rule_with(doc: &Value, at: usize, find: Find<'_>) -> Vec<String> {
                     | RuleKind::Requires
                     | RuleKind::Forbids
             ) {
-                problems.push(format!("{tag}: no call meets it"));
-            } else {
                 problems.push(format!("{tag}: no call meets it and exercises it"));
+            } else {
+                problems.push(format!("{tag}: no call meets it"));
             }
         }
         Some(found) => {
@@ -351,7 +351,7 @@ pub fn drive_domain(doc: &Value, argument: &Value) -> Vec<String> {
             if inside { "inside" } else { "outside" }
         );
         let mut assignment = base.clone();
-        assignment.insert(name.to_string(), vec![value.clone()]);
+        assignment.insert(name.to_string(), vec![value]);
         if let Err(problem) =
             rule_support::repair(doc, &provision.example, &rules, &mut assignment, name)
         {
@@ -496,9 +496,9 @@ pub fn drive_validator(doc: &Value, validator: &Value) -> Vec<String> {
             ));
         } else if outcome.field.as_ref().is_none_or(|field| {
             !names.contains(field)
-                && !(field.is_empty()
-                    && names.len() > 1
-                    && outcome.reason.as_deref() == Some("VALIDATOR"))
+                && (!field.is_empty()
+                    || names.len() <= 1
+                    || outcome.reason.as_deref() != Some("VALIDATOR"))
         }) {
             problems.push(format!(
                 "{tag}: was refused with {code} but its field {:?} is none of {arguments:?}",

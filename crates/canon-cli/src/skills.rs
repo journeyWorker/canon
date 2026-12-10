@@ -1015,38 +1015,35 @@ pub(crate) fn rewrite_skills_section(
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let block = skills_config_block(providers).replace('\n', newline);
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let rewritten = match lines.iter().position(|line| line.starts_with("skills:")) {
-        Some(start) => {
-            let mut end = start + 1;
-            let mut cursor = start + 1;
-            while let Some(line) = lines.get(cursor) {
-                if line.trim().is_empty() {
-                    cursor += 1;
-                } else if line.starts_with(' ') || line.starts_with('\t') {
-                    cursor += 1;
-                    end = cursor;
-                } else {
-                    break;
-                }
+    let rewritten = if let Some(start) = lines.iter().position(|line| line.starts_with("skills:")) {
+        let mut end = start + 1;
+        let mut cursor = start + 1;
+        while let Some(line) = lines.get(cursor) {
+            if line.trim().is_empty() {
+                cursor += 1;
+            } else if line.starts_with(' ') || line.starts_with('\t') {
+                cursor += 1;
+                end = cursor;
+            } else {
+                break;
             }
-            format!(
-                "{}{block}{}",
-                lines[..start].concat(),
-                lines[end..].concat()
-            )
         }
-        None => {
-            let mut out = text.to_string();
-            if !out.is_empty() {
-                if !out.ends_with('\n') {
-                    out.push_str(newline);
-                }
+        format!(
+            "{}{block}{}",
+            lines[..start].concat(),
+            lines[end..].concat()
+        )
+    } else {
+        let mut out = text.to_string();
+        if !out.is_empty() {
+            if !out.ends_with('\n') {
                 out.push_str(newline);
             }
-            out.push_str(&SKILLS_CONFIG_COMMENT.replace('\n', newline));
-            out.push_str(&block);
-            out
+            out.push_str(newline);
         }
+        out.push_str(&SKILLS_CONFIG_COMMENT.replace('\n', newline));
+        out.push_str(&block);
+        out
     };
     let refuse = || SkillsConfigError::Unrewritable {
         providers: providers

@@ -1,5 +1,7 @@
 # 일시 정지 메뉴 확인 단계
 
+> 조사 기록, 값 갱신 없음
+
 <!-- canon:section intent role=context -->
 ## 의도
 

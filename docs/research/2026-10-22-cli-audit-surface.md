@@ -1,5 +1,7 @@
 # canon 0.25.0 CLI surface audit (SurfaceAudit)
 
+> Research record, values not updated
+
 Scope: `canon schema --all --json` plus `canon schema <leaf> --json` for all 70 leaves (installed `canon 0.25.0`, main e347991f), `crates/canon-cli/src/main.rs`, `crates/canon-cli/tests/`, checked against the cli-interface-design skill and Lute's `docs/design/cli-grammar.md` + `crates/lute-cli/tests/cli_grammar_048.rs`.
 Evidence tags: `cmd --opt` = a schema field, `file:line` = source, `$ ...` = a command I ran (scratch repos under `<scratch>/`, deleted at the end). `[INFERENCE]` = not exercised.
 

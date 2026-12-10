@@ -389,7 +389,7 @@ fn crashed(child: &Child) -> CliError {
             child.exit, child.stderr
         )
     };
-    crate::cli_error::failed("INTERNAL", message).hint(atip::Hint::text("run the element on its own to see its output, and report what it prints at https://github.com/journeyWorker/canon/issues"))
+    crate::cli_error::failed("INTERNAL", message).hint(atip::Hint::text("run the element on its own to see its output, and report what it prints at https://github.com/monotide-haus/canon/issues"))
 }
 
 /// The error of a batch that stopped at element `index` (ATIP-0047 2.2): `BATCH_INCOMPLETE`, `field` exactly `/<index>`,
@@ -535,12 +535,11 @@ fn run_batch(
     }
     if wants_json || json {
         let data = BatchReport { items: report };
-        return match &failure {
-            Some(error) => ExitCode::from(error.emit_with_data(label, true, &data)),
-            None => {
-                crate::json_out::data(label, &data);
-                crate::remote::write::end_for_call(ExitCode::SUCCESS)
-            }
+        return if let Some(error) = &failure {
+            ExitCode::from(error.emit_with_data(label, true, &data))
+        } else {
+            crate::json_out::data(label, &data);
+            crate::remote::write::end_for_call(ExitCode::SUCCESS)
         };
     }
     for item in &report {

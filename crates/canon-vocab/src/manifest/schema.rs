@@ -155,7 +155,7 @@ mod tests {
 
     #[test]
     fn directives_file_parses_the_verified_shape() {
-        let yaml = r#"
+        let yaml = r"
 directives:
   - name: task
     attrs:
@@ -165,7 +165,7 @@ directives:
       - name: status
         type: { enum: [open, done] }
         required: true
-"#;
+";
         let f: DirectivesFile = serde_yaml::from_str(yaml).unwrap();
         assert_eq!(f.directives.len(), 1);
         assert_eq!(f.directives[0].name, "task");

@@ -171,22 +171,19 @@ pub fn changed_since_approval(repo: &Path) -> Option<Vec<String>> {
     }
     let before = approved_bytes(repo, &approval.policy_digest).map(|raw| declared_in(&raw).0);
     let mut keys: BTreeSet<String> = BTreeSet::new();
-    match before {
-        Some(before) => {
-            for key in now.keys().chain(before.keys()) {
-                if now.get(key) != before.get(key) {
-                    keys.insert(key.clone());
-                }
-            }
-            if now_problem.is_some() && keys.is_empty() {
-                keys.insert("code_scopes".to_string());
+    if let Some(before) = before {
+        for key in now.keys().chain(before.keys()) {
+            if now.get(key) != before.get(key) {
+                keys.insert(key.clone());
             }
         }
-        None => {
-            keys.extend(now.keys().cloned());
-            if now_problem.is_some() {
-                keys.insert("code_scopes".to_string());
-            }
+        if now_problem.is_some() && keys.is_empty() {
+            keys.insert("code_scopes".to_string());
+        }
+    } else {
+        keys.extend(now.keys().cloned());
+        if now_problem.is_some() {
+            keys.insert("code_scopes".to_string());
         }
     }
     (!keys.is_empty()).then(|| keys.into_iter().collect())

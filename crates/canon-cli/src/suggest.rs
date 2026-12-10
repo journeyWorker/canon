@@ -63,7 +63,7 @@ fn ranked<'a>(
             found.push((d, order, shown));
         }
     }
-    found.sort();
+    found.sort_unstable();
     found.dedup_by(|a, b| a.2 == b.2);
     found
         .into_iter()

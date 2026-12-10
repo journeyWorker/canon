@@ -245,7 +245,7 @@ pub(crate) fn run_search(args: SearchArgs) -> ExitCode {
         neighbors,
         edges,
         counts,
-        index: index.info.clone(),
+        index: index.info,
     };
     if json {
         crate::json_out::data("search", &report);
@@ -422,7 +422,7 @@ pub(crate) fn run_trace(args: TraceArgs) -> ExitCode {
             archived,
         },
         chain: chain.items,
-        index: index.info.clone(),
+        index: index.info,
     };
     if json {
         crate::json_out::data("trace", &report);

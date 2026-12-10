@@ -1716,8 +1716,8 @@ fn asides(text: &str) -> Vec<(usize, String)> {
                 depth -= 1;
                 if depth == 0 {
                     let inner = text[start + c_len_at(text, start)..at].trim();
-                    if !(inner.chars().count() <= PAREN_LABEL_CHARS
-                        && !inner.contains(char::is_whitespace))
+                    if inner.chars().count() > PAREN_LABEL_CHARS
+                        || inner.contains(char::is_whitespace)
                     {
                         out.push((start, inner.to_string()));
                     }
@@ -3082,7 +3082,7 @@ mod tests {
                 .map(|(_, s)| s)
                 .collect();
         assert_eq!(found, ["one two", "see later", "전각 설명"]);
-        assert!(asides("an (unclosed aside and a closed one) (x").len() == 1);
+        assert_eq!(asides("an (unclosed aside and a closed one) (x").len(), 1);
     }
 
     #[test]

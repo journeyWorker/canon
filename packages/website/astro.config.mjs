@@ -19,7 +19,7 @@ export default defineConfig({
         {
           icon: "github",
           label: "GitHub",
-          href: "https://github.com/journeyWorker/canon",
+          href: "https://github.com/monotide-haus/canon",
         },
       ],
       customCss: ["./src/styles/theme.css"],

@@ -442,8 +442,8 @@ fn gate_git_env_06_ignore_submodules_all_does_not_hide_a_submodule_update_from_t
         let moved = commit_all(repo, "move the submodule");
         let base = git(repo, &["rev-parse", "HEAD~1"]);
         let homes = TempDir::new().unwrap();
-        let (env, _kept) = match place {
-            "home" => (
+        let (env, _kept) = if place == "home" {
+            (
                 vec![(
                     "GIT_CONFIG_GLOBAL",
                     gitconfig_with(homes.path(), "g", "diff.ignoreSubmodules", "all")
@@ -451,11 +451,10 @@ fn gate_git_env_06_ignore_submodules_all_does_not_hide_a_submodule_update_from_t
                         .to_string(),
                 )],
                 (),
-            ),
-            _ => {
-                git(repo, &["config", "diff.ignoreSubmodules", "all"]);
-                (vec![], ())
-            }
+            )
+        } else {
+            git(repo, &["config", "diff.ignoreSubmodules", "all"]);
+            (vec![], ())
         };
         // The setting is what hides it: plain git under it lists nothing for the moved submodule.
         let hidden = Command::new("git")

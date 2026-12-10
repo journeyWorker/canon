@@ -1,5 +1,7 @@
 # Dogfood eval 15: canon 0.28, one agent, the generated skill as the only guide (2026-10-23)
 
+> Research record, values not updated
+
 ## Setup
 - Fixture: a copy of `examples/platformer` at the canon 0.27.0 state, as a consumer repo: one shipped subject, the 0.27 hooks and the full 0.27 skill.
 - Binary: the 0.28.0 build, first on PATH (`canon --version` printed `canon 0.28.0`). The agent had to run `canon migrate` to upgrade the repo.

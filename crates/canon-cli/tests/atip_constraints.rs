@@ -1475,11 +1475,7 @@ fn atip_constraints_23_a_stateless_fault_in_any_batch_element_refuses_the_batch_
     ] {
         for batch in [format!("[{good},{bad}]"), format!("[{bad},{good}]")] {
             let (outcome, changed) = run_in_copy(&["findings", "create", "--input", &batch]);
-            let index = if batch.starts_with(&format!("[{good}")) {
-                1
-            } else {
-                0
-            };
+            let index = i32::from(batch.starts_with(&format!("[{good}")));
             assert_eq!(outcome.exit, 2, "{batch}: {}", outcome.body);
             assert_eq!(
                 outcome.body["error"]["code"], code,

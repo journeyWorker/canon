@@ -160,7 +160,7 @@ mod tests {
             run_seq: TotalOrder::new(run_seq),
             round,
             reviewer: "reviewer-1".into(),
-            detail: "".into(),
+            detail: String::new(),
         });
         tier.write(&divergence).expect("write fixture divergence");
     }
@@ -315,7 +315,7 @@ mod tests {
             run_seq: TotalOrder::new(1),
             round: 1,
             reviewer: "reviewer-1".into(),
-            detail: "".into(),
+            detail: String::new(),
         });
         tier.write(&divergence).unwrap();
 

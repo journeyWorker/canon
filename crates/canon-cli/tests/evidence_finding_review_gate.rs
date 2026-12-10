@@ -465,7 +465,7 @@ fn finding_add_34_an_object_is_one_report_and_an_array_is_a_batch() {
         .iter()
         .map(|f| f["seq"].as_u64().unwrap())
         .collect();
-    seqs.sort();
+    seqs.sort_unstable();
     assert_eq!(seqs, [1, 2, 3]);
 }
 

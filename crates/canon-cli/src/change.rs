@@ -172,7 +172,7 @@ pub fn run_new(
         }
         Ok((Some(subject), None)) => subject,
         Err(e) => {
-            return crate::read_cause::repo_error(e.clone()).emit("canon changes create", json);
+            return crate::read_cause::repo_error(e).emit("canon changes create", json);
         }
     };
 
@@ -221,7 +221,7 @@ pub fn run_new(
     let change = match stage_change(&staging_path, slug, kind, title) {
         Ok(change) => change,
         Err(e) => {
-            return crate::cli_error::refused("CHANGE_ARGUMENT_INVALID", e.clone())
+            return crate::cli_error::refused("CHANGE_ARGUMENT_INVALID", e)
                 .hint(atip::Hint::text(
                     "`canon schema changes.create` lists the accepted arguments and their forms",
                 ))

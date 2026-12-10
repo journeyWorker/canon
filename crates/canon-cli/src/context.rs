@@ -637,7 +637,7 @@ fn summarize_review(
 fn status_slugs(statuses: &[SubjectStatus]) -> Vec<String> {
     statuses
         .iter()
-        .map(|s| subject_status_slug(s).to_string())
+        .map(|s| subject_status_slug(*s).to_string())
         .collect()
 }
 
@@ -1024,7 +1024,7 @@ fn summarize_risk_tier(rule: &RiskTierRule) -> RiskTierSurface {
 /// `canon subjects move` and `canon query --status` accept, so the
 /// surface prints values an operator can paste straight back into
 /// `policy.yaml`.
-fn subject_status_slug(status: &SubjectStatus) -> &'static str {
+fn subject_status_slug(status: SubjectStatus) -> &'static str {
     match status {
         SubjectStatus::Proposed => "proposed",
         SubjectStatus::Specced => "specced",
@@ -1659,14 +1659,18 @@ mod tests {
         let surface = resolve_surface(dir.path(), ContextOptions::default());
         match &surface.policy.trust_required["p1"] {
             PolicyFieldSurface::Flat { value } => assert_eq!(value, "human"),
-            other => panic!("expected a flat value, got {other:?}"),
+            other @ PolicyFieldSurface::Cel { .. } => {
+                panic!("expected a flat value, got {other:?}")
+            }
         }
         match &surface.policy.trust_required["p2"] {
             PolicyFieldSurface::Cel { expression } => assert_eq!(
                 expression,
                 "record.verdict == 'divergent' ? 'human' : 'agent'"
             ),
-            other => panic!("expected a cel expression, got {other:?}"),
+            other @ PolicyFieldSurface::Flat { .. } => {
+                panic!("expected a cel expression, got {other:?}")
+            }
         }
     }
 

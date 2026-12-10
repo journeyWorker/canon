@@ -1,5 +1,7 @@
 # Surface — a-harness
 
+> Research record, values not updated
+
 **Vendor paths**: `vendors/addyosmani-agent-skills/skills`, `vendors/addyosmani-agent-skills/_vendor_claude`, `vendors/addyosmani-agent-skills/_vendor_gemini`, `vendors/addyosmani-agent-skills/commands`, `vendors/addyosmani-agent-skills/_vendor_codex-plugin`, `vendors/addyosmani-agent-skills/hooks`, `vendors/addyosmani-agent-skills/agents`, `vendors/addyosmani-agent-skills/references`, `vendors/addyosmani-agent-skills/scripts`, `vendors/addyosmani-agent-skills/docs`, `vendors/addyosmani-agent-skills/plugin.json`  
 **Scale**: 25 shared skills, 9 command wrappers in each slash-command adapter, 4 personas, 7 references, 4 hook scripts plus hook documentation/tests, and provider/setup/validation tooling  
 **Primary language(s)**: Markdown, shell, JSON, JavaScript, TOML  

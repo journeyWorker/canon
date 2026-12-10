@@ -453,15 +453,15 @@ pub fn revert_plan(repo: &Path, backup: &Path) -> Result<Option<Revert>, CliErro
             state: ProgressDbState::Both,
         }));
     }
-    let action = if !current.is_file() {
-        Action::RestoreCopy
-    } else {
+    let action = if current.is_file() {
         let now = fingerprint(&current).map_err(crate::read_cause::repo_error)?;
         match (&record.sealed, record.moved) {
             (Some(sealed), _) if *sealed == now => Action::RestoreCopy,
             (_, true) => Action::MoveBack,
             (_, false) => Action::Keep,
         }
+    } else {
+        Action::RestoreCopy
     };
     Ok(Some(Revert { action, record }))
 }
@@ -538,7 +538,7 @@ impl Revert {
                     .map_err(|e| format!("could not restore {}: {e}", self.record.name))?;
                 let wal = backup.join(COPY_WAL);
                 if wal.is_file() {
-                    let mut target_wal = target.clone().into_os_string();
+                    let mut target_wal = target.into_os_string();
                     target_wal.push("-wal");
                     std::fs::copy(&wal, PathBuf::from(target_wal)).map_err(|e| {
                         format!(

@@ -19,7 +19,7 @@ assert SPEC and SPEC.loader
 TESTED = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(TESTED)
 
-REPO = "journeyWorker/canon"
+REPO = "monotide-haus/canon"
 TREE = "11775118aaaa"
 NOW = datetime.datetime(2026, 11, 18, 12, 0, tzinfo=datetime.timezone.utc)
 

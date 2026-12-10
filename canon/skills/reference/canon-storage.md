@@ -4,6 +4,8 @@ canon keeps every record in one place per record kind, on the disk of the workin
 
 ## Where each record lives
 
+The canonical list of these record kinds is `docs/cli/canon.cli.json`.
+
 | record | place | in git |
 | --- | --- | --- |
 | `task`, `handoff`, `run` | `.canon/progress.db` (sqlite, one per working tree) | no |

@@ -232,7 +232,7 @@ pub fn refusal(
             EvidenceCommand::Audit(args) => {
                 ("canon evidence audit", crate::evidence::check_audit(args))
             }
-            _ => return None,
+            EvidenceCommand::ApprovalPayload(_) => return None,
         },
         Command::Finding {
             action: FindingCommand::Add(args),

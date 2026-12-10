@@ -1800,7 +1800,7 @@
       },
       {
         "code": "INTERNAL",
-        "fix": "Report it at https://github.com/journeyWorker/canon/issues with the command line and this error; it cannot be fixed from the command line.",
+        "fix": "Report it at https://github.com/monotide-haus/canon/issues with the command line and this error; it cannot be fixed from the command line.",
         "meaning": "a bug in canon: a panic or a state canon did not expect; nothing about the command line is at fault",
         "refused": false,
         "retryable": false

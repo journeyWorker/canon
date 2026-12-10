@@ -286,7 +286,7 @@ pub fn run_promote_with_evidence(
                         strategy_id: strategy_id.to_string(),
                         path: path.display().to_string(),
                         dry_run,
-                        advisories: warnings.clone(),
+                        advisories: warnings,
                     },
                 );
             }

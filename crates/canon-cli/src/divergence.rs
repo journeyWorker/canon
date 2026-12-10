@@ -963,7 +963,7 @@ mod tests {
             run_stage(
                 commit_args(dir.path(), &project_id, &scenario_id_a, &sha, &role),
                 DivergenceStatus::Open,
-                Default::default()
+                crate::write_mode::PromoteFlag::default()
             ),
             0
         );
@@ -971,7 +971,7 @@ mod tests {
             run_stage(
                 commit_args(dir.path(), &project_id, &scenario_id_b, &sha, &role),
                 DivergenceStatus::Open,
-                Default::default()
+                crate::write_mode::PromoteFlag::default()
             ),
             0
         );
@@ -1025,7 +1025,7 @@ mod tests {
             run_stage(
                 commit_args(dir.path(), &project_id, &scenario_id, &sha, &role),
                 DivergenceStatus::Open,
-                Default::default()
+                crate::write_mode::PromoteFlag::default()
             ),
             0
         );
@@ -1111,7 +1111,7 @@ mod tests {
                     &role
                 ),
                 DivergenceStatus::Open,
-                Default::default()
+                crate::write_mode::PromoteFlag::default()
             ),
             0
         );

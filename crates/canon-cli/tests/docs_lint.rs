@@ -243,10 +243,10 @@ fn extract(text: &str, mdx: bool, source: &str) -> Vec<Cmd> {
         if let Some((_, mode)) = &fence {
             let Some(mode) = *mode else { continue };
             let mut line = line.trim_start_matches("$ ").to_string();
-            if !continued.is_empty() {
-                line = format!("{continued} {line}");
-            } else {
+            if continued.is_empty() {
                 continued_at = n;
+            } else {
+                line = format!("{continued} {line}");
             }
             if let Some(stripped) = line.strip_suffix('\\') {
                 continued = stripped.trim_end().to_string();

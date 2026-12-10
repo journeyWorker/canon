@@ -10,16 +10,16 @@ developer / CI ──atip/2 over HTTPS──▶ canon server ──admin token�
        └────────────── git over HTTPS (narrowed token) ───────────▶ Forgejo git
 ```
 
-The canon server, its image `ghcr.io/journeyworker/canon-server` and the chart `oci://ghcr.io/journeyworker/charts/canon-remote`
+The canon server, its image `ghcr.io/monotide-haus/canon-server` and the chart `oci://ghcr.io/monotide-haus/charts/canon-remote`
 (the source is `deploy/chart/canon-remote`) are released with the canon CLI of the same version, from the same tag.
 
 ## The release and its digests
 
-Each release pushes the image `ghcr.io/journeyworker/canon-server:<version>` for linux/amd64 and linux/arm64. A stable
+Each release pushes the image `ghcr.io/monotide-haus/canon-server:<version>` for linux/amd64 and linux/arm64. A stable
 release also tags it `latest`, with the same digest. The image runs as the non-root user `canon` (uid 1000) and holds git,
-which `check` and `backup` run. The release also pushes the chart `oci://ghcr.io/journeyworker/charts/canon-remote:<version>`.
+which `check` and `backup` run. The release also pushes the chart `oci://ghcr.io/monotide-haus/charts/canon-remote:<version>`.
 The release run's summary (the GitHub Actions run of `publish.yml` for the tag) names the image's digest, for example
-`ghcr.io/journeyworker/canon-server:0.53.0@sha256:…`. A tag can be moved; a digest names fixed bytes. To run exactly what
+`ghcr.io/monotide-haus/canon-server:0.53.0@sha256:…`. A tag can be moved; a digest names fixed bytes. To run exactly what
 the release pushed, pin that digest as shown below.
 
 ## What you need
@@ -55,7 +55,7 @@ Sign-in sources and quotas are Forgejo's own settings.
    `kubectl create secret generic canon-remote-forgejo-admin --from-literal=username=forgejo-admin --from-literal=password=…`
 2. Set `canonServer.config.url`, `canonServer.config.owners` and Forgejo's own settings (`forgejo.gitea.config.server.ROOT_URL`,
    the ingress, `forgejo.gitea.config.database` for Postgres) in your values file.
-3. `helm install canon-remote oci://ghcr.io/journeyworker/charts/canon-remote --version <version> -f values.yaml`. From a
+3. `helm install canon-remote oci://ghcr.io/monotide-haus/charts/canon-remote --version <version> -f values.yaml`. From a
    checkout of the tag, the same chart is `helm dependency build deploy/chart/canon-remote && helm install canon-remote deploy/chart/canon-remote -f values.yaml`.
    The chart runs the image tag of its own version (`canonServer.image.tag`). To pin the bytes, add the digest from the
    release summary: `--set canonServer.image.digest=sha256:<digest>`, which makes the image `…:<version>@sha256:<digest>`.
@@ -83,7 +83,7 @@ released image instead, replace the `build:` block under `x-canon-server` with t
 
 ```yaml
 x-canon-server: &canon-server
-  image: ghcr.io/journeyworker/canon-server:<version>@sha256:<digest>
+  image: ghcr.io/monotide-haus/canon-server:<version>@sha256:<digest>
 ```
 
 ## The conformance check

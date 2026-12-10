@@ -1479,7 +1479,7 @@ fn review_scenario_one_invocation_signs_off_several_scenarios() {
         .iter()
         .map(|r| r["scenario_id"].as_str().unwrap())
         .collect();
-    ids.sort();
+    ids.sort_unstable();
     assert_eq!(ids, ["shop.cart.01", "shop.cart.02", "shop.cart.03"]);
     assert!(
         written.iter().all(|r| r["reviewer"] == "reviewer-2"

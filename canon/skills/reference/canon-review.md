@@ -148,6 +148,8 @@ found it: `--introduced-rev self` is a usage error (exit 2) that points at
 
 ### Severities
 
+The canonical list of these severity names is `docs/cli/canon.cli.json`.
+
 | Severity | Meaning |
 |---|---|
 | `blocker` | Must be resolved before the work is claimed done. With `require_review`, an open blocker on an adopted change fails the gate (`open-blocker`). |
@@ -161,6 +163,8 @@ radius: what else the change touches that the checks do not exercise. It is
 text in the summary, not a field.
 
 ### Dispositions
+
+The canonical list of these disposition names is `docs/cli/canon.cli.json`.
 
 | Disposition | Meaning |
 |---|---|

@@ -556,16 +556,7 @@ verified apart from what it only claims.
 
 ### What each harness gives you
 
-Last reviewed 2026-10-21. A cell marked `verify` is unconfirmed here: check
-the harness before relying on it; a harness version moves faster than this
-text.
-
-| Harness | In-harness subagents | Isolation | Ask the human | Hooks | Skipped |
-|---|---|---|---|---|---|
-| claude (`.claude`) | yes, a subagent tool; a child shares your environment, so pass the role in the task | a subagent can run in its own git worktree | yes, a question tool | yes, in the harness settings; `scripts/canon-retrieve-pre-dispatch.sh` is a sidecar, not installed | none |
-| codex (`.agents`) | `verify`: none when #39 was filed; start the reviewer as a new `codex exec` run | none from canon: use a separate worktree you create | no in `codex exec`; ask in the chat | `verify` | in-harness spawn, unless a newer version provides it |
-| omp (`.omp`) | yes, the task tool | `verify` | yes, an ask tool | yes | none |
-| pi (`.pi`) | `verify`: assume none; start a new `pi` process | none from canon | `verify` | `verify` | in-harness spawn, isolation |
+What each harness gives you (in-harness subagents, isolation, asking the human, hooks, what is skipped) is the table in `docs/design/harness-support.gen.md`, made from `docs/design/harness-support.json`. Each row carries the date it was last reviewed. A cell marked `verify` is unconfirmed: check the harness before relying on it; a harness version moves faster than that table.
 
 Where a harness has no subagent tool, the reviewer is still a separate
 process with its own session id: start it from the shell with its own

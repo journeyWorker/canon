@@ -159,7 +159,7 @@ impl Removed {
     ) -> Removed {
         let mut args = args.to_vec();
         for (at, token) in renamed {
-            args[*at] = token.clone();
+            args[*at].clone_from(token);
         }
         let args = args.as_slice();
         let mut taken = vec![false; args.len()];

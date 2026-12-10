@@ -107,11 +107,7 @@ impl GateReport {
     /// violation was found (`"gate-red"`) — the gate fails loud, never
     /// a silent pass on a non-empty violation set.
     pub fn exit_code(&self) -> i32 {
-        if self.is_clean() {
-            0
-        } else {
-            1
-        }
+        i32::from(!self.is_clean())
     }
 }
 
