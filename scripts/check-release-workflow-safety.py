@@ -2369,6 +2369,8 @@ def main(argv: list[str] | None = None) -> int:
         "deny.toml",
         # The one Rust toolchain pin; rustup and cargo read it from the root.
         "rust-toolchain.toml",
+        # The tools the test suite needs besides Rust (the DuckDB CLI); the shared rust.yml installs them with `mise: true`.
+        "mise.toml",
         "README.md",
         # The release notes (README.md only introduces the project); read by the docs tests and the README's Changelog link.
         "CHANGELOG.md",
