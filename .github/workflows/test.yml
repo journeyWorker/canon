@@ -234,12 +234,15 @@ jobs:
           ./target/debug/canon inventory sync
           ./target/debug/canon gate check
 
+      - name: Install valgrind
+        if: env.SEED != 'true'
+        uses: ./.github/actions/setup-valgrind
+
       # The start cost of one call in the build the tests run (dev profile): `scripts/start-cost.py` fails over the limit (see the top of this file).
       - name: the start cost holds (callgrind, dev build)
         if: env.SEED != 'true'
         run: |
           set -euo pipefail
-          sudo apt-get update -qq && sudo apt-get install -y -qq valgrind > /dev/null
           python3 scripts/start-cost.py --canon target/debug/canon --build dev
 
       # `CANON_WITNESS_DIR`: a debug `canon` records each JSON document it prints there (T9),
@@ -601,13 +604,16 @@ jobs:
         if: env.SEED != 'true'
         run: python3 scripts/bench/check_shape.py "$RUNNER_TEMP/bench.tsv" --max-factor 20
 
+      - name: Install valgrind
+        if: env.SEED != 'true'
+        uses: ./.github/actions/setup-valgrind
+
       # The start cost of one call in the release build, and the check's own tests (see the top of this file).
       - name: the start cost holds (callgrind, release build)
         if: env.SEED != 'true'
         run: |
           set -euo pipefail
           python3 scripts/test-start-cost.py
-          sudo apt-get update -qq && sudo apt-get install -y -qq valgrind > /dev/null
           python3 scripts/start-cost.py --canon target/release/canon --build release
 
       - name: Upload the measurements
