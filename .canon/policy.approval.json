@@ -1,8 +1,8 @@
 {
-  "policy_digest": "sha256:cb86210466b05fdec9a37d3f717703b15af87ac5b9c2f833999ac5c5e8ba2d17",
+  "policy_digest": "sha256:042992040c02f1673dbe5ab3c218b1af1413c6be66a0c04ceec1c6199ff4ada2",
   "approved_by": "journey",
-  "approved_at": "2026-12-09T03:52:26Z",
-  "note": "journey approved in guillotine #584: option 승인",
+  "approved_at": "2026-12-09T03:38:32Z",
+  "note": "journey approved in guillotine #554: option 위임 항목 추가 (add the delegation entry: approver journey, to orchestrator, acts brief-approve, requires clean-plan-review)",
   "relay": {
     "role": "orchestrator",
     "actor": "canon-PER",
