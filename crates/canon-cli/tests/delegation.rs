@@ -798,3 +798,16 @@ fn review_release053_13_a_human_approves_what_the_scope_refused() {
     let again = approve_delegated(r, &["a"], "orchestrator", "orch-1");
     assert_eq!((again.status.code(), code(&again), reason(&again)), (Some(2), "DELEGATION_REQUIRED".to_string(), "SCOPE_KINDS".to_string()), "{}", text(&again));
 }
+/// The guide `canon skills get canon-policy` serves for the `delegation:` key names the scope keys this release added, the reasons they give and
+/// the `touches` key a brief declares, and no longer says that an entry has the four keys only.
+#[test]
+fn f6_the_policy_guide_describes_the_scope_keys_of_an_entry() {
+    let dir = repo_with(None);
+    let guide = String::from_utf8_lossy(&ok(dir.path(), &["skills", "get", "canon-policy"]).stdout).to_string();
+    let guide: String = guide.split_whitespace().collect::<Vec<_>>().join(" ");
+    for word in ["kinds", "untouched", "when", "touches", "SCOPE_KINDS", "SCOPE_UNDECLARED", "SCOPE_UNTOUCHED", "SCOPE_WHEN", "record.change_id", "record.subject_ids", "canon policy approve"] {
+        assert!(guide.contains(word), "the policy guide does not name `{word}`");
+    }
+    assert!(!guide.contains("All four keys are required"), "the four keys are the required ones; the scope keys are optional");
+}
+
