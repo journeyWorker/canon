@@ -57,7 +57,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use canon_model::records::{ChangeStatus, TaskStatus};
 
 use crate::plan_adapter::{PlanParseOutcome, PlanSourceConfig};
-use crate::plan_adapters::openspec::{
+use crate::plan_adapters::change_dir::{
     DIAG_DESIGN_DOC, DIAG_PROPOSAL_MISSING_WHY, DIAG_SPEC_DELTA_SCENARIO,
 };
 use crate::plan_adapters::superpowers::{DIAG_GOAL_MISSING, DIAG_NOT_A_PLAN_DOC};

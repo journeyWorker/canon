@@ -26,7 +26,7 @@
 //!
 //! # Status derivation is shared with the openspec dialect (design D4)
 //! A superpowers plan has no archive convention, so `Change` status is
-//! [`super::openspec::derive_status`] called with `archived: false` —
+//! [`super::change_dir::derive_status`] called with `archived: false` —
 //! the SAME tally semantics (`(done, open)` -> proposed/in_progress/
 //! completed), reused rather than re-derived so the two dialects can
 //! never silently drift on what "in progress" means. `done`/`open`
@@ -58,7 +58,7 @@ use chrono::{DateTime, TimeZone, Utc};
 use crate::plan_adapter::{
     resolve_path_source, PlanAdapter, PlanParseOutcome, PlanSourceConfig, PlanSourceHandle,
 };
-use crate::plan_adapters::openspec::derive_status;
+use crate::plan_adapters::change_dir::derive_status;
 use crate::plan_writeback::{FlipDocOutcome, PlanTaskLocation, PlanWriteBack, WriteBackError};
 use crate::task_rows;
 

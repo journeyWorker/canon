@@ -10,5 +10,6 @@
 //! kept out of the registry ([`crate::plan_registry::native`]).
 
 pub mod canon;
+pub mod change_dir;
 pub mod openspec;
 pub mod superpowers;
