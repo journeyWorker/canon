@@ -1876,7 +1876,7 @@ fn finding_close_86_a_staged_close_with_a_reason_promotes_and_a_bare_reason_chan
         .find(|p| body_at(p)["disposition"] == "rejected")
         .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
         .unwrap();
-    let mut tampered = promoted_close.clone();
+    let mut tampered = promoted_close;
     tampered["reason"] = "a different story".into();
     tampered["at"] = "2030-01-01T00:00:00Z".into();
     let staging = repo.join(".canon/ledger/_staging/kind=finding");

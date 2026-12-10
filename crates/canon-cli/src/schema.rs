@@ -351,9 +351,10 @@ pub fn run(matches: &clap::ArgMatches, as_role: Option<Role>) -> u8 {
     };
     let data = match as_role {
         None => data,
-        Some(role) => match crate::spec::for_role(data, role) {
-            Some(data) => data,
-            None => {
+        Some(role) => {
+            if let Some(data) = crate::spec::for_role(data, role) {
+                data
+            } else {
                 let field = if arguments.contains_key("collection") {
                     "/collection"
                 } else {
@@ -374,7 +375,7 @@ pub fn run(matches: &clap::ArgMatches, as_role: Option<Role>) -> u8 {
                 )))
                 .emit(CMD, json);
             }
-        },
+        }
     };
     if json {
         crate::json_out::data("schema", &SchemaReport(data));

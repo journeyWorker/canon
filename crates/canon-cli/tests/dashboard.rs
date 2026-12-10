@@ -131,7 +131,9 @@ fn spawn_dashboard(repo: &Path, snapshot: &Path) -> LiveDashboard {
     let port = match rx.recv_timeout(Duration::from_secs(20)) {
         Ok(Some(port)) => port,
         Ok(None) => panic!("canon dashboard exited before printing a `serving` line"),
-        Err(_) => panic!("canon dashboard never printed its `serving` line within 20s"),
+        Err(timeout) => {
+            panic!("canon dashboard never printed its `serving` line within 20s: {timeout}")
+        }
     };
 
     LiveDashboard { child, port }

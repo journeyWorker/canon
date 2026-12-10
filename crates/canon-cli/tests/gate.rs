@@ -915,7 +915,7 @@ fn risk_gate_rejects_tampered_signature_old_artifact_and_divergent_generation() 
     } else {
         "A"
     };
-    signature.replace_range(body_start..body_start + 1, replacement);
+    signature.replace_range(body_start..=body_start, replacement);
     let bob = repo.approval(
         "bob",
         &repo.bob,

@@ -100,6 +100,10 @@ pub fn scan(text: &str) -> Vec<SecretSpan> {
 
 /// The 1-based line of the byte `offset` of `text` (a [`SecretSpan::start`]).
 #[must_use]
+#[expect(
+    clippy::naive_bytecount,
+    reason = "one count over one scanned file; a bytecount dependency is not worth it"
+)]
 pub fn line_of(text: &str, offset: usize) -> usize {
     1 + text.as_bytes()[..offset.min(text.len())]
         .iter()

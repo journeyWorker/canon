@@ -471,7 +471,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         Ok(names) => names,
         Err(e) => {
             return preview_refusal(
-                e.clone(),
+                e,
                 "fix what the message names, then run `canon migrate` again",
             )
             .emit("canon migrate", json);
@@ -498,7 +498,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     ) {
         Ok(config) => config,
         Err(e) => {
-            return crate::cli_error::refused("CONFIG_INVALID", e.clone())
+            return crate::cli_error::refused("CONFIG_INVALID", e)
                 .reason("CANON_YAML")
                 .hint(atip::Hint::text(
                     "fix what the message names, then run `canon migrate` again",
@@ -1137,8 +1137,8 @@ fn plan_roots(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String> {
             {
                 let config = Some(RootConfigEdit::Entry {
                     index,
-                    new_root: new_rel.clone(),
-                    former: old_rel.clone(),
+                    new_root: new_rel,
+                    former: old_rel,
                     explicit_root: true,
                 });
                 plan.roots.push(RootMove {
@@ -1165,28 +1165,28 @@ fn plan_roots(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String> {
                 rel(repo, &to)
             ));
         }
-        let config = if !moves_home {
-            None
-        } else {
+        let config = if moves_home {
             match (index, written.is_some()) {
                 (Some(index), explicit_root) => Some(RootConfigEdit::Entry {
                     index,
-                    new_root: new_rel.clone(),
-                    former: old_rel.clone(),
+                    new_root: new_rel,
+                    former: old_rel,
                     explicit_root,
                 }),
                 (None, _) => Some(RootConfigEdit::Section {
-                    new_root: new_rel.clone(),
-                    former: old_rel.clone(),
+                    new_root: new_rel,
+                    former: old_rel,
                 }),
             }
+        } else {
+            None
         };
         let mut emptied = Vec::new();
         if from.parent() != Some(old_path.as_path()) {
             emptied.push(old_path.join("features"));
         }
         if moves_home {
-            emptied.push(old_path.clone());
+            emptied.push(old_path);
         }
         plan.moved_paths.push(from.clone());
         plan.roots.push(RootMove {
@@ -1317,7 +1317,7 @@ fn plan_changes(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String>
                     preflight_change(repo, &dir)?;
                     plan.moved_paths.push(dir.clone());
                     plan.changes.push(ChangeMove {
-                        change: change.change_id.clone(),
+                        change: change.change_id,
                         from: dir,
                         to,
                     });
@@ -1334,8 +1334,7 @@ fn plan_changes(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String>
                     if let Some(approval) = field(&text, "Approved:") {
                         let brief = canon_changes.join(&id).join("brief.md");
                         let recorded = fs::read_to_string(&brief)
-                            .ok()
-                            .is_some_and(|brief| field(&brief, "Approved:").is_some());
+                            .is_ok_and(|brief| field(&brief, "Approved:").is_some());
                         if recorded {
                             continue;
                         }
@@ -1491,9 +1490,8 @@ fn plan_unfinished(
             });
             continue;
         }
-        let pointer = fs::read_to_string(&brief)
-            .ok()
-            .is_some_and(|text| field(&text, "Source:").is_some());
+        let pointer =
+            fs::read_to_string(&brief).is_ok_and(|text| field(&text, "Source:").is_some());
         if brief.is_file()
             && !pointer
             && versions

@@ -303,7 +303,7 @@ fn ledger_naming_02_project_leads_tags_say_which_key_and_a_review_name_has_no_pi
     );
 
     // Two reviews of one target at two pins: no commit sha in either name; only the digest differs.
-    let mut other_pin = review.clone();
+    let mut other_pin = review;
     other_pin["pin"] = json!("0123456789abcdef0123456789abcdef01234567");
     let second = git.write(&raw(&other_pin)).unwrap().location;
     assert_ne!(first, second);
@@ -659,7 +659,7 @@ fn ledger_naming_08_sqlite_key_conflict_rolls_the_batch_back() {
     let planted_name = canon_store::partition::resolve_name(RecordKind::Finding, &planted).unwrap();
     tier.rekey(&[canon_store::tier::RowRekey {
         from: ("finding".into(), planted_name.key, planted_name.digest),
-        to: ("finding".into(), name.key.clone(), name.digest.clone()),
+        to: ("finding".into(), name.key.clone(), name.digest),
         body: json!({"other": "json"}),
     }])
     .unwrap();

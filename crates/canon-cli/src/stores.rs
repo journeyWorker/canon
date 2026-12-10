@@ -59,12 +59,7 @@ pub fn read_storage(canon_yaml_path: &Path) -> Result<StorageConfig, StoreCliErr
         Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
             return Ok(StorageConfig::default())
         }
-        Err(source) => {
-            return Err(StoreCliError::ReadCanonYaml {
-                path: path.clone(),
-                source,
-            })
-        }
+        Err(source) => return Err(StoreCliError::ReadCanonYaml { path, source }),
     };
     StorageConfig::from_yaml(&yaml).map_err(|source| StoreCliError::Storage { path, source })
 }

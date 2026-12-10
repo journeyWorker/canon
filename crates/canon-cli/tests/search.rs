@@ -1141,7 +1141,7 @@ fn search_query_07_scenario_bodies_evidence_companions_and_brief_sections_are_se
         one("commandword", "evidence:"),
         ["evidence:root_scenario_loop.run.01"]
     );
-    assert!(one("refword", "evidence:").len() == 1);
+    assert_eq!(one("refword", "evidence:").len(), 1);
     assert_eq!(
         one("briefsectionword", "brief:"),
         ["brief:loop-change#outcome"]

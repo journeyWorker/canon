@@ -500,7 +500,7 @@ pub fn authorize_response<P: AsRef<Path>, R: AsRef<Path>>(
     let root: serde_yaml::Value = serde_yaml::from_str(&text)
         .map_err(|e| AdapterError::Policy(format!("malformed policy: {e}")))?;
     let root = if root.is_null() {
-        serde_yaml::Value::Mapping(Default::default())
+        serde_yaml::Value::Mapping(serde_yaml::Mapping::default())
     } else {
         root
     };
@@ -510,7 +510,7 @@ pub fn authorize_response<P: AsRef<Path>, R: AsRef<Path>>(
     let policy = root
         .get(serde_yaml::Value::String("adapter_capabilities".into()))
         .cloned()
-        .unwrap_or_else(|| serde_yaml::Value::Mapping(Default::default()));
+        .unwrap_or_else(|| serde_yaml::Value::Mapping(serde_yaml::Mapping::default()));
     let policy: CapabilityPolicy = serde_yaml::from_value(policy)
         .map_err(|e| AdapterError::Policy(format!("malformed adapter_capabilities policy: {e}")))?;
     let mut reasons = Vec::new();

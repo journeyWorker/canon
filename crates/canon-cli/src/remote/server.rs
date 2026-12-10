@@ -87,7 +87,7 @@ impl Server {
     ) -> Result<Value, CliError> {
         #[cfg(feature = "remote-fake")]
         if let Some(envelope) = super::fake::answer(method, path, auth, body) {
-            return self.opened(&envelope);
+            return Self::opened(&envelope);
         }
         let url = format!("{}/{}{path}", self.base, remote::SURFACE);
         let result = match (method, body, auth) {
@@ -123,19 +123,19 @@ impl Server {
                 "HTTP {status} with a body that is not an atip envelope: {e}"
             ))
         })?;
-        self.opened(&envelope)
+        Self::opened(&envelope)
     }
 
     /// The data of the server's envelope, or its error said by its own code.
-    fn opened(&self, envelope: &Value) -> Result<Value, CliError> {
+    fn opened(envelope: &Value) -> Result<Value, CliError> {
         if envelope["ok"] == true {
             return Ok(envelope["data"].clone());
         }
-        Err(self.passed(&envelope["error"]))
+        Err(Self::passed(&envelope["error"]))
     }
 
     /// The server's error said by its own code.
-    fn passed(&self, error: &Value) -> CliError {
+    fn passed(error: &Value) -> CliError {
         let code = error["code"].as_str().unwrap_or_default();
         let message = error["message"]
             .as_str()
@@ -191,7 +191,7 @@ impl Server {
                     remote::SURFACE
                 ),
             )
-            .received(info.surface.clone()));
+            .received(info.surface));
         }
         if !info.layouts.contains(&u64::from(remote::LAYOUT)) {
             return Err(refused(

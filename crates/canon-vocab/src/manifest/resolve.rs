@@ -97,7 +97,7 @@ impl ProfileGraph {
         let mut chain = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
         let mut cur = Some(selected.to_string());
-        while let Some(name) = cur {
+        while let Some(name) = cur.take() {
             if !self.profiles.contains_key(&name) {
                 return Err(ResolveError::UnknownProfile(name));
             }
@@ -105,7 +105,7 @@ impl ProfileGraph {
                 return Err(ResolveError::ExtendsCycle(name));
             }
             chain.push(name.clone());
-            cur = self.profiles[&name].extends.clone();
+            cur.clone_from(&self.profiles[&name].extends);
         }
         chain.reverse();
         Ok(chain)
@@ -197,7 +197,7 @@ pub fn resolve_activation(
             if !merged.contains_key(&dep.id) {
                 order.push(dep.id.clone());
                 merged.insert(dep.id.clone(), BTreeMap::new());
-                queue.push(dep.id.clone());
+                queue.push(dep.id);
             }
         }
     }
@@ -341,11 +341,11 @@ mod tests {
                             id: "consumer.missing".into(),
                             range: "^1.0.0".into(),
                         }],
-                        exports: Default::default(),
+                        exports: BTreeMap::default(),
                         options: vec![],
                     },
                     directives: vec![],
-                    enums: Default::default(),
+                    enums: BTreeMap::default(),
                 },
             },
         );

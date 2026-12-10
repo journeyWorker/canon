@@ -270,14 +270,14 @@ fn parse_partitioned_record(
         "review" => ArtifactEventKind::ReviewPromotion,
         "clear" => ArtifactEventKind::ClearAfterFlagged,
         "design-review" => {
-            if is_faithful(&record.verdict) {
+            if is_faithful(record.verdict.as_deref()) {
                 ArtifactEventKind::NonVerdict
             } else {
                 ArtifactEventKind::DesignReviewFinding
             }
         }
         "code-review" => {
-            if is_faithful(&record.verdict) {
+            if is_faithful(record.verdict.as_deref()) {
                 ArtifactEventKind::NonVerdict
             } else {
                 ArtifactEventKind::CodeReviewFinding
@@ -301,8 +301,8 @@ fn parse_partitioned_record(
 /// A `verdict` field closes a finding only when it is exactly
 /// `"faithful"` — see module doc's dispatch section for why no other
 /// value (including a hypothetical `"n-a"`) is carved out here.
-fn is_faithful(verdict: &Option<String>) -> bool {
-    verdict.as_deref() == Some("faithful")
+fn is_faithful(verdict: Option<&str>) -> bool {
+    verdict == Some("faithful")
 }
 
 /// `_area_of` (ledger-reader.md §3.3): a `scenario_id`'s first

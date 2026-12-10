@@ -4349,7 +4349,7 @@ mod tests {
 
         for records in [
             [live.clone(), tombstone.clone(), re_added.clone()],
-            [re_added.clone(), tombstone.clone(), live.clone()],
+            [re_added, tombstone.clone(), live.clone()],
         ] {
             let index = ScenarioTitleIndex::from_records(&records);
             assert_eq!(

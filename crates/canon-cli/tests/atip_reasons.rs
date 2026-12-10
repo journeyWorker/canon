@@ -1006,7 +1006,7 @@ fn atip_reasons_07_the_emit_assertion_checks_every_detail_entry() {
         );
     }
     let fine = good.clone().details(vec![
-        good.clone(),
+        good,
         canon_cli::cli_error::refused("SUBJECT_INVALID", "d").reason("FALSE_SUCCESS"),
     ]);
     assert!(

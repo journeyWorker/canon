@@ -1264,14 +1264,13 @@ impl PolicyResolution {
         // must never reach a caller, so the registry is checked FIRST
         // and `bindings_for` is only ever called once we know it
         // cannot panic.
-        let bindings = match registry.get(POLICY_BINDING_KIND) {
-            Some(_) => Some(bindings_for(POLICY_BINDING_KIND, registry)),
-            None => {
-                diagnostics.push(PolicyDiagnostic::SchemaUnavailable {
-                    kind: POLICY_BINDING_KIND,
-                });
-                None
-            }
+        let bindings = if registry.get(POLICY_BINDING_KIND).is_some() {
+            Some(bindings_for(POLICY_BINDING_KIND, registry))
+        } else {
+            diagnostics.push(PolicyDiagnostic::SchemaUnavailable {
+                kind: POLICY_BINDING_KIND,
+            });
+            None
         };
         let bindings = bindings.as_ref();
 
@@ -1593,11 +1592,11 @@ mod tests {
         let dir = TempDir::new().unwrap();
         write_policy(
             &dir,
-            r#"
+            r"
 trust_required:
   p1: human
   p2: agent
-"#,
+",
         );
         let registry = SchemaRegistry::load();
         let resolution = PolicyResolution::resolve(dir.path(), &registry);
@@ -1635,10 +1634,10 @@ trust_required:
         let flat_dir = TempDir::new().unwrap();
         write_policy(
             &flat_dir,
-            r#"
+            r"
 trust_required:
   p1: human
-"#,
+",
         );
         let cel_dir = TempDir::new().unwrap();
         write_policy(

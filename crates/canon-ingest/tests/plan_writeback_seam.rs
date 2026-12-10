@@ -88,7 +88,7 @@ fn openspec_flip_refuses_a_multi_line_note_instead_of_appending_a_row() {
     assert_eq!(
         err,
         WriteBackError::MultiLineEvidenceNote {
-            task_id: task_id.clone(),
+            task_id,
             offset: 2,
             separator: '\n'
         }

@@ -817,14 +817,14 @@ mod tests {
 
     fn policy_with(max_commits_behind: u32, surface_scoped: bool) -> PolicyResolution {
         PolicyResolution {
-            trust_required: Default::default(),
-            trust_sample: Default::default(),
+            trust_required: std::collections::BTreeMap::default(),
+            trust_sample: std::collections::BTreeMap::default(),
             staleness: StalenessPolicy {
                 max_commits_behind: PolicyField::Flat(max_commits_behind),
                 surface_scoped: PolicyField::Flat(surface_scoped),
             },
-            risk_routing: Default::default(),
-            risk_tiers: Default::default(),
+            risk_routing: std::collections::BTreeMap::default(),
+            risk_tiers: std::collections::BTreeMap::default(),
             spec_coverage: None,
             evidence_binding: None,
             diagnostics: Vec::new(),
@@ -875,11 +875,11 @@ mod tests {
             findings: Vec::new(),
             violations: read.violations,
             corpus_violations: Vec::new(),
-            tombstoned_scenarios: Default::default(),
+            tombstoned_scenarios: std::collections::BTreeSet::default(),
             change_states: Vec::new(),
-            set_aside: Default::default(),
+            set_aside: crate::set_aside::SetAside::default(),
             code_tree: None,
-            derived: Default::default(),
+            derived: crate::derived::Derived::default(),
             now,
         }
     }

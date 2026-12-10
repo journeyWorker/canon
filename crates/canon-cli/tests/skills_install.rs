@@ -465,7 +465,10 @@ fn canonical_check_and_doctor_report_omp_pi_drift_and_remnant() {
     fs::create_dir_all(&legacy).unwrap();
 
     let check = skills::check(Some(&source), &target, names("omp,pi").as_deref()).unwrap();
-    assert!(check.providers == vec![skills::Provider::Omp, skills::Provider::Pi]);
+    assert_eq!(
+        check.providers,
+        vec![skills::Provider::Omp, skills::Provider::Pi]
+    );
     assert!(check
         .statuses
         .iter()
@@ -1488,7 +1491,7 @@ fn skills_install_56_install_and_doctor_print_the_owned_path_globs() {
         );
         let rest = &globs[2..];
         let mut sorted = rest.to_vec();
-        sorted.sort();
+        sorted.sort_unstable();
         assert_eq!(rest, sorted.as_slice(), "every other path is sorted: {out}");
         for named in [
             ".canon/ledger/**",

@@ -1086,13 +1086,14 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
                                 && declares(leaf, code)
                         })
                         .collect(),
-                    None => match defaults.get(name.as_str()) {
-                        Some(prefixes) => prefixes.iter().flat_map(|p| leaves_under(p)).collect(),
-                        None => {
+                    None => {
+                        if let Some(prefixes) = defaults.get(name.as_str()) {
+                            prefixes.iter().flat_map(|p| leaves_under(p)).collect()
+                        } else {
                             problems.push(format!("{name}:{}: `{code}` has no `emit(\"canon …\")` within {EMIT_WINDOW} logical lines and the file has no FILE_DEFAULTS entry", unit.line));
                             continue;
                         }
-                    },
+                    }
                 };
                 if targets.is_empty() {
                     problems.push(format!(

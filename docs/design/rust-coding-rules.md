@@ -42,9 +42,11 @@ See the summary decisions table in [0. Decisions](rust-coding-rules.gen.md#decis
 - The workspace root `Cargo.toml` gets `[workspace.lints.rust]` and
   `[workspace.lints.clippy]`, and each of the 11 crates gets
   `[lints] workspace = true` (MS M-CARGO-WORKSPACE).
-- Every lint is `warn` except `unsafe_code`, which is `deny`. The CI job's
-  `-D warnings` turns warnings into failures; no crate-level `#![deny]` is
-  added (*Design Patterns* "`#![deny(warnings)]`").
+- Every lint is `warn` except `unsafe_code`, which is `deny`, and the lints
+  allowed repo-wide (each has its row in `docs/rust-lint-decisions.md`, the
+  decisions note of `pack-rust`). The CI job's `-D warnings` turns warnings
+  into failures; no crate-level `#![deny]` is added (*Design Patterns*
+  "`#![deny(warnings)]`").
 - The toolchain is pinned in `rust-toolchain.toml`; `rust-version` in the
   root `Cargo.toml` (inherited by every crate) and the Alpine image of the
   aarch64 musl release row name the same version. Every CI job that installs
@@ -58,7 +60,9 @@ See the summary decisions table in [0. Decisions](rust-coding-rules.gen.md#decis
 - A local exception is `#[expect(lint, reason = "…")]`, never `#[allow]`
   (MS M-LINT-OVERRIDE-EXPECT), enforced by `allow_attributes*`.
 
-The lint block is lute's, unchanged, so the two repos read the same:
+The lint block is lute's with the lint groups and the nursery lints that
+`pack-rust` requires (`packs.rust.config` in `.agent-packs.yaml`), and with the
+lints canon allows repo-wide:
 
 ```toml
 [workspace.lints.rust]
@@ -72,6 +76,36 @@ unsafe_op_in_unsafe_fn = "warn"
 unused_lifetimes = "warn"
 
 [workspace.lints.clippy]
+# groups; priority -1 lets the single lints below keep their own level
+cargo = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+correctness = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+# nursery, one by one
+redundant_clone = "warn"
+# allowed repo-wide, each with a row in docs/rust-lint-decisions.md
+assert_is_empty = "allow"
+case_sensitive_file_extension_comparisons = "allow"
+cast_precision_loss = "allow"
+doc_markdown = "allow"
+format_collect = "allow"
+format_push_string = "allow"
+items_after_statements = "allow"
+match_same_arms = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+multiple_crate_versions = "allow"
+must_use_candidate = "allow"
+needless_pass_by_value = "allow"
+return_self_not_must_use = "allow"
+similar_names = "allow"
+struct_excessive_bools = "allow"
+too_long_first_doc_paragraph = "allow"
+too_many_lines = "allow"
+unnecessary_wraps = "allow"
 # restriction
 allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
@@ -143,7 +177,7 @@ Total: 1,113 sites in `src` plus 96 in `tests`, plus the 14 production
 
 ### Not enabled, and why
 
-See the skipped lints and reasons in [Not enabled, and why](rust-coding-rules.gen.md#not-enabled-clippy-pedantic-as-a-group) (`rust-coding-rules.json`).
+See the lints left off without an `allow` in [Not enabled, and why](rust-coding-rules.gen.md#not-enabled-indexing-slicing) (`rust-coding-rules.json`), and the lints allowed repo-wide in [`docs/rust-lint-decisions.md`](../rust-lint-decisions.md).
 
 ## 2. Module files
 

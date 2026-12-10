@@ -332,37 +332,34 @@ fn review_currency(
     legacy: &LegacyPins,
     file_digests: &BTreeMap<String, String>,
 ) -> Currency {
-    match &review.pins {
-        Some(pins) => {
-            let spec_current = match pins.scenario_digest_scope {
-                PinnedSpec::File => pins.scenario_digest == scenario.source_digest,
-                PinnedSpec::Scenario => {
-                    scenario.scenario_digest.as_ref() == Some(&pins.scenario_digest)
-                }
-                PinnedSpec::Brief => false,
-            };
-            let mut pinned = pins.evidence.clone();
-            pinned.sort();
-            if spec_current && pinned == legacy_evidence_pins(ctx, scenario, file_digests) {
-                Currency::Current
-            } else {
-                Currency::Stale
+    if let Some(pins) = &review.pins {
+        let spec_current = match pins.scenario_digest_scope {
+            PinnedSpec::File => pins.scenario_digest == scenario.source_digest,
+            PinnedSpec::Scenario => {
+                scenario.scenario_digest.as_ref() == Some(&pins.scenario_digest)
             }
+            PinnedSpec::Brief => false,
+        };
+        let mut pinned = pins.evidence.clone();
+        pinned.sort();
+        if spec_current && pinned == legacy_evidence_pins(ctx, scenario, file_digests) {
+            Currency::Current
+        } else {
+            Currency::Stale
         }
-        None => {
-            let (Some(PinnedScenario::Digest(at_pin)), Some(now)) =
-                (legacy.get(review), scenario.scenario_digest.as_ref())
-            else {
-                return Currency::Undecidable;
-            };
-            let newer_evidence = scenario_evidence(ctx, scenario)
-                .iter()
-                .any(|e| e.envelope.at > review.envelope.at);
-            if at_pin != now || newer_evidence {
-                Currency::Stale
-            } else {
-                Currency::Current
-            }
+    } else {
+        let (Some(PinnedScenario::Digest(at_pin)), Some(now)) =
+            (legacy.get(review), scenario.scenario_digest.as_ref())
+        else {
+            return Currency::Undecidable;
+        };
+        let newer_evidence = scenario_evidence(ctx, scenario)
+            .iter()
+            .any(|e| e.envelope.at > review.envelope.at);
+        if at_pin != now || newer_evidence {
+            Currency::Stale
+        } else {
+            Currency::Current
         }
     }
 }

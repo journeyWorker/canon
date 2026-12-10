@@ -328,7 +328,7 @@ fn rewrite(old: &str, brief: &Brief) -> Result<Rewrite, String> {
     for comment in &brief.comments {
         let first = comment.body.split_whitespace().next().unwrap_or_default();
         let canon = ["canon:section", "canon:hint", "canon:waive", "canon:kind"].contains(&first);
-        if !canon && !(is_approval_note(&comment.body) && comment.whole_line) {
+        if !canon && (!is_approval_note(&comment.body) || !comment.whole_line) {
             continue;
         }
         if !comment.whole_line {
@@ -645,7 +645,7 @@ pub fn plan(repo: &Path, ledger_root: &Path, ledger_prefix: &Path) -> Result<Pla
             Ok(rewritten) => rewritten,
             Err(why) => {
                 plan.kept.push(Kept {
-                    effect: Effect::path("keep", found.path.clone())
+                    effect: Effect::path("keep", found.path)
                         .detail(format!("left in the old format: {why}")),
                 });
                 continue;
@@ -658,7 +658,7 @@ pub fn plan(repo: &Path, ledger_root: &Path, ledger_prefix: &Path) -> Result<Pla
                 .as_ref()
                 .is_some_and(|f| !f.problems.is_empty())
         {
-            plan.kept.push(Kept { effect: Effect::path("keep", found.path.clone()).detail("left in the old format: the rewrite would not read as a 0.31 brief; fix it by hand") });
+            plan.kept.push(Kept { effect: Effect::path("keep", found.path).detail("left in the old format: the rewrite would not read as a 0.31 brief; fix it by hand") });
             continue;
         }
         let approval = crate::brief::approval_of(&text);
@@ -743,7 +743,7 @@ pub fn plan(repo: &Path, ledger_root: &Path, ledger_prefix: &Path) -> Result<Pla
         }
         plan.briefs.push(BriefEntry {
             path: found.path.clone(),
-            change: found.change.clone(),
+            change: found.change,
             old_text: text,
             new_text: text_out,
             old_digest,

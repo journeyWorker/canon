@@ -320,25 +320,22 @@ fn atip_paging_01_a_paged_listing_reports_its_page_and_the_next_call_reads_the_n
                 .unwrap()
                 .to_string(),
         );
-        match next_page(&document) {
-            Some(next) => {
-                assert_eq!(
-                    document["meta"]["page"]["nextCursor"].as_str(),
-                    next.iter().find_map(|word| word.strip_prefix("--cursor=")),
-                    "`meta.next` names the cursor `meta.page` issued"
-                );
-                assert_eq!(next[0], "query");
-                assert!(next.iter().any(|word| word == "--json"), "{next:?}");
-                call = next;
-            }
-            None => {
-                assert_eq!(round, 2, "three records, one per page");
-                assert!(
-                    document["meta"]["page"].get("nextCursor").is_none(),
-                    "the last page has no cursor: {document}"
-                );
-                break;
-            }
+        if let Some(next) = next_page(&document) {
+            assert_eq!(
+                document["meta"]["page"]["nextCursor"].as_str(),
+                next.iter().find_map(|word| word.strip_prefix("--cursor=")),
+                "`meta.next` names the cursor `meta.page` issued"
+            );
+            assert_eq!(next[0], "query");
+            assert!(next.iter().any(|word| word == "--json"), "{next:?}");
+            call = next;
+        } else {
+            assert_eq!(round, 2, "three records, one per page");
+            assert!(
+                document["meta"]["page"].get("nextCursor").is_none(),
+                "the last page has no cursor: {document}"
+            );
+            break;
         }
     }
     seen.sort();

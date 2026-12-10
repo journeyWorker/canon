@@ -147,6 +147,10 @@ pub fn path_digest(repo: &Path, path: &Path) -> String {
         return "unreadable".to_string();
     };
     let mut hasher = Sha256::new();
+    #[expect(
+        clippy::large_stack_arrays,
+        reason = "one 64 KiB read buffer, used by this call only"
+    )]
     let mut buffer = [0u8; 64 * 1024];
     loop {
         match file.read(&mut buffer) {
@@ -245,6 +249,10 @@ impl Reads {
 
 /// The plan of one destructive run: its effects, what it read and the digest over both, with the request it was computed in.
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_field_names,
+    reason = "the field is the contract plan this type wraps"
+)]
 pub struct Plan {
     plan: contract::Plan,
     digest: PlanDigest,

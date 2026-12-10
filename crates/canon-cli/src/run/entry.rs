@@ -346,7 +346,7 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
             if string(ContextKind::InvalidArg)
                 .is_some_and(|arg| first_word(arg).starts_with("--input")) =>
         {
-            usage = crate::cli_error::refused("INPUT_INVALID", message.clone())
+            usage = crate::cli_error::refused("INPUT_INVALID", message)
                 .reason("SYNTAX")
                 .field("");
         }

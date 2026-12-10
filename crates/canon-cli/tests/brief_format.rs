@@ -2197,7 +2197,7 @@ fn authoring_migrate_22_commit_rewrites_every_brief_keeps_approvals_and_a_second
         old_versions[0].1, old_review,
         "the old version is untouched"
     );
-    let mut expected = old_review.clone();
+    let mut expected = old_review;
     expected["pins"]["scenario_digest"] = Value::from(new_pin.as_str());
     assert_eq!(
         new_versions[0].1, expected,
@@ -2267,7 +2267,7 @@ fn authoring_migrate_22_commit_rewrites_every_brief_keeps_approvals_and_a_second
                 .unwrap_or_default()
                 .to_string()
         } else {
-            new_text.clone()
+            new_text
         };
         assert_eq!(prose(&body), prose(&before[change]), "{change}");
     }

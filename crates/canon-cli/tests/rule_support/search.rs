@@ -137,26 +137,25 @@ pub fn parse_call(doc: &Value, words: &[String]) -> Result<Parsed, String> {
             continue;
         }
         if !only_operands && word.starts_with('-') && word.len() > 1 {
-            let (name, inline) = match word.strip_prefix("--") {
-                Some(rest) => match rest.split_once('=') {
+            let (name, inline) = if let Some(rest) = word.strip_prefix("--") {
+                match rest.split_once('=') {
                     Some((name, value)) => (name.to_string(), Some(value.to_string())),
                     None => (rest.to_string(), None),
-                },
-                None => {
-                    let short = &word[1..];
-                    let found = doc["options"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .find(|option| option["short"] == short)
-                        .ok_or_else(|| {
-                            format!(
-                                "the option `{word}` is not an option of `{}`",
-                                doc["command"]
-                            )
-                        })?;
-                    (found["name"].as_str().unwrap_or_default().to_string(), None)
                 }
+            } else {
+                let short = &word[1..];
+                let found = doc["options"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|option| option["short"] == short)
+                    .ok_or_else(|| {
+                        format!(
+                            "the option `{word}` is not an option of `{}`",
+                            doc["command"]
+                        )
+                    })?;
+                (found["name"].as_str().unwrap_or_default().to_string(), None)
             };
             let option = doc["options"]
                 .as_array()
@@ -177,16 +176,15 @@ pub fn parse_call(doc: &Value, words: &[String]) -> Result<Parsed, String> {
                     .or_default()
                     .push("true".to_string());
             } else {
-                let value = match inline {
-                    Some(value) => value,
-                    None => {
-                        let value = words
-                            .get(at)
-                            .ok_or_else(|| format!("`--{name}` has no value"))?
-                            .clone();
-                        at += 1;
-                        value
-                    }
+                let value = if let Some(value) = inline {
+                    value
+                } else {
+                    let value = words
+                        .get(at)
+                        .ok_or_else(|| format!("`--{name}` has no value"))?
+                        .clone();
+                    at += 1;
+                    value
                 };
                 parsed
                     .given
@@ -310,7 +308,7 @@ pub fn other_value(
     if !excluded.contains(&first) {
         return Some(first);
     }
-    (0..)
+    (0..u64::MAX)
         .map(|n| format!("{first}{n}"))
         .find(|candidate| !excluded.contains(candidate))
 }
