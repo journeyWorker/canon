@@ -27,7 +27,10 @@ fn violating_corpus() -> PathBuf {
 }
 
 fn run_canon(args: &[&str]) -> Output {
-    hermetic::canon().args(args).output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .output()
+        .expect("spawn canon binary")
 }
 
 fn stdout(output: &Output) -> String {
@@ -43,7 +46,10 @@ fn context_exits_zero_with_a_full_surface_even_when_the_corpus_fails_fmt_check()
     let corpus = violating_corpus();
 
     let fmt_output = run_canon(&["fmt", "--check", &corpus.to_string_lossy()]);
-    assert!(!fmt_output.status.success(), "sanity check: this corpus must still fail `canon fmt --check`");
+    assert!(
+        !fmt_output.status.success(),
+        "sanity check: this corpus must still fail `canon fmt --check`"
+    );
 
     let context_output = run_canon(&["context", "--repo", &corpus.to_string_lossy()]);
     assert!(
@@ -53,21 +59,58 @@ fn context_exits_zero_with_a_full_surface_even_when_the_corpus_fails_fmt_check()
     );
 
     let text = stdout(&context_output);
-    assert!(text.contains("\n\ncapabilityVersion:"), "expected the outline body to lead with capabilityVersion: after the header:\n{text}");
-    assert!(text.contains("kinds ("), "expected the record kinds regardless of corpus violations:\n{text}");
-    assert!(text.contains("enums ("), "expected the enums section present:\n{text}");
-    assert!(text.contains("joinKeys ("), "expected the joinKeys section present:\n{text}");
-    assert!(text.contains("cel:"), "expected the S13 CEL binding section present in the default outline:\n{text}");
+    assert!(
+        text.contains("\n\ncapabilityVersion:"),
+        "expected the outline body to lead with capabilityVersion: after the header:\n{text}"
+    );
+    assert!(
+        text.contains("kinds ("),
+        "expected the record kinds regardless of corpus violations:\n{text}"
+    );
+    assert!(
+        text.contains("enums ("),
+        "expected the enums section present:\n{text}"
+    );
+    assert!(
+        text.contains("joinKeys ("),
+        "expected the joinKeys section present:\n{text}"
+    );
+    assert!(
+        text.contains("cel:"),
+        "expected the S13 CEL binding section present in the default outline:\n{text}"
+    );
 
     let json_output = run_canon(&["context", "--repo", &corpus.to_string_lossy(), "--json"]);
-    assert!(json_output.status.success(), "canon context --json must also exit 0 against a violating corpus");
-    let json: serde_json::Value = serde_json::from_slice(&json_output.stdout).expect("--json output must parse as JSON");
+    assert!(
+        json_output.status.success(),
+        "canon context --json must also exit 0 against a violating corpus"
+    );
+    let json: serde_json::Value =
+        serde_json::from_slice(&json_output.stdout).expect("--json output must parse as JSON");
     let json = json["data"].clone();
-    assert!(json["kinds"].as_object().is_some_and(|kinds| !kinds.is_empty()), "JSON surface must list the kinds");
-    assert!(json["cel"].as_object().is_some_and(|cel| !cel.is_empty()), "JSON surface must carry a per-kind cel section");
+    assert!(
+        json["kinds"]
+            .as_object()
+            .is_some_and(|kinds| !kinds.is_empty()),
+        "JSON surface must list the kinds"
+    );
+    assert!(
+        json["cel"].as_object().is_some_and(|cel| !cel.is_empty()),
+        "JSON surface must carry a per-kind cel section"
+    );
     let task_cel = &json["cel"]["task"];
-    assert!(task_cel["fields"].as_object().is_some_and(|f| !f.is_empty()), "cel.task.fields must be non-empty: {json}");
-    assert!(task_cel["functions"].as_array().is_some_and(|f| !f.is_empty()), "cel.task.functions must be non-empty: {json}");
+    assert!(
+        task_cel["fields"]
+            .as_object()
+            .is_some_and(|f| !f.is_empty()),
+        "cel.task.fields must be non-empty: {json}"
+    );
+    assert!(
+        task_cel["functions"]
+            .as_array()
+            .is_some_and(|f| !f.is_empty()),
+        "cel.task.functions must be non-empty: {json}"
+    );
 }
 
 /// `--repo` defaults to `.` — a bare `canon context` from a directory with
@@ -77,8 +120,15 @@ fn context_exits_zero_with_a_full_surface_even_when_the_corpus_fails_fmt_check()
 #[test]
 fn context_with_no_repo_flag_defaults_to_cwd_and_still_exits_zero() {
     let dir = tempfile::tempdir().unwrap();
-    let output = hermetic::canon().arg("context").current_dir(dir.path()).output().expect("spawn canon binary");
-    assert!(output.status.success(), "canon context with no --repo must default to `.` and still exit 0");
+    let output = hermetic::canon()
+        .arg("context")
+        .current_dir(dir.path())
+        .output()
+        .expect("spawn canon binary");
+    assert!(
+        output.status.success(),
+        "canon context with no --repo must default to `.` and still exit 0"
+    );
     assert!(stdout(&output).contains("kinds ("));
 }
 
@@ -93,17 +143,34 @@ fn context_with_no_repo_flag_defaults_to_cwd_and_still_exits_zero() {
 #[test]
 fn context_from_a_subdirectory_resolves_the_ancestor_repo_root_policy() {
     let repo = tempfile::tempdir().unwrap();
-    std::fs::write(repo.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n").unwrap();
+    std::fs::write(
+        repo.path().join("canon.yaml"),
+        "tiers:\n  local: { backend: git, root: .canon/ledger }\n",
+    )
+    .unwrap();
     std::fs::create_dir_all(repo.path().join(".canon")).unwrap();
-    std::fs::write(repo.path().join(".canon/policy.yaml"), "trust_required:\n  p1: human\n").unwrap();
+    std::fs::write(
+        repo.path().join(".canon/policy.yaml"),
+        "trust_required:\n  p1: human\n",
+    )
+    .unwrap();
 
     let subdir = repo.path().join("nested").join("deep");
     std::fs::create_dir_all(&subdir).unwrap();
 
-    let output = hermetic::canon().args(["context", "--json"]).current_dir(&subdir).output().expect("spawn canon binary");
-    assert!(output.status.success(), "canon context from a subdirectory must still exit 0; stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let output = hermetic::canon()
+        .args(["context", "--json"])
+        .current_dir(&subdir)
+        .output()
+        .expect("spawn canon binary");
+    assert!(
+        output.status.success(),
+        "canon context from a subdirectory must still exit 0; stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 
-    let json: serde_json::Value = serde_json::from_slice(&output.stdout).expect("--json output must parse as JSON");
+    let json: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("--json output must parse as JSON");
     let json = json["data"].clone();
     assert_eq!(
         json["policy"]["clean"].as_bool(),
@@ -122,19 +189,56 @@ fn context_from_a_subdirectory_resolves_the_ancestor_repo_root_policy() {
 #[test]
 fn context_outline_opens_with_a_status_pointer_and_leaves_json_unchanged() {
     let repo = tempfile::tempdir().unwrap();
-    std::fs::write(repo.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n").unwrap();
+    std::fs::write(
+        repo.path().join("canon.yaml"),
+        "tiers:\n  local: { backend: git, root: .canon/ledger }\n",
+    )
+    .unwrap();
     std::fs::create_dir_all(repo.path().join(".canon")).unwrap();
-    std::fs::write(repo.path().join(".canon/policy.yaml"), "spec_coverage:\n  require_evidence: true\n").unwrap();
+    std::fs::write(
+        repo.path().join(".canon/policy.yaml"),
+        "spec_coverage:\n  require_evidence: true\n",
+    )
+    .unwrap();
     let path = repo.path().to_string_lossy().into_owned();
 
     let text = stdout(&run_canon(&["context", "--repo", &path]));
-    assert!(text.lines().next().is_some_and(|line| line.starts_with("status: ") && line.contains("`canon status`")), "an enforcing policy gets the pointer alone:\n{text}");
-    assert!(text.contains("\n\ncapabilityVersion: 6\n"), "the pointer is followed by a blank line and the body:\n{text}");
+    assert!(
+        text.lines()
+            .next()
+            .is_some_and(|line| line.starts_with("status: ") && line.contains("`canon status`")),
+        "an enforcing policy gets the pointer alone:\n{text}"
+    );
+    assert!(
+        text.contains("\n\ncapabilityVersion: 6\n"),
+        "the pointer is followed by a blank line and the body:\n{text}"
+    );
 
-    let json: serde_json::Value = serde_json::from_slice(&run_canon(&["context", "--repo", &path, "--json"]).stdout).unwrap();
-    let mut keys: Vec<&str> = json["data"].as_object().unwrap().keys().map(String::as_str).collect();
+    let json: serde_json::Value =
+        serde_json::from_slice(&run_canon(&["context", "--repo", &path, "--json"]).stdout).unwrap();
+    let mut keys: Vec<&str> = json["data"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
     keys.sort_unstable();
-    assert_eq!(keys, ["capabilityVersion", "cel", "commands", "enums", "families", "joinKeys", "kinds", "policy", "review", "vocab"], "the header adds nothing to JSON");
+    assert_eq!(
+        keys,
+        [
+            "capabilityVersion",
+            "cel",
+            "commands",
+            "enums",
+            "families",
+            "joinKeys",
+            "kinds",
+            "policy",
+            "review",
+            "vocab"
+        ],
+        "the header adds nothing to JSON"
+    );
     assert_eq!(json["data"]["capabilityVersion"], 6);
 }
 
@@ -143,10 +247,26 @@ fn context_outline_opens_with_a_status_pointer_and_leaves_json_unchanged() {
 #[test]
 fn context_header_warns_when_no_policy_enforces_coverage() {
     let repo = tempfile::tempdir().unwrap();
-    std::fs::write(repo.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n").unwrap();
-    let text = stdout(&run_canon(&["context", "--repo", &repo.path().to_string_lossy()]));
+    std::fs::write(
+        repo.path().join("canon.yaml"),
+        "tiers:\n  local: { backend: git, root: .canon/ledger }\n",
+    )
+    .unwrap();
+    let text = stdout(&run_canon(&[
+        "context",
+        "--repo",
+        &repo.path().to_string_lossy(),
+    ]));
     let header: Vec<&str> = text.lines().take(4).collect();
-    assert!(header[0].starts_with("status: ") && header[0].contains("`canon status`"), "{text}");
-    assert!(header[1].starts_with("warning: ") && header[1].contains(".canon/policy.yaml") && header[1].contains("`canon gate check`"), "{text}");
+    assert!(
+        header[0].starts_with("status: ") && header[0].contains("`canon status`"),
+        "{text}"
+    );
+    assert!(
+        header[1].starts_with("warning: ")
+            && header[1].contains(".canon/policy.yaml")
+            && header[1].contains("`canon gate check`"),
+        "{text}"
+    );
     assert_eq!(header[2..], ["", "capabilityVersion: 6"], "{text}");
 }

@@ -15,7 +15,12 @@ use tempfile::TempDir;
 
 fn canon_with(dir: &Path, args: &[&str], role: Option<&str>, path: Option<&Path>) -> Output {
     let mut command = hermetic::canon();
-    command.args(args).arg("--json").current_dir(dir).env_remove("CANON_ROLE").env_remove("CANON_ACTOR");
+    command
+        .args(args)
+        .arg("--json")
+        .current_dir(dir)
+        .env_remove("CANON_ROLE")
+        .env_remove("CANON_ACTOR");
     if let Some(role) = role {
         command.env("CANON_ROLE", role);
     }
@@ -30,24 +35,44 @@ fn canon(dir: &Path, args: &[&str], role: Option<&str>) -> Output {
 }
 
 fn body(out: &Output) -> Value {
-    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("stdout is not one JSON document ({e}): {}", String::from_utf8_lossy(&out.stdout)))
+    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
+        panic!(
+            "stdout is not one JSON document ({e}): {}",
+            String::from_utf8_lossy(&out.stdout)
+        )
+    })
 }
 
 fn ok(dir: &Path, args: &[&str], role: Option<&str>) -> Value {
     let out = canon(dir, args, role);
-    assert_eq!(out.status.code(), Some(0), "{args:?}: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{args:?}: {}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     body(&out)
 }
 
 /// `args` with its exit checked, for the steps that set a repo up (a conformance case's steps say each exit).
 fn step(dir: &Path, args: &[&str], exit: i32) {
     let out = canon(dir, args, None);
-    assert_eq!(out.status.code(), Some(exit), "{args:?}: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(
+        out.status.code(),
+        Some(exit),
+        "{args:?}: {}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 /// The registry's row of `code`: its exit and whether the same call can be retried.
 fn registered(code: &str) -> &'static canon_cli::cli_error::CodeInfo {
-    canon_cli::cli_error::all_codes().iter().find(|info| info.code == code).unwrap_or_else(|| panic!("{code} is not in the registry"))
+    canon_cli::cli_error::all_codes()
+        .iter()
+        .find(|info| info.code == code)
+        .unwrap_or_else(|| panic!("{code} is not in the registry"))
 }
 
 /// Every file of `dir` (the work tree and `.canon/`, not `.git`) with its bytes.
@@ -61,7 +86,10 @@ fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
             if path.is_dir() {
                 walk(root, &path, out);
             } else {
-                out.insert(path.strip_prefix(root).unwrap().display().to_string(), std::fs::read(&path).unwrap());
+                out.insert(
+                    path.strip_prefix(root).unwrap().display().to_string(),
+                    std::fs::read(&path).unwrap(),
+                );
             }
         }
     }
@@ -72,7 +100,13 @@ fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 
 /// Runs `args` (with `path` as the `PATH` when given) and checks the refusal of the brief's table: exit 2, `error.code == code`,
 /// `error.retryable` the registry's, no `data`, and every file of `dir` as it was; returns the document.
-fn refused_with(dir: &Path, role: Option<&str>, path: Option<&Path>, args: &[&str], code: &str) -> Value {
+fn refused_with(
+    dir: &Path,
+    role: Option<&str>,
+    path: Option<&Path>,
+    args: &[&str],
+    code: &str,
+) -> Value {
     let info = registered(code);
     assert_eq!(exit_of(info), 2, "{code}: the table's exit is 2");
     let before = snapshot(dir);
@@ -81,9 +115,19 @@ fn refused_with(dir: &Path, role: Option<&str>, path: Option<&Path>, args: &[&st
     assert_eq!(out.status.code(), Some(2), "{args:?}: {b}");
     assert_eq!(b["ok"], Value::Bool(false), "{args:?}: {b}");
     assert_eq!(b["error"]["code"].as_str(), Some(code), "{args:?}: {b}");
-    assert_eq!(b["error"]["retryable"].as_bool(), Some(info.retryable), "{code}: the registry's retryable: {b}");
-    assert!(b.get("data").is_none(), "{code}: a refusal carries no data: {b}");
-    assert!(snapshot(dir) == before, "{code} {args:?}: the refusal left the work tree or .canon/ changed");
+    assert_eq!(
+        b["error"]["retryable"].as_bool(),
+        Some(info.retryable),
+        "{code}: the registry's retryable: {b}"
+    );
+    assert!(
+        b.get("data").is_none(),
+        "{code}: a refusal carries no data: {b}"
+    );
+    assert!(
+        snapshot(dir) == before,
+        "{code} {args:?}: the refusal left the work tree or .canon/ changed"
+    );
     b
 }
 
@@ -92,13 +136,26 @@ fn refused(dir: &Path, role: Option<&str>, args: &[&str], code: &str) -> Value {
 }
 
 fn git_in(dir: &Path, args: &[&str]) {
-    let out = Command::new("git").args(args).current_dir(dir).output().unwrap();
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 fn git_repo() -> TempDir {
     let dir = TempDir::new().unwrap();
-    for args in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "t"], &["config", "user.email", "t@example.com"], &["commit", "-q", "--allow-empty", "-m", "x"]] {
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@example.com"],
+        &["commit", "-q", "--allow-empty", "-m", "x"],
+    ] {
         git_in(dir.path(), args);
     }
     dir
@@ -120,8 +177,28 @@ fn copy_tree(from: &Path, to: &Path) {
 /// The `repo/` fixture of the conformance case `name`, copied, `git init`ed and committed as the conformance replay does.
 fn case_repo(name: &str) -> TempDir {
     let dir = TempDir::new().unwrap();
-    copy_tree(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/cases").join(name).join("repo"), dir.path());
-    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "fixture"]] {
+    copy_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../conformance/cases")
+            .join(name)
+            .join("repo"),
+        dir.path(),
+    );
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["add", "-A"],
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "fixture",
+        ],
+    ] {
         git_in(dir.path(), args);
     }
     dir
@@ -152,25 +229,72 @@ fn repo_with_clean_brief() -> TempDir {
     let dir = git_repo();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"], None);
-    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"], Some("planner"));
-    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"], Some("planner"));
+    ok(
+        repo,
+        &[
+            "subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo",
+        ],
+        Some("planner"),
+    );
+    ok(
+        repo,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "add-login",
+            "--subject",
+            "demo",
+            "--title",
+            "Add login",
+        ],
+        Some("planner"),
+    );
     std::fs::write(brief_path(repo), en_brief("")).unwrap();
     let tasks = repo.join(".canon/changes/add-login/tasks.md");
-    let mut text = std::fs::read_to_string(&tasks).unwrap_or_else(|_| "# Tasks: Add login\n".to_string());
+    let mut text =
+        std::fs::read_to_string(&tasks).unwrap_or_else(|_| "# Tasks: Add login\n".to_string());
     text.push_str("\n- [ ] 1 Write the failure-path scenarios\n");
     std::fs::write(&tasks, text).unwrap();
     ok(repo, &["ingest-plans"], None);
     dir
 }
 
-const ATTEST: [&str; 12] = ["evidence", "add", "--task", "add-login#1", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "impl"];
+const ATTEST: [&str; 12] = [
+    "evidence",
+    "add",
+    "--task",
+    "add-login#1",
+    "--class",
+    "test-run",
+    "--ref",
+    "npm test",
+    "--role",
+    "implementer",
+    "--actor",
+    "impl",
+];
 
 /// A repo `canon init`ed on a commit, with a run of `dev` begun; returns the repo and the run id.
 fn repo_with_run() -> (TempDir, String) {
     let dir = git_repo();
     ok(dir.path(), &["init", "--no-harness"], None);
-    let begun = ok(dir.path(), &["runs", "create", "--role", "dev", "--regime", "dev/canon/join-spine/9c93d024b1a2"], None);
-    let run_id = begun["data"]["runId"].as_str().expect("a run id").to_string();
+    let begun = ok(
+        dir.path(),
+        &[
+            "runs",
+            "create",
+            "--role",
+            "dev",
+            "--regime",
+            "dev/canon/join-spine/9c93d024b1a2",
+        ],
+        None,
+    );
+    let run_id = begun["data"]["runId"]
+        .as_str()
+        .expect("a run id")
+        .to_string();
     (dir, run_id)
 }
 
@@ -181,9 +305,17 @@ fn repo_with_dashboard() -> TempDir {
     ok(l, &["init", "--no-harness"], None);
     let app = l.join("packages/dashboard");
     std::fs::create_dir_all(app.join("dist/snapshot")).unwrap();
-    std::fs::write(app.join("package.json"), r#"{"name":"@canon-dev/dashboard"}"#).unwrap();
+    std::fs::write(
+        app.join("package.json"),
+        r#"{"name":"@canon-dev/dashboard"}"#,
+    )
+    .unwrap();
     for page in ["index.html", "briefs.html"] {
-        std::fs::write(app.join("dist").join(page), format!("<html>canon dashboard {page}</html>")).unwrap();
+        std::fs::write(
+            app.join("dist").join(page),
+            format!("<html>canon dashboard {page}</html>"),
+        )
+        .unwrap();
     }
     std::fs::write(app.join("dist/snapshot/manifest.json"), r#"{"demo":true}"#).unwrap();
     dir
@@ -195,8 +327,16 @@ fn repo_with_openspec(root: &str) -> TempDir {
     let d = dir.path();
     std::fs::write(d.join("canon.yaml"), format!("storage:\n  mode: local\nplans:\n  sources:\n    - dialect: openspec\n      root: {root}\n")).unwrap();
     std::fs::create_dir_all(d.join("openspec/changes/widget")).unwrap();
-    std::fs::write(d.join("openspec/changes/widget/proposal.md"), "## Why\n\nWidgets.\n").unwrap();
-    std::fs::write(d.join("openspec/changes/widget/tasks.md"), "- [ ] 1.1 wire it\n").unwrap();
+    std::fs::write(
+        d.join("openspec/changes/widget/proposal.md"),
+        "## Why\n\nWidgets.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("openspec/changes/widget/tasks.md"),
+        "- [ ] 1.1 wire it\n",
+    )
+    .unwrap();
     dir
 }
 
@@ -207,14 +347,32 @@ fn repo_with_openspec(root: &str) -> TempDir {
 fn atip_codeexit_01_the_brief_and_the_task_refusals_are_exit_2_and_write_nothing() {
     let dir = repo_with_clean_brief();
     let repo = dir.path();
-    refused(repo, Some("implementer"), &ATTEST, "BRIEF_APPROVAL_REQUIRED");
-    refused(repo, None, &["tasks", "done", "1", "--parent", "add-login"], "TASK_EVIDENCE_REQUIRED");
+    refused(
+        repo,
+        Some("implementer"),
+        &ATTEST,
+        "BRIEF_APPROVAL_REQUIRED",
+    );
+    refused(
+        repo,
+        None,
+        &["tasks", "done", "1", "--parent", "add-login"],
+        "TASK_EVIDENCE_REQUIRED",
+    );
 
     // The precondition fixed: the same call is taken; an edit after the approval is stale.
-    ok(repo, &["briefs", "approve", "--approver", "Ana", "--note", "Go."], None);
+    ok(
+        repo,
+        &["briefs", "approve", "--approver", "Ana", "--note", "Go."],
+        None,
+    );
     ok(repo, &ATTEST, Some("implementer"));
     let text = std::fs::read_to_string(brief_path(repo)).unwrap();
-    std::fs::write(brief_path(repo), text.replace("Social sign-in.", "Social sign-in, later.")).unwrap();
+    std::fs::write(
+        brief_path(repo),
+        text.replace("Social sign-in.", "Social sign-in, later."),
+    )
+    .unwrap();
     refused(repo, Some("implementer"), &ATTEST, "BRIEF_APPROVAL_STALE");
 }
 
@@ -222,13 +380,23 @@ fn atip_codeexit_01_the_brief_and_the_task_refusals_are_exit_2_and_write_nothing
 /// differs from the task's typed contract.
 #[test]
 fn atip_codeexit_01_the_task_evidence_refusals_are_exit_2_and_write_nothing() {
-    let atom = |kind: &str, evidence_ref: &str| format!("- id: it-typed#1\n  tag: task\n  attrs:\n    desc: \"typed pilot task\"\n    status: open\n    evidence:\n      kind: {kind}\n      ref: \"{evidence_ref}\"\n");
+    let atom = |kind: &str, evidence_ref: &str| {
+        format!("- id: it-typed#1\n  tag: task\n  attrs:\n    desc: \"typed pilot task\"\n    status: open\n    evidence:\n      kind: {kind}\n      ref: \"{evidence_ref}\"\n")
+    };
     let repo_with_atom = |kind: &str, evidence_ref: &str| {
         let dir = git_repo();
         let repo = dir.path();
-        std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n").unwrap();
+        std::fs::write(
+            repo.join("canon.yaml"),
+            "storage:\n  mode: local\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n",
+        )
+        .unwrap();
         std::fs::create_dir_all(repo.join(".canon/vocab/canon.core/directives")).unwrap();
-        std::fs::write(repo.join(".canon/policy.yaml"), "trust_required:\n  test-run: agent\n").unwrap();
+        std::fs::write(
+            repo.join(".canon/policy.yaml"),
+            "trust_required:\n  test-run: agent\n",
+        )
+        .unwrap();
         let core = repo.join(".canon/vocab/canon.core");
         std::fs::write(core.join("plugin.yaml"), "id: canon.core\nversion: \"0.1.0\"\nkind: core\nexports:\n  directives: directives/\n  enums: enums.yaml\n").unwrap();
         std::fs::write(
@@ -236,22 +404,56 @@ fn atip_codeexit_01_the_task_evidence_refusals_are_exit_2_and_write_nothing() {
             "directives:\n  - name: task\n    attrs:\n      - name: desc\n        type: string\n        required: true\n      - name: status\n        type: { domain: task-status }\n        required: true\n      - name: evidence\n        type: evidence\n        required: true\n",
         )
         .unwrap();
-        std::fs::write(core.join("enums.yaml"), "enums:\n  task-status:\n    - open\n    - done\n").unwrap();
+        std::fs::write(
+            core.join("enums.yaml"),
+            "enums:\n  task-status:\n    - open\n    - done\n",
+        )
+        .unwrap();
         std::fs::create_dir_all(repo.join("openspec/changes/it-typed")).unwrap();
-        std::fs::write(repo.join("openspec/changes/it-typed/tasks.md"), "- [ ] 1 Do the typed thing\n").unwrap();
-        std::fs::write(repo.join("openspec/changes/it-typed/tasks.vocab.yaml"), atom(kind, evidence_ref)).unwrap();
-        std::fs::write(repo.join("openspec/changes/it-typed/proposal.md"), "## Why\n\nA typed task.\n").unwrap();
+        std::fs::write(
+            repo.join("openspec/changes/it-typed/tasks.md"),
+            "- [ ] 1 Do the typed thing\n",
+        )
+        .unwrap();
+        std::fs::write(
+            repo.join("openspec/changes/it-typed/tasks.vocab.yaml"),
+            atom(kind, evidence_ref),
+        )
+        .unwrap();
+        std::fs::write(
+            repo.join("openspec/changes/it-typed/proposal.md"),
+            "## Why\n\nA typed task.\n",
+        )
+        .unwrap();
         dir
     };
 
     // TASK_EVIDENCE_INVALID: the atom declares an `evidence.kind` outside the policy-derived domain.
     let dir = repo_with_atom("not-a-real-kind", "whatever");
-    refused(dir.path(), None, &["tasks", "done", "1", "--parent", "it-typed", "--repo", "."], "TASK_EVIDENCE_INVALID");
+    refused(
+        dir.path(),
+        None,
+        &["tasks", "done", "1", "--parent", "it-typed", "--repo", "."],
+        "TASK_EVIDENCE_INVALID",
+    );
 
     // EVIDENCE_CONTRACT_CONFLICT: the atom declares `test-run` / `cargo test -p it`; this record carries another kind.
     let dir = repo_with_atom("test-run", "cargo test -p it");
     ok(dir.path(), &["ingest-plans"], None);
-    let conflicting = ["evidence", "add", "--task", "it-typed#1", "--class", "manual-review", "--ref", "reviewer sign-off", "--role", "implementer", "--repo", "."];
+    let conflicting = [
+        "evidence",
+        "add",
+        "--task",
+        "it-typed#1",
+        "--class",
+        "manual-review",
+        "--ref",
+        "reviewer sign-off",
+        "--role",
+        "implementer",
+        "--repo",
+        ".",
+    ];
     refused(dir.path(), None, &conflicting, "EVIDENCE_CONTRACT_CONFLICT");
 }
 
@@ -259,18 +461,47 @@ fn atip_codeexit_01_the_task_evidence_refusals_are_exit_2_and_write_nothing() {
 #[test]
 fn atip_codeexit_01_the_evidence_add_refusals_are_exit_2_and_write_nothing() {
     let args = |extra: &[&'static str]| -> Vec<&'static str> {
-        let mut args = vec!["evidence", "add", "--scenario", "cart.add.01", "--project", "root", "--class", "test-run", "--ref", "cargo test cart_add", "--role", "implementer", "--actor", "impl-agent"];
+        let mut args = vec![
+            "evidence",
+            "add",
+            "--scenario",
+            "cart.add.01",
+            "--project",
+            "root",
+            "--class",
+            "test-run",
+            "--ref",
+            "cargo test cart_add",
+            "--role",
+            "implementer",
+            "--actor",
+            "impl-agent",
+        ];
         args.extend_from_slice(extra);
         args
     };
     // conformance/cases/evidence-add-fabrication-marker-whole-token
     let dir = case_repo("evidence-add-fabrication-marker-whole-token");
-    refused(dir.path(), None, &args(&["--promote", "--summary", "atlas check: n/a"]), "EVIDENCE_NOTE_INVALID");
-    step(dir.path(), &args(&["--promote", "--summary", "atlas check: 12 cases ran"]), 0);
+    refused(
+        dir.path(),
+        None,
+        &args(&["--promote", "--summary", "atlas check: n/a"]),
+        "EVIDENCE_NOTE_INVALID",
+    );
+    step(
+        dir.path(),
+        &args(&["--promote", "--summary", "atlas check: 12 cases ran"]),
+        0,
+    );
 
     // conformance/cases/evidence-add-refused-report-contradiction
     let dir = case_repo("evidence-add-refused-report-contradiction");
-    let report = args(&["--report", "junit:reports/junit.xml", "--verdict", "faithful"]);
+    let report = args(&[
+        "--report",
+        "junit:reports/junit.xml",
+        "--verdict",
+        "faithful",
+    ]);
     refused(dir.path(), None, &report, "EVIDENCE_REPORT_CONFLICT");
 }
 
@@ -282,18 +513,53 @@ fn atip_codeexit_01_gate_promote_with_a_refused_record_is_exit_2_and_leaves_it_s
     let dir = git_repo();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"], None);
-    ok(repo, &["findings", "create", "--change", "c1", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "a1", "--summary", "first", "--promote"], Some("reviewer"));
+    ok(
+        repo,
+        &[
+            "findings",
+            "create",
+            "--change",
+            "c1",
+            "--round",
+            "1",
+            "--seq",
+            "1",
+            "--severity",
+            "note",
+            "--actor",
+            "a1",
+            "--summary",
+            "first",
+            "--promote",
+        ],
+        Some("reviewer"),
+    );
     let ledger = repo.join(".canon/ledger/kind=finding");
-    let mut committed = std::fs::read_dir(&ledger).unwrap().map(|entry| entry.unwrap().path());
+    let mut committed = std::fs::read_dir(&ledger)
+        .unwrap()
+        .map(|entry| entry.unwrap().path());
     let path = committed.next().expect("the promoted finding");
     let mut record: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     record["summary"] = Value::String("first, changed".to_string());
-    let name = path.file_name().unwrap().to_str().unwrap().rsplit_once('_').unwrap().0.to_string();
-    let target = repo.join(".canon/ledger/_staging/kind=finding").join(format!("{name}_ffffffff.json"));
+    let name = path
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .rsplit_once('_')
+        .unwrap()
+        .0
+        .to_string();
+    let target = repo
+        .join(".canon/ledger/_staging/kind=finding")
+        .join(format!("{name}_ffffffff.json"));
     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
     std::fs::write(&target, serde_json::to_vec_pretty(&record).unwrap()).unwrap();
     let b = refused(repo, None, &["gate", "promote"], "PROMOTION_INVALID");
-    assert!(b["error"].get("details").is_none(), "one refused record is the error itself: {b}");
+    assert!(
+        b["error"].get("details").is_none(),
+        "one refused record is the error itself: {b}"
+    );
     assert!(target.is_file(), "the record stays staged");
 }
 
@@ -303,18 +569,38 @@ fn atip_codeexit_01_a_subject_move_without_its_approval_is_exit_2_and_changes_no
     let dir = git_repo();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"], None);
-    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "d", "--title", "T"], Some("planner"));
+    ok(
+        repo,
+        &[
+            "subjects", "create", "--id", "demo", "--domain", "d", "--title", "T",
+        ],
+        Some("planner"),
+    );
     for to in ["specced", "building", "verifying"] {
-        ok(repo, &["subjects", "move", "demo", "--to", to], Some("planner"));
+        ok(
+            repo,
+            &["subjects", "move", "demo", "--to", to],
+            Some("planner"),
+        );
     }
-    refused(repo, Some("planner"), &["subjects", "move", "demo", "--to", "shipped"], "SUBJECT_APPROVAL_REQUIRED");
+    refused(
+        repo,
+        Some("planner"),
+        &["subjects", "move", "demo", "--to", "shipped"],
+        "SUBJECT_APPROVAL_REQUIRED",
+    );
 }
 
 /// `SUBJECT_INVALID`: an open blocker finding on the subject's adopted change (conformance/cases/review-gate-open-blocker).
 #[test]
 fn atip_codeexit_01_a_subject_move_the_gate_refuses_for_another_rule_is_subject_invalid() {
     let dir = case_repo("review-gate-open-blocker");
-    refused(dir.path(), None, &["subjects", "move", "cart", "--to", "verifying"], "SUBJECT_INVALID");
+    refused(
+        dir.path(),
+        None,
+        &["subjects", "move", "cart", "--to", "verifying"],
+        "SUBJECT_INVALID",
+    );
 }
 
 /// `POLICY_APPROVAL_STALE`: a policy edited after its approval refuses a ship (the `subject-ship-allowed` repo, as `policy_fail_closed`).
@@ -324,13 +610,38 @@ fn atip_codeexit_01_a_policy_edited_after_its_approval_refuses_the_ship_with_exi
     let dir = case_repo("subject-ship-allowed");
     let repo = dir.path();
     std::fs::write(repo.join(".canon/policy.yaml"), policy).unwrap();
-    ok(repo, &["policy", "approve", "--approver", "human", "--note", "reviewed"], None);
-    std::fs::write(repo.join(".canon/policy.yaml"), "spec_coverage:\n  require_cases: []\n").unwrap();
-    refused(repo, None, &["subjects", "move", "checkout", "--to", "shipped"], "POLICY_APPROVAL_STALE");
+    ok(
+        repo,
+        &[
+            "policy",
+            "approve",
+            "--approver",
+            "human",
+            "--note",
+            "reviewed",
+        ],
+        None,
+    );
+    std::fs::write(
+        repo.join(".canon/policy.yaml"),
+        "spec_coverage:\n  require_cases: []\n",
+    )
+    .unwrap();
+    refused(
+        repo,
+        None,
+        &["subjects", "move", "checkout", "--to", "shipped"],
+        "POLICY_APPROVAL_STALE",
+    );
 
     // The approved bytes restored: the policy no longer refuses (the review it requires does).
     std::fs::write(repo.join(".canon/policy.yaml"), policy).unwrap();
-    refused(repo, None, &["subjects", "move", "checkout", "--to", "shipped"], "SUBJECT_APPROVAL_REQUIRED");
+    refused(
+        repo,
+        None,
+        &["subjects", "move", "checkout", "--to", "shipped"],
+        "SUBJECT_APPROVAL_REQUIRED",
+    );
 }
 
 // ── Divergence, strategy ──
@@ -343,13 +654,40 @@ fn atip_codeexit_01_a_divergence_the_gate_refuses_is_exit_2_and_writes_nothing()
     ok(repo, &["init", "--no-harness"], None);
     // A file where the committed ledger holds the kind's directory: the candidate stages, and its promotion is refused.
     std::fs::create_dir_all(repo.join(".canon/ledger")).unwrap();
-    std::fs::write(repo.join(".canon/ledger/kind=divergence"), "not a directory\n").unwrap();
-    refused(repo, None, &["divergences", "resolve", "auth.login.01", "--project", "root", "--actor", "alice", "--role", "reviewer"], "DIVERGENCE_INVALID");
+    std::fs::write(
+        repo.join(".canon/ledger/kind=divergence"),
+        "not a directory\n",
+    )
+    .unwrap();
+    refused(
+        repo,
+        None,
+        &[
+            "divergences",
+            "resolve",
+            "auth.login.01",
+            "--project",
+            "root",
+            "--actor",
+            "alice",
+            "--role",
+            "reviewer",
+        ],
+        "DIVERGENCE_INVALID",
+    );
 }
 
 fn strategy_item(content: &str, quarantined: bool) -> canon_learn::StrategyItem {
-    use canon_learn::{StrategyId, StrategyItem, StrategyItemFields, StrategyLifecycle, TrajectoryId};
-    let regime = canon_model::ids::RegimeKey::parse(canon_model::ids::regime_key("dev", "canon", "join-spine", "9c93d024b1a2")).unwrap();
+    use canon_learn::{
+        StrategyId, StrategyItem, StrategyItemFields, StrategyLifecycle, TrajectoryId,
+    };
+    let regime = canon_model::ids::RegimeKey::parse(canon_model::ids::regime_key(
+        "dev",
+        "canon",
+        "join-spine",
+        "9c93d024b1a2",
+    ))
+    .unwrap();
     let item = StrategyItem::new(StrategyItemFields {
         id: StrategyId::new(),
         regime_key: regime,
@@ -360,12 +698,18 @@ fn strategy_item(content: &str, quarantined: bool) -> canon_learn::StrategyItem 
         source_trajectory_ids: vec![TrajectoryId::new()],
         recorded_at: chrono::Utc::now(),
     });
-    if quarantined { item.with_lifecycle(StrategyLifecycle::Quarantined) } else { item }
+    if quarantined {
+        item.with_lifecycle(StrategyLifecycle::Quarantined)
+    } else {
+        item
+    }
 }
 
 fn store_strategy(repo: &Path, item: &canon_learn::StrategyItem) {
     use canon_learn::StrategyStore as _;
-    canon_learn::ParquetStrategyStore::open(repo.join(".canon").join("learn").join("strategies")).append(item).expect("seed strategy");
+    canon_learn::ParquetStrategyStore::open(repo.join(".canon").join("learn").join("strategies"))
+        .append(item)
+        .expect("seed strategy");
 }
 
 /// `STRATEGY_PROMOTION_INVALID` (no corroborating trajectory) and `STRATEGY_EVALUATION_INVALID` (an evaluation of another candidate).
@@ -376,7 +720,12 @@ fn atip_codeexit_01_the_strategy_refusals_are_exit_2_and_write_nothing() {
     let item = strategy_item("unproven insight", false);
     store_strategy(dir.path(), &item);
     let id = item.id.to_string();
-    refused(dir.path(), None, &["strategies", "promote", &id, "--repo", "."], "STRATEGY_PROMOTION_INVALID");
+    refused(
+        dir.path(),
+        None,
+        &["strategies", "promote", &id, "--repo", "."],
+        "STRATEGY_PROMOTION_INVALID",
+    );
 
     // `approval-payload` validates the evaluation against the candidate: this one was made for the candidate before its content changed.
     use canon_learn::{PromotionEvaluation, PromotionEvaluationFields};
@@ -386,20 +735,36 @@ fn atip_codeexit_01_the_strategy_refusals_are_exit_2_and_write_nothing() {
         &evaluated,
         PromotionEvaluationFields {
             candidate_version: "candidate-v2".into(),
-            baseline_result_digests: vec!["baseline-panel-0".to_string(), "baseline-panel-1".to_string()],
-            candidate_result_digests: vec!["candidate-panel-0".to_string(), "candidate-panel-1".to_string()],
+            baseline_result_digests: vec![
+                "baseline-panel-0".to_string(),
+                "baseline-panel-1".to_string(),
+            ],
+            candidate_result_digests: vec![
+                "candidate-panel-0".to_string(),
+                "candidate-panel-1".to_string(),
+            ],
             corpus_version: "corpus-v1".into(),
             eval_version: "paired-eval-v1".into(),
             context_digest: "context-digest-v1".into(),
             policy_digest: "policy-digest-v1".into(),
             model_digest: "model-digest-v1".into(),
             tool_digest: "tool-digest-v1".into(),
-            paired_metrics: [("pairs".to_string(), 2.0), ("uplift".to_string(), 0.75), ("regressions".to_string(), 0.0)].into_iter().collect(),
+            paired_metrics: [
+                ("pairs".to_string(), 2.0),
+                ("uplift".to_string(), 0.75),
+                ("regressions".to_string(), 0.0),
+            ]
+            .into_iter()
+            .collect(),
             passed: true,
             decision: "promote".into(),
         },
     );
-    std::fs::write(dir.path().join("evaluation.json"), serde_json::to_vec_pretty(&evaluation).unwrap()).unwrap();
+    std::fs::write(
+        dir.path().join("evaluation.json"),
+        serde_json::to_vec_pretty(&evaluation).unwrap(),
+    )
+    .unwrap();
     let mut stored = evaluated.clone();
     stored.content = "content edited after the evaluation".into();
     store_strategy(dir.path(), &stored);
@@ -407,7 +772,19 @@ fn atip_codeexit_01_the_strategy_refusals_are_exit_2_and_write_nothing() {
     refused(
         dir.path(),
         None,
-        &["strategies", "approval-payload", &id, "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z", "--repo", "."],
+        &[
+            "strategies",
+            "approval-payload",
+            &id,
+            "--evaluation",
+            "evaluation.json",
+            "--approver",
+            "alice",
+            "--approval-at",
+            "2030-01-01T00:00:00Z",
+            "--repo",
+            ".",
+        ],
         "STRATEGY_EVALUATION_INVALID",
     );
 }
@@ -423,8 +800,18 @@ fn atip_codeexit_01_context_git_required_is_exit_2_and_writes_nothing() {
     std::fs::write(p.join("doc.md"), "hi\n").unwrap();
     std::fs::write(p.join("m.json"), r#"{"manifestVersion":1,"capabilityVersion":1,"selectedDocs":["doc.md"],"examples":[],"toolSchemas":[],"injectedGuidance":[]}"#).unwrap();
     let no_git = TempDir::new().unwrap();
-    refused_with(p, None, Some(no_git.path()), &["context-packs", "create", "--manifest", "m.json"], "CONTEXT_GIT_REQUIRED");
-    ok(p, &["context-packs", "create", "--manifest", "m.json"], None);
+    refused_with(
+        p,
+        None,
+        Some(no_git.path()),
+        &["context-packs", "create", "--manifest", "m.json"],
+        "CONTEXT_GIT_REQUIRED",
+    );
+    ok(
+        p,
+        &["context-packs", "create", "--manifest", "m.json"],
+        None,
+    );
 }
 
 /// `CONTEXT_OBJECT_CONFLICT`: an immutable object of the store holds other bytes than the ones the call would store. The first `context-pack add`
@@ -437,16 +824,31 @@ fn atip_codeexit_01_context_object_conflict_is_exit_2_and_writes_nothing() {
     std::fs::write(d.join("doc.md"), "hi\n").unwrap();
     std::fs::write(d.join("m.json"), r#"{"manifestVersion":1,"capabilityVersion":1,"selectedDocs":["doc.md"],"examples":[],"toolSchemas":[],"injectedGuidance":[]}"#).unwrap();
     let objects = d.join(".canon/context-packs/objects");
-    let stored = |dir: &Path| -> Vec<PathBuf> { std::fs::read_dir(dir).map_or_default(|entries| entries.map(|e| e.unwrap().path()).collect()) };
+    let stored = |dir: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(dir)
+            .map_or_default(|entries| entries.map(|e| e.unwrap().path()).collect())
+    };
     let before: BTreeSet<PathBuf> = stored(&objects).into_iter().collect();
-    ok(d, &["context-packs", "create", "--manifest", "m.json"], None);
-    let mut added: Vec<PathBuf> = stored(&objects).into_iter().filter(|path| !before.contains(path)).collect();
+    ok(
+        d,
+        &["context-packs", "create", "--manifest", "m.json"],
+        None,
+    );
+    let mut added: Vec<PathBuf> = stored(&objects)
+        .into_iter()
+        .filter(|path| !before.contains(path))
+        .collect();
     added.sort();
     let victim = added.first().expect("the add stored objects");
     let mut bytes = std::fs::read(victim).unwrap();
     bytes.extend_from_slice(b"\n");
     std::fs::write(victim, bytes).unwrap();
-    refused(d, None, &["context-packs", "create", "--manifest", "m.json"], "CONTEXT_OBJECT_CONFLICT");
+    refused(
+        d,
+        None,
+        &["context-packs", "create", "--manifest", "m.json"],
+        "CONTEXT_OBJECT_CONFLICT",
+    );
 }
 
 /// `INGEST_SOURCE_INVALID`: `root:` one level above the `changes` directory; with the root right the same call takes the change.
@@ -466,14 +868,32 @@ fn atip_codeexit_01_the_dashboard_refusals_are_exit_2_and_write_nothing() {
     ok(d, &["init", "--no-harness"], None);
     let package = d.join("packages/dashboard");
     std::fs::create_dir_all(package.join("dist")).unwrap();
-    std::fs::write(package.join("package.json"), r#"{"name":"@acme/dashboard"}"#).unwrap();
-    std::fs::write(package.join("dist/index.html"), "<html>someone else's app</html>").unwrap();
-    refused(d, None, &["dashboard", "--port", "0"], "DASHBOARD_UNSUPPORTED");
+    std::fs::write(
+        package.join("package.json"),
+        r#"{"name":"@acme/dashboard"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        package.join("dist/index.html"),
+        "<html>someone else's app</html>",
+    )
+    .unwrap();
+    refused(
+        d,
+        None,
+        &["dashboard", "--port", "0"],
+        "DASHBOARD_UNSUPPORTED",
+    );
 
     let taken = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = taken.local_addr().unwrap().port().to_string();
     let live = repo_with_dashboard();
-    refused(live.path(), None, &["dashboard", "--port", &port], "DASHBOARD_PORT_UNAVAILABLE");
+    refused(
+        live.path(),
+        None,
+        &["dashboard", "--port", &port],
+        "DASHBOARD_PORT_UNAVAILABLE",
+    );
 }
 
 const HOLD_ENV: &str = "CANON_TEST_HOLD_CLOSE_LOCK";
@@ -485,14 +905,23 @@ fn spawn_holder(lock: &Path) -> std::process::Child {
     use std::io::{BufRead as _, BufReader};
     use std::process::Stdio;
     let mut child = Command::new(std::env::current_exe().expect("this test binary"))
-        .args(["--exact", "hold_helper", "--nocapture", "--test-threads", "1"])
+        .args([
+            "--exact",
+            "hold_helper",
+            "--nocapture",
+            "--test-threads",
+            "1",
+        ])
         .env(HOLD_ENV, lock)
         .stdout(Stdio::piped())
         .spawn()
         .expect("spawn the holder");
     let mut lines = BufReader::new(child.stdout.take().expect("the holder's stdout")).lines();
     loop {
-        let line = lines.next().expect("the holder says it holds the lock").expect("read the holder's stdout");
+        let line = lines
+            .next()
+            .expect("the holder says it holds the lock")
+            .expect("read the holder's stdout");
         if line.ends_with("HELD") {
             break;
         }
@@ -503,8 +932,12 @@ fn spawn_holder(lock: &Path) -> std::process::Child {
 /// Not a test: when `CANON_TEST_HOLD_CLOSE_LOCK` names a file this takes its OS lock, says so and waits to be killed.
 #[test]
 fn hold_helper() {
-    let Some(path) = std::env::var_os(HOLD_ENV) else { return };
-    let _lock = canon_store::file_lock::FileLock::acquire(Path::new(&path), std::time::Duration::ZERO).expect("take the lock");
+    let Some(path) = std::env::var_os(HOLD_ENV) else {
+        return;
+    };
+    let _lock =
+        canon_store::file_lock::FileLock::acquire(Path::new(&path), std::time::Duration::ZERO)
+            .expect("take the lock");
     println!("HELD");
     loop {
         std::thread::sleep(std::time::Duration::from_secs(60));
@@ -517,20 +950,45 @@ fn hold_helper() {
 fn atip_codeexit_01_dispatch_run_unavailable_is_exit_2_retryable_and_writes_nothing() {
     let (dir, run_id) = repo_with_run();
     let repo = dir.path();
-    let lock = repo.join(".canon/dispatch").join(format!("{run_id}.json.lock"));
+    let lock = repo
+        .join(".canon/dispatch")
+        .join(format!("{run_id}.json.lock"));
     let mut holder = spawn_holder(&lock);
     assert!(registered("DISPATCH_RUN_UNAVAILABLE").retryable);
-    refused(repo, None, &["runs", "end", &run_id, "--run-outcome", "succeeded"], "DISPATCH_RUN_UNAVAILABLE");
+    refused(
+        repo,
+        None,
+        &["runs", "end", &run_id, "--run-outcome", "succeeded"],
+        "DISPATCH_RUN_UNAVAILABLE",
+    );
     holder.kill().expect("stop the holder");
     holder.wait().expect("reap the holder");
-    ok(repo, &["runs", "end", &run_id, "--run-outcome", "succeeded"], None);
+    ok(
+        repo,
+        &["runs", "end", &run_id, "--run-outcome", "succeeded"],
+        None,
+    );
 }
 
 /// `LAYOUT_MIGRATION_REQUIRED`: a spec root still on the pre-0.17 layout is refused, never read.
 #[test]
 fn atip_codeexit_01_a_pre_0_17_spec_root_is_exit_2_and_writes_nothing() {
     let dir = case_repo("gate-check-refused-pre-0-17-layout");
-    refused(dir.path(), None, &["scenarios", "create", "--id", "cart.add.03", "--title", "Another add", "--case", "failure"], "LAYOUT_MIGRATION_REQUIRED");
+    refused(
+        dir.path(),
+        None,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "cart.add.03",
+            "--title",
+            "Another add",
+            "--case",
+            "failure",
+        ],
+        "LAYOUT_MIGRATION_REQUIRED",
+    );
 }
 
 // ── The table ──

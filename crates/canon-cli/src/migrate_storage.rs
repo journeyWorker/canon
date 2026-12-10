@@ -40,7 +40,11 @@ pub struct Removed {
 impl Removed {
     /// `line 3` or `lines 3-12`.
     pub fn lines(&self) -> String {
-        if self.first == self.last { format!("line {}", self.first) } else { format!("lines {}-{}", self.first, self.last) }
+        if self.first == self.last {
+            format!("line {}", self.first)
+        } else {
+            format!("lines {}-{}", self.first, self.last)
+        }
     }
 }
 
@@ -71,7 +75,11 @@ impl Step {
     /// Says each [`NotCarried`] as the warning `STORAGE_ROWS_NOT_CARRIED`.
     pub fn warn(&self) {
         for item in &self.not_carried {
-            crate::json_out::warn_at("STORAGE_ROWS_NOT_CARRIED", Some(&item.field), item.message.clone());
+            crate::json_out::warn_at(
+                "STORAGE_ROWS_NOT_CARRIED",
+                Some(&item.field),
+                item.message.clone(),
+            );
         }
     }
 }
@@ -96,7 +104,9 @@ impl Refusal {
 
 fn from_storage_error(error: StorageError) -> Refusal {
     match error.field() {
-        Some(_) => Refusal::Storage { message: error.to_string() },
+        Some(_) => Refusal::Storage {
+            message: error.to_string(),
+        },
         None => Refusal::Edit(error.to_string()),
     }
 }
@@ -124,16 +134,33 @@ fn refuse(why: String) -> Refusal {
 
 /// The step for `text`, the `canon.yaml` that was read.
 pub fn plan(text: &str) -> Result<Step, Refusal> {
-    let doc: Value = serde_yaml::from_str(text).map_err(|e| Refusal::Edit(format!("canon.yaml is not valid YAML: {e}")))?;
-    let present: Vec<&'static str> = doc.as_mapping().map_or_default(|map| OLD_KEYS.iter().copied().filter(|key| map.contains_key(*key)).collect());
+    let doc: Value = serde_yaml::from_str(text)
+        .map_err(|e| Refusal::Edit(format!("canon.yaml is not valid YAML: {e}")))?;
+    let present: Vec<&'static str> = doc.as_mapping().map_or_default(|map| {
+        OLD_KEYS
+            .iter()
+            .copied()
+            .filter(|key| map.contains_key(*key))
+            .collect()
+    });
     if present.is_empty() {
         StorageConfig::from_yaml(text).map_err(from_storage_error)?;
-        return Ok(Step { text: text.to_string(), removed: Vec::new(), writes_storage: false, not_carried: Vec::new() });
+        return Ok(Step {
+            text: text.to_string(),
+            removed: Vec::new(),
+            writes_storage: false,
+            not_carried: Vec::new(),
+        });
     }
     let not_carried = read_entries(&doc)?;
     let storage_present = doc.get("storage").is_some();
     let (out, removed) = edit(text, &doc, storage_present)?;
-    Ok(Step { text: out, removed, writes_storage: !storage_present, not_carried })
+    Ok(Step {
+        text: out,
+        removed,
+        writes_storage: !storage_present,
+        not_carried,
+    })
 }
 
 /// Reads the entries of the removed keys: the warnings, or the first entry that cannot be carried over.
@@ -145,17 +172,26 @@ fn read_entries(doc: &Value) -> Result<Vec<NotCarried>, Refusal> {
         }
     };
     let mut backends: BTreeMap<String, Backend> = BTreeMap::new();
-    for (rung, config) in doc.get("tiers").and_then(Value::as_mapping).into_iter().flatten() {
+    for (rung, config) in doc
+        .get("tiers")
+        .and_then(Value::as_mapping)
+        .into_iter()
+        .flatten()
+    {
         let Some(rung) = rung.as_str() else { continue };
         let kind = match text_of(config, "backend") {
             Some("git") => {
-                if let Some(root) = text_of(config, "root").filter(|root| normalized(root) != FIXED_LEDGER) {
+                if let Some(root) =
+                    text_of(config, "root").filter(|root| normalized(root) != FIXED_LEDGER)
+                {
                     return Err(refuse(format!("canon.yaml `tiers.{rung}.root` is `{root}`: canon keeps the ledger at `{FIXED_LEDGER}`; move the directory there, delete the key, then run `canon migrate` again")));
                 }
                 Backend::Git
             }
             Some("sqlite") => {
-                if let Some(path) = text_of(config, "path").filter(|path| normalized(path) != FIXED_HOT) {
+                if let Some(path) =
+                    text_of(config, "path").filter(|path| normalized(path) != FIXED_HOT)
+                {
                     return Err(refuse(format!("canon.yaml `tiers.{rung}.path` is `{path}`: canon keeps the sqlite file at `{FIXED_HOT}`; move it there, delete the key, then run `canon migrate` again")));
                 }
                 Backend::Sqlite
@@ -166,7 +202,9 @@ fn read_entries(doc: &Value) -> Result<Vec<NotCarried>, Refusal> {
                 Backend::Remote
             }
             Some("s3") => {
-                let bucket = text_of(config, "bucket").or_else(|| text_of(config, "bucket_env")).unwrap_or(rung);
+                let bucket = text_of(config, "bucket")
+                    .or_else(|| text_of(config, "bucket_env"))
+                    .unwrap_or(rung);
                 warn(bucket.to_string(), format!("`tiers.{rung}` is the S3 bucket `{bucket}`: canon no longer reads it, its objects are not copied"));
                 Backend::Remote
             }
@@ -175,14 +213,32 @@ fn read_entries(doc: &Value) -> Result<Vec<NotCarried>, Refusal> {
         backends.insert(rung.to_string(), kind);
     }
     for section in ["routing", "aging"] {
-        for (name, value) in doc.get(section).and_then(Value::as_mapping).into_iter().flatten() {
+        for (name, value) in doc
+            .get(section)
+            .and_then(Value::as_mapping)
+            .into_iter()
+            .flatten()
+        {
             let Some(name) = name.as_str() else { continue };
-            let kind_name = if name == "evidence_record" { "evidence" } else { name };
+            let kind_name = if name == "evidence_record" {
+                "evidence"
+            } else {
+                name
+            };
             if DROPPED_KINDS.contains(&kind_name) {
                 continue;
             }
-            let Some(kind) = RecordKind::ALL.into_iter().find(|kind| kind.as_str() == kind_name) else { continue };
-            let rung = if section == "routing" { value.as_str() } else { text_of(value, "to") };
+            let Some(kind) = RecordKind::ALL
+                .into_iter()
+                .find(|kind| kind.as_str() == kind_name)
+            else {
+                continue;
+            };
+            let rung = if section == "routing" {
+                value.as_str()
+            } else {
+                text_of(value, "to")
+            };
             let Some(rung) = rung else { continue };
             let field = format!("{section}.{name}");
             match backends.get(rung) {
@@ -197,7 +253,11 @@ fn read_entries(doc: &Value) -> Result<Vec<NotCarried>, Refusal> {
             }
         }
     }
-    if let Some(backend) = doc.get("artifact_store").and_then(|store| text_of(store, "backend")).filter(|backend| *backend != "local") {
+    if let Some(backend) = doc
+        .get("artifact_store")
+        .and_then(|store| text_of(store, "backend"))
+        .filter(|backend| *backend != "local")
+    {
         return Err(refuse(format!("canon.yaml `artifact_store.backend` is `{backend}`: the bytes the gate reads would not be in `.canon/artifacts`; download them there, delete the key, then run `canon migrate` again")));
     }
     Ok(warnings)
@@ -249,7 +309,10 @@ fn edit(text: &str, doc: &Value, storage_present: bool) -> Result<(String, Vec<R
         blocks.push((start, end, key));
         at = end + 1;
     }
-    let tiers_at = blocks.iter().find(|(_, _, key)| *key == "tiers").map(|(start, _, _)| *start);
+    let tiers_at = blocks
+        .iter()
+        .find(|(_, _, key)| *key == "tiers")
+        .map(|(start, _, _)| *start);
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < lines.len() {
@@ -269,7 +332,9 @@ fn edit(text: &str, doc: &Value, storage_present: bool) -> Result<(String, Vec<R
         }
         out.push_str(&storage);
     }
-    let unsafe_edit = || Refusal::Edit("canon cannot delete the removed storage keys from canon.yaml line by line (a flow mapping across lines, an anchor or alias used elsewhere, or a key written another way); delete `tiers`, `routing`, `aging` and `artifact_store` by hand and add `storage: { mode: local, attachments: git }`, then run `canon migrate` again".to_string());
+    let unsafe_edit = || {
+        Refusal::Edit("canon cannot delete the removed storage keys from canon.yaml line by line (a flow mapping across lines, an anchor or alias used elsewhere, or a key written another way); delete `tiers`, `routing`, `aging` and `artifact_store` by hand and add `storage: { mode: local, attachments: git }`, then run `canon migrate` again".to_string())
+    };
     let after: Value = serde_yaml::from_str(&out).map_err(|_parse_error| unsafe_edit())?;
     let mut expected = doc.clone();
     if let Some(map) = expected.as_mapping_mut() {
@@ -277,7 +342,8 @@ fn edit(text: &str, doc: &Value, storage_present: bool) -> Result<(String, Vec<R
             map.remove(key);
         }
         if !storage_present {
-            let block: Value = serde_yaml::from_str(crate::init::STORAGE_BLOCK).map_err(|_parse_error| unsafe_edit())?;
+            let block: Value = serde_yaml::from_str(crate::init::STORAGE_BLOCK)
+                .map_err(|_parse_error| unsafe_edit())?;
             map.insert("storage".into(), block["storage"].clone());
         }
     }
@@ -285,7 +351,14 @@ fn edit(text: &str, doc: &Value, storage_present: bool) -> Result<(String, Vec<R
         return Err(unsafe_edit());
     }
     StorageConfig::from_yaml(&out).map_err(from_storage_error)?;
-    let removed = blocks.iter().map(|&(start, end, key)| Removed { key, first: start + 1, last: end + 1 }).collect();
+    let removed = blocks
+        .iter()
+        .map(|&(start, end, key)| Removed {
+            key,
+            first: start + 1,
+            last: end + 1,
+        })
+        .collect();
     Ok((out, removed))
 }
 
@@ -299,14 +372,20 @@ mod tests {
     fn the_old_blocks_go_and_storage_takes_the_place_of_tiers() {
         let text = "# head\n\n# about the tiers\ntiers:\n  local: { backend: git, root: .canon/ledger }\n  # trailing\n\n# routing\nrouting:\n  finding: local\naging: {}\nwrite:\n  promote: auto\n";
         let step = plan(text).unwrap();
-        assert_eq!(step.text, "# head\n\nstorage:\n  mode: local\n  attachments: git\n\nwrite:\n  promote: auto\n");
+        assert_eq!(
+            step.text,
+            "# head\n\nstorage:\n  mode: local\n  attachments: git\n\nwrite:\n  promote: auto\n"
+        );
     }
 
     #[test]
     fn without_tiers_storage_goes_last_and_a_second_run_has_nothing_to_do() {
         let text = format!("{BASE}aging:\n  handoff: {{ after: 30d, to: cold }}");
         let step = plan(&text).unwrap();
-        assert_eq!(step.text, format!("{BASE}storage:\n  mode: local\n  attachments: git\n"));
+        assert_eq!(
+            step.text,
+            format!("{BASE}storage:\n  mode: local\n  attachments: git\n")
+        );
         assert!(plan(&step.text).unwrap().is_empty());
     }
 

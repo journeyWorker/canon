@@ -15,7 +15,10 @@
 
 use std::path::{Path, PathBuf};
 
-use canon_gate::artifact_store::{bound_files, check_bound_files, is_sha256_hex, store_dir, ArtifactStoreError, FileStatus, Observed};
+use canon_gate::artifact_store::{
+    bound_files, check_bound_files, is_sha256_hex, store_dir, ArtifactStoreError, FileStatus,
+    Observed,
+};
 use canon_gate::{GateContext, GateCtx};
 use canon_policy::SchemaRegistry;
 use canon_store::storage::StorageConfig;
@@ -30,7 +33,11 @@ use crate::stores::StoreCliError;
 pub(crate) fn storage_of(repo: &Path) -> Result<StorageConfig, CliError> {
     match crate::stores::read_storage(&repo.join("canon.yaml")) {
         Ok(storage) => Ok(storage),
-        Err(StoreCliError::ReadCanonYaml { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => Ok(StorageConfig::default()),
+        Err(StoreCliError::ReadCanonYaml { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
+            Ok(StorageConfig::default())
+        }
         Err(e) => Err(crate::read_cause::store_cli_error(&e)),
     }
 }
@@ -83,7 +90,14 @@ pub(crate) fn store_code(e: &ArtifactStoreError) -> (&'static str, Option<&'stat
 /// not one. That is a precondition (exit 2); a file-system failure while blobs
 /// are being written is a failure during the work (exit 1).
 pub(crate) fn before_first_write(e: &ArtifactStoreError) -> bool {
-    matches!(e, ArtifactStoreError::LfsUnavailable(_) | ArtifactStoreError::UnsafeStoreDir | ArtifactStoreError::Locked(_) | ArtifactStoreError::InvalidDigest(_) | ArtifactStoreError::Changed { .. })
+    matches!(
+        e,
+        ArtifactStoreError::LfsUnavailable(_)
+            | ArtifactStoreError::UnsafeStoreDir
+            | ArtifactStoreError::Locked(_)
+            | ArtifactStoreError::InvalidDigest(_)
+            | ArtifactStoreError::Changed { .. }
+    )
 }
 
 /// The code `evidence add` reports when binding or storing a bound file fails:
@@ -100,7 +114,10 @@ pub(crate) fn evidence_store_code(e: &ArtifactStoreError) -> (&'static str, Opti
 
 /// What a store of bound files writes first: the repo's artifact-store lock and the blob directory.
 pub(crate) fn store_targets(repo: &Path) -> Vec<PathBuf> {
-    vec![repo.join(canon_model::paths::ARTIFACT_STORE_LOCK_FILE), store_dir(repo)]
+    vec![
+        repo.join(canon_model::paths::ARTIFACT_STORE_LOCK_FILE),
+        store_dir(repo),
+    ]
 }
 
 /// `canon artifacts verify`.
@@ -110,7 +127,11 @@ pub fn run_verify(repo: &Path, json: bool) -> u8 {
     if let Err(e) = storage_of(&repo) {
         return e.emit(CMD, json);
     }
-    let gate_context = match GateContext::load(GateCtx::from_repo(&repo), &SchemaRegistry::load(), Utc::now()) {
+    let gate_context = match GateContext::load(
+        GateCtx::from_repo(&repo),
+        &SchemaRegistry::load(),
+        Utc::now(),
+    ) {
         Ok(context) => context,
         Err(e) => return crate::read_cause::repo_error(e.to_string()).emit(CMD, json),
     };
@@ -118,9 +139,18 @@ pub fn run_verify(repo: &Path, json: bool) -> u8 {
         crate::say!(json, "{CMD}: no bound files to check");
     }
     let checks = check_bound_files(&gate_context);
-    let stored = checks.iter().filter(|c| c.status == FileStatus::Stored).count();
-    let tree_only = checks.iter().filter(|c| c.status == FileStatus::WorkingTreeOnly).count();
-    let problems: Vec<&canon_gate::artifact_store::FileCheck> = checks.iter().filter(|c| c.status == FileStatus::Failed).collect();
+    let stored = checks
+        .iter()
+        .filter(|c| c.status == FileStatus::Stored)
+        .count();
+    let tree_only = checks
+        .iter()
+        .filter(|c| c.status == FileStatus::WorkingTreeOnly)
+        .count();
+    let problems: Vec<&canon_gate::artifact_store::FileCheck> = checks
+        .iter()
+        .filter(|c| c.status == FileStatus::Failed)
+        .collect();
     crate::say!(
         json,
         "{CMD}: {} bound file(s) checked against {}/ — stored {stored}, verified by the working tree only {tree_only}, problems {}",
@@ -136,7 +166,10 @@ pub fn run_verify(repo: &Path, json: bool) -> u8 {
                 Observed::LfsPointer => "is a Git LFS pointer, not the bytes".to_string(),
                 Observed::Sha256(sha) => format!("does not match its name: {sha}"),
             };
-            format!("{} `{}` (sha256 {}): {kind}", c.file.subject, c.file.path, c.file.sha256)
+            format!(
+                "{} `{}` (sha256 {}): {kind}",
+                c.file.subject, c.file.path, c.file.sha256
+            )
         })
         .collect();
     for line in &problem_lines {
@@ -154,18 +187,30 @@ pub fn run_verify(repo: &Path, json: bool) -> u8 {
         problems: problems
             .iter()
             .zip(&problem_lines)
-            .map(|(c, line)| VerifyProblem { subject: &c.file.subject, path: &c.file.path, sha256: &c.file.sha256, blob: c.blob.as_str(), detail: line })
+            .map(|(c, line)| VerifyProblem {
+                subject: &c.file.subject,
+                path: &c.file.path,
+                sha256: &c.file.sha256,
+                blob: c.blob.as_str(),
+                detail: line,
+            })
             .collect(),
     };
     let mut coverage = crate::coverage::Coverage::new();
-    coverage.count("boundFiles", checks.len()).count("stored", stored).count("workingTreeOnly", tree_only);
+    coverage
+        .count("boundFiles", checks.len())
+        .count("stored", stored)
+        .count("workingTreeOnly", tree_only);
     if problems.is_empty() {
         if json {
             crate::json_out::data_with_meta("artifacts verify", &data, coverage.meta());
         }
         return 0;
     }
-    let pointers = problems.iter().filter(|c| c.blob == Observed::LfsPointer).count();
+    let pointers = problems
+        .iter()
+        .filter(|c| c.blob == Observed::LfsPointer)
+        .count();
     let mut hint = Vec::new();
     if pointers > 0 {
         hint.push("`git lfs pull` fetches the bytes behind a file whose blob is an lfs_pointer");
@@ -173,8 +218,18 @@ pub fn run_verify(repo: &Path, json: bool) -> u8 {
     if pointers < problems.len() {
         hint.push("store a file the working tree still holds with `canon artifacts store`, or re-run and re-attest it with `canon evidence add`");
     }
-    crate::cli_error::failed("ARTIFACTS_VERIFY_FAILED", format!("{} bound file(s) are missing from the artifact store, altered or not downloaded", problems.len())).hint(atip::Hint::text(format!("{}; see data.problems", hint.join("; "))))
-        .emit_with_data_and_meta(CMD, json, &data, coverage.meta())
+    crate::cli_error::failed(
+        "ARTIFACTS_VERIFY_FAILED",
+        format!(
+            "{} bound file(s) are missing from the artifact store, altered or not downloaded",
+            problems.len()
+        ),
+    )
+    .hint(atip::Hint::text(format!(
+        "{}; see data.problems",
+        hint.join("; ")
+    )))
+    .emit_with_data_and_meta(CMD, json, &data, coverage.meta())
 }
 
 /// `canon artifacts verify`: what the check looked at and the files that failed it.
@@ -215,8 +270,16 @@ pub struct StaleTempsFound {
 impl StaleTempsFound {
     fn read(repo: &Path) -> Self {
         match crate::stale_temps::find(repo, std::time::SystemTime::now()) {
-            Ok(found) => Self { files: Some(found.len()), bytes: Some(found.iter().map(|temp| temp.bytes).sum()), unreadable: None },
-            Err(e) => Self { files: None, bytes: None, unreadable: Some(e.to_string()) },
+            Ok(found) => Self {
+                files: Some(found.len()),
+                bytes: Some(found.iter().map(|temp| temp.bytes).sum()),
+                unreadable: None,
+            },
+            Err(e) => Self {
+                files: None,
+                bytes: None,
+                unreadable: Some(e.to_string()),
+            },
         }
     }
 
@@ -254,7 +317,12 @@ pub(crate) fn local_blobs(repo: &Path) -> std::io::Result<(Vec<LocalBlob>, Vec<S
     let dir = store_dir(repo);
     match std::fs::symlink_metadata(&dir) {
         Ok(meta) if meta.file_type().is_dir() => {}
-        Ok(_) => return Err(std::io::Error::other(format!("{} is not a real directory", dir.display()))),
+        Ok(_) => {
+            return Err(std::io::Error::other(format!(
+                "{} is not a real directory",
+                dir.display()
+            )))
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((Vec::new(), Vec::new())),
         Err(e) => return Err(e),
     }
@@ -263,7 +331,10 @@ pub(crate) fn local_blobs(repo: &Path) -> std::io::Result<(Vec<LocalBlob>, Vec<S
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if entry.file_type()?.is_file() && is_sha256_hex(&name) {
-            blobs.push(LocalBlob { digest: name, path: entry.path() });
+            blobs.push(LocalBlob {
+                digest: name,
+                path: entry.path(),
+            });
         } else if !name.starts_with(".tmp-") {
             skipped.push(name);
         }
@@ -284,13 +355,30 @@ mod tests {
     /// `ARTIFACTS_STORE_FAILED` (exit 1).
     #[test]
     fn atip_codesplit_02_a_bound_file_that_changed_is_evidence_binding_stale() {
-        let changed = ArtifactStoreError::Changed { expected: "sha256:a".to_string(), actual: "sha256:b".to_string() };
-        assert_eq!(evidence_store_code(&changed), ("EVIDENCE_BINDING_STALE", None));
-        assert_eq!(super::store_code(&changed), ("EVIDENCE_BINDING_STALE", None));
+        let changed = ArtifactStoreError::Changed {
+            expected: "sha256:a".to_string(),
+            actual: "sha256:b".to_string(),
+        };
+        assert_eq!(
+            evidence_store_code(&changed),
+            ("EVIDENCE_BINDING_STALE", None)
+        );
+        assert_eq!(
+            super::store_code(&changed),
+            ("EVIDENCE_BINDING_STALE", None)
+        );
         use crate::cli_error::CliErrorExt as _;
         let stale = crate::cli_error::refused("EVIDENCE_BINDING_STALE", "m");
         assert_eq!((stale.exit(), stale.retryable()), (2, false));
-        assert_eq!(evidence_store_code(&ArtifactStoreError::UnsafeStoreDir), ("ARTIFACTS_STORE_INVALID", None));
-        assert_eq!(evidence_store_code(&ArtifactStoreError::Io(std::io::Error::from_raw_os_error(28))), ("ARTIFACTS_STORE_FAILED", None));
+        assert_eq!(
+            evidence_store_code(&ArtifactStoreError::UnsafeStoreDir),
+            ("ARTIFACTS_STORE_INVALID", None)
+        );
+        assert_eq!(
+            evidence_store_code(&ArtifactStoreError::Io(std::io::Error::from_raw_os_error(
+                28
+            ))),
+            ("ARTIFACTS_STORE_FAILED", None)
+        );
     }
 }

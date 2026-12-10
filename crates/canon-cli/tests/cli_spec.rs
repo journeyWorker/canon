@@ -12,7 +12,10 @@
 #[path = "support/hermetic.rs"]
 mod hermetic;
 #[path = "support/prose.rs"]
-#[expect(dead_code, reason = "this test uses only the schema-document half of the prose list")]
+#[expect(
+    dead_code,
+    reason = "this test uses only the schema-document half of the prose list"
+)]
 mod prose;
 use std::collections::BTreeSet;
 use std::fs;
@@ -29,7 +32,11 @@ fn repo_root() -> PathBuf {
 
 fn canon(args: &[&str]) -> Output {
     let dir = tempfile::tempdir().expect("tempdir");
-    hermetic::canon().args(args).current_dir(dir.path()).output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .current_dir(dir.path())
+        .output()
+        .expect("spawn canon binary")
 }
 
 #[test]
@@ -37,13 +44,15 @@ fn the_checked_in_spec_is_the_generated_one() {
     let generated = spec::render();
     let checked_in = repo_root().join(SPEC_PATH);
     if std::env::var_os("CANON_BLESS_CLI_SPEC").is_some() {
-        fs::create_dir_all(checked_in.parent().expect("the spec has a directory")).expect("create docs/cli");
+        fs::create_dir_all(checked_in.parent().expect("the spec has a directory"))
+            .expect("create docs/cli");
         fs::write(&checked_in, &generated).expect("write the spec");
         return;
     }
     let on_disk = fs::read_to_string(&checked_in).unwrap_or_else(|e| panic!("read {SPEC_PATH}: {e}; run CANON_BLESS_CLI_SPEC=1 cargo test -p canon-cli --test cli_spec"));
     let machine = |text: &str| {
-        let mut document: Value = serde_json::from_str(text).expect("the spec is one JSON document");
+        let mut document: Value =
+            serde_json::from_str(text).expect("the spec is one JSON document");
         prose::spec_document(&mut document);
         document
     };
@@ -74,7 +83,12 @@ fn every_node_of_the_clap_tree_is_in_the_spec_and_the_reverse() {
     let doc = spec::generate();
     let mut tree_leaves = Vec::new();
     let mut tree_groups = Vec::new();
-    fn walk(cmd: &clap::Command, prefix: &mut Vec<String>, leaves: &mut Vec<String>, groups: &mut Vec<String>) {
+    fn walk(
+        cmd: &clap::Command,
+        prefix: &mut Vec<String>,
+        leaves: &mut Vec<String>,
+        groups: &mut Vec<String>,
+    ) {
         for sub in cmd.get_subcommands().filter(|c| c.get_name() != "help") {
             prefix.push(sub.get_name().to_string());
             if sub.get_subcommands().any(|c| c.get_name() != "help") {
@@ -86,20 +100,43 @@ fn every_node_of_the_clap_tree_is_in_the_spec_and_the_reverse() {
             prefix.pop();
         }
     }
-    walk(&cli::command(), &mut Vec::new(), &mut tree_leaves, &mut tree_groups);
+    walk(
+        &cli::command(),
+        &mut Vec::new(),
+        &mut tree_leaves,
+        &mut tree_groups,
+    );
     tree_leaves.sort();
     tree_groups.sort();
     // The tree lists every operation, and `operations` holds one document for each of them: the leaves of the clap tree, by their ids.
-    let mut listed: Vec<String> = doc["tree"]["operations"].as_array().expect("the tree lists operations").iter().map(|n| spec::path_of(n["operation"].as_str().expect("operation"))).collect();
+    let mut listed: Vec<String> = doc["tree"]["operations"]
+        .as_array()
+        .expect("the tree lists operations")
+        .iter()
+        .map(|n| spec::path_of(n["operation"].as_str().expect("operation")))
+        .collect();
     listed.sort();
-    let mut documented: Vec<String> = doc["operations"].as_object().expect("operations").keys().map(|id| spec::path_of(id)).collect();
+    let mut documented: Vec<String> = doc["operations"]
+        .as_object()
+        .expect("operations")
+        .keys()
+        .map(|id| spec::path_of(id))
+        .collect();
     documented.sort();
     assert_eq!(listed, tree_leaves);
     assert_eq!(documented, tree_leaves);
     // A group of the clap tree is a collection of the spec (or a bare word the tables retire).
-    let collections: Vec<String> = doc["collections"].as_object().expect("collections").keys().cloned().collect();
+    let collections: Vec<String> = doc["collections"]
+        .as_object()
+        .expect("collections")
+        .keys()
+        .cloned()
+        .collect();
     for collection in &collections {
-        assert!(tree_groups.contains(collection), "the collection `{collection}` is a group of the clap tree");
+        assert!(
+            tree_groups.contains(collection),
+            "the collection `{collection}` is a group of the clap tree"
+        );
     }
 }
 
@@ -109,26 +146,69 @@ fn an_operation_document_says_everything_an_agent_needs() {
     let operations = doc["operations"].as_object().expect("operations");
     for (id, node) in operations {
         assert_eq!(node["kind"], "operation", "{id}");
-        for key in ["summary", "effect", "arguments", "outputs", "examples", "input"] {
+        for key in [
+            "summary",
+            "effect",
+            "arguments",
+            "outputs",
+            "examples",
+            "input",
+        ] {
             assert!(node.get(key).is_some(), "`{id}` has no `{key}`");
         }
-        assert!(!node["outputs"].as_array().expect("outputs").is_empty(), "`{id}` declares no output");
-        assert!(!node["examples"].as_array().expect("examples").is_empty(), "`{id}` has no example");
-        for argument in node["arguments"].as_array().expect("arguments").iter().filter(|argument| argument.is_object()) {
-            assert!(argument["help"].as_str().is_some_and(|d| !d.is_empty()), "`{id}`: argument {} has no help", argument["name"]);
+        assert!(
+            !node["outputs"].as_array().expect("outputs").is_empty(),
+            "`{id}` declares no output"
+        );
+        assert!(
+            !node["examples"].as_array().expect("examples").is_empty(),
+            "`{id}` has no example"
+        );
+        for argument in node["arguments"]
+            .as_array()
+            .expect("arguments")
+            .iter()
+            .filter(|argument| argument.is_object())
+        {
+            assert!(
+                argument["help"].as_str().is_some_and(|d| !d.is_empty()),
+                "`{id}`: argument {} has no help",
+                argument["name"]
+            );
         }
         // A writing operation declares how a repeat behaves; a read has no idempotency.
-        assert_eq!(node.get("idempotency").is_some(), node["effect"] != "read", "`{id}`");
+        assert_eq!(
+            node.get("idempotency").is_some(),
+            node["effect"] != "read",
+            "`{id}`"
+        );
         if let Some(idempotency) = node.get("idempotency") {
-            assert!(["replay-safe", "content-keyed", "appends", "once"].contains(&idempotency.as_str().expect("a word")), "`{id}`: {idempotency}");
+            assert!(
+                ["replay-safe", "content-keyed", "appends", "once"]
+                    .contains(&idempotency.as_str().expect("a word")),
+                "`{id}`: {idempotency}"
+            );
         }
         for output in node["outputs"].as_array().expect("outputs") {
-            assert!(output["schemaRef"].as_str().is_some_and(|reference| reference.starts_with("#/schemas/")), "`{id}`: an output names its schema: {output}");
-            assert_eq!(output.get("mediaType").is_some(), output.get("kind").is_some(), "`{id}`: only an artifact has a media type");
+            assert!(
+                output["schemaRef"]
+                    .as_str()
+                    .is_some_and(|reference| reference.starts_with("#/schemas/")),
+                "`{id}`: an output names its schema: {output}"
+            );
+            assert_eq!(
+                output.get("mediaType").is_some(),
+                output.get("kind").is_some(),
+                "`{id}`: only an artifact has a media type"
+            );
         }
     }
     let groups = doc["collections"].as_object().expect("collections").len();
-    assert!(!operations.is_empty() && groups > 0, "{} operations, {groups} collections", operations.len());
+    assert!(
+        !operations.is_empty() && groups > 0,
+        "{} operations, {groups} collections",
+        operations.len()
+    );
 }
 
 #[test]
@@ -141,14 +221,39 @@ fn every_leaf_has_one_facts_row_and_every_row_a_leaf() {
 #[test]
 fn the_relations_the_guides_draw_are_the_constraints_of_the_documents() {
     let doc = spec::generate();
-    let constraints = |id: &str| doc["operations"][id]["constraints"].as_array().unwrap_or_else(|| panic!("no constraints on `{id}`")).clone();
+    let constraints = |id: &str| {
+        doc["operations"][id]["constraints"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no constraints on `{id}`"))
+            .clone()
+    };
     let has = |id: &str, rule: &str, names: &[&str], condition: Option<&str>| {
-        constraints(id).iter().any(|c| c["rule"] == rule && names.iter().all(|n| c["names"].as_array().is_some_and(|list| list.iter().any(|x| x == n)) || c["require"].as_array().is_some_and(|list| list.iter().any(|x| x == n)) || c["if"]["name"] == *n) && condition.is_none_or(|n| c["if"]["name"] == n))
+        constraints(id).iter().any(|c| {
+            c["rule"] == rule
+                && names.iter().all(|n| {
+                    c["names"]
+                        .as_array()
+                        .is_some_and(|list| list.iter().any(|x| x == n))
+                        || c["require"]
+                            .as_array()
+                            .is_some_and(|list| list.iter().any(|x| x == n))
+                        || c["if"]["name"] == *n
+                })
+                && condition.is_none_or(|n| c["if"]["name"] == n)
+        })
     };
     // `scenarios create --change` requires `--flow`: the table says it, clap does not expose it.
-    assert!(has("scenarios.create", "requires", &["flow"], Some("change")), "{:?}", constraints("scenarios.create"));
+    assert!(
+        has("scenarios.create", "requires", &["flow"], Some("change")),
+        "{:?}",
+        constraints("scenarios.create")
+    );
     // `--history` and `--plugin` exclude one another on `query`, whichever side declared it.
-    assert!(has("query", "atMostOne", &["history", "plugin"], None), "{:?}", constraints("query"));
+    assert!(
+        has("query", "atMostOne", &["history", "plugin"], None),
+        "{:?}",
+        constraints("query")
+    );
 }
 
 /// An embedded schema does not carry its own base URI: the `#/schemas/..` references of a command document
@@ -158,10 +263,22 @@ fn no_embedded_schema_names_its_own_base_uri() {
     let doc = spec::generate();
     let mut checked = 0;
     // The schemas live in the file's `schemas` map, one `--schemas` answer per command; a command document holds none.
-    assert!(doc["operations"].as_object().expect("operations").values().all(|operation| operation.get("schemas").is_none()));
+    assert!(doc["operations"]
+        .as_object()
+        .expect("operations")
+        .values()
+        .all(|operation| operation.get("schemas").is_none()));
     for (command, answer) in doc["schemas"].as_object().expect("schemas") {
-        for (name, schema) in answer["schemas"].as_object().expect("the schemas of the answer") {
-            assert!(schema.get("$id").is_none() && schema.get("$schema").is_none() && schema.get("$defs").is_none(), "`{command}` {name}");
+        for (name, schema) in answer["schemas"]
+            .as_object()
+            .expect("the schemas of the answer")
+        {
+            assert!(
+                schema.get("$id").is_none()
+                    && schema.get("$schema").is_none()
+                    && schema.get("$defs").is_none(),
+                "`{command}` {name}"
+            );
             checked += 1;
         }
     }
@@ -171,29 +288,98 @@ fn no_embedded_schema_names_its_own_base_uri() {
 #[test]
 fn the_spec_carries_what_d2_promises() {
     let doc = spec::generate();
-    for key in ["_doNotEdit", "specVersion", "cli", "envVars", "contract", "contractVersion", "errors", "warnings", "removed", "tree", "collections", "operations", "schemas", "records"] {
+    for key in [
+        "_doNotEdit",
+        "specVersion",
+        "cli",
+        "envVars",
+        "contract",
+        "contractVersion",
+        "errors",
+        "warnings",
+        "removed",
+        "tree",
+        "collections",
+        "operations",
+        "schemas",
+        "records",
+    ] {
         assert!(doc.get(key).is_some(), "the spec has no `{key}`");
     }
     assert_eq!(doc["cli"]["version"], env!("CARGO_PKG_VERSION"));
-    assert_eq!(doc["contract"], "atip/2", "the envelope is the contract's, not a canon schema");
+    assert_eq!(
+        doc["contract"], "atip/2",
+        "the envelope is the contract's, not a canon schema"
+    );
     assert!(doc.get("envelopes").is_none() && doc.get("exitTable").is_none());
-    let env_names: Vec<&str> = doc["envVars"].as_array().expect("envVars").iter().map(|v| v["name"].as_str().expect("name")).collect();
+    let env_names: Vec<&str> = doc["envVars"]
+        .as_array()
+        .expect("envVars")
+        .iter()
+        .map(|v| v["name"].as_str().expect("name"))
+        .collect();
     for name in ["CANON_ROLE", "CANON_ACTOR", "CANON_SKILLS_SOURCE"] {
         assert!(env_names.contains(&name), "{name} is not in the spec");
     }
-    assert!(doc["tree"]["arguments"].as_array().expect("the tree's shared arguments").iter().any(|o| o["name"] == "as"), "the tree defines the inherited --as");
-    assert!(doc["operations"].as_object().expect("operations").values().all(|c| c["arguments"].as_array().is_some_and(|arguments| arguments.iter().any(|a| a == "as" || a["name"] == "as"))), "every operation names the inherited --as");
-    let registry: Vec<&str> = canon_cli::cli_error::all_codes().iter().map(|info| info.code).collect();
-    let listed: Vec<&str> = doc["errors"]["errors"].as_array().expect("errors").iter().map(|e| e["code"].as_str().expect("code")).collect();
+    assert!(
+        doc["tree"]["arguments"]
+            .as_array()
+            .expect("the tree's shared arguments")
+            .iter()
+            .any(|o| o["name"] == "as"),
+        "the tree defines the inherited --as"
+    );
+    assert!(
+        doc["operations"]
+            .as_object()
+            .expect("operations")
+            .values()
+            .all(|c| c["arguments"]
+                .as_array()
+                .is_some_and(|arguments| arguments.iter().any(|a| a == "as" || a["name"] == "as"))),
+        "every operation names the inherited --as"
+    );
+    let registry: Vec<&str> = canon_cli::cli_error::all_codes()
+        .iter()
+        .map(|info| info.code)
+        .collect();
+    let listed: Vec<&str> = doc["errors"]["errors"]
+        .as_array()
+        .expect("errors")
+        .iter()
+        .map(|e| e["code"].as_str().expect("code"))
+        .collect();
     assert_eq!(listed, registry);
     for error in doc["errors"]["errors"].as_array().expect("errors") {
-        assert!(error["refused"].is_boolean() && error["retryable"].is_boolean(), "{error}");
+        assert!(
+            error["refused"].is_boolean() && error["retryable"].is_boolean(),
+            "{error}"
+        );
     }
-    let kinds: Vec<&str> = doc["records"]["kinds"].as_array().expect("kinds").iter().map(|k| k["kind"].as_str().expect("kind")).collect();
-    assert_eq!(kinds, canon_model::envelope::RecordKind::ALL.iter().map(|k| k.as_str()).collect::<Vec<_>>());
-    for entry in doc["records"]["kinds"].as_array().expect("kinds").iter().chain(doc["records"]["families"].as_array().expect("families")) {
+    let kinds: Vec<&str> = doc["records"]["kinds"]
+        .as_array()
+        .expect("kinds")
+        .iter()
+        .map(|k| k["kind"].as_str().expect("kind"))
+        .collect();
+    assert_eq!(
+        kinds,
+        canon_model::envelope::RecordKind::ALL
+            .iter()
+            .map(|k| k.as_str())
+            .collect::<Vec<_>>()
+    );
+    for entry in doc["records"]["kinds"]
+        .as_array()
+        .expect("kinds")
+        .iter()
+        .chain(doc["records"]["families"].as_array().expect("families"))
+    {
         let schema = entry["schema"].as_str().expect("schema link");
-        assert!(repo_root().join(schema).is_file(), "{schema} does not exist");
+        assert!(
+            repo_root().join(schema).is_file(),
+            "{schema} does not exist"
+        );
     }
 }
 
@@ -224,34 +410,72 @@ fn every_env_var_the_sources_read_is_in_the_spec_or_the_internal_allowlist() {
     for file in files {
         let text = fs::read_to_string(&file).expect("read source");
         // Test modules name variables that are never read for real.
-        let live = text.split("#[cfg(test)]").next().expect("split yields a piece");
+        let live = text
+            .split("#[cfg(test)]")
+            .next()
+            .expect("split yields a piece");
         for (i, _) in live.match_indices("\"CANON_") {
             let rest = &live[i + 1..];
-            let name: String = rest.chars().take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == '_').collect();
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == '_')
+                .collect();
             // A name that is a reason of a registered code (`CANON_YAML`, the reason of `CONFIG_INVALID`) is a reason, not a variable.
-            let is_reason = canon_cli::cli_error::all_codes().iter().any(|info| info.reasons.iter().any(|r| r.reason == name));
+            let is_reason = canon_cli::cli_error::all_codes()
+                .iter()
+                .any(|info| info.reasons.iter().any(|r| r.reason == name));
             if rest[name.len()..].starts_with('"') && !is_reason {
                 read.insert(name);
             }
         }
     }
     let documented: BTreeSet<String> = spec::env_var_names().map(str::to_string).collect();
-    let internal: BTreeSet<String> = INTERNAL_ENV.iter().map(std::string::ToString::to_string).collect();
-    assert!(documented.is_disjoint(&internal), "a variable is both user-facing and internal: {:?}", documented.intersection(&internal).collect::<Vec<_>>());
-    let unaccounted: Vec<&String> = read.iter().filter(|v| !documented.contains(*v) && !internal.contains(*v)).collect();
-    assert!(unaccounted.is_empty(), "read under crates/ but neither in the spec nor internal: {unaccounted:?}");
-    let unread: Vec<&String> = documented.iter().chain(internal.iter()).filter(|v| !read.contains(*v)).collect();
-    assert!(unread.is_empty(), "named in the spec or the allowlist but never read: {unread:?}");
+    let internal: BTreeSet<String> = INTERNAL_ENV
+        .iter()
+        .map(std::string::ToString::to_string)
+        .collect();
+    assert!(
+        documented.is_disjoint(&internal),
+        "a variable is both user-facing and internal: {:?}",
+        documented.intersection(&internal).collect::<Vec<_>>()
+    );
+    let unaccounted: Vec<&String> = read
+        .iter()
+        .filter(|v| !documented.contains(*v) && !internal.contains(*v))
+        .collect();
+    assert!(
+        unaccounted.is_empty(),
+        "read under crates/ but neither in the spec nor internal: {unaccounted:?}"
+    );
+    let unread: Vec<&String> = documented
+        .iter()
+        .chain(internal.iter())
+        .filter(|v| !read.contains(*v))
+        .collect();
+    assert!(
+        unread.is_empty(),
+        "named in the spec or the allowlist but never read: {unread:?}"
+    );
 }
 
 #[test]
 fn completion_writes_a_script_for_each_shell() {
     for shell in ["bash", "zsh", "fish"] {
         let out = canon(&["completion", shell]);
-        assert!(out.status.success(), "{shell}: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{shell}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         let script = String::from_utf8(out.stdout).expect("a script is text");
-        assert!(script.contains("canon"), "{shell}: the script never names the command");
-        assert!(script.contains("completion"), "{shell}: the script does not complete its own command");
+        assert!(
+            script.contains("canon"),
+            "{shell}: the script never names the command"
+        );
+        assert!(
+            script.contains("completion"),
+            "{shell}: the script does not complete its own command"
+        );
     }
 }
 
@@ -261,11 +485,19 @@ fn completion_json_is_the_script_in_an_envelope() {
         let plain = canon(&["completion", shell]);
         let json = canon(&["completion", shell, "--json"]);
         assert!(json.status.success());
-        assert!(json.stderr.is_empty(), "{shell}: JSON mode writes nothing on stderr: {}", String::from_utf8_lossy(&json.stderr));
-        let body: Value = serde_json::from_slice(&json.stdout).expect("stdout is one JSON document");
+        assert!(
+            json.stderr.is_empty(),
+            "{shell}: JSON mode writes nothing on stderr: {}",
+            String::from_utf8_lossy(&json.stderr)
+        );
+        let body: Value =
+            serde_json::from_slice(&json.stdout).expect("stdout is one JSON document");
         assert_eq!(body["meta"]["operation"], "completion");
         assert_eq!(body["data"]["shell"], shell);
-        assert_eq!(body["data"]["script"].as_str().expect("script"), String::from_utf8(plain.stdout).expect("text"));
+        assert_eq!(
+            body["data"]["script"].as_str().expect("script"),
+            String::from_utf8(plain.stdout).expect("text")
+        );
     }
 }
 
@@ -274,5 +506,7 @@ fn completion_refuses_a_shell_it_does_not_know_and_needs_no_repo() {
     assert_eq!(canon(&["completion", "powershell"]).status.code(), Some(2));
     assert_eq!(canon(&["completion"]).status.code(), Some(2));
     // `canon` is run from an empty temp directory above: no canon.yaml anywhere near it.
-    assert!(canon(&["completion", "zsh", "--as", "reviewer"]).status.success());
+    assert!(canon(&["completion", "zsh", "--as", "reviewer"])
+        .status
+        .success());
 }

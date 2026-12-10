@@ -1,0 +1,3 @@
+# Mechanical reformats: git blame skips them. GitHub reads this file; locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# chore: cargo fmt --all (default rustfmt config)
+c09c4966bc885c8d6fad927af0fcb48eab953d97

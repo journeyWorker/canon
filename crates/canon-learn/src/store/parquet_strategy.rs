@@ -23,13 +23,13 @@ use arrow::array::{Array, ArrayRef, StringArray};
 use arrow::datatypes::{DataType, Field, Schema};
 use arrow::record_batch::RecordBatch;
 use canon_model::ids::RegimeKey;
-use parquet::arrow::ArrowWriter;
 use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+use parquet::arrow::ArrowWriter;
 
 use crate::error::LearnError;
 use crate::ids::StrategyId;
-use crate::store::StrategyStore;
 use crate::store::path::namespace_dir;
+use crate::store::StrategyStore;
 use crate::strategy::{DemotionEvidence, StrategyItem};
 
 fn arrow_schema() -> Arc<Schema> {
@@ -47,17 +47,26 @@ fn encode_strategy(item: &StrategyItem) -> Result<Vec<u8>, LearnError> {
     let body = serde_json::to_string(item).map_err(|e| LearnError::Parquet(e.to_string()))?;
     let columns: Vec<ArrayRef> = vec![
         Arc::new(StringArray::from(vec![item.id.to_string()])),
-        Arc::new(StringArray::from(vec![item.regime_key.as_str().to_string()])),
+        Arc::new(StringArray::from(vec![item
+            .regime_key
+            .as_str()
+            .to_string()])),
         Arc::new(StringArray::from(vec![item.regime_key.role().to_string()])),
         Arc::new(StringArray::from(vec![item.recorded_at.to_rfc3339()])),
         Arc::new(StringArray::from(vec![body])),
     ];
-    let batch = RecordBatch::try_new(Arc::clone(&schema), columns).map_err(|e| LearnError::Parquet(e.to_string()))?;
+    let batch = RecordBatch::try_new(Arc::clone(&schema), columns)
+        .map_err(|e| LearnError::Parquet(e.to_string()))?;
 
     let mut buf = Vec::new();
-    let mut writer = ArrowWriter::try_new(&mut buf, schema, None).map_err(|e| LearnError::Parquet(e.to_string()))?;
-    writer.write(&batch).map_err(|e| LearnError::Parquet(e.to_string()))?;
-    writer.close().map_err(|e| LearnError::Parquet(e.to_string()))?;
+    let mut writer = ArrowWriter::try_new(&mut buf, schema, None)
+        .map_err(|e| LearnError::Parquet(e.to_string()))?;
+    writer
+        .write(&batch)
+        .map_err(|e| LearnError::Parquet(e.to_string()))?;
+    writer
+        .close()
+        .map_err(|e| LearnError::Parquet(e.to_string()))?;
     Ok(buf)
 }
 
@@ -73,9 +82,12 @@ fn decode_strategies(file: File) -> Result<Vec<StrategyItem>, LearnError> {
         let body_col = batch
             .column_by_name("body")
             .and_then(|c| c.as_any().downcast_ref::<StringArray>())
-            .ok_or_else(|| LearnError::Parquet("strategy parquet batch missing `body` utf8 column".to_string()))?;
+            .ok_or_else(|| {
+                LearnError::Parquet("strategy parquet batch missing `body` utf8 column".to_string())
+            })?;
         for i in 0..batch.num_rows() {
-            let item: StrategyItem = serde_json::from_str(body_col.value(i)).map_err(|e| LearnError::MalformedRow(e.to_string()))?;
+            let item: StrategyItem = serde_json::from_str(body_col.value(i))
+                .map_err(|e| LearnError::MalformedRow(e.to_string()))?;
             out.push(item);
         }
     }
@@ -145,7 +157,11 @@ impl StrategyStore for ParquetStrategyStore {
         Ok(())
     }
 
-    fn set_lifecycle(&self, id: &StrategyId, lifecycle: crate::strategy::StrategyLifecycle) -> Result<(), LearnError> {
+    fn set_lifecycle(
+        &self,
+        id: &StrategyId,
+        lifecycle: crate::strategy::StrategyLifecycle,
+    ) -> Result<(), LearnError> {
         let Some((path, mut item)) = find_strategy_file(&self.root, id)? else {
             return Err(LearnError::UnknownStrategyId(id.to_string()));
         };
@@ -160,11 +176,17 @@ impl StrategyStore for ParquetStrategyStore {
 /// `find_by_id`/`mark_demoted` are keyed by `strategy_id` alone,
 /// mirroring `parquet_trajectory::find_trajectory_file`'s exact
 /// walk-the-whole-tree rationale: this store has no id->path index).
-fn find_strategy_file(root: &Path, id: &StrategyId) -> Result<Option<(PathBuf, StrategyItem)>, LearnError> {
+fn find_strategy_file(
+    root: &Path,
+    id: &StrategyId,
+) -> Result<Option<(PathBuf, StrategyItem)>, LearnError> {
     find_strategy_file_in(root, &id.to_string())
 }
 
-fn find_strategy_file_in(dir: &Path, target_stem: &str) -> Result<Option<(PathBuf, StrategyItem)>, LearnError> {
+fn find_strategy_file_in(
+    dir: &Path,
+    target_stem: &str,
+) -> Result<Option<(PathBuf, StrategyItem)>, LearnError> {
     if !dir.is_dir() {
         return Ok(None);
     }
@@ -214,7 +236,16 @@ mod tests {
     }
 
     fn strategy_with_role(regime_role: &str, item_role: &str, title: &str) -> StrategyItem {
-        StrategyItem::new(StrategyItemFields { id: StrategyId::new(), regime_key: regime(regime_role), role: RoleId::parse(item_role).unwrap(), title: title.into(), description: "description".into(), content: "content".into(), source_trajectory_ids: vec![TrajectoryId::new()], recorded_at: Utc::now() })
+        StrategyItem::new(StrategyItemFields {
+            id: StrategyId::new(),
+            regime_key: regime(regime_role),
+            role: RoleId::parse(item_role).unwrap(),
+            title: title.into(),
+            description: "description".into(),
+            content: "content".into(),
+            source_trajectory_ids: vec![TrajectoryId::new()],
+            recorded_at: Utc::now(),
+        })
     }
 
     fn strategy(role: &str, title: &str) -> StrategyItem {
@@ -227,7 +258,10 @@ mod tests {
         let store = ParquetStrategyStore::open(dir.path().join("strategies"));
         let item = strategy("dev", "prefer small diffs");
         store.append(&item).unwrap();
-        assert_eq!(store.query_by_regime_key(&regime("dev")).unwrap(), vec![item]);
+        assert_eq!(
+            store.query_by_regime_key(&regime("dev")).unwrap(),
+            vec![item]
+        );
     }
 
     #[test]
@@ -240,20 +274,28 @@ mod tests {
     }
 
     #[test]
-    fn a_dev_scoped_query_never_returns_a_content_role_strategy_smuggled_in_via_a_rejected_append() {
+    fn a_dev_scoped_query_never_returns_a_content_role_strategy_smuggled_in_via_a_rejected_append()
+    {
         let dir = tempfile::tempdir().unwrap();
         let store = ParquetStrategyStore::open(dir.path().join("strategies"));
 
         // attempted cross-role smuggling: regime_key says `dev`, item.role says `content`
         let smuggled = strategy_with_role("dev", "content", "smuggled content strategy");
-        assert!(store.append(&smuggled).is_err(), "cross-role write must be rejected, not silently persisted");
+        assert!(
+            store.append(&smuggled).is_err(),
+            "cross-role write must be rejected, not silently persisted"
+        );
 
         // a legitimately role-agreeing item still round-trips through the same regime
         let legit = strategy("dev", "prefer small diffs");
         store.append(&legit).unwrap();
 
         let dev_items = store.query_by_regime_key(&regime("dev")).unwrap();
-        assert_eq!(dev_items, vec![legit], "dev-scoped retrieve must never surface the rejected content-role item");
+        assert_eq!(
+            dev_items,
+            vec![legit],
+            "dev-scoped retrieve must never surface the rejected content-role item"
+        );
     }
 
     #[test]
@@ -261,18 +303,30 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = ParquetStrategyStore::open(dir.path().join("strategies"));
         store.append(&strategy("dev", "dev strategy")).unwrap();
-        store.append(&strategy("content", "content strategy")).unwrap();
+        store
+            .append(&strategy("content", "content strategy"))
+            .unwrap();
 
         let deleted = store.delete_for_regime_key(&regime("dev")).unwrap();
         assert_eq!(deleted, 1);
-        assert!(store.query_by_regime_key(&regime("dev")).unwrap().is_empty());
-        assert_eq!(store.query_by_regime_key(&regime("content")).unwrap().len(), 1, "other namespace untouched");
+        assert!(store
+            .query_by_regime_key(&regime("dev"))
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            store.query_by_regime_key(&regime("content")).unwrap().len(),
+            1,
+            "other namespace untouched"
+        );
     }
 
     #[test]
     fn encoding_the_same_strategy_item_twice_is_byte_deterministic() {
         let item = strategy("dev", "prefer small diffs");
-        assert_eq!(encode_strategy(&item).unwrap(), encode_strategy(&item).unwrap());
+        assert_eq!(
+            encode_strategy(&item).unwrap(),
+            encode_strategy(&item).unwrap()
+        );
     }
 
     #[test]

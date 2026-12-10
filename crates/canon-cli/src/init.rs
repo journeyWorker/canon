@@ -107,7 +107,11 @@ fn skeleton_yaml() -> String {
     let mut out = String::new();
     out.push_str("# canon.yaml -- scaffolded by `canon init` (s19 canon-init-scaffold).\n");
     out.push_str("# Where records live is fixed: task, handoff and run in this work tree's\n");
-    out.push_str(&format!("# `{}` (never committed), every other kind in `{}/`.\n", paths::PROGRESS_DB_FILE, paths::LEDGER_DIR));
+    out.push_str(&format!(
+        "# `{}` (never committed), every other kind in `{}/`.\n",
+        paths::PROGRESS_DB_FILE,
+        paths::LEDGER_DIR
+    ));
     out.push_str("# `attachments` is how the evidence bytes under `.canon/artifacts` go\n");
     out.push_str("# into git: `git` (plain files) or `lfs` (git's LFS filter).\n");
     out.push_str(STORAGE_BLOCK);
@@ -123,7 +127,9 @@ fn skeleton_yaml() -> String {
     out.push_str("  # which canon only reads: it never writes into them, except that\n");
     out.push_str("  # `canon tasks done` flips a task's checkbox in their tasks.md.\n");
     out.push_str("  # Their briefs and approvals live in .canon/changes/<change>/brief.md.\n");
-    out.push_str("  #   - dialect: openspec      # openspec/changes/<change>/proposal.md + tasks.md\n");
+    out.push_str(
+        "  #   - dialect: openspec      # openspec/changes/<change>/proposal.md + tasks.md\n",
+    );
     out.push_str("  #     root: .\n");
     out.push_str("  #   - dialect: superpowers   # writing-plans documents\n");
     out.push_str("  #     root: docs/superpowers/plans\n");
@@ -135,9 +141,13 @@ fn skeleton_yaml() -> String {
     out.push_str("  promote: auto\n");
     out.push_str("# approval:\n");
     out.push_str("#   # An agent may record the answer a human gave in the conversation for\n");
-    out.push_str("#   # `canon briefs approve`, `canon policy approve`, `canon divergences accept`\n");
+    out.push_str(
+        "#   # `canon briefs approve`, `canon policy approve`, `canon divergences accept`\n",
+    );
     out.push_str("#   # and a `canon migrate --commit` that re-binds approvals, with\n");
-    out.push_str("#   # `--relayed-via <tool>`; the record says it was relayed. `deny` refuses that\n");
+    out.push_str(
+        "#   # `--relayed-via <tool>`; the record says it was relayed. `deny` refuses that\n",
+    );
     out.push_str("#   # (ACTOR_DENIED): the human runs those calls themselves. Default: allow.\n");
     out.push_str("#   relay: allow\n");
     out
@@ -147,7 +157,11 @@ fn skeleton_yaml() -> String {
 /// `(comment, line)`, in order. A missing or unreadable file lacks all.
 pub(crate) fn missing_gitignore_lines(repo: &Path) -> Vec<(&'static str, &'static str)> {
     let existing = fs::read_to_string(repo.join(".gitignore")).unwrap_or_default();
-    GITIGNORE_LINES.iter().copied().filter(|(_, line)| !existing.lines().any(|have| have.trim() == *line)).collect()
+    GITIGNORE_LINES
+        .iter()
+        .copied()
+        .filter(|(_, line)| !existing.lines().any(|have| have.trim() == *line))
+        .collect()
 }
 
 /// What `canon skills-doctor` and `canon init-check` say when
@@ -159,7 +173,10 @@ pub(crate) fn gitignore_gap(repo: &Path) -> Option<String> {
     if !repo.join(".git").exists() && !repo.join(".gitignore").exists() {
         return None;
     }
-    let missing: Vec<&str> = missing_gitignore_lines(repo).into_iter().map(|(_, line)| line).collect();
+    let missing: Vec<&str> = missing_gitignore_lines(repo)
+        .into_iter()
+        .map(|(_, line)| line)
+        .collect();
     if missing.is_empty() {
         return None;
     }
@@ -223,7 +240,10 @@ pub(crate) fn scaffold_gitignore(repo: &Path) -> std::io::Result<Vec<&'static st
 /// [`scaffold_gitignore`], or under `--dry-run` only the lines it would add.
 fn gitignore_step(repo: &Path, dry_run: bool) -> std::io::Result<Vec<&'static str>> {
     if dry_run {
-        return Ok(missing_gitignore_lines(repo).into_iter().map(|(_, line)| line).collect());
+        return Ok(missing_gitignore_lines(repo)
+            .into_iter()
+            .map(|(_, line)| line)
+            .collect());
     }
     let added = scaffold_gitignore(repo)?;
     // The repository write lock's file is made with the `.gitignore` line that names it, so a repository set up by this canon is
@@ -284,7 +304,11 @@ pub(crate) fn marker_lines(text: &str) -> Result<(MarkerSpans, MarkerSpans), Str
         offset += raw.len();
         match (open_fence, canon_ingest::markdown::fence_of(line)) {
             (None, Some((ch, run, _))) => open_fence = Some((ch, run)),
-            (Some((open_ch, open_run)), Some((ch, run, true))) if ch == open_ch && run >= open_run => open_fence = None,
+            (Some((open_ch, open_run)), Some((ch, run, true)))
+                if ch == open_ch && run >= open_run =>
+            {
+                open_fence = None;
+            }
             (Some(_), _) => {}
             (None, None) if line.trim() == AGENTS_BEGIN => begins.push(span),
             (None, None) if line.trim() == AGENTS_END => ends.push(span),
@@ -365,12 +389,21 @@ impl InitLog {
     }
 
     fn new(json: bool, dry_run: bool, emit_data: bool) -> Self {
-        Self { json, dry_run, emit_data, steps: Vec::new(), wrote: false }
+        Self {
+            json,
+            dry_run,
+            emit_data,
+            steps: Vec::new(),
+            wrote: false,
+        }
     }
 
     fn step(&mut self, step: &str, detail: impl Into<String>, line: String) {
         crate::say!(self.json, "{line}");
-        self.steps.push(InitStep { step: step.to_string(), detail: detail.into() });
+        self.steps.push(InitStep {
+            step: step.to_string(),
+            detail: detail.into(),
+        });
     }
 
     fn finish(self, repo: &Path) -> u8 {
@@ -378,7 +411,17 @@ impl InitLog {
             if !self.wrote {
                 crate::json_out::mark_unchanged();
             }
-            crate::next::finish(repo, "init", &crate::next::Scope::Repo, false, self.json, &InitReport { dry_run: self.dry_run, steps: self.steps });
+            crate::next::finish(
+                repo,
+                "init",
+                &crate::next::Scope::Repo,
+                false,
+                self.json,
+                &InitReport {
+                    dry_run: self.dry_run,
+                    steps: self.steps,
+                },
+            );
         }
         0
     }
@@ -471,11 +514,17 @@ struct InitSkills {
 fn choose_skills(repo: &Path, choice: &SkillsChoice) -> Option<InitSkills> {
     match choice {
         SkillsChoice::Skip => None,
-        SkillsChoice::Providers(providers) => Some(InitSkills { providers: providers.clone(), recorded: true }),
+        SkillsChoice::Providers(providers) => Some(InitSkills {
+            providers: providers.clone(),
+            recorded: true,
+        }),
         SkillsChoice::Detected => {
             let detected = skills::detected_providers(repo);
             let recorded = !detected.is_empty();
-            Some(InitSkills { providers: detected, recorded })
+            Some(InitSkills {
+                providers: detected,
+                recorded,
+            })
         }
     }
 }
@@ -485,7 +534,9 @@ fn choose_skills(repo: &Path, choice: &SkillsChoice) -> Option<InitSkills> {
 fn skills_section(skills: Option<&InitSkills>) -> String {
     let mut out = String::from(skills::SKILLS_CONFIG_COMMENT);
     match skills {
-        Some(chosen) if chosen.recorded => out.push_str(&skills::skills_config_block(&chosen.providers)),
+        Some(chosen) if chosen.recorded => {
+            out.push_str(&skills::skills_config_block(&chosen.providers));
+        }
         _ => out.push_str("# skills:\n#   providers: [claude, codex]\n"),
     }
     out
@@ -505,10 +556,23 @@ fn language_section(language: Option<&crate::language::Language>) -> String {
 /// Installs the canon skill for the chosen harnesses through
 /// [`skills::install_canonical`] (which follows the `skills.providers`
 /// just written), and prints what happened. `Err` carries the exit code.
-fn install_chosen_skills(repo: &Path, canon_yaml_path: &Path, chosen: &InitSkills, dry_run: bool, log: &mut InitLog) -> Result<(), u8> {
+fn install_chosen_skills(
+    repo: &Path,
+    canon_yaml_path: &Path,
+    chosen: &InitSkills,
+    dry_run: bool,
+    log: &mut InitLog,
+) -> Result<(), u8> {
     if chosen.providers.is_empty() {
         if chosen.recorded {
-            log.step("skills-none", "skills.providers is []", format!("canon init: skills.providers is [] — no canon skill installed; {}", skills::CHOOSE_PROVIDERS));
+            log.step(
+                "skills-none",
+                "skills.providers is []",
+                format!(
+                    "canon init: skills.providers is [] — no canon skill installed; {}",
+                    skills::CHOOSE_PROVIDERS
+                ),
+            );
         } else {
             log.step("skills-none", "no harness detected", format!("canon init: no harness detected (no .claude, .codex, .omp or .pi directory), so no canon skill is installed; {}", skills::CHOOSE_PROVIDERS));
         }
@@ -516,20 +580,43 @@ fn install_chosen_skills(repo: &Path, canon_yaml_path: &Path, chosen: &InitSkill
     }
     let source = skills::resolve_source(None);
     // A preview has not written `skills.providers` yet, so it names the choice.
-    match skills::install_canonical(source.as_deref(), repo, dry_run.then_some(chosen.providers.as_slice()), dry_run) {
+    match skills::install_canonical(
+        source.as_deref(),
+        repo,
+        dry_run.then_some(chosen.providers.as_slice()),
+        dry_run,
+    ) {
         Ok(report) => {
             let dirs = report
                 .roots
                 .iter()
-                .map(|provider| skills::provider_bundle_root(repo, *provider).display().to_string())
+                .map(|provider| {
+                    skills::provider_bundle_root(repo, *provider)
+                        .display()
+                        .to_string()
+                })
                 .collect::<Vec<_>>()
                 .join(", ");
-            let verb = if dry_run { "would install" } else { "installed" };
+            let verb = if dry_run {
+                "would install"
+            } else {
+                "installed"
+            };
             log.wrote |= report.changed || report.config_written.is_some();
-            log.step("skills-installed", dirs.clone(), format!("canon init: {verb} the canon skill for {} ({dirs})", skills::provider_names(&report.providers)));
+            log.step(
+                "skills-installed",
+                dirs.clone(),
+                format!(
+                    "canon init: {verb} the canon skill for {} ({dirs})",
+                    skills::provider_names(&report.providers)
+                ),
+            );
             Ok(())
         }
-        Err(e) => Err(skill_install_error(&e, canon_yaml_path, chosen, dry_run).emit(log.command(), log.json)),
+        Err(e) => {
+            Err(skill_install_error(&e, canon_yaml_path, chosen, dry_run)
+                .emit(log.command(), log.json))
+        }
     }
 }
 
@@ -545,19 +632,30 @@ fn install_chosen_skills(repo: &Path, canon_yaml_path: &Path, chosen: &InitSkill
 ///
 /// `meta.next` leads with the command that reads what `init` wrote. A preview (`--dry-run`) wrote nothing, so there a
 /// refusal stays what it is, exit 2 with its own code.
-fn skill_install_error(error: &skills::SkillsError, canon_yaml_path: &Path, chosen: &InitSkills, dry_run: bool) -> CliError {
+fn skill_install_error(
+    error: &skills::SkillsError,
+    canon_yaml_path: &Path,
+    chosen: &InitSkills,
+    dry_run: bool,
+) -> CliError {
     let said = crate::run::skills::skills_error(error);
     if dry_run {
         let hint = format!("fix what the message names (the override {} must name a directory with a SKILL.src.md, or be unset), then run the command again", skills::CANONICAL_SOURCE_ENV);
         return match said.code() {
-            "CONFIG_INVALID" => crate::cli_error::refused("CONFIG_INVALID", error.to_string()).reason("SKILLS").hint(atip::Hint::text(hint)),
-            code @ ("SKILLS_SOURCE_NOT_FOUND" | "WRITE_DENIED" | "WRITE_INVALID") => crate::cli_error::refused(code, error.to_string()).hint(atip::Hint::text(hint)),
+            "CONFIG_INVALID" => crate::cli_error::refused("CONFIG_INVALID", error.to_string())
+                .reason("SKILLS")
+                .hint(atip::Hint::text(hint)),
+            code @ ("SKILLS_SOURCE_NOT_FOUND" | "WRITE_DENIED" | "WRITE_INVALID") => {
+                crate::cli_error::refused(code, error.to_string()).hint(atip::Hint::text(hint))
+            }
             "SKILLS_TARGET_INVALID" => said,
-            _ => crate::cli_error::failed("SKILLS_FAILED", error.to_string()).hint(atip::Hint::text(hint)),
+            _ => crate::cli_error::failed("SKILLS_FAILED", error.to_string())
+                .hint(atip::Hint::text(hint)),
         };
     }
     let said = said.code();
-    let message = format!(
+    let message =
+        format!(
         "wrote `skills: {{ providers: [{}] }}` to {} but did not install the canon skill: {error}",
         chosen.providers.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", "),
         canon_yaml_path.display()
@@ -576,17 +674,36 @@ fn skill_install_error(error: &skills::SkillsError, canon_yaml_path: &Path, chos
     });
     let hint = format!("read what init wrote with `canon status`, fix what the message names (the override {} must name a directory with a SKILL.src.md, or be unset; the skill directories must be writable), then run `canon skills-install`; it follows skills.providers", skills::CANONICAL_SOURCE_ENV);
     match said {
-        "CONFIG_INVALID" | "SKILLS_SOURCE_NOT_FOUND" | "SKILLS_TARGET_INVALID" => crate::cli_error::failed("INIT_INCOMPLETE", message).hint(atip::Hint::text(hint)).reason(said),
-        "WRITE_DENIED" | "WRITE_INVALID" => crate::cli_error::failed("WRITE_FAILED", message).hint(atip::Hint::text(hint)),
+        "CONFIG_INVALID" | "SKILLS_SOURCE_NOT_FOUND" | "SKILLS_TARGET_INVALID" => {
+            crate::cli_error::failed("INIT_INCOMPLETE", message)
+                .hint(atip::Hint::text(hint))
+                .reason(said)
+        }
+        "WRITE_DENIED" | "WRITE_INVALID" => {
+            crate::cli_error::failed("WRITE_FAILED", message).hint(atip::Hint::text(hint))
+        }
         _ => crate::cli_error::failed("SKILLS_FAILED", message).hint(atip::Hint::text(hint)),
     }
 }
 
 /// Write `merged` to `AGENTS.md` unless it already holds exactly those
 /// bytes, and print what happened.
-fn write_agents_md(path: &Path, existing: Option<&str>, merged: &str, dry_run: bool, log: &mut InitLog) -> std::io::Result<()> {
+fn write_agents_md(
+    path: &Path,
+    existing: Option<&str>,
+    merged: &str,
+    dry_run: bool,
+    log: &mut InitLog,
+) -> std::io::Result<()> {
     if existing == Some(merged) {
-        log.step("agents-md-current", path.display().to_string(), format!("canon init: the canon block in {} is already current", path.display()));
+        log.step(
+            "agents-md-current",
+            path.display().to_string(),
+            format!(
+                "canon init: the canon block in {} is already current",
+                path.display()
+            ),
+        );
         return Ok(());
     }
     if !dry_run {
@@ -599,7 +716,11 @@ fn write_agents_md(path: &Path, existing: Option<&str>, merged: &str, dry_run: b
         (false, true) => "would write",
     };
     log.wrote = true;
-    log.step("agents-md", path.display().to_string(), format!("canon init: {verb} the canon block in {}", path.display()));
+    log.step(
+        "agents-md",
+        path.display().to_string(),
+        format!("canon init: {verb} the canon block in {}", path.display()),
+    );
     Ok(())
 }
 
@@ -608,13 +729,26 @@ fn write_agents_md(path: &Path, existing: Option<&str>, merged: &str, dry_run: b
 /// level parses with zero diagnostics through
 /// `canon_gate::PolicyResolution::resolve` (pinned by
 /// [`crate::policy_level`]'s tests).
-fn scaffold_policy(repo: &Path, level: PolicyLevel, dry_run: bool, log: &mut InitLog) -> std::io::Result<()> {
+fn scaffold_policy(
+    repo: &Path,
+    level: PolicyLevel,
+    dry_run: bool,
+    log: &mut InitLog,
+) -> std::io::Result<()> {
     let path = repo.join(paths::POLICY_FILE);
     let created = if dry_run {
-        if path.exists() { Err(std::io::ErrorKind::AlreadyExists.into()) } else { Ok(None) }
+        if path.exists() {
+            Err(std::io::ErrorKind::AlreadyExists.into())
+        } else {
+            Ok(None)
+        }
     } else {
         fs::create_dir_all(repo.join(paths::CANON_DIR))?;
-        fs::OpenOptions::new().write(true).create_new(true).open(&path).map(Some)
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map(Some)
     };
     match created {
         Ok(file) => {
@@ -633,7 +767,14 @@ fn scaffold_policy(repo: &Path, level: PolicyLevel, dry_run: bool, log: &mut Ini
             );
         }
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            log.step("policy-exists", path.display().to_string(), format!("canon init: {} already exists — left unchanged", path.display()));
+            log.step(
+                "policy-exists",
+                path.display().to_string(),
+                format!(
+                    "canon init: {} already exists — left unchanged",
+                    path.display()
+                ),
+            );
         }
         Err(e) => return Err(e),
     }
@@ -673,8 +814,22 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
     let dry_run = options.dry_run;
     let mut log = InitLog::new(json, dry_run, emit_data);
     let agents_path = repo.join("AGENTS.md");
-    let Ok(language) = options.language.as_deref().map(crate::language::Language::parse).transpose() else {
-        return crate::cli_error::refused("INPUT_INVALID", "--language takes a BCP 47 language tag such as `en` or `ko`").reason("INVALID_VALUE").field("--language").hint(atip::Hint::text("`canon schema init` lists the accepted arguments and their forms")).emit(log.command(), json);
+    let Ok(language) = options
+        .language
+        .as_deref()
+        .map(crate::language::Language::parse)
+        .transpose()
+    else {
+        return crate::cli_error::refused(
+            "INPUT_INVALID",
+            "--language takes a BCP 47 language tag such as `en` or `ko`",
+        )
+        .reason("INVALID_VALUE")
+        .field("--language")
+        .hint(atip::Hint::text(
+            "`canon schema init` lists the accepted arguments and their forms",
+        ))
+        .emit(log.command(), json);
     };
     let agents = if options.agents_md {
         let existing = match fs::read_to_string(&agents_path) {
@@ -714,45 +869,91 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
     if !missing_gitignore_lines(repo).is_empty() {
         targets.push(&gitignore_path);
     }
-    if agents.as_ref().is_some_and(|(existing, merged)| existing.as_deref() != Some(merged.as_str())) {
+    if agents
+        .as_ref()
+        .is_some_and(|(existing, merged)| existing.as_deref() != Some(merged.as_str()))
+    {
         targets.push(&agents_path);
     }
     if let Some(code) = crate::write_mode::refuse_unwritable(&targets, log.command(), json) {
         return code;
     }
     if let Err(e) = (!dry_run).then(|| fs::create_dir_all(repo)).transpose() {
-        return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", repo.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
+        return crate::cli_error::refused(
+            "WRITE_FAILED",
+            format!("failed to create `{}`: {e}", repo.display()),
+        )
+        .hint(atip::Hint::text(
+            "check that the path is writable and the disk has room, then run the command again",
+        ))
+        .emit(log.command(), json);
     }
     let created = if dry_run {
-        if canon_yaml_path.exists() { Err(std::io::ErrorKind::AlreadyExists.into()) } else { Ok(None) }
+        if canon_yaml_path.exists() {
+            Err(std::io::ErrorKind::AlreadyExists.into())
+        } else {
+            Ok(None)
+        }
     } else {
-        fs::OpenOptions::new().write(true).create_new(true).open(&canon_yaml_path).map(Some)
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&canon_yaml_path)
+            .map(Some)
     };
     match created {
         Ok(file) => {
             if let Some(mut file) = file {
-                let config = skeleton_yaml() + &language_section(language.as_ref()) + &skills_section(skills.as_ref());
+                let config = skeleton_yaml()
+                    + &language_section(language.as_ref())
+                    + &skills_section(skills.as_ref());
                 if let Err(e) = file.write_all(config.as_bytes()) {
                     return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", canon_yaml_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
                 }
             }
             let verb = if dry_run { "would write" } else { "wrote" };
             log.wrote = true;
-            log.step("config", canon_yaml_path.display().to_string(), format!("canon init: {verb} {}", canon_yaml_path.display()));
+            log.step(
+                "config",
+                canon_yaml_path.display().to_string(),
+                format!("canon init: {verb} {}", canon_yaml_path.display()),
+            );
         }
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             let missing = missing_gitignore_lines(repo);
             // `canon demo-init` (`emit_data` false) scaffolds a fresh repo and has nothing to refresh: any existing config refuses, before the policy it would overwrite.
             if !emit_data || (agents.is_none() && missing.is_empty()) {
                 if emit_data {
-                    log.step("config-exists", canon_yaml_path.display().to_string(), format!("canon init: {} already exists and nothing is left to refresh", canon_yaml_path.display()));
+                    log.step(
+                        "config-exists",
+                        canon_yaml_path.display().to_string(),
+                        format!(
+                            "canon init: {} already exists and nothing is left to refresh",
+                            canon_yaml_path.display()
+                        ),
+                    );
                     return log.finish(repo);
                 }
                 return crate::cli_error::refused("CONFIG_EXISTS", format!("`{}` already exists; never overwriting an existing config", canon_yaml_path.display())).hint(atip::Hint::text("keep the existing canon.yaml and check it with `canon init-check`, or remove it first to start over")).emit(log.command(), json);
             }
-            let what = if agents.is_some() { "the AGENTS.md block and the canon .gitignore lines" } else { "the canon .gitignore lines" };
-            let refreshed = if dry_run { format!("{what} would be refreshed") } else { format!("{what} are refreshed") };
-            log.step("config-exists", canon_yaml_path.display().to_string(), format!("canon init: {} already exists — left unchanged; {refreshed}", canon_yaml_path.display()));
+            let what = if agents.is_some() {
+                "the AGENTS.md block and the canon .gitignore lines"
+            } else {
+                "the canon .gitignore lines"
+            };
+            let refreshed = if dry_run {
+                format!("{what} would be refreshed")
+            } else {
+                format!("{what} are refreshed")
+            };
+            log.step(
+                "config-exists",
+                canon_yaml_path.display().to_string(),
+                format!(
+                    "canon init: {} already exists — left unchanged; {refreshed}",
+                    canon_yaml_path.display()
+                ),
+            );
             if matches!(options.skills, SkillsChoice::Providers(_)) {
                 log.step("providers-ignored", "--harness", "canon init: --harness and --no-harness are not applied to an existing canon.yaml; run `canon skills-install` with them, which records the list in skills.providers".to_string());
             }
@@ -762,7 +963,15 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
             match gitignore_step(repo, dry_run) {
                 Ok(added) if !added.is_empty() => {
                     log.wrote = true;
-                    log.step("gitignore", added.join(", "), format!("canon init: {} .gitignore: {}", if dry_run { "would add to" } else { "added to" }, added.join(", ")));
+                    log.step(
+                        "gitignore",
+                        added.join(", "),
+                        format!(
+                            "canon init: {} .gitignore: {}",
+                            if dry_run { "would add to" } else { "added to" },
+                            added.join(", ")
+                        ),
+                    );
                 }
                 Ok(_) => {}
                 Err(e) => {
@@ -770,32 +979,79 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
                 }
             }
             if let Some((existing, merged)) = agents {
-                if let Err(e) = write_agents_md(&agents_path, existing.as_deref(), &merged, dry_run, &mut log) {
+                if let Err(e) = write_agents_md(
+                    &agents_path,
+                    existing.as_deref(),
+                    &merged,
+                    dry_run,
+                    &mut log,
+                ) {
                     return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", agents_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
                 }
             }
             return log.finish(repo);
         }
         Err(e) => {
-            return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", canon_yaml_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
+            return crate::cli_error::refused(
+                "WRITE_FAILED",
+                format!("failed to create `{}`: {e}", canon_yaml_path.display()),
+            )
+            .hint(atip::Hint::text(
+                "check that the path is writable and the disk has room, then run the command again",
+            ))
+            .emit(log.command(), json);
         }
     }
 
     if let Err(e) = gitignore_step(repo, dry_run) {
-        return crate::cli_error::refused("WRITE_FAILED", format!("wrote `{}` but failed to update `.gitignore`: {e}", canon_yaml_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
+        return crate::cli_error::refused(
+            "WRITE_FAILED",
+            format!(
+                "wrote `{}` but failed to update `.gitignore`: {e}",
+                canon_yaml_path.display()
+            ),
+        )
+        .hint(atip::Hint::text(
+            "check that the path is writable and the disk has room, then run the command again",
+        ))
+        .emit(log.command(), json);
     }
     if let Some(level) = options.policy {
         if let Err(e) = scaffold_policy(repo, level, dry_run, &mut log) {
-            return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", repo.join(paths::POLICY_FILE).display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
+            return crate::cli_error::refused(
+                "WRITE_FAILED",
+                format!(
+                    "failed to write `{}`: {e}",
+                    repo.join(paths::POLICY_FILE).display()
+                ),
+            )
+            .hint(atip::Hint::text(
+                "check that the path is writable and the disk has room, then run the command again",
+            ))
+            .emit(log.command(), json);
         }
     }
     if let Some((existing, merged)) = agents {
-        if let Err(e) = write_agents_md(&agents_path, existing.as_deref(), &merged, dry_run, &mut log) {
-            return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", agents_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
+        if let Err(e) = write_agents_md(
+            &agents_path,
+            existing.as_deref(),
+            &merged,
+            dry_run,
+            &mut log,
+        ) {
+            return crate::cli_error::refused(
+                "WRITE_FAILED",
+                format!("failed to write `{}`: {e}", agents_path.display()),
+            )
+            .hint(atip::Hint::text(
+                "check that the path is writable and the disk has room, then run the command again",
+            ))
+            .emit(log.command(), json);
         }
     }
     if let Some(chosen) = &skills {
-        if let Err(code) = install_chosen_skills(repo, &canon_yaml_path, chosen, dry_run, &mut log) {
+        if let Err(code) = install_chosen_skills(repo, &canon_yaml_path, chosen, dry_run, &mut log)
+        {
             return code;
         }
     }
@@ -805,10 +1061,14 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
 /// Opens `.canon/progress.db` the way a reader does, without creating it: an absent file reads as empty, a file or directory that does not
 /// open as a database is `Err` naming the file and why.
 fn check_progress_db(repo: &Path) -> Result<(), String> {
-    let tier = SqliteTier::connect_read_only(&repo.join(PROGRESS_DB)).map_err(|e| format!("cannot open {PROGRESS_DB}: {e}"))?;
+    let tier = SqliteTier::connect_read_only(&repo.join(PROGRESS_DB))
+        .map_err(|e| format!("cannot open {PROGRESS_DB}: {e}"))?;
     // The open alone does not read the file: a query that matches nothing (`since` in the future) does.
-    let query = TierQuery::kind(RecordKind::Task).since(chrono::Utc::now() + chrono::Duration::days(1));
-    tier.read(&query).map(drop).map_err(|e| format!("cannot open {PROGRESS_DB}: {e}"))
+    let query =
+        TierQuery::kind(RecordKind::Task).since(chrono::Utc::now() + chrono::Duration::days(1));
+    tier.read(&query)
+        .map(drop)
+        .map_err(|e| format!("cannot open {PROGRESS_DB}: {e}"))
 }
 
 /// `canon init-check [--repo <dir>]` (task 4.2). Returns the
@@ -822,7 +1082,17 @@ fn check_progress_db(repo: &Path) -> Result<(), String> {
 pub fn run_check_config(repo: &Path, json: bool) -> u8 {
     let canon_yaml_path = repo.join("canon.yaml");
     let Ok(text) = fs::read_to_string(&canon_yaml_path) else {
-        return crate::cli_error::refused("CONFIG_REQUIRED", format!("`{}` does not exist; run `canon init` first", canon_yaml_path.display())).hint(atip::Hint::text("run `canon init` in the repository root first")).emit("canon init-check", json);
+        return crate::cli_error::refused(
+            "CONFIG_REQUIRED",
+            format!(
+                "`{}` does not exist; run `canon init` first",
+                canon_yaml_path.display()
+            ),
+        )
+        .hint(atip::Hint::text(
+            "run `canon init` in the repository root first",
+        ))
+        .emit("canon init-check", json);
     };
 
     let mut all_ok = true;
@@ -832,14 +1102,28 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
     // opens a record store gives (exit 2, nothing written); a file that does not parse is a failed section.
     match StorageConfig::from_yaml(&text) {
         Ok(config) => match config.attachments {
-            Attachments::Lfs if !canon_gate::artifact_store::has_lfs_attributes(repo).unwrap_or(false) => {
+            Attachments::Lfs
+                if !canon_gate::artifact_store::has_lfs_attributes(repo).unwrap_or(false) =>
+            {
                 all_ok = false;
                 report.push_str("[FAIL] storage: attachments is lfs but .canon/artifacts/.gitattributes lacks the filter line; fix: `canon migrate`\n");
             }
-            attachments => report.push_str(&format!("[PASS] storage (mode: {}, attachments: {})\n", if config.is_remote() { "remote" } else { "local" }, attachments.as_str())),
+            attachments => report.push_str(&format!(
+                "[PASS] storage (mode: {}, attachments: {})\n",
+                if config.is_remote() {
+                    "remote"
+                } else {
+                    "local"
+                },
+                attachments.as_str()
+            )),
         },
         Err(error @ (StorageError::OldKey { .. } | StorageError::Invalid { .. })) => {
-            return crate::read_cause::storage_error(&error, format!("`{}`: {error}", canon_yaml_path.display())).emit("canon init-check", json);
+            return crate::read_cause::storage_error(
+                &error,
+                format!("`{}`: {error}", canon_yaml_path.display()),
+            )
+            .emit("canon init-check", json);
         }
         Err(error) => {
             all_ok = false;
@@ -875,7 +1159,10 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
     // fail-soft-on-absent contract) -- that distinction is made here,
     // once, off the SAME already-parsed YAML doc, never a second
     // config parser.
-    let plans_present = serde_yaml::from_str::<serde_yaml::Value>(&text).ok().and_then(|doc| doc.get("plans").cloned()).is_some();
+    let plans_present = serde_yaml::from_str::<serde_yaml::Value>(&text)
+        .ok()
+        .and_then(|doc| doc.get("plans").cloned())
+        .is_some();
     if !plans_present {
         report.push_str("[not configured] plans\n");
     } else {
@@ -890,9 +1177,14 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
 
     // `write:` (0.16 D2): absent is the `manual` default, so it is
     // reported as such rather than as a pass of nothing.
-    let write_present = serde_yaml::from_str::<serde_yaml::Value>(&text).ok().and_then(|doc| doc.get("write").cloned()).is_some();
+    let write_present = serde_yaml::from_str::<serde_yaml::Value>(&text)
+        .ok()
+        .and_then(|doc| doc.get("write").cloned())
+        .is_some();
     match crate::write_mode::configured_promote_mode(&canon_yaml_path) {
-        Ok(mode) if write_present => report.push_str(&format!("[PASS] write (promote: {})\n", mode.as_str())),
+        Ok(mode) if write_present => {
+            report.push_str(&format!("[PASS] write (promote: {})\n", mode.as_str()));
+        }
         Ok(_) => report.push_str("[not configured] write (promote: manual)\n"),
         Err(e) => {
             all_ok = false;
@@ -913,7 +1205,9 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
 
     // `language:` (0.19 D6): absent reads as `en`, so it is not a failure.
     match crate::language::from_yaml(&text) {
-        Ok(language) if text.lines().any(|l| l.starts_with("language:")) => report.push_str(&format!("[PASS] language ({})\n", language.tag)),
+        Ok(language) if text.lines().any(|l| l.starts_with("language:")) => {
+            report.push_str(&format!("[PASS] language ({})\n", language.tag));
+        }
         Ok(_) => {}
         Err(e) => {
             all_ok = false;
@@ -931,7 +1225,11 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
     for warning in crate::delegation::warnings(repo) {
         report.push_str(&format!("[WARN] delegation: {}\n", warning.message));
         if json {
-            crate::json_out::warn_at("DELEGATION_INVALID", warning.field.as_deref(), warning.message);
+            crate::json_out::warn_at(
+                "DELEGATION_INVALID",
+                warning.field.as_deref(),
+                warning.message,
+            );
         }
     }
 
@@ -941,18 +1239,34 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
         .filter_map(|line| {
             let (status, rest) = line.strip_prefix('[')?.split_once("] ")?;
             let section = rest.split([' ', ':']).next().unwrap_or(rest);
-            let status = if status == "not configured" { "not-configured" } else { status };
-            Some(InitCheckSection { section: section.to_string(), status: status.to_ascii_lowercase(), detail: rest.to_string() })
+            let status = if status == "not configured" {
+                "not-configured"
+            } else {
+                status
+            };
+            Some(InitCheckSection {
+                section: section.to_string(),
+                status: status.to_ascii_lowercase(),
+                detail: rest.to_string(),
+            })
         })
         .collect();
-    let data = InitCheckReport { ok: all_ok, sections };
+    let data = InitCheckReport {
+        ok: all_ok,
+        sections,
+    };
     if all_ok {
         if json {
             crate::json_out::data("init-check", &data);
         }
         0
     } else {
-        crate::cli_error::failed("CONFIG_CHECK_FAILED", "a present canon.yaml section fails its loader").hint(atip::Hint::text("data.sections names each failing section")).emit_with_data("canon init-check", json, &data)
+        crate::cli_error::failed(
+            "CONFIG_CHECK_FAILED",
+            "a present canon.yaml section fails its loader",
+        )
+        .hint(atip::Hint::text("data.sections names each failing section"))
+        .emit_with_data("canon init-check", json, &data)
     }
 }
 
@@ -966,9 +1280,19 @@ mod tests {
     fn skills_section_round_trips_through_the_config_loader() {
         let dir = tempfile::tempdir().unwrap();
         let canon_yaml = dir.path().join("canon.yaml");
-        let chosen = InitSkills { providers: vec![Provider::Codex, Provider::Pi], recorded: true };
-        std::fs::write(&canon_yaml, skeleton_yaml() + &skills_section(Some(&chosen))).unwrap();
-        assert_eq!(skills::configured_providers(&canon_yaml).unwrap(), Some(vec![Provider::Codex, Provider::Pi]));
+        let chosen = InitSkills {
+            providers: vec![Provider::Codex, Provider::Pi],
+            recorded: true,
+        };
+        std::fs::write(
+            &canon_yaml,
+            skeleton_yaml() + &skills_section(Some(&chosen)),
+        )
+        .unwrap();
+        assert_eq!(
+            skills::configured_providers(&canon_yaml).unwrap(),
+            Some(vec![Provider::Codex, Provider::Pi])
+        );
         StorageConfig::from_yaml(&std::fs::read_to_string(&canon_yaml).unwrap()).unwrap();
         std::fs::write(&canon_yaml, skeleton_yaml() + &skills_section(None)).unwrap();
         assert_eq!(skills::configured_providers(&canon_yaml).unwrap(), None);
@@ -984,11 +1308,17 @@ mod tests {
         assert_eq!(StorageConfig::from_yaml(&text).unwrap().attachments, Attachments::Git, "a new repo is in local mode with git attachments, and carries none of the removed placement keys");
         crate::inventory::load_spec_roots(&canon_yaml_path).unwrap();
         crate::plans::load_plan_sources_from_config(&canon_yaml_path, dir.path()).unwrap();
-        assert_eq!(crate::write_mode::configured_promote_mode(&canon_yaml_path).unwrap(), crate::write_mode::PromoteMode::Auto, "a new repo promotes on write");
+        assert_eq!(
+            crate::write_mode::configured_promote_mode(&canon_yaml_path).unwrap(),
+            crate::write_mode::PromoteMode::Auto,
+            "a new repo promotes on write"
+        );
     }
 
     fn has_every_gitignore_line(text: &str) -> bool {
-        GITIGNORE_LINES.iter().all(|(_, line)| text.lines().any(|have| have.trim() == *line))
+        GITIGNORE_LINES
+            .iter()
+            .all(|(_, line)| text.lines().any(|have| have.trim() == *line))
     }
 
     #[test]
@@ -997,7 +1327,11 @@ mod tests {
         scaffold_gitignore(dir.path()).unwrap();
         let text = std::fs::read_to_string(dir.path().join(".gitignore")).unwrap();
         assert!(has_every_gitignore_line(&text), "{text}");
-        assert!(text.lines().any(|line| line.trim() == paths::AUDIT_GITIGNORE), "{text}");
+        assert!(
+            text.lines()
+                .any(|line| line.trim() == paths::AUDIT_GITIGNORE),
+            "{text}"
+        );
     }
 
     #[test]
@@ -1014,12 +1348,20 @@ mod tests {
     fn scaffold_gitignore_is_idempotent_and_adds_only_the_missing_line() {
         let dir = tempfile::tempdir().unwrap();
         // A repo initialized before #8 already carries the progress-db line.
-        std::fs::write(dir.path().join(".gitignore"), format!("{}\n", paths::PROGRESS_DB_GITIGNORE)).unwrap();
+        std::fs::write(
+            dir.path().join(".gitignore"),
+            format!("{}\n", paths::PROGRESS_DB_GITIGNORE),
+        )
+        .unwrap();
         scaffold_gitignore(dir.path()).unwrap();
         scaffold_gitignore(dir.path()).unwrap();
         let text = std::fs::read_to_string(dir.path().join(".gitignore")).unwrap();
         for (_, line) in GITIGNORE_LINES {
-            assert_eq!(text.lines().filter(|have| have.trim() == line).count(), 1, "`{line}` must appear exactly once across repeated scaffolds: {text}");
+            assert_eq!(
+                text.lines().filter(|have| have.trim() == line).count(),
+                1,
+                "`{line}` must appear exactly once across repeated scaffolds: {text}"
+            );
         }
     }
 
@@ -1048,18 +1390,40 @@ spec_coverage:
   # author, and an open blocker finding on an adopted change blocks.
   require_review: {}
 ";
-        assert_eq!(starter_policy(PolicyLevel::Strict), format!("# canon policy level: strict\n{PRE_LEVEL_STARTER}{}", crate::policy_level::DELEGATION_DOC));
+        assert_eq!(
+            starter_policy(PolicyLevel::Strict),
+            format!(
+                "# canon policy level: strict\n{PRE_LEVEL_STARTER}{}",
+                crate::policy_level::DELEGATION_DOC
+            )
+        );
     }
 
     #[test]
     fn starter_policy_resolves_with_zero_diagnostics_and_turns_spec_coverage_on() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
-        std::fs::write(dir.path().join(paths::POLICY_FILE), starter_policy(PolicyLevel::Strict)).unwrap();
-        let policy = canon_gate::PolicyResolution::resolve(dir.path(), &canon_policy::SchemaRegistry::load());
-        assert!(policy.diagnostics.is_empty(), "the starter policy must load clean, unknown-key check included: {:?}", policy.diagnostics);
+        std::fs::write(
+            dir.path().join(paths::POLICY_FILE),
+            starter_policy(PolicyLevel::Strict),
+        )
+        .unwrap();
+        let policy = canon_gate::PolicyResolution::resolve(
+            dir.path(),
+            &canon_policy::SchemaRegistry::load(),
+        );
+        assert!(
+            policy.diagnostics.is_empty(),
+            "the starter policy must load clean, unknown-key check included: {:?}",
+            policy.diagnostics
+        );
         match policy.spec_coverage {
-            Some(canon_gate::SpecCoverage::Active { require_evidence, require_cases, require_review, .. }) => {
+            Some(canon_gate::SpecCoverage::Active {
+                require_evidence,
+                require_cases,
+                require_review,
+                ..
+            }) => {
                 assert!(require_evidence);
                 assert_eq!(require_cases, vec!["failure".to_string()]);
                 assert!(require_review.is_some(), "require_review must be on");
@@ -1071,20 +1435,30 @@ spec_coverage:
     #[test]
     fn merge_agents_md_creates_appends_and_is_idempotent() {
         let fresh = merge_agents_md(None).unwrap();
-        assert!(fresh.starts_with(AGENTS_BEGIN) && fresh.ends_with(&format!("{AGENTS_END}\n")), "{fresh}");
+        assert!(
+            fresh.starts_with(AGENTS_BEGIN) && fresh.ends_with(&format!("{AGENTS_END}\n")),
+            "{fresh}"
+        );
         assert_eq!(merge_agents_md(Some(&fresh)).unwrap(), fresh);
 
         let existing = "# Project\n\nOur rules.";
         let merged = merge_agents_md(Some(existing)).unwrap();
-        assert!(merged.starts_with("# Project\n\nOur rules.\n\n"), "{merged}");
+        assert!(
+            merged.starts_with("# Project\n\nOur rules.\n\n"),
+            "{merged}"
+        );
         assert_eq!(merge_agents_md(Some(&merged)).unwrap(), merged);
     }
 
     #[test]
     fn merge_agents_md_replaces_only_the_marked_span() {
-        let existing = format!("before\n{AGENTS_BEGIN}\nstale text\n{AGENTS_END}\nafter {AGENTS_END}\n");
+        let existing =
+            format!("before\n{AGENTS_BEGIN}\nstale text\n{AGENTS_END}\nafter {AGENTS_END}\n");
         let merged = merge_agents_md(Some(&existing)).unwrap();
-        assert_eq!(merged, format!("before\n{AGENTS_BLOCK}\nafter {AGENTS_END}\n"));
+        assert_eq!(
+            merged,
+            format!("before\n{AGENTS_BLOCK}\nafter {AGENTS_END}\n")
+        );
     }
 
     #[test]
@@ -1105,7 +1479,11 @@ spec_coverage:
     fn merge_agents_md_ignores_markers_inside_code_fences() {
         let existing = format!("# Docs\n\n```md\n{AGENTS_BEGIN}\nquoted\n{AGENTS_END}\n```\n\n~~~~\n{AGENTS_BEGIN}\n~~~\nstill fenced\n~~~~\n");
         let merged = merge_agents_md(Some(&existing)).unwrap();
-        assert_eq!(merged, format!("{existing}\n{AGENTS_BLOCK}\n"), "fenced markers are text, so the block is appended");
+        assert_eq!(
+            merged,
+            format!("{existing}\n{AGENTS_BLOCK}\n"),
+            "fenced markers are text, so the block is appended"
+        );
         assert_eq!(merge_agents_md(Some(&merged)).unwrap(), merged);
     }
 

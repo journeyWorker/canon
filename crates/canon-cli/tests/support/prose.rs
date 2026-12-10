@@ -83,7 +83,9 @@ fn names(pattern: &[&str], path: &[String]) -> bool {
     match pattern.split_first() {
         None => path.is_empty(),
         Some((&"**", rest)) => (0..=path.len()).any(|skip| names(rest, &path[skip..])),
-        Some((segment, rest)) => path.split_first().is_some_and(|(first, tail)| (*segment == "*" || first == segment) && names(rest, tail)),
+        Some((segment, rest)) => path.split_first().is_some_and(|(first, tail)| {
+            (*segment == "*" || first == segment) && names(rest, tail)
+        }),
     }
 }
 
@@ -231,7 +233,11 @@ fn text_line(line: &str, in_next: &mut bool, out: &mut Lines) {
     if let Some(end) = prefix {
         let rest = body[end..].trim_start();
         if let Some((code, _)) = rest.split_once(':') {
-            if code.starts_with(|c: char| c.is_ascii_uppercase()) && code.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') {
+            if code.starts_with(|c: char| c.is_ascii_uppercase())
+                && code
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+            {
                 out.keep(&format!("{indent}{} {code}:", &body[..end]));
                 return;
             }
@@ -244,7 +250,14 @@ fn text_line(line: &str, in_next: &mut bool, out: &mut Lines) {
     }
     let (head, rest) = prefix.map_or(("", body), |end| (&body[..end], &body[end..]));
     let mut pieces = chunks(rest);
-    let label = pieces.first().copied().filter(|piece| piece.strip_suffix(':').is_some_and(|name| !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_')));
+    let label = pieces.first().copied().filter(|piece| {
+        piece.strip_suffix(':').is_some_and(|name| {
+            !name.is_empty()
+                && name
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+        })
+    });
     if label.is_some() {
         pieces.remove(0);
     }
@@ -266,17 +279,22 @@ fn text_line(line: &str, in_next: &mut bool, out: &mut Lines) {
     }
     out.run.extend(head.split_whitespace().map(str::to_string));
     out.run.extend(label.map(str::to_string));
-    out.run.extend(kinds.into_iter().filter_map(|kind| match kind {
-        Kind::Token(token) => Some(token.to_string()),
-        Kind::Word | Kind::Noise => None,
-    }));
+    out.run
+        .extend(kinds.into_iter().filter_map(|kind| match kind {
+            Kind::Token(token) => Some(token.to_string()),
+            Kind::Word | Kind::Noise => None,
+        }));
 }
 
 /// `body` up to the end of the first `advisory:` or `warning:` that starts a word: what follows is a sentence.
 fn cut_at_marker(body: &str) -> &str {
     ["advisory:", "warning:"]
         .iter()
-        .filter_map(|marker| body.match_indices(marker).find(|(at, _)| *at == 0 || body[..*at].ends_with(' ')).map(|(at, _)| at + marker.len()))
+        .filter_map(|marker| {
+            body.match_indices(marker)
+                .find(|(at, _)| *at == 0 || body[..*at].ends_with(' '))
+                .map(|(at, _)| at + marker.len())
+        })
         .min()
         .map_or(body, |end| &body[..end])
 }
@@ -285,7 +303,13 @@ fn cut_at_marker(body: &str) -> &str {
 fn command_prefix(body: &str) -> Option<usize> {
     let colon = body.find(':')?;
     let mut words = body[..colon].split(' ');
-    let is_command = words.next() == Some("canon") && words.all(|word| word.starts_with(|c: char| c.is_ascii_lowercase()) && word.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'));
+    let is_command = words.next() == Some("canon")
+        && words.all(|word| {
+            word.starts_with(|c: char| c.is_ascii_lowercase())
+                && word
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        });
     is_command.then_some(colon + 1)
 }
 
@@ -324,10 +348,14 @@ enum Kind<'a> {
 const CLOSING: [char; 11] = [',', '.', ';', ':', '!', '?', '"', '\'', '”', '’', '…'];
 
 fn classify(chunk: &str) -> Kind<'_> {
-    let mut token = chunk.trim_start_matches(['(', '"', '\'', '“', '‘']).trim_end_matches(CLOSING);
+    let mut token = chunk
+        .trim_start_matches(['(', '"', '\'', '“', '‘'])
+        .trim_end_matches(CLOSING);
     // `file(s)` keeps its plural mark; any other closing bracket belongs to a parenthesis that the sentence opened.
     while !token.ends_with("(s)") && !token.ends_with("(ies)") {
-        let Some(inner) = token.strip_suffix(')') else { break };
+        let Some(inner) = token.strip_suffix(')') else {
+            break;
+        };
         token = inner.trim_end_matches(CLOSING);
     }
     if token.contains('`') {
@@ -336,14 +364,26 @@ fn classify(chunk: &str) -> Kind<'_> {
     if !token.chars().any(char::is_alphanumeric) {
         return Kind::Noise;
     }
-    if is_word(token) { Kind::Word } else { Kind::Token(token) }
+    if is_word(token) {
+        Kind::Word
+    } else {
+        Kind::Token(token)
+    }
 }
 
 fn is_word(token: &str) -> bool {
-    let token = ["(s)", "(ies)"].iter().find_map(|plural| token.strip_suffix(plural)).unwrap_or(token);
+    let token = ["(s)", "(ies)"]
+        .iter()
+        .find_map(|plural| token.strip_suffix(plural))
+        .unwrap_or(token);
     if ABBREVIATIONS.contains(&token) {
         return true;
     }
-    let camel_case = token.chars().skip(1).any(char::is_uppercase) && token.chars().any(char::is_lowercase);
-    !token.is_empty() && token.chars().all(|c| c.is_alphabetic() || c == '\'' || c == '’') && !camel_case
+    let camel_case =
+        token.chars().skip(1).any(char::is_uppercase) && token.chars().any(char::is_lowercase);
+    !token.is_empty()
+        && token
+            .chars()
+            .all(|c| c.is_alphabetic() || c == '\'' || c == '’')
+        && !camel_case
 }

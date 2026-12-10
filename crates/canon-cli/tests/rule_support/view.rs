@@ -15,7 +15,11 @@ pub use super::harness::kebab;
 
 /// One word of a command line: bare when a shell reads it as one word, else in double quotes.
 fn word(text: &str) -> String {
-    if !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=@,+".contains(c)) {
+    if !text.is_empty()
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_./:=@,+".contains(c))
+    {
         text.to_string()
     } else {
         format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
@@ -23,12 +27,19 @@ fn word(text: &str) -> String {
 }
 
 fn names(value: &Value) -> Value {
-    Value::Array(value.as_array().map_or_default(|names| names.iter().map(|name| json!(kebab(name.as_str().unwrap_or_default()))).collect()))
+    Value::Array(value.as_array().map_or_default(|names| {
+        names
+            .iter()
+            .map(|name| json!(kebab(name.as_str().unwrap_or_default())))
+            .collect()
+    }))
 }
 
 fn argument_view(argument: &Value) -> Value {
     let mut view = argument.clone();
-    view["name"] = json!(kebab(argument["name"].as_str().expect("an argument has a name")));
+    view["name"] = json!(kebab(
+        argument["name"].as_str().expect("an argument has a name")
+    ));
     if argument["valueType"] == "boolean" {
         view["valueType"] = json!("switch");
     }
@@ -52,7 +63,10 @@ fn constraint_view(constraint: &Value) -> Value {
     }
     if let Some(when) = constraint.get("if") {
         let mut condition = Map::new();
-        condition.insert("name".into(), json!(kebab(when["name"].as_str().unwrap_or_default())));
+        condition.insert(
+            "name".into(),
+            json!(kebab(when["name"].as_str().unwrap_or_default())),
+        );
         if let Some(values) = when.get("in") {
             condition.insert("in".into(), values.clone());
         }
@@ -75,7 +89,12 @@ fn constraint_view(constraint: &Value) -> Value {
 fn example_line(doc: &Value) -> Option<String> {
     doc["examples"].get(0)?.as_object()?;
     let words = harness::example_words(doc);
-    Some(std::iter::once("canon".to_string()).chain(words.iter().map(|w| word(w))).collect::<Vec<_>>().join(" "))
+    Some(
+        std::iter::once("canon".to_string())
+            .chain(words.iter().map(|w| word(w)))
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
 }
 
 fn view_of(doc: &Value) -> Value {
@@ -89,9 +108,17 @@ fn view_of(doc: &Value) -> Value {
         view["key"] = argument["key"].clone();
         view
     };
-    let mut operands: Vec<Value> = all.iter().filter(|argument| !argument["cli"]["position"].is_null()).map(keyed).collect();
+    let mut operands: Vec<Value> = all
+        .iter()
+        .filter(|argument| !argument["cli"]["position"].is_null())
+        .map(keyed)
+        .collect();
     operands.sort_by_key(|operand| operand["cli"]["position"].as_u64());
-    let options: Vec<Value> = all.iter().filter(|argument| argument["cli"]["position"].is_null()).map(keyed).collect();
+    let options: Vec<Value> = all
+        .iter()
+        .filter(|argument| argument["cli"]["position"].is_null())
+        .map(keyed)
+        .collect();
     let table = canon_cli::arg_rules::validators_for(&path);
     let validators: Vec<Value> = doc["validators"]
         .as_array()
@@ -109,13 +136,18 @@ fn view_of(doc: &Value) -> Value {
 
 /// Every operation, as the sweeps read it, in the order of the spec.
 pub fn docs() -> &'static [Value] {
-    static DOCS: LazyLock<Vec<Value>> = LazyLock::new(|| harness::leaves().into_iter().map(view_of).collect());
+    static DOCS: LazyLock<Vec<Value>> =
+        LazyLock::new(|| harness::leaves().into_iter().map(view_of).collect());
     &DOCS
 }
 
 /// The JSON Pointer an input document gives the argument `name` of `doc` (`plan-digest` is `/planDigest`): the `field` of a refusal that blames it.
 pub fn pointer(doc: &Value, name: &str) -> String {
-    let key = ["operands", "options"].iter().flat_map(|list| doc[*list].as_array().into_iter().flatten()).find(|argument| argument["name"] == name).and_then(|argument| argument["key"].as_str());
+    let key = ["operands", "options"]
+        .iter()
+        .flat_map(|list| doc[*list].as_array().into_iter().flatten())
+        .find(|argument| argument["name"] == name)
+        .and_then(|argument| argument["key"].as_str());
     format!("/{}", key.map_or_else(|| camel(name), str::to_string))
 }
 
@@ -137,10 +169,17 @@ fn camel(name: &str) -> String {
 
 /// The command `path` as the sweeps read it.
 pub fn doc_of(path: &str) -> &'static Value {
-    docs().iter().find(|doc| doc["command"] == path).unwrap_or_else(|| panic!("`{path}` is not an operation"))
+    docs()
+        .iter()
+        .find(|doc| doc["command"] == path)
+        .unwrap_or_else(|| panic!("`{path}` is not an operation"))
 }
 
 /// The option `name` (its long spelling) of `doc`.
 pub fn option<'a>(doc: &'a Value, name: &str) -> Option<&'a Value> {
-    doc["options"].as_array().into_iter().flatten().find(|option| option["name"] == name)
+    doc["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|option| option["name"] == name)
 }

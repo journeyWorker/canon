@@ -52,23 +52,41 @@ mod tests {
         let dir = TempDir::new().unwrap();
         std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
         std::fs::write(dir.path().join(".canon/policy.yaml"), policy).unwrap();
-        let now = chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z").unwrap().with_timezone(&chrono::Utc);
-        let ctx = GateContext::load(GateCtx::from_fixture(dir.path()), &SchemaRegistry::load(), now).unwrap();
+        let now = chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let ctx = GateContext::load(
+            GateCtx::from_fixture(dir.path()),
+            &SchemaRegistry::load(),
+            now,
+        )
+        .unwrap();
         PolicyKeysCheck.run(&ctx)
     }
 
     #[test]
     fn an_unknown_top_level_key_is_an_uncovered_cell_naming_it_and_the_known_keys() {
-        let violations = run_with("trust_required:\n  test-run: agent\nspec_coverag:\n  require_evidence: true\n");
+        let violations = run_with(
+            "trust_required:\n  test-run: agent\nspec_coverag:\n  require_evidence: true\n",
+        );
         assert_eq!(violations.len(), 1, "{violations:?}");
         assert_eq!(violations[0].class, FailureClass::UncoveredCell);
         assert_eq!(violations[0].subject, "spec_coverag");
-        assert!(violations[0].detail.contains(&KNOWN_TOP_LEVEL_KEYS.join(", ")), "{}", violations[0].detail);
+        assert!(
+            violations[0]
+                .detail
+                .contains(&KNOWN_TOP_LEVEL_KEYS.join(", ")),
+            "{}",
+            violations[0].detail
+        );
     }
 
     #[test]
     fn every_known_key_passes() {
-        let policy: String = KNOWN_TOP_LEVEL_KEYS.iter().map(|key| format!("{key}: {{}}\n")).collect();
+        let policy: String = KNOWN_TOP_LEVEL_KEYS
+            .iter()
+            .map(|key| format!("{key}: {{}}\n"))
+            .collect();
         // `schema` is a number, not a mapping.
         let policy = policy.replace("schema: {}", "schema: 1");
         assert_eq!(run_with(&policy), Vec::new());

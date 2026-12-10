@@ -34,11 +34,12 @@ use std::process::{Command, Output};
 
 use canon_ingest::verdict::Polarity;
 use canon_learn::{ParquetTrajectoryStore, TrajectoryStore};
-use canon_model::{DivergenceFields, HandoffFields};
 use canon_model::{
-    Actor, Divergence, DivergenceStatus, DomainId, Envelope, Handoff, HandoffBody, HandoffId, HandoffState, ProjectId, ProvenanceRef,
-    RecordKind, RegimeKey, Review, RoleId, ScenarioId, Sha, TotalOrder,
+    Actor, Divergence, DivergenceStatus, DomainId, Envelope, Handoff, HandoffBody, HandoffId,
+    HandoffState, ProjectId, ProvenanceRef, RecordKind, RegimeKey, Review, RoleId, ScenarioId, Sha,
+    TotalOrder,
 };
+use canon_model::{DivergenceFields, HandoffFields};
 use canon_store::git_tier::GitTier;
 use canon_store::store::Store;
 use canon_store::tier::Tier;
@@ -47,13 +48,20 @@ use serde_json::Value;
 /// `data` of a `--json` result: `{ "data", "meta" }` on one stdout document.
 fn data_of(stdout: &str) -> Value {
     let body: Value = serde_json::from_str(stdout.trim()).expect("--json prints one JSON document");
-    assert!(body["meta"]["operation"].is_string() && body["meta"]["contract"] == "atip/2", "a write answers data and the atip/2 meta: {body}");
+    assert!(
+        body["meta"]["operation"].is_string() && body["meta"]["contract"] == "atip/2",
+        "a write answers data and the atip/2 meta: {body}"
+    );
     body["data"].clone()
 }
 use uuid::Uuid;
 
 fn run_canon(args: &[&str], cwd: &Path) -> Output {
-    hermetic::canon().args(args).current_dir(cwd).output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .current_dir(cwd)
+        .output()
+        .expect("spawn canon binary")
 }
 
 fn stdout(output: &Output) -> String {
@@ -62,7 +70,8 @@ fn stdout(output: &Output) -> String {
 
 /// The `--json` failure document's `error` object, rendered.
 fn error_text(output: &Output) -> String {
-    let body: Value = serde_json::from_slice(&output.stdout).expect("--json failure prints one JSON document");
+    let body: Value =
+        serde_json::from_slice(&output.stdout).expect("--json failure prints one JSON document");
     assert_eq!(body["ok"], false, "{body}");
     body["error"].to_string()
 }
@@ -88,7 +97,11 @@ fn plant_ledger_code_review_finding(ledger_scan_root: &Path) {
         "scenario_id": "world.firstbuy-hotdeal.26",
         "at": "2026-07-01T00:00:00Z",
     });
-    std::fs::write(dir.join("world.firstbuy-hotdeal.26.json"), serde_json::to_vec_pretty(&body).unwrap()).unwrap();
+    std::fs::write(
+        dir.join("world.firstbuy-hotdeal.26.json"),
+        serde_json::to_vec_pretty(&body).unwrap(),
+    )
+    .unwrap();
 }
 
 /// The RECORDS-source half: a real, typed `Handoff` — created, claimed,
@@ -107,11 +120,38 @@ fn plant_handoff(repo: &Path) -> HandoffId {
         "2026-07-01T09:00:00Z".parse().unwrap(),
         Actor::new("s14-fixture", RoleId::parse("implementer").unwrap()),
     );
-    let body = HandoffBody { domain: DomainId::parse("development").unwrap(), template_version: 1, fields: serde_json::json!({}) };
-    let mut handoff = Handoff::new(HandoffFields { envelope, id: id.clone(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "S14 fixture handoff".into(), openspec_change_slug: None, body });
-    handoff.transition_to(HandoffState::InProgress, "2026-07-01T09:11:00Z".parse().unwrap(), Some("s14-agent")).unwrap();
-    handoff.transition_to(HandoffState::Done, "2026-07-01T09:20:00Z".parse().unwrap(), None).unwrap();
-    Store::new(repo, false).persist(&handoff).expect("write handoff fixture into .canon/progress.db");
+    let body = HandoffBody {
+        domain: DomainId::parse("development").unwrap(),
+        template_version: 1,
+        fields: serde_json::json!({}),
+    };
+    let mut handoff = Handoff::new(HandoffFields {
+        envelope,
+        id: id.clone(),
+        chain_id: Uuid::new_v4(),
+        parent_handoff_id: None,
+        seq: 1,
+        title: "S14 fixture handoff".into(),
+        openspec_change_slug: None,
+        body,
+    });
+    handoff
+        .transition_to(
+            HandoffState::InProgress,
+            "2026-07-01T09:11:00Z".parse().unwrap(),
+            Some("s14-agent"),
+        )
+        .unwrap();
+    handoff
+        .transition_to(
+            HandoffState::Done,
+            "2026-07-01T09:20:00Z".parse().unwrap(),
+            None,
+        )
+        .unwrap();
+    Store::new(repo, false)
+        .persist(&handoff)
+        .expect("write handoff fixture into .canon/progress.db");
     id
 }
 
@@ -138,7 +178,9 @@ fn plant_review_in_git(git_root: &Path) {
         "abcdef123456",
         ProvenanceRef::UpstreamRef("upstream://scenario/1".to_string()),
     );
-    GitTier::new(git_root).write(&review).expect("write review fixture into the git tier");
+    GitTier::new(git_root)
+        .write(&review)
+        .expect("write review fixture into the git tier");
 }
 
 /// S15 P4 (design D7) fixture: a native `Divergence` record (status
@@ -155,8 +197,20 @@ fn plant_divergence_resolved_in_git(git_root: &Path) {
         "2026-07-01T09:40:00Z".parse().unwrap(),
         Actor::new("s15-fixture", RoleId::parse("test").unwrap()),
     );
-    let divergence = Divergence::new(DivergenceFields { envelope, project_id: ProjectId::parse("acme-repo").unwrap(), scenario_id: ScenarioId::parse("world.firstbuy-hotdeal.27").unwrap(), sha: Sha::parse("b".repeat(40)).unwrap(), status: DivergenceStatus::Resolved, run_seq: TotalOrder::new(1), round: 1, reviewer: "reviewer-1".into(), detail: "".into() });
-    GitTier::new(git_root).write(&divergence).expect("write divergence fixture into the git tier");
+    let divergence = Divergence::new(DivergenceFields {
+        envelope,
+        project_id: ProjectId::parse("acme-repo").unwrap(),
+        scenario_id: ScenarioId::parse("world.firstbuy-hotdeal.27").unwrap(),
+        sha: Sha::parse("b".repeat(40)).unwrap(),
+        status: DivergenceStatus::Resolved,
+        run_seq: TotalOrder::new(1),
+        round: 1,
+        reviewer: "reviewer-1".into(),
+        detail: "".into(),
+    });
+    GitTier::new(git_root)
+        .write(&divergence)
+        .expect("write divergence fixture into the git tier");
 }
 
 /// Builds `<tmp>/acme-repo-native` with `artifacts.native_records:
@@ -207,7 +261,11 @@ fn ingest_artifacts_drives_both_source_shapes_persists_trajectories_and_feeds_re
 
     // ── Run the actually-built `canon` binary. ──
     let output = run_canon(&["ingest-records", "--repo", ".", "--json"], &repo);
-    assert!(output.status.success(), "canon ingest-records must exit 0; stderr: {}", stderr(&output));
+    assert!(
+        output.status.success(),
+        "canon ingest-records must exit 0; stderr: {}",
+        stderr(&output)
+    );
 
     let payload = data_of(&stdout(&output));
 
@@ -217,7 +275,10 @@ fn ingest_artifacts_drives_both_source_shapes_persists_trajectories_and_feeds_re
         .iter()
         .find(|a| a["adapterId"] == "handoff")
         .unwrap_or_else(|| panic!("no `handoff` adapter entry in outcome: {payload}"));
-    assert_eq!(handoff_summary["sourceKind"], "records", "handoff must be reported as the records-source adapter");
+    assert_eq!(
+        handoff_summary["sourceKind"], "records",
+        "handoff must be reported as the records-source adapter"
+    );
     assert_eq!(
         handoff_summary["status"], "read",
         "handoff's records source must have been READ, not `unavailable` \
@@ -225,11 +286,19 @@ fn ingest_artifacts_drives_both_source_shapes_persists_trajectories_and_feeds_re
          the records-source input, exactly the ArtifactDispatchOutcome::\
          UnsupportedSource collapse the operator directive forbids): {payload}"
     );
-    let handoff_events = handoff_summary["eventsParsed"].as_u64().expect("events_parsed is a number");
-    assert_eq!(handoff_events, 3, "created + claimed + done, from the planted handoff's own state transitions: {payload}");
+    let handoff_events = handoff_summary["eventsParsed"]
+        .as_u64()
+        .expect("events_parsed is a number");
+    assert_eq!(
+        handoff_events, 3,
+        "created + claimed + done, from the planted handoff's own state transitions: {payload}"
+    );
 
     // The ledger PATH-source adapter contributed its one open finding.
-    let ledger_summary = adapters.iter().find(|a| a["adapterId"] == "ledger").expect("ledger adapter entry");
+    let ledger_summary = adapters
+        .iter()
+        .find(|a| a["adapterId"] == "ledger")
+        .expect("ledger adapter entry");
     assert_eq!(ledger_summary["status"], "read");
     assert_eq!(ledger_summary["eventsParsed"], 1);
 
@@ -237,24 +306,49 @@ fn ingest_artifacts_drives_both_source_shapes_persists_trajectories_and_feeds_re
     // handoff event is NonVerdict by design D3 and derives none).
     assert_eq!(payload["verdictsDerived"], 1, "{payload}");
 
-    let persisted = payload["trajectoriesPersisted"].as_array().expect("trajectories_persisted array");
-    assert_eq!(persisted.len(), 1, "one regime-keyed trajectory persisted: {payload}");
-    let regime_key_str = persisted[0]["regimeKey"].as_str().expect("regime_key string").to_string();
-    assert!(regime_key_str.starts_with("dev/acme-repo/world/"), "regime_key: {regime_key_str}");
-    assert_eq!(payload["strategyItemsRebuilt"], 1, "the distilled tier must also gain exactly one item: {payload}");
+    let persisted = payload["trajectoriesPersisted"]
+        .as_array()
+        .expect("trajectories_persisted array");
+    assert_eq!(
+        persisted.len(),
+        1,
+        "one regime-keyed trajectory persisted: {payload}"
+    );
+    let regime_key_str = persisted[0]["regimeKey"]
+        .as_str()
+        .expect("regime_key string")
+        .to_string();
+    assert!(
+        regime_key_str.starts_with("dev/acme-repo/world/"),
+        "regime_key: {regime_key_str}"
+    );
+    assert_eq!(
+        payload["strategyItemsRebuilt"], 1,
+        "the distilled tier must also gain exactly one item: {payload}"
+    );
 
     // ── (b) a trajectory parquet row was actually WRITTEN, read back
     //        through canon-learn's own public store API. ──
     let regime_key = RegimeKey::parse(&regime_key_str).unwrap();
     let learn_root = repo.join(".canon/learn");
     let trajectory_store = ParquetTrajectoryStore::open(learn_root.join("trajectories"));
-    let rows = trajectory_store.query_by_regime_key(&regime_key).expect("query_by_regime_key must not error");
-    assert_eq!(rows.len(), 1, "exactly one trajectory row must be readable back from the parquet store");
+    let rows = trajectory_store
+        .query_by_regime_key(&regime_key)
+        .expect("query_by_regime_key must not error");
+    assert_eq!(
+        rows.len(),
+        1,
+        "exactly one trajectory row must be readable back from the parquet store"
+    );
     let row = &rows[0];
     assert_eq!(row.regime_key, regime_key);
     assert_eq!(row.verdicts.len(), 1);
     assert_eq!(row.verdicts[0].role.as_str(), "dev");
-    assert_eq!(row.verdicts[0].polarity, Polarity::Failure, "an open code-review finding is a failure-polarity verdict");
+    assert_eq!(
+        row.verdicts[0].polarity,
+        Polarity::Failure,
+        "an open code-review finding is a failure-polarity verdict"
+    );
 
     // ── (c) canon-report's mart_role_memory AND mart_flywheel_funnel
     //        render NON-EMPTY from that freshly-ingested data, via the
@@ -269,22 +363,60 @@ fn ingest_artifacts_drives_both_source_shapes_persists_trajectories_and_feeds_re
     );
     let roots = canon_report::roots::Roots::new(repo.join(".canon/ledger"), &learn_root);
 
-    let role_memory = canon_report::marts::fetch_role_memory(&roots).expect("mart_role_memory query must succeed");
-    assert!(!role_memory.rows.is_empty(), "mart_role_memory must render non-empty after this ingest");
+    let role_memory = canon_report::marts::fetch_role_memory(&roots)
+        .expect("mart_role_memory query must succeed");
+    assert!(
+        !role_memory.rows.is_empty(),
+        "mart_role_memory must render non-empty after this ingest"
+    );
     let dev_row = role_memory
         .rows
         .iter()
-        .find(|r| r.get("role").and_then(|v| v.as_str()) == Some("dev") && r.get("regime_key").and_then(|v| v.as_str()) == Some(regime_key_str.as_str()))
-        .unwrap_or_else(|| panic!("no mart_role_memory row for regime_key {regime_key_str}: {:?}", role_memory.rows));
-    assert_eq!(dev_row.get("strategy_count").and_then(serde_json::Value::as_i64), Some(1));
+        .find(|r| {
+            r.get("role").and_then(|v| v.as_str()) == Some("dev")
+                && r.get("regime_key").and_then(|v| v.as_str()) == Some(regime_key_str.as_str())
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "no mart_role_memory row for regime_key {regime_key_str}: {:?}",
+                role_memory.rows
+            )
+        });
+    assert_eq!(
+        dev_row
+            .get("strategy_count")
+            .and_then(serde_json::Value::as_i64),
+        Some(1)
+    );
 
-    let flywheel = canon_report::marts::fetch_flywheel_funnel(&roots).expect("mart_flywheel_funnel query must succeed");
-    assert!(!flywheel.rows.is_empty(), "mart_flywheel_funnel must render non-empty after this ingest");
-    let dev_funnel = flywheel.rows.iter().find(|r| r.get("role").and_then(|v| v.as_str()) == Some("dev")).unwrap_or_else(|| {
-        panic!("no mart_flywheel_funnel row for role `dev`: {:?}", flywheel.rows)
-    });
-    assert_eq!(dev_funnel.get("verdicts").and_then(serde_json::Value::as_i64), Some(1));
-    assert_eq!(dev_funnel.get("distilled").and_then(serde_json::Value::as_i64), Some(1));
+    let flywheel = canon_report::marts::fetch_flywheel_funnel(&roots)
+        .expect("mart_flywheel_funnel query must succeed");
+    assert!(
+        !flywheel.rows.is_empty(),
+        "mart_flywheel_funnel must render non-empty after this ingest"
+    );
+    let dev_funnel = flywheel
+        .rows
+        .iter()
+        .find(|r| r.get("role").and_then(|v| v.as_str()) == Some("dev"))
+        .unwrap_or_else(|| {
+            panic!(
+                "no mart_flywheel_funnel row for role `dev`: {:?}",
+                flywheel.rows
+            )
+        });
+    assert_eq!(
+        dev_funnel
+            .get("verdicts")
+            .and_then(serde_json::Value::as_i64),
+        Some(1)
+    );
+    assert_eq!(
+        dev_funnel
+            .get("distilled")
+            .and_then(serde_json::Value::as_i64),
+        Some(1)
+    );
 }
 
 /// s42 (`close-the-open-loops`) task 3.2, end to end through the actual
@@ -306,8 +438,15 @@ fn ingest_artifacts_stamps_the_dispatched_run_it_was_given_and_rejects_one_it_wa
 
     // A well-formed ULID that no `canon dispatch begin` ever minted here.
     let unknown_run = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
-    let rejected = run_canon(&["ingest-records", "--repo", ".", "--run", unknown_run], &repo);
-    assert!(!rejected.status.success(), "an unknown --run must fail the whole pass; stdout: {}", stdout(&rejected));
+    let rejected = run_canon(
+        &["ingest-records", "--repo", ".", "--run", unknown_run],
+        &repo,
+    );
+    assert!(
+        !rejected.status.success(),
+        "an unknown --run must fail the whole pass; stdout: {}",
+        stdout(&rejected)
+    );
     assert!(
         stderr(&rejected).contains(unknown_run),
         "the error must name the run and the manifest path consulted: {}",
@@ -320,20 +459,53 @@ fn ingest_artifacts_stamps_the_dispatched_run_it_was_given_and_rejects_one_it_wa
 
     // Now a real dispatch, and its real run id.
     let regime = canon_model::regime_key("dev", "acme-repo", "world", "abc123");
-    let begun = run_canon(&["runs", "create", "--role", "dev", "--regime", &regime, "--repo", ".", "--json"], &repo);
-    assert!(begun.status.success(), "canon dispatch begin must exit 0; stderr: {}", stderr(&begun));
+    let begun = run_canon(
+        &[
+            "runs", "create", "--role", "dev", "--regime", &regime, "--repo", ".", "--json",
+        ],
+        &repo,
+    );
+    assert!(
+        begun.status.success(),
+        "canon dispatch begin must exit 0; stderr: {}",
+        stderr(&begun)
+    );
     let begun_payload = data_of(&stdout(&begun));
-    let run_id = begun_payload["runId"].as_str().expect("run_id string").to_string();
+    let run_id = begun_payload["runId"]
+        .as_str()
+        .expect("run_id string")
+        .to_string();
 
-    let ingested = run_canon(&["ingest-records", "--repo", ".", "--run", &run_id, "--json"], &repo);
-    assert!(ingested.status.success(), "canon ingest records --run must exit 0; stderr: {}", stderr(&ingested));
+    let ingested = run_canon(
+        &["ingest-records", "--repo", ".", "--run", &run_id, "--json"],
+        &repo,
+    );
+    assert!(
+        ingested.status.success(),
+        "canon ingest records --run must exit 0; stderr: {}",
+        stderr(&ingested)
+    );
     let payload = data_of(&stdout(&ingested));
-    let persisted = payload["trajectoriesPersisted"].as_array().expect("trajectories_persisted array");
-    assert_eq!(persisted.len(), 1, "one regime-keyed trajectory persisted: {payload}");
-    let regime_key = RegimeKey::parse(persisted[0]["regimeKey"].as_str().expect("regime_key string")).unwrap();
+    let persisted = payload["trajectoriesPersisted"]
+        .as_array()
+        .expect("trajectories_persisted array");
+    assert_eq!(
+        persisted.len(),
+        1,
+        "one regime-keyed trajectory persisted: {payload}"
+    );
+    let regime_key = RegimeKey::parse(
+        persisted[0]["regimeKey"]
+            .as_str()
+            .expect("regime_key string"),
+    )
+    .unwrap();
 
-    let trajectory_store = ParquetTrajectoryStore::open(repo.join(".canon/learn").join("trajectories"));
-    let rows = trajectory_store.query_by_regime_key(&regime_key).expect("query_by_regime_key must not error");
+    let trajectory_store =
+        ParquetTrajectoryStore::open(repo.join(".canon/learn").join("trajectories"));
+    let rows = trajectory_store
+        .query_by_regime_key(&regime_key)
+        .expect("query_by_regime_key must not error");
     assert_eq!(rows.len(), 1, "exactly one trajectory row: {rows:#?}");
     assert_eq!(
         rows[0].run_id.map(|id| id.to_string()),
@@ -361,27 +533,57 @@ fn a_second_ingest_over_an_unchanged_corpus_persists_zero_new_trajectories() {
 
     // ── First pass: the baseline write. ──
     let first = run_canon(&["ingest-records", "--repo", ".", "--json"], &repo);
-    assert!(first.status.success(), "first canon ingest records must exit 0; stderr: {}", stderr(&first));
+    assert!(
+        first.status.success(),
+        "first canon ingest records must exit 0; stderr: {}",
+        stderr(&first)
+    );
     let first_payload = data_of(&stdout(&first));
-    assert_eq!(first_payload["trajectoriesPersisted"].as_array().unwrap().len(), 1, "{first_payload}");
-    assert_eq!(first_payload["trajectoriesSkippedDuplicate"], 0, "{first_payload}");
-    let regime_key_str = first_payload["trajectoriesPersisted"][0]["regimeKey"].as_str().unwrap().to_string();
+    assert_eq!(
+        first_payload["trajectoriesPersisted"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1,
+        "{first_payload}"
+    );
+    assert_eq!(
+        first_payload["trajectoriesSkippedDuplicate"], 0,
+        "{first_payload}"
+    );
+    let regime_key_str = first_payload["trajectoriesPersisted"][0]["regimeKey"]
+        .as_str()
+        .unwrap()
+        .to_string();
 
     let learn_root = repo.join(".canon/learn");
     let trajectory_store = ParquetTrajectoryStore::open(learn_root.join("trajectories"));
     let regime_key = RegimeKey::parse(&regime_key_str).unwrap();
-    let after_first = trajectory_store.query_by_regime_key(&regime_key).expect("query_by_regime_key must not error");
-    assert_eq!(after_first.len(), 1, "exactly one trajectory row after the first pass");
+    let after_first = trajectory_store
+        .query_by_regime_key(&regime_key)
+        .expect("query_by_regime_key must not error");
+    assert_eq!(
+        after_first.len(),
+        1,
+        "exactly one trajectory row after the first pass"
+    );
     let first_id = after_first[0].id;
 
     // ── Second pass over the SAME, unchanged corpus. ──
     let second = run_canon(&["ingest-records", "--repo", ".", "--json"], &repo);
-    assert!(second.status.success(), "second canon ingest records must exit 0; stderr: {}", stderr(&second));
+    assert!(
+        second.status.success(),
+        "second canon ingest records must exit 0; stderr: {}",
+        stderr(&second)
+    );
     let second_payload = data_of(&stdout(&second));
 
     // No NEW trajectory persisted, no verdict double-counted.
     assert_eq!(
-        second_payload["trajectoriesPersisted"].as_array().unwrap().len(),
+        second_payload["trajectoriesPersisted"]
+            .as_array()
+            .unwrap()
+            .len(),
         0,
         "an unchanged corpus must persist ZERO new trajectories on re-ingest: {second_payload}"
     );
@@ -393,16 +595,27 @@ fn a_second_ingest_over_an_unchanged_corpus_persists_zero_new_trajectories() {
         second_payload["verdictsDerived"], 1,
         "the same single verdict is still DERIVED (parsed) every pass — only the PERSIST step dedups: {second_payload}"
     );
-    assert_eq!(second_payload["strategyItemsRebuilt"], 0, "no distilled-tier rebuild needed for an unchanged corpus: {second_payload}");
+    assert_eq!(
+        second_payload["strategyItemsRebuilt"], 0,
+        "no distilled-tier rebuild needed for an unchanged corpus: {second_payload}"
+    );
 
     // ── The parquet store itself is unchanged: still exactly ONE row
     //    under this regime_key, the SAME id, the SAME content — a
     //    double-write would make this 2 (the exact corruption S4 6.1/
     //    6.2 exists to prevent). ──
-    let after_second = trajectory_store.query_by_regime_key(&regime_key).expect("query_by_regime_key must not error");
+    let after_second = trajectory_store
+        .query_by_regime_key(&regime_key)
+        .expect("query_by_regime_key must not error");
     assert_eq!(after_second.len(), 1, "the store must still hold exactly ONE trajectory row for this regime after the second pass");
-    assert_eq!(after_second[0].id, first_id, "the SAME trajectory row must be found, never a fresh duplicate with a new id");
-    assert_eq!(after_second[0].verdicts, after_first[0].verdicts, "verdict content must be byte-identical across both passes");
+    assert_eq!(
+        after_second[0].id, first_id,
+        "the SAME trajectory row must be found, never a fresh duplicate with a new id"
+    );
+    assert_eq!(
+        after_second[0].verdicts, after_first[0].verdicts,
+        "verdict content must be byte-identical across both passes"
+    );
 }
 
 /// ReviewS14 finding 1: `canon_cli::artifact_ingest::run` must
@@ -448,7 +661,10 @@ fn a_malformed_learn_config_fails_loud_instead_of_silently_defaulting() {
         !repo.join(".canon/learn").exists(),
         "a malformed learn config must never fall through to writing the default `<repo>/.canon/learn` store"
     );
-    assert!(!repo.join(".canon/learn-custom").exists(), "nor may it write to the configured-but-unreached custom root");
+    assert!(
+        !repo.join(".canon/learn-custom").exists(),
+        "nor may it write to the configured-but-unreached custom root"
+    );
 }
 
 #[test]
@@ -479,7 +695,10 @@ fn native_flywheel_review_and_divergence_resolved_in_same_run_both_produce_traje
     let payload = data_of(&stdout(&output));
 
     let adapters = payload["adapters"].as_array().expect("adapters array");
-    let review_summary = adapters.iter().find(|a| a["adapterId"] == "review").unwrap_or_else(|| panic!("no `review` adapter entry: {payload}"));
+    let review_summary = adapters
+        .iter()
+        .find(|a| a["adapterId"] == "review")
+        .unwrap_or_else(|| panic!("no `review` adapter entry: {payload}"));
     assert_eq!(review_summary["sourceKind"], "records");
     assert_eq!(review_summary["status"], "read", "native_records:true must actually DRIVE `review`, never `disabled`/`unavailable`: {payload}");
     assert_eq!(review_summary["eventsParsed"], 1, "{payload}");
@@ -496,10 +715,19 @@ fn native_flywheel_review_and_divergence_resolved_in_same_run_both_produce_traje
         "both the Review and the resolved Divergence must derive exactly one verdict each: {payload}"
     );
 
-    let persisted = payload["trajectoriesPersisted"].as_array().expect("trajectories_persisted array");
-    assert_eq!(persisted.len(), 2, "neither native record's trajectory may be dropped by the other's dispatch: {payload}");
+    let persisted = payload["trajectoriesPersisted"]
+        .as_array()
+        .expect("trajectories_persisted array");
+    assert_eq!(
+        persisted.len(),
+        2,
+        "neither native record's trajectory may be dropped by the other's dispatch: {payload}"
+    );
 
-    let regime_keys: Vec<String> = persisted.iter().map(|p| p["regimeKey"].as_str().unwrap().to_string()).collect();
+    let regime_keys: Vec<String> = persisted
+        .iter()
+        .map(|p| p["regimeKey"].as_str().unwrap().to_string())
+        .collect();
     let review_regime = regime_keys.iter().find(|k| k.starts_with("content/acme-repo-native/world/")).unwrap_or_else(|| {
         panic!("no regime_key with role `content` (the Review's own actor.role, never a hard-coded `dev`/`design`): {regime_keys:?}")
     });
@@ -515,18 +743,30 @@ fn native_flywheel_review_and_divergence_resolved_in_same_run_both_produce_traje
     let trajectory_store = ParquetTrajectoryStore::open(learn_root.join("trajectories"));
 
     let review_key = RegimeKey::parse(review_regime).unwrap();
-    let review_rows = trajectory_store.query_by_regime_key(&review_key).expect("query_by_regime_key must not error");
+    let review_rows = trajectory_store
+        .query_by_regime_key(&review_key)
+        .expect("query_by_regime_key must not error");
     assert_eq!(review_rows.len(), 1);
     assert_eq!(review_rows[0].verdicts.len(), 1);
     assert_eq!(review_rows[0].verdicts[0].role.as_str(), "content");
-    assert_eq!(review_rows[0].verdicts[0].polarity, Polarity::Success, "a Review's mere existence is always a positive verdict");
+    assert_eq!(
+        review_rows[0].verdicts[0].polarity,
+        Polarity::Success,
+        "a Review's mere existence is always a positive verdict"
+    );
 
     let divergence_key = RegimeKey::parse(divergence_regime).unwrap();
-    let divergence_rows = trajectory_store.query_by_regime_key(&divergence_key).expect("query_by_regime_key must not error");
+    let divergence_rows = trajectory_store
+        .query_by_regime_key(&divergence_key)
+        .expect("query_by_regime_key must not error");
     assert_eq!(divergence_rows.len(), 1);
     assert_eq!(divergence_rows[0].verdicts.len(), 1);
     assert_eq!(divergence_rows[0].verdicts[0].role.as_str(), "test");
-    assert_eq!(divergence_rows[0].verdicts[0].polarity, Polarity::Success, "a Resolved divergence is a success-polarity verdict");
+    assert_eq!(
+        divergence_rows[0].verdicts[0].polarity,
+        Polarity::Success,
+        "a Resolved divergence is a success-polarity verdict"
+    );
 }
 
 /// S15 P4 (design D7) acceptance (b): `artifacts.native_records: true`
@@ -556,7 +796,10 @@ fn native_records_true_with_a_raw_path_fails_the_xor_before_any_read() {
         stderr(&output)
     );
     let err = error_text(&output);
-    assert!(err.contains("native_records"), "stderr must name the XOR conflict by field name: {err}");
+    assert!(
+        err.contains("native_records"),
+        "stderr must name the XOR conflict by field name: {err}"
+    );
 
     // The whole point: config validation runs BEFORE any adapter read,
     // so not even the ledger's own (otherwise perfectly valid) finding
@@ -582,7 +825,11 @@ fn handoff_adapter_is_unaffected_by_the_native_records_switch() {
 
     let repo_off = tmp.path().join("acme-repo-switch-off");
     std::fs::create_dir_all(&repo_off).unwrap();
-    std::fs::write(repo_off.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
+    std::fs::write(
+        repo_off.join("canon.yaml"),
+        "storage:\n  mode: local\n  attachments: git\n",
+    )
+    .unwrap();
     plant_handoff(&repo_off);
 
     let repo_on = tmp.path().join("acme-repo-switch-on");
@@ -602,23 +849,52 @@ fn handoff_adapter_is_unaffected_by_the_native_records_switch() {
     assert!(on.status.success(), "stderr: {}", stderr(&on));
     let on_payload = data_of(&stdout(&on));
 
-    let off_handoff = off_payload["adapters"].as_array().unwrap().iter().find(|a| a["adapterId"] == "handoff").expect("handoff entry (off)");
-    let on_handoff = on_payload["adapters"].as_array().unwrap().iter().find(|a| a["adapterId"] == "handoff").expect("handoff entry (on)");
+    let off_handoff = off_payload["adapters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["adapterId"] == "handoff")
+        .expect("handoff entry (off)");
+    let on_handoff = on_payload["adapters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["adapterId"] == "handoff")
+        .expect("handoff entry (on)");
     assert_eq!(
         off_handoff, on_handoff,
         "the Handoff adapter's own summary must be BYTE-IDENTICAL whether native_records is off or on: off={off_payload} on={on_payload}"
     );
     assert_eq!(off_handoff["status"], "read");
-    assert_eq!(off_handoff["eventsParsed"], 3, "created + claimed + done, from the planted handoff's own state transitions");
+    assert_eq!(
+        off_handoff["eventsParsed"], 3,
+        "created + claimed + done, from the planted handoff's own state transitions"
+    );
 
     // The switch DOES visibly change the native adapters' own status —
     // proving it is not simply a no-op, only that it never touches
     // `handoff`.
-    let review_off = off_payload["adapters"].as_array().unwrap().iter().find(|a| a["adapterId"] == "review").expect("review entry (off)");
-    assert_eq!(review_off["status"], "disabled", "native_records is off in repo_off — `review` must be disabled, never read/unavailable");
+    let review_off = off_payload["adapters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["adapterId"] == "review")
+        .expect("review entry (off)");
+    assert_eq!(
+        review_off["status"], "disabled",
+        "native_records is off in repo_off — `review` must be disabled, never read/unavailable"
+    );
 
-    let review_on = on_payload["adapters"].as_array().unwrap().iter().find(|a| a["adapterId"] == "review").expect("review entry (on)");
-    assert_eq!(review_on["status"], "read", "native_records is on in repo_on — `review` must actually run");
+    let review_on = on_payload["adapters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["adapterId"] == "review")
+        .expect("review entry (on)");
+    assert_eq!(
+        review_on["status"], "read",
+        "native_records is on in repo_on — `review` must actually run"
+    );
     assert_eq!(review_on["eventsParsed"], 0, "no Review record was planted in repo_on — zero events, but still a genuine READ, not disabled");
 }
 
@@ -626,7 +902,8 @@ fn handoff_adapter_is_unaffected_by_the_native_records_switch() {
 /// so the handoff source, a progress kind, is reported unavailable with its reason; the ledger source is still read and the
 /// command does not abort.
 #[test]
-fn ingest_artifacts_09_a_source_with_nowhere_to_write_degrades_to_unavailable_and_the_pass_still_runs() {
+fn ingest_artifacts_09_a_source_with_nowhere_to_write_degrades_to_unavailable_and_the_pass_still_runs(
+) {
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path();
     std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n\nartifacts:\n  ledger_root: fixtures/ledger\n").unwrap();
@@ -634,14 +911,33 @@ fn ingest_artifacts_09_a_source_with_nowhere_to_write_degrades_to_unavailable_an
     std::fs::create_dir_all(repo.join(".canon/progress.db")).unwrap();
 
     let output = run_canon(&["ingest-records", "--repo", ".", "--json"], repo);
-    assert!(output.status.success(), "the pass does not abort: {}{}", stdout(&output), stderr(&output));
+    assert!(
+        output.status.success(),
+        "the pass does not abort: {}{}",
+        stdout(&output),
+        stderr(&output)
+    );
     let payload = data_of(&stdout(&output));
     let adapters = payload["adapters"].as_array().unwrap();
-    let handoff = adapters.iter().find(|a| a["adapterId"] == "handoff").expect("the handoff source is reported");
+    let handoff = adapters
+        .iter()
+        .find(|a| a["adapterId"] == "handoff")
+        .expect("the handoff source is reported");
     assert_eq!(handoff["status"], "unavailable", "{payload}");
     assert_eq!(handoff["eventsParsed"], 0, "{payload}");
-    assert!(handoff["unavailableReason"].as_str().is_some_and(|reason| !reason.is_empty()), "an unavailable source says why: {payload}");
-    let ledger = adapters.iter().find(|a| a["adapterId"] == "ledger").expect("the ledger source is reported");
-    assert_eq!(ledger["status"], "read", "the other sources still run: {payload}");
+    assert!(
+        handoff["unavailableReason"]
+            .as_str()
+            .is_some_and(|reason| !reason.is_empty()),
+        "an unavailable source says why: {payload}"
+    );
+    let ledger = adapters
+        .iter()
+        .find(|a| a["adapterId"] == "ledger")
+        .expect("the ledger source is reported");
+    assert_eq!(
+        ledger["status"], "read",
+        "the other sources still run: {payload}"
+    );
     assert_eq!(ledger["eventsParsed"], 1, "{payload}");
 }

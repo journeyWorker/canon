@@ -1,14 +1,31 @@
 //! `canon features` — the handlers of the group.
 
-use canon_model::ProjectId;
-use chrono::{Timelike, Utc};
 use crate::cli::feature::{FeatureCommand, FeatureNewArgs};
 use crate::scaffold::AreaSurface;
+use canon_model::ProjectId;
+use chrono::{Timelike, Utc};
 use std::process::ExitCode;
 
 pub fn run(cmd: FeatureCommand) -> ExitCode {
     match cmd {
-        FeatureCommand::New(FeatureNewArgs { surface, title, actor_id, session, project_id, repo, json, .. }) => run_feature_new(&repo, &surface, &title, project_id.as_ref(), &actor_id, session.session_id.as_ref(), json),
+        FeatureCommand::New(FeatureNewArgs {
+            surface,
+            title,
+            actor_id,
+            session,
+            project_id,
+            repo,
+            json,
+            ..
+        }) => run_feature_new(
+            &repo,
+            &surface,
+            &title,
+            project_id.as_ref(),
+            &actor_id,
+            session.session_id.as_ref(),
+            json,
+        ),
     }
 }
 
@@ -19,8 +36,20 @@ pub fn run(cmd: FeatureCommand) -> ExitCode {
 /// `--project` rules can't pin down, or an already-existing target
 /// file), `0` on a fresh file
 /// written.
-fn run_feature_new(repo: &std::path::Path, surface: &AreaSurface, title: &str, project: Option<&ProjectId>, actor_id: &str, session: Option<&canon_model::SessionId>, json: bool) -> ExitCode {
-    let at = Utc::now().with_nanosecond(0).expect("0 is a valid nanosecond");
+fn run_feature_new(
+    repo: &std::path::Path,
+    surface: &AreaSurface,
+    title: &str,
+    project: Option<&ProjectId>,
+    actor_id: &str,
+    session: Option<&canon_model::SessionId>,
+    json: bool,
+) -> ExitCode {
+    let at = Utc::now()
+        .with_nanosecond(0)
+        .expect("0 is a valid nanosecond");
     let actor = crate::role::attributed(actor_id, None, session);
-    ExitCode::from(crate::scaffold::run_feature_new(repo, surface, title, project, &actor, at, json))
+    ExitCode::from(crate::scaffold::run_feature_new(
+        repo, surface, title, project, &actor, at, json,
+    ))
 }

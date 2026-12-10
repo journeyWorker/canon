@@ -20,7 +20,10 @@ pub struct ProgressStore;
 impl ProgressStore {
     /// The progress store a write of `kinds` goes to: `Some` when at least one of `kinds` lives in it.
     pub fn written_by(kinds: &[RecordKind]) -> Option<Self> {
-        kinds.iter().any(|kind| placement(*kind) == Placement::Progress).then_some(Self)
+        kinds
+            .iter()
+            .any(|kind| placement(*kind) == Placement::Progress)
+            .then_some(Self)
     }
 
     /// Where the records are: the file, relative to the repository.
@@ -41,9 +44,13 @@ impl ProgressStore {
     /// Open the file the way a reader does, without creating it: `Err` names the file and why it will not open.
     pub fn check(&self, repo: &Path) -> Result<(), String> {
         // The open alone does not read the file: a query that matches nothing (`since` in the future) does.
-        let tier = SqliteTier::connect_read_only(&repo.join(PROGRESS_DB)).map_err(|e| format!("cannot open {PROGRESS_DB}: {e}"))?;
-        let query = TierQuery::kind(RecordKind::Task).since(chrono::Utc::now() + chrono::Duration::days(1));
-        tier.read(&query).map(drop).map_err(|e| format!("cannot open {PROGRESS_DB}: {e}"))
+        let tier = SqliteTier::connect_read_only(&repo.join(PROGRESS_DB))
+            .map_err(|e| format!("cannot open {PROGRESS_DB}: {e}"))?;
+        let query =
+            TierQuery::kind(RecordKind::Task).since(chrono::Utc::now() + chrono::Duration::days(1));
+        tier.read(&query)
+            .map(drop)
+            .map_err(|e| format!("cannot open {PROGRESS_DB}: {e}"))
     }
 }
 
@@ -58,7 +65,13 @@ mod tests {
 
     #[test]
     fn only_a_write_of_a_progress_kind_has_a_progress_store() {
-        assert_eq!(ProgressStore::written_by(&[RecordKind::Task]), Some(ProgressStore));
-        assert_eq!(ProgressStore::written_by(&[RecordKind::Change, RecordKind::Subject]), None);
+        assert_eq!(
+            ProgressStore::written_by(&[RecordKind::Task]),
+            Some(ProgressStore)
+        );
+        assert_eq!(
+            ProgressStore::written_by(&[RecordKind::Change, RecordKind::Subject]),
+            None
+        );
     }
 }

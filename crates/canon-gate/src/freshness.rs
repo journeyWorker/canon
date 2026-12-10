@@ -30,7 +30,9 @@
 
 use std::collections::BTreeSet;
 
-use canon_model::{CheckPin, EvidenceRecord, PinnedSpec, ReviewPins, Scenario, SpecDigest, SubjectId};
+use canon_model::{
+    CheckPin, EvidenceRecord, PinnedSpec, ReviewPins, Scenario, SpecDigest, SubjectId,
+};
 use chrono::{DateTime, Utc};
 
 use crate::context::GateContext;
@@ -41,14 +43,29 @@ use crate::spec_coverage::subject_scenarios;
 /// matches or is absent. Counting a project-less record is the stricter
 /// reading: it can only make a review not count, never let one count.
 pub fn scenario_evidence<'a>(ctx: &'a GateContext, scenario: &Scenario) -> Vec<&'a EvidenceRecord> {
-    scenario_evidence_at(ctx, scenario).into_iter().map(|i| &ctx.evidence[i]).collect()
+    scenario_evidence_at(ctx, scenario)
+        .into_iter()
+        .map(|i| &ctx.evidence[i])
+        .collect()
 }
 
 /// [`scenario_evidence`]'s positions in `ctx.evidence`, in ledger order: a
 /// lookup in the per-scenario index, not a scan of the ledger.
 fn scenario_evidence_at(ctx: &GateContext, scenario: &Scenario) -> Vec<usize> {
-    let rows = ctx.evidence_index().by_scenario.get(scenario.scenario_id.as_str()).into_iter().flatten().copied();
-    rows.filter(|&i| ctx.evidence[i].project_id.as_ref().is_none_or(|p| *p == scenario.project_id)).collect()
+    let rows = ctx
+        .evidence_index()
+        .by_scenario
+        .get(scenario.scenario_id.as_str())
+        .into_iter()
+        .flatten()
+        .copied();
+    rows.filter(|&i| {
+        ctx.evidence[i]
+            .project_id
+            .as_ref()
+            .is_none_or(|p| *p == scenario.project_id)
+    })
+    .collect()
 }
 
 /// The identity of the checks `record` bound: `<format>:<case>` for each
@@ -61,26 +78,56 @@ pub fn check_identity(record: &EvidenceRecord) -> Vec<String> {
     for attachment in &record.attachments {
         match &attachment.format {
             Some(format) => {
-                let format = serde_json::to_value(format).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
-                cases.insert(format!("{format}:{}", attachment.case.as_deref().unwrap_or_default()));
+                let format = serde_json::to_value(format)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default();
+                cases.insert(format!(
+                    "{format}:{}",
+                    attachment.case.as_deref().unwrap_or_default()
+                ));
             }
             None => {
                 artifacts.insert(format!("sha256:{}", attachment.sha256));
             }
         }
     }
-    if cases.is_empty() { artifacts.into_iter().collect() } else { cases.into_iter().collect() }
+    if cases.is_empty() {
+        artifacts.into_iter().collect()
+    } else {
+        cases.into_iter().collect()
+    }
 }
 
 /// What `scenario`'s evidence says now: per role, the latest record's
 /// verdict and check identity, in `(role, verdict, checks)` order.
 pub fn current_checks(ctx: &GateContext, scenario: &Scenario) -> Vec<CheckPin> {
-    let latest = latest_of(&ctx.evidence_index().stamps, scenario_evidence_at(ctx, scenario), |i| ctx.evidence[i].envelope.actor.role.as_ref().map(|r| r.as_str().to_string()));
+    let latest = latest_of(
+        &ctx.evidence_index().stamps,
+        scenario_evidence_at(ctx, scenario),
+        |i| {
+            ctx.evidence[i]
+                .envelope
+                .actor
+                .role
+                .as_ref()
+                .map(|r| r.as_str().to_string())
+        },
+    );
     let mut pins: Vec<CheckPin> = latest
         .into_iter()
         .map(|i| {
             let record = &ctx.evidence[i];
-            CheckPin { role: record.envelope.actor.role.as_ref().map(|r| r.as_str().to_string()), verdict: record.verdict, checks: check_identity(record) }
+            CheckPin {
+                role: record
+                    .envelope
+                    .actor
+                    .role
+                    .as_ref()
+                    .map(|r| r.as_str().to_string()),
+                verdict: record.verdict,
+                checks: check_identity(record),
+            }
         })
         .collect();
     pins.sort();
@@ -101,7 +148,12 @@ pub fn spec_pin(scenario: &Scenario) -> (SpecDigest, PinnedSpec) {
 /// evidence's verdicts and checks. `canon reviews scenario` and `canon reviews change` write this.
 pub fn current_pins(ctx: &GateContext, scenario: &Scenario) -> ReviewPins {
     let (scenario_digest, scenario_digest_scope) = spec_pin(scenario);
-    ReviewPins { scenario_digest, scenario_digest_scope, checks: Some(current_checks(ctx, scenario)), evidence: Vec::new() }
+    ReviewPins {
+        scenario_digest,
+        scenario_digest_scope,
+        checks: Some(current_checks(ctx, scenario)),
+        evidence: Vec::new(),
+    }
 }
 
 /// What moved under something pinned since it was pinned.
@@ -123,7 +175,11 @@ pub struct Drift {
 /// longer matches it).
 pub fn drift(pins: Option<&ReviewPins>, scenario: &Scenario, now: &[CheckPin]) -> Option<Drift> {
     let Some(pinned_checks) = pins.and_then(|p| p.checks.as_ref()) else {
-        return Some(Drift { spec: None, evidence: false, unmigrated: true });
+        return Some(Drift {
+            spec: None,
+            evidence: false,
+            unmigrated: true,
+        });
     };
     let pins = pins.expect("checks came from the pins");
     let spec_current = match pins.scenario_digest_scope {
@@ -135,7 +191,11 @@ pub fn drift(pins: Option<&ReviewPins>, scenario: &Scenario, now: &[CheckPin]) -
     pinned.sort();
     let spec = (!spec_current).then_some(pins.scenario_digest_scope);
     let evidence = pinned != now;
-    (spec.is_some() || evidence).then_some(Drift { spec, evidence, unmigrated: false })
+    (spec.is_some() || evidence).then_some(Drift {
+        spec,
+        evidence,
+        unmigrated: false,
+    })
 }
 
 /// Whether `pinned`, the evidence state an acceptance saw, is still what
@@ -152,7 +212,11 @@ pub fn evidence_current(pinned: Option<&[CheckPin]>, now: &[CheckPin]) -> bool {
 /// evidence but none recorded after `after`. A scenario with no evidence at
 /// all is not listed; the ship guard reports it as missing evidence on its
 /// own.
-pub fn scenarios_without_evidence_after<'a>(ctx: &'a GateContext, subject: &SubjectId, after: DateTime<Utc>) -> Vec<&'a Scenario> {
+pub fn scenarios_without_evidence_after<'a>(
+    ctx: &'a GateContext,
+    subject: &SubjectId,
+    after: DateTime<Utc>,
+) -> Vec<&'a Scenario> {
     scenarios_without_evidence_after_on_code(ctx, subject, after, None)
 }
 
@@ -162,7 +226,12 @@ pub fn scenarios_without_evidence_after<'a>(ctx: &'a GateContext, subject: &Subj
 /// what happened since (a docs-only chore) changes nothing it covered. `None`
 /// compares nothing, and a record written before 0.28 carries no code tree,
 /// so it never matches.
-pub fn scenarios_without_evidence_after_on_code<'a>(ctx: &'a GateContext, subject: &SubjectId, after: DateTime<Utc>, code_tree: Option<&str>) -> Vec<&'a Scenario> {
+pub fn scenarios_without_evidence_after_on_code<'a>(
+    ctx: &'a GateContext,
+    subject: &SubjectId,
+    after: DateTime<Utc>,
+    code_tree: Option<&str>,
+) -> Vec<&'a Scenario> {
     subject_scenarios(ctx, subject)
         .into_iter()
         .filter(|scenario| {
@@ -170,7 +239,10 @@ pub fn scenarios_without_evidence_after_on_code<'a>(ctx: &'a GateContext, subjec
             if evidence.is_empty() || !evidence.iter().all(|e| e.envelope.at <= after) {
                 return false;
             }
-            let on_current_code = code_tree.is_some_and(|tree| latest_evidence(&evidence).is_some_and(|latest| latest.code_tree.as_deref() == Some(tree)));
+            let on_current_code = code_tree.is_some_and(|tree| {
+                latest_evidence(&evidence)
+                    .is_some_and(|latest| latest.code_tree.as_deref() == Some(tree))
+            });
             !on_current_code
         })
         .collect()

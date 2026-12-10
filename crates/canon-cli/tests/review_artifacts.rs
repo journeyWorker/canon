@@ -13,11 +13,20 @@ use std::process::{Command, Output};
 use sha2::{Digest, Sha256};
 
 fn canon(repo: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).env("CANON_ACTOR", "canon").current_dir(repo).output().expect("spawn canon")
+    hermetic::canon()
+        .args(args)
+        .env("CANON_ACTOR", "canon")
+        .current_dir(repo)
+        .output()
+        .expect("spawn canon")
 }
 
 fn text(output: &Output) -> String {
-    format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
 }
 
 fn ok(repo: &Path, args: &[&str]) -> String {
@@ -40,10 +49,27 @@ fn blob(repo: &Path, bytes: &[u8]) -> PathBuf {
 fn setup() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
-    assert!(Command::new("git").args(["init", "-q"]).current_dir(repo).status().unwrap().success());
+    assert!(Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(repo)
+        .status()
+        .unwrap()
+        .success());
     ok(repo, &["init", "--repo", ".", "--no-policy"]);
     commit_all(repo);
-    ok(repo, &["scenarios", "create", "--id", "game.title.01", "--title", "The title screen shows the cat", "--case", "happy"]);
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.title.01",
+            "--title",
+            "The title screen shows the cat",
+            "--case",
+            "happy",
+        ],
+    );
     ok(repo, &["inventory", "sync"]);
     std::fs::create_dir_all(repo.join("reports")).unwrap();
     std::fs::write(repo.join("reports/title.png"), TITLE).unwrap();
@@ -56,8 +82,17 @@ const HUD: &[u8] = b"webm recording of the HUD";
 
 fn review(repo: &Path, reviewer: &str, extra: &[&str]) -> Output {
     let mut args = vec![
-        "reviews", "scenario", "game.title.01", "--project", "root", "--original-spec-ref", "specs/title.feature", "--actor",
-        reviewer, "--role", "reviewer",
+        "reviews",
+        "scenario",
+        "game.title.01",
+        "--project",
+        "root",
+        "--original-spec-ref",
+        "specs/title.feature",
+        "--actor",
+        reviewer,
+        "--role",
+        "reviewer",
     ];
     args.extend_from_slice(extra);
     canon(repo, &args)
@@ -78,7 +113,10 @@ fn reviews(repo: &Path) -> Vec<serde_json::Value> {
     let mut paths = Vec::new();
     walk(&repo.join(".canon/ledger/kind=review"), &mut paths);
     paths.sort();
-    paths.iter().map(|p| serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()).collect()
+    paths
+        .iter()
+        .map(|p| serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap())
+        .collect()
 }
 
 /// review.add.40: the files are stored under their digests and pinned on
@@ -88,7 +126,18 @@ fn reviews(repo: &Path) -> Vec<serde_json::Value> {
 fn review_add_stores_each_artifact_and_records_its_path_and_digest() {
     let dir = setup();
     let repo = dir.path();
-    let out = review(repo, "reviewer-2", &["--artifact", "reports/title.png", "--artifact", "reports/hud.webm", "--artifact", "reports/title.png"]);
+    let out = review(
+        repo,
+        "reviewer-2",
+        &[
+            "--artifact",
+            "reports/title.png",
+            "--artifact",
+            "reports/hud.webm",
+            "--artifact",
+            "reports/title.png",
+        ],
+    );
     assert!(out.status.success(), "{}", text(&out));
     assert_eq!(std::fs::read(blob(repo, TITLE)).unwrap(), TITLE);
     assert_eq!(std::fs::read(blob(repo, HUD)).unwrap(), HUD);
@@ -103,7 +152,10 @@ fn review_add_stores_each_artifact_and_records_its_path_and_digest() {
 
     // A review without --artifact keeps the field off the wire.
     assert!(review(repo, "reviewer-3", &[]).status.success());
-    let plain = reviews(repo).into_iter().find(|r| r["reviewer"] == "reviewer-3").unwrap();
+    let plain = reviews(repo)
+        .into_iter()
+        .find(|r| r["reviewer"] == "reviewer-3")
+        .unwrap();
     assert!(plain.get("artifacts").is_none(), "{plain}");
 
     std::fs::write(repo.join("reports/title.png"), b"a later capture").unwrap();
@@ -119,7 +171,18 @@ fn review_add_stores_each_artifact_and_records_its_path_and_digest() {
 fn a_missing_or_altered_review_artifact_is_stale_evidence_naming_the_review() {
     let dir = setup();
     let repo = dir.path();
-    assert!(review(repo, "reviewer-2", &["--artifact", "reports/title.png", "--artifact", "reports/hud.webm"]).status.success());
+    assert!(review(
+        repo,
+        "reviewer-2",
+        &[
+            "--artifact",
+            "reports/title.png",
+            "--artifact",
+            "reports/hud.webm"
+        ]
+    )
+    .status
+    .success());
 
     std::fs::remove_file(blob(repo, TITLE)).unwrap();
     std::fs::write(repo.join("reports/title.png"), b"a later capture").unwrap();
@@ -127,10 +190,25 @@ fn a_missing_or_altered_review_artifact_is_stale_evidence_naming_the_review() {
     let gate = canon(repo, &["gate", "check"]);
     assert_eq!(gate.status.code(), Some(1), "{}", text(&gate));
     let out = text(&gate);
-    let at = chrono::DateTime::parse_from_rfc3339(reviews(repo)[0]["at"].as_str().unwrap()).unwrap().with_timezone(&chrono::Utc).format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let at = chrono::DateTime::parse_from_rfc3339(reviews(repo)[0]["at"].as_str().unwrap())
+        .unwrap()
+        .with_timezone(&chrono::Utc)
+        .format("%Y-%m-%dT%H:%M:%SZ")
+        .to_string();
     let line_of = |file: &str| -> String {
-        let lines: Vec<&str> = out.lines().filter(|l| l.contains("stale-evidence") && l.contains("game.title.01") && l.contains(&format!("`{file}`"))).collect();
-        assert_eq!(lines.len(), 1, "exactly one stale-evidence line for {file}:\n{out}");
+        let lines: Vec<&str> = out
+            .lines()
+            .filter(|l| {
+                l.contains("stale-evidence")
+                    && l.contains("game.title.01")
+                    && l.contains(&format!("`{file}`"))
+            })
+            .collect();
+        assert_eq!(
+            lines.len(),
+            1,
+            "exactly one stale-evidence line for {file}:\n{out}"
+        );
         lines[0].to_string()
     };
     let title_blob = format!(".canon/artifacts/sha256/{}", sha(TITLE));
@@ -139,7 +217,10 @@ fn a_missing_or_altered_review_artifact_is_stale_evidence_naming_the_review() {
     // The missing blob whose working-tree file changed: the review, its actor and time, the path,
     // the recorded digest, and what the store (missing) and the working tree (the later capture) hold.
     let title = line_of("reports/title.png");
-    assert!(title.contains("`reviewer-2`") && title.contains(&at), "the review and its own time `{at}`: {title}");
+    assert!(
+        title.contains("`reviewer-2`") && title.contains(&at),
+        "the review and its own time `{at}`: {title}"
+    );
     assert!(title.contains(&sha(TITLE)), "{title}");
     assert!(title.contains(&format!("{title_blob}: missing")), "{title}");
     assert!(title.contains(&sha(b"a later capture")), "{title}");
@@ -147,9 +228,18 @@ fn a_missing_or_altered_review_artifact_is_stale_evidence_naming_the_review() {
     // The altered blob while the working-tree file still matches: stale all the same.
     let hud = line_of("reports/hud.webm");
     assert!(hud.contains(&at) && hud.contains(&sha(HUD)), "{hud}");
-    assert!(hud.contains(&format!("{hud_blob}: {}", sha(b"tampered"))), "the store holds the tampered bytes' digest: {hud}");
-    assert!(out.contains("stale-evidence (2)"), "exactly the two files: {out}");
-    assert!(!out.contains("canon artifacts store"), "neither file is vouched for by the working tree:\n{out}");
+    assert!(
+        hud.contains(&format!("{hud_blob}: {}", sha(b"tampered"))),
+        "the store holds the tampered bytes' digest: {hud}"
+    );
+    assert!(
+        out.contains("stale-evidence (2)"),
+        "exactly the two files: {out}"
+    );
+    assert!(
+        !out.contains("canon artifacts store"),
+        "neither file is vouched for by the working tree:\n{out}"
+    );
 }
 
 /// review.add.90 (0.18 D5, #36): a lost review blob whose working-tree
@@ -160,26 +250,47 @@ fn a_missing_or_altered_review_artifact_is_stale_evidence_naming_the_review() {
 fn a_lost_review_blob_with_a_matching_working_tree_is_a_vault_advisory() {
     let dir = setup();
     let repo = dir.path();
-    assert!(review(repo, "reviewer-2", &["--artifact", "reports/title.png"]).status.success());
+    assert!(
+        review(repo, "reviewer-2", &["--artifact", "reports/title.png"])
+            .status
+            .success()
+    );
     std::fs::remove_file(blob(repo, TITLE)).unwrap();
 
     let gate = canon(repo, &["gate", "check"]);
-    assert!(gate.status.success(), "a matching working tree vouches for a lost review blob: {}", text(&gate));
+    assert!(
+        gate.status.success(),
+        "a matching working tree vouches for a lost review blob: {}",
+        text(&gate)
+    );
     let out = text(&gate);
     assert!(!out.contains("stale-evidence"), "{out}");
     assert!(out.contains("canon artifacts store"), "{out}");
-    assert!(out.lines().any(|l| l.contains("unstored game.title.01 reports/title.png") && l.contains(&sha(TITLE))), "{out}");
+    assert!(
+        out.lines()
+            .any(|l| l.contains("unstored game.title.01 reports/title.png")
+                && l.contains(&sha(TITLE))),
+        "{out}"
+    );
 
     ok(repo, &["artifacts", "store"]);
     assert_eq!(std::fs::read(blob(repo, TITLE)).unwrap(), TITLE);
     let gate = ok(repo, &["gate", "check"]);
-    assert!(!gate.contains("canon artifacts store"), "the stored blob clears the advisory: {gate}");
+    assert!(
+        !gate.contains("canon artifacts store"),
+        "the stored blob clears the advisory: {gate}"
+    );
 
     std::fs::remove_file(blob(repo, TITLE)).unwrap();
     std::fs::write(repo.join("reports/title.png"), b"a later capture").unwrap();
     let gate = canon(repo, &["gate", "check"]);
     assert_eq!(gate.status.code(), Some(1), "{}", text(&gate));
-    assert!(text(&gate).contains("stale-evidence game.title.01") && text(&gate).contains("`reviewer-2`"), "{}", text(&gate));
+    assert!(
+        text(&gate).contains("stale-evidence game.title.01")
+            && text(&gate).contains("`reviewer-2`"),
+        "{}",
+        text(&gate)
+    );
 }
 
 /// review.add.42: a file outside the repository, a missing file, or one
@@ -194,22 +305,74 @@ fn an_unbindable_review_artifact_is_refused_and_nothing_is_written() {
     let big = vec![b'x'; 1024 * 1024 + 1];
     std::fs::write(repo.join("reports/big.webm"), &big).unwrap();
     // The store already holds one blob, so "unchanged" is not just "absent".
-    ok(repo, &["evidence", "add", "--scenario", "game.title.01", "--project", "root", "--class", "test-run", "--ref", "npm run e2e", "--role", "implementer", "--artifact", "reports/hud.webm"]);
+    ok(
+        repo,
+        &[
+            "evidence",
+            "add",
+            "--scenario",
+            "game.title.01",
+            "--project",
+            "root",
+            "--class",
+            "test-run",
+            "--ref",
+            "npm run e2e",
+            "--role",
+            "implementer",
+            "--artifact",
+            "reports/hud.webm",
+        ],
+    );
     let before = store_snapshot(repo);
     assert_eq!(before.len(), 1, "{before:?}");
 
     for (args, code, expected) in [
-        (vec!["--artifact", outside.path().to_str().unwrap()], "REVIEW_ARTIFACT_DENIED", outside.path().to_str().unwrap()),
-        (vec!["--artifact", "reports/none.png"], "REVIEW_ARTIFACT_NOT_FOUND", "reports/none.png"),
-        (vec!["--artifact", "reports/big.webm", "--max-artifact-mib", "1"], "REVIEW_ARTIFACT_INVALID", "--max-artifact-mib"),
-        (vec!["--artifact", "reports/title.png", "--artifact", "reports/none.png"], "REVIEW_ARTIFACT_NOT_FOUND", "reports/none.png"),
+        (
+            vec!["--artifact", outside.path().to_str().unwrap()],
+            "REVIEW_ARTIFACT_DENIED",
+            outside.path().to_str().unwrap(),
+        ),
+        (
+            vec!["--artifact", "reports/none.png"],
+            "REVIEW_ARTIFACT_NOT_FOUND",
+            "reports/none.png",
+        ),
+        (
+            vec!["--artifact", "reports/big.webm", "--max-artifact-mib", "1"],
+            "REVIEW_ARTIFACT_INVALID",
+            "--max-artifact-mib",
+        ),
+        (
+            vec![
+                "--artifact",
+                "reports/title.png",
+                "--artifact",
+                "reports/none.png",
+            ],
+            "REVIEW_ARTIFACT_NOT_FOUND",
+            "reports/none.png",
+        ),
     ] {
         let out = review(repo, "reviewer-2", &args);
         assert_eq!(out.status.code(), Some(2), "{args:?}: {}", text(&out));
-        assert!(text(&out).starts_with(&format!("canon: {code}: ")) && text(&out).contains("\n  field: /artifact\n") && text(&out).contains(expected), "{args:?}: {}", text(&out));
-        assert_eq!(store_snapshot(repo), before, "{args:?}: a refused review add stores no bytes at all");
+        assert!(
+            text(&out).starts_with(&format!("canon: {code}: "))
+                && text(&out).contains("\n  field: /artifact\n")
+                && text(&out).contains(expected),
+            "{args:?}: {}",
+            text(&out)
+        );
+        assert_eq!(
+            store_snapshot(repo),
+            before,
+            "{args:?}: a refused review add stores no bytes at all"
+        );
     }
-    assert!(reviews(repo).is_empty(), "a refused review add writes nothing");
+    assert!(
+        reviews(repo).is_empty(),
+        "a refused review add writes nothing"
+    );
 }
 
 /// Every entry under `.canon/artifacts/` (temp files included), with its
@@ -238,12 +401,20 @@ fn store_snapshot(repo: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 fn a_superseded_reviews_artifacts_are_no_longer_checked() {
     let dir = setup();
     let repo = dir.path();
-    assert!(review(repo, "reviewer-2", &["--artifact", "reports/title.png"]).status.success());
+    assert!(
+        review(repo, "reviewer-2", &["--artifact", "reports/title.png"])
+            .status
+            .success()
+    );
     std::fs::remove_file(blob(repo, TITLE)).unwrap();
     std::fs::write(repo.join("reports/title.png"), b"a later capture").unwrap();
     assert_eq!(canon(repo, &["gate", "check"]).status.code(), Some(1));
 
-    assert!(review(repo, "reviewer-2", &["--artifact", "reports/hud.webm"]).status.success());
+    assert!(
+        review(repo, "reviewer-2", &["--artifact", "reports/hud.webm"])
+            .status
+            .success()
+    );
     let gate = canon(repo, &["gate", "check"]);
     assert!(gate.status.success(), "{}", text(&gate));
 }
@@ -257,41 +428,96 @@ fn a_superseded_reviews_artifacts_are_no_longer_checked() {
 fn a_stale_review_superseded_by_another_reviewers_newer_review_is_not_checked() {
     let dir = setup();
     let repo = dir.path();
-    assert!(review(repo, "reviewer-2", &["--artifact", "reports/title.png"]).status.success());
+    assert!(
+        review(repo, "reviewer-2", &["--artifact", "reports/title.png"])
+            .status
+            .success()
+    );
     ok(
         repo,
         &[
-            "evidence", "add", "--scenario", "game.title.01", "--project", "root", "--class", "test-run", "--ref", "vitest", "--role", "implementer", "--actor", "impl",
+            "evidence",
+            "add",
+            "--scenario",
+            "game.title.01",
+            "--project",
+            "root",
+            "--class",
+            "test-run",
+            "--ref",
+            "vitest",
+            "--role",
+            "implementer",
+            "--actor",
+            "impl",
             "--promote",
         ],
     );
-    assert!(review(repo, "reviewer-4", &["--artifact", "reports/hud.webm"]).status.success());
+    assert!(
+        review(repo, "reviewer-4", &["--artifact", "reports/hud.webm"])
+            .status
+            .success()
+    );
 
     // Lost while the working-tree file still matches: no advisory, and
     // the vault stores only the current review's file (already stored).
     std::fs::remove_file(blob(repo, TITLE)).unwrap();
     let gate = ok(repo, &["gate", "check"]);
-    assert!(!gate.contains("reports/title.png") && !gate.contains("canon artifacts store"), "{gate}");
+    assert!(
+        !gate.contains("reports/title.png") && !gate.contains("canon artifacts store"),
+        "{gate}"
+    );
     ok(repo, &["artifacts", "store"]);
-    assert!(!blob(repo, TITLE).exists(), "a superseded review's file is not vaulted");
+    assert!(
+        !blob(repo, TITLE).exists(),
+        "a superseded review's file is not vaulted"
+    );
 
     std::fs::write(repo.join("reports/title.png"), b"a later capture").unwrap();
     let gate = canon(repo, &["gate", "check"]);
-    assert!(gate.status.success(), "the stale reviewer-2 review is superseded, so its lost file is not checked: {}", text(&gate));
-    assert!(!text(&gate).contains("reports/title.png"), "{}", text(&gate));
+    assert!(
+        gate.status.success(),
+        "the stale reviewer-2 review is superseded, so its lost file is not checked: {}",
+        text(&gate)
+    );
+    assert!(
+        !text(&gate).contains("reports/title.png"),
+        "{}",
+        text(&gate)
+    );
 
     std::fs::remove_file(blob(repo, HUD)).unwrap();
     std::fs::write(repo.join("reports/hud.webm"), b"a later recording").unwrap();
     let gate = canon(repo, &["gate", "check"]);
-    assert_eq!(gate.status.code(), Some(1), "the current review's lost file is still checked: {}", text(&gate));
+    assert_eq!(
+        gate.status.code(),
+        Some(1),
+        "the current review's lost file is still checked: {}",
+        text(&gate)
+    );
     let out = text(&gate);
-    assert!(out.contains("stale-evidence game.title.01") && out.contains("`reviewer-4`") && out.contains("`reports/hud.webm`"), "{out}");
+    assert!(
+        out.contains("stale-evidence game.title.01")
+            && out.contains("`reviewer-4`")
+            && out.contains("`reports/hud.webm`"),
+        "{out}"
+    );
     assert!(!out.contains("`reviewer-2`"), "{out}");
 }
 
 /// Commit the fixture so revision-taking commands have a commit to bind.
 fn commit_all(repo: &std::path::Path) {
-    for args in [&["config", "user.name", "t"][..], &["config", "user.email", "t@example.com"], &["add", "-A"], &["commit", "-q", "-m", "x"]] {
-        assert!(std::process::Command::new("git").args(args).current_dir(repo).status().unwrap().success());
+    for args in [
+        &["config", "user.name", "t"][..],
+        &["config", "user.email", "t@example.com"],
+        &["add", "-A"],
+        &["commit", "-q", "-m", "x"],
+    ] {
+        assert!(std::process::Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .status()
+            .unwrap()
+            .success());
     }
 }

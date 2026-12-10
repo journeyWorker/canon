@@ -22,14 +22,14 @@ use arrow::record_batch::RecordBatch;
 use canon_ingest::verdict::{Becomes, Polarity, VerdictRow};
 use canon_model::ids::{RegimeKey, RoleId, RunId};
 use chrono::{DateTime, Utc};
-use parquet::arrow::ArrowWriter;
 use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+use parquet::arrow::ArrowWriter;
 use serde::{Deserialize, Serialize};
 
 use crate::error::LearnError;
 use crate::ids::TrajectoryId;
-use crate::store::TrajectoryStore;
 use crate::store::path::namespace_dir;
+use crate::store::TrajectoryStore;
 use crate::trajectory::Trajectory;
 use crate::verdict_outcome::{TrajectoryVerdict, VerdictOutcome};
 
@@ -42,7 +42,11 @@ struct VerdictRowWire {
 
 impl VerdictRowWire {
     fn from_verdict_row(v: &VerdictRow) -> Self {
-        Self { role: v.role.as_str().to_string(), polarity: v.polarity.as_str().to_string(), becomes: v.becomes.as_str().to_string() }
+        Self {
+            role: v.role.as_str().to_string(),
+            polarity: v.polarity.as_str().to_string(),
+            becomes: v.becomes.as_str().to_string(),
+        }
     }
 
     fn into_verdict_row(self) -> Result<VerdictRow, LearnError> {
@@ -51,15 +55,27 @@ impl VerdictRowWire {
             "failure" => Polarity::Failure,
             "success" => Polarity::Success,
             "corrective" => Polarity::Corrective,
-            other => return Err(LearnError::MalformedRow(format!("unknown VerdictRow polarity {other:?}"))),
+            other => {
+                return Err(LearnError::MalformedRow(format!(
+                    "unknown VerdictRow polarity {other:?}"
+                )))
+            }
         };
         let becomes = match self.becomes.as_str() {
             "guardrail candidate" => Becomes::GuardrailCandidate,
             "strategy candidate" => Becomes::StrategyCandidate,
             "guardrail (what the sample caught)" => Becomes::GuardrailWhatTheSampleCaught,
-            other => return Err(LearnError::MalformedRow(format!("unknown VerdictRow becomes {other:?}"))),
+            other => {
+                return Err(LearnError::MalformedRow(format!(
+                    "unknown VerdictRow becomes {other:?}"
+                )))
+            }
         };
-        Ok(VerdictRow { role, polarity, becomes })
+        Ok(VerdictRow {
+            role,
+            polarity,
+            becomes,
+        })
     }
 }
 
@@ -109,7 +125,11 @@ impl TrajectoryWire {
             regime_key: t.regime_key.as_str().to_string(),
             task: t.task.clone(),
             context: t.context.clone(),
-            verdicts: t.verdicts.iter().map(VerdictRowWire::from_verdict_row).collect(),
+            verdicts: t
+                .verdicts
+                .iter()
+                .map(VerdictRowWire::from_verdict_row)
+                .collect(),
             recorded_at: t.recorded_at,
             tags: t.tags.clone(),
             outcome: Some(t.verdict_record.outcome),
@@ -121,18 +141,36 @@ impl TrajectoryWire {
     fn into_trajectory(self) -> Result<Trajectory, LearnError> {
         let id = TrajectoryId::parse(&self.id)?;
         let regime_key = RegimeKey::parse(self.regime_key).map_err(LearnError::from)?;
-        let verdicts = self.verdicts.into_iter().map(VerdictRowWire::into_verdict_row).collect::<Result<Vec<_>, _>>()?;
+        let verdicts = self
+            .verdicts
+            .into_iter()
+            .map(VerdictRowWire::into_verdict_row)
+            .collect::<Result<Vec<_>, _>>()?;
         // Backward compat (S6-era rows with no outcome/reward at all):
         // missing outcome -> Pending; a reward without its outcome is
         // never trusted alone (only a fully-populated pair overrides
         // the Pending default).
         let verdict_record = match self.outcome {
-            Some(outcome) => TrajectoryVerdict::new(outcome, self.reward.unwrap_or_else(|| outcome.default_reward())),
+            Some(outcome) => TrajectoryVerdict::new(
+                outcome,
+                self.reward.unwrap_or_else(|| outcome.default_reward()),
+            ),
             None => TrajectoryVerdict::pending(),
         };
-        Trajectory::new(id, regime_key, self.task, self.context, verdicts, self.recorded_at, self.tags)
-            .map(|t| t.with_verdict_record(verdict_record).with_run_id(self.run_id))
-            .map_err(|e| LearnError::MalformedRow(e.to_string()))
+        Trajectory::new(
+            id,
+            regime_key,
+            self.task,
+            self.context,
+            verdicts,
+            self.recorded_at,
+            self.tags,
+        )
+        .map(|t| {
+            t.with_verdict_record(verdict_record)
+                .with_run_id(self.run_id)
+        })
+        .map_err(|e| LearnError::MalformedRow(e.to_string()))
     }
 }
 
@@ -148,20 +186,33 @@ fn arrow_schema() -> Arc<Schema> {
 
 fn encode_trajectory(trajectory: &Trajectory) -> Result<Vec<u8>, LearnError> {
     let schema = arrow_schema();
-    let body = serde_json::to_string(&TrajectoryWire::from_trajectory(trajectory)).map_err(|e| LearnError::Parquet(e.to_string()))?;
+    let body = serde_json::to_string(&TrajectoryWire::from_trajectory(trajectory))
+        .map_err(|e| LearnError::Parquet(e.to_string()))?;
     let columns: Vec<ArrayRef> = vec![
         Arc::new(StringArray::from(vec![trajectory.id.to_string()])),
-        Arc::new(StringArray::from(vec![trajectory.regime_key.as_str().to_string()])),
-        Arc::new(StringArray::from(vec![trajectory.regime_key.role().to_string()])),
+        Arc::new(StringArray::from(vec![trajectory
+            .regime_key
+            .as_str()
+            .to_string()])),
+        Arc::new(StringArray::from(vec![trajectory
+            .regime_key
+            .role()
+            .to_string()])),
         Arc::new(StringArray::from(vec![trajectory.recorded_at.to_rfc3339()])),
         Arc::new(StringArray::from(vec![body])),
     ];
-    let batch = RecordBatch::try_new(Arc::clone(&schema), columns).map_err(|e| LearnError::Parquet(e.to_string()))?;
+    let batch = RecordBatch::try_new(Arc::clone(&schema), columns)
+        .map_err(|e| LearnError::Parquet(e.to_string()))?;
 
     let mut buf = Vec::new();
-    let mut writer = ArrowWriter::try_new(&mut buf, schema, None).map_err(|e| LearnError::Parquet(e.to_string()))?;
-    writer.write(&batch).map_err(|e| LearnError::Parquet(e.to_string()))?;
-    writer.close().map_err(|e| LearnError::Parquet(e.to_string()))?;
+    let mut writer = ArrowWriter::try_new(&mut buf, schema, None)
+        .map_err(|e| LearnError::Parquet(e.to_string()))?;
+    writer
+        .write(&batch)
+        .map_err(|e| LearnError::Parquet(e.to_string()))?;
+    writer
+        .close()
+        .map_err(|e| LearnError::Parquet(e.to_string()))?;
     Ok(buf)
 }
 
@@ -177,9 +228,14 @@ fn decode_trajectories(file: File) -> Result<Vec<Trajectory>, LearnError> {
         let body_col = batch
             .column_by_name("body")
             .and_then(|c| c.as_any().downcast_ref::<StringArray>())
-            .ok_or_else(|| LearnError::Parquet("trajectory parquet batch missing `body` utf8 column".to_string()))?;
+            .ok_or_else(|| {
+                LearnError::Parquet(
+                    "trajectory parquet batch missing `body` utf8 column".to_string(),
+                )
+            })?;
         for i in 0..batch.num_rows() {
-            let wire: TrajectoryWire = serde_json::from_str(body_col.value(i)).map_err(|e| LearnError::MalformedRow(e.to_string()))?;
+            let wire: TrajectoryWire = serde_json::from_str(body_col.value(i))
+                .map_err(|e| LearnError::MalformedRow(e.to_string()))?;
             out.push(wire.into_trajectory()?);
         }
     }
@@ -227,7 +283,11 @@ impl TrajectoryStore for ParquetTrajectoryStore {
         Ok(find_trajectory_file(&self.root, id)?.map(|(_, trajectory)| trajectory))
     }
 
-    fn mark_verdict(&self, id: &TrajectoryId, verdict: TrajectoryVerdict) -> Result<(), LearnError> {
+    fn mark_verdict(
+        &self,
+        id: &TrajectoryId,
+        verdict: TrajectoryVerdict,
+    ) -> Result<(), LearnError> {
         let Some((path, mut trajectory)) = find_trajectory_file(&self.root, id)? else {
             return Err(LearnError::UnknownTrajectoryId(id.to_string()));
         };
@@ -251,12 +311,19 @@ impl TrajectoryStore for ParquetTrajectoryStore {
         match fs::remove_file(&path) {
             Ok(()) => Ok(()),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                Err(LearnError::UnknownTrajectoryRow { regime_key: regime_key.as_str().to_string(), id: id.to_string() })
+                Err(LearnError::UnknownTrajectoryRow {
+                    regime_key: regime_key.as_str().to_string(),
+                    id: id.to_string(),
+                })
             }
             Err(err) => Err(err.into()),
         }
     }
-    fn purge_before(&self, before: chrono::DateTime<Utc>, dry_run: bool) -> Result<usize, LearnError> {
+    fn purge_before(
+        &self,
+        before: chrono::DateTime<Utc>,
+        dry_run: bool,
+    ) -> Result<usize, LearnError> {
         purge_trajectory_files(&self.root, before, dry_run)
     }
     fn purge_keys_before(&self, before: chrono::DateTime<Utc>) -> Result<Vec<String>, LearnError> {
@@ -265,13 +332,17 @@ impl TrajectoryStore for ParquetTrajectoryStore {
         keys.sort();
         Ok(keys)
     }
-
 }
 
 /// Every trajectory file under `dir` holding a row older than `before`, as
 /// its path relative to `root`; the symlink policy of
 /// [`purge_trajectory_files`] applies.
-fn purge_candidate_files(root: &Path, dir: &Path, before: chrono::DateTime<Utc>, out: &mut Vec<String>) -> Result<(), LearnError> {
+fn purge_candidate_files(
+    root: &Path,
+    dir: &Path,
+    before: chrono::DateTime<Utc>,
+    out: &mut Vec<String>,
+) -> Result<(), LearnError> {
     let metadata = match fs::symlink_metadata(dir) {
         Ok(metadata) => metadata,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -292,13 +363,27 @@ fn purge_candidate_files(root: &Path, dir: &Path, before: chrono::DateTime<Utc>,
         }
         if file_type.is_dir() {
             purge_candidate_files(root, &path, before, out)?;
-        } else if file_type.is_file() && path.extension().is_some_and(|ext| ext == "parquet") && decode_trajectories(File::open(&path)?)?.iter().any(|row| row.recorded_at < before) {
-            out.push(path.strip_prefix(root).unwrap_or(&path).display().to_string());
+        } else if file_type.is_file()
+            && path.extension().is_some_and(|ext| ext == "parquet")
+            && decode_trajectories(File::open(&path)?)?
+                .iter()
+                .any(|row| row.recorded_at < before)
+        {
+            out.push(
+                path.strip_prefix(root)
+                    .unwrap_or(&path)
+                    .display()
+                    .to_string(),
+            );
         }
     }
     Ok(())
 }
-fn purge_trajectory_files(dir: &Path, before: chrono::DateTime<Utc>, dry_run: bool) -> Result<usize, LearnError> {
+fn purge_trajectory_files(
+    dir: &Path,
+    before: chrono::DateTime<Utc>,
+    dry_run: bool,
+) -> Result<usize, LearnError> {
     let metadata = match fs::symlink_metadata(dir) {
         Ok(metadata) => metadata,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(0),
@@ -340,7 +425,6 @@ fn symlink_policy_error(path: &Path) -> LearnError {
     .into()
 }
 
-
 /// Recursively finds the ONE trajectory file matching `id` under
 /// `root` (Hive-nested `<role>/<repo>/<area>/<hash>/<id>.parquet` —
 /// `mark_trajectory_verdict` is keyed by `trajectory_id` alone, so
@@ -352,12 +436,18 @@ fn symlink_policy_error(path: &Path) -> LearnError {
 /// the file STEM finds the right file without decoding every sibling
 /// first — the match is decoded once, to confirm and to return the
 /// value, never twice.
-fn find_trajectory_file(root: &Path, id: &TrajectoryId) -> Result<Option<(PathBuf, Trajectory)>, LearnError> {
+fn find_trajectory_file(
+    root: &Path,
+    id: &TrajectoryId,
+) -> Result<Option<(PathBuf, Trajectory)>, LearnError> {
     let target_stem = id.to_string();
     find_trajectory_file_in(root, &target_stem)
 }
 
-fn find_trajectory_file_in(dir: &Path, target_stem: &str) -> Result<Option<(PathBuf, Trajectory)>, LearnError> {
+fn find_trajectory_file_in(
+    dir: &Path,
+    target_stem: &str,
+) -> Result<Option<(PathBuf, Trajectory)>, LearnError> {
     if !dir.is_dir() {
         return Ok(None);
     }
@@ -402,8 +492,21 @@ mod tests {
     }
 
     fn trajectory(role: &str, task: &str) -> Trajectory {
-        let verdict = VerdictRow { role: RoleId::parse(role).unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate };
-        Trajectory::new(TrajectoryId::new(), regime(role), task, "ctx", vec![verdict], Utc::now(), vec!["fixture".to_string()]).unwrap()
+        let verdict = VerdictRow {
+            role: RoleId::parse(role).unwrap(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        };
+        Trajectory::new(
+            TrajectoryId::new(),
+            regime(role),
+            task,
+            "ctx",
+            vec![verdict],
+            Utc::now(),
+            vec!["fixture".to_string()],
+        )
+        .unwrap()
     }
 
     #[test]
@@ -430,8 +533,17 @@ mod tests {
         let t = trajectory("dev", "fix the bug").with_run_id(Some(run_id));
         store.append(&t).unwrap();
 
-        assert_eq!(store.query_by_regime_key(&regime("dev")).unwrap(), vec![t.clone()]);
-        assert_eq!(store.find_by_id(&t.id).unwrap().and_then(|found| found.run_id), Some(run_id));
+        assert_eq!(
+            store.query_by_regime_key(&regime("dev")).unwrap(),
+            vec![t.clone()]
+        );
+        assert_eq!(
+            store
+                .find_by_id(&t.id)
+                .unwrap()
+                .and_then(|found| found.run_id),
+            Some(run_id)
+        );
     }
 
     /// The additive-field discipline, asserted on the BYTES rather than
@@ -443,8 +555,15 @@ mod tests {
     /// gate compare.
     #[test]
     fn an_unattributed_trajectory_serializes_no_run_id_key_at_all() {
-        let body = serde_json::to_string(&TrajectoryWire::from_trajectory(&trajectory("dev", "fix the bug"))).unwrap();
-        assert!(!body.contains("run_id"), "an absent run must leave the key absent, not null:\n{body}");
+        let body = serde_json::to_string(&TrajectoryWire::from_trajectory(&trajectory(
+            "dev",
+            "fix the bug",
+        )))
+        .unwrap();
+        assert!(
+            !body.contains("run_id"),
+            "an absent run must leave the key absent, not null:\n{body}"
+        );
 
         // And the reverse direction: a body written before this field
         // existed still decodes, reading as unattributed.
@@ -465,10 +584,19 @@ mod tests {
         let t = trajectory("dev", "fix the bug").with_run_id(Some(run_id));
         store.append(&t).unwrap();
 
-        store.mark_verdict(&t.id, TrajectoryVerdict::new(VerdictOutcome::Success, 0.9)).unwrap();
+        store
+            .mark_verdict(&t.id, TrajectoryVerdict::new(VerdictOutcome::Success, 0.9))
+            .unwrap();
 
-        let found = store.find_by_id(&t.id).unwrap().expect("the row survives the verdict write");
-        assert_eq!(found.run_id, Some(run_id), "the verdict write-back must not drop attribution");
+        let found = store
+            .find_by_id(&t.id)
+            .unwrap()
+            .expect("the row survives the verdict write");
+        assert_eq!(
+            found.run_id,
+            Some(run_id),
+            "the verdict write-back must not drop attribution"
+        );
         assert_eq!(found.verdict_record.outcome, VerdictOutcome::Success);
     }
 
@@ -477,23 +605,34 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = ParquetTrajectoryStore::open(dir.path().join("trajectories"));
         store.append(&trajectory("dev", "dev task")).unwrap();
-        store.append(&trajectory("content", "content task")).unwrap();
+        store
+            .append(&trajectory("content", "content task"))
+            .unwrap();
 
         assert_eq!(store.query_by_regime_key(&regime("dev")).unwrap().len(), 1);
-        assert_eq!(store.query_by_regime_key(&regime("content")).unwrap().len(), 1);
+        assert_eq!(
+            store.query_by_regime_key(&regime("content")).unwrap().len(),
+            1
+        );
     }
 
     #[test]
     fn querying_an_empty_namespace_returns_an_empty_vec_not_an_error() {
         let dir = tempfile::tempdir().unwrap();
         let store = ParquetTrajectoryStore::open(dir.path().join("trajectories"));
-        assert_eq!(store.query_by_regime_key(&regime("dev")).unwrap(), Vec::new());
+        assert_eq!(
+            store.query_by_regime_key(&regime("dev")).unwrap(),
+            Vec::new()
+        );
     }
 
     #[test]
     fn encoding_the_same_trajectory_twice_is_byte_deterministic() {
         let t = trajectory("dev", "same task");
-        assert_eq!(encode_trajectory(&t).unwrap(), encode_trajectory(&t).unwrap());
+        assert_eq!(
+            encode_trajectory(&t).unwrap(),
+            encode_trajectory(&t).unwrap()
+        );
     }
 
     #[test]
@@ -530,19 +669,29 @@ mod tests {
         store.append(&a).unwrap();
         store.append(&b).unwrap();
 
-        store.mark_verdict(&a.id, TrajectoryVerdict::new(VerdictOutcome::Success, 0.9)).unwrap();
+        store
+            .mark_verdict(&a.id, TrajectoryVerdict::new(VerdictOutcome::Success, 0.9))
+            .unwrap();
 
         let found_a = store.find_by_id(&a.id).unwrap().unwrap();
         let found_b = store.find_by_id(&b.id).unwrap().unwrap();
-        assert_eq!(found_a.verdict_record, TrajectoryVerdict::new(VerdictOutcome::Success, 0.9));
-        assert!(found_b.verdict_record.is_pending(), "sibling trajectory's file must be untouched");
+        assert_eq!(
+            found_a.verdict_record,
+            TrajectoryVerdict::new(VerdictOutcome::Success, 0.9)
+        );
+        assert!(
+            found_b.verdict_record.is_pending(),
+            "sibling trajectory's file must be untouched"
+        );
     }
 
     #[test]
     fn mark_verdict_on_an_unknown_id_is_an_error_not_a_silent_no_op() {
         let dir = tempfile::tempdir().unwrap();
         let store = ParquetTrajectoryStore::open(dir.path().join("trajectories"));
-        let err = store.mark_verdict(&TrajectoryId::new(), TrajectoryVerdict::pending()).unwrap_err();
+        let err = store
+            .mark_verdict(&TrajectoryId::new(), TrajectoryVerdict::pending())
+            .unwrap_err();
         assert!(matches!(err, LearnError::UnknownTrajectoryId(_)));
     }
 
@@ -557,8 +706,16 @@ mod tests {
 
         store.delete_by_id(&regime("dev"), &doomed.id).unwrap();
 
-        assert_eq!(store.find_by_id(&doomed.id).unwrap(), None, "the row is gone from the store, not merely hidden");
-        assert_eq!(store.query_by_regime_key(&regime("dev")).unwrap(), vec![kept], "its sibling in the same namespace is untouched");
+        assert_eq!(
+            store.find_by_id(&doomed.id).unwrap(),
+            None,
+            "the row is gone from the store, not merely hidden"
+        );
+        assert_eq!(
+            store.query_by_regime_key(&regime("dev")).unwrap(),
+            vec![kept],
+            "its sibling in the same namespace is untouched"
+        );
     }
 
     #[test]
@@ -578,8 +735,16 @@ mod tests {
 
         store.delete_by_id(&regime("dev"), &dev.id).unwrap();
 
-        assert_eq!(store.query_by_regime_key(&regime("dev")).unwrap(), Vec::new(), "the named regime's copy is the one removed");
-        assert_eq!(store.query_by_regime_key(&regime("content")).unwrap(), vec![content], "the same id under another regime survives");
+        assert_eq!(
+            store.query_by_regime_key(&regime("dev")).unwrap(),
+            Vec::new(),
+            "the named regime's copy is the one removed"
+        );
+        assert_eq!(
+            store.query_by_regime_key(&regime("content")).unwrap(),
+            vec![content],
+            "the same id under another regime survives"
+        );
     }
 
     #[test]
@@ -590,14 +755,28 @@ mod tests {
         store.append(&stored).unwrap();
 
         // Never stored at all.
-        let err = store.delete_by_id(&regime("dev"), &TrajectoryId::new()).unwrap_err();
-        assert!(matches!(err, LearnError::UnknownTrajectoryRow { .. }), "an absent row must fail loud, exactly as mark_verdict does: {err}");
+        let err = store
+            .delete_by_id(&regime("dev"), &TrajectoryId::new())
+            .unwrap_err();
+        assert!(
+            matches!(err, LearnError::UnknownTrajectoryRow { .. }),
+            "an absent row must fail loud, exactly as mark_verdict does: {err}"
+        );
 
         // Stored, but under a DIFFERENT regime: a miss HERE, and the row
         // survives. A scan-based delete would have found and destroyed it.
-        let err = store.delete_by_id(&regime("content"), &stored.id).unwrap_err();
-        assert!(matches!(err, LearnError::UnknownTrajectoryRow { .. }), "an id under another regime is a miss, never a redirect: {err}");
-        assert_eq!(store.find_by_id(&stored.id).unwrap(), Some(stored), "…and refusing left the row where it was");
+        let err = store
+            .delete_by_id(&regime("content"), &stored.id)
+            .unwrap_err();
+        assert!(
+            matches!(err, LearnError::UnknownTrajectoryRow { .. }),
+            "an id under another regime is a miss, never a redirect: {err}"
+        );
+        assert_eq!(
+            store.find_by_id(&stored.id).unwrap(),
+            Some(stored),
+            "…and refusing left the row where it was"
+        );
     }
 
     #[cfg(unix)]
@@ -700,7 +879,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let traj_root = dir.path().join("trajectories");
         let trajectory_store = ParquetTrajectoryStore::open(&traj_root);
-        let strategy_store = crate::store::ParquetStrategyStore::open(dir.path().join("strategies"));
+        let strategy_store =
+            crate::store::ParquetStrategyStore::open(dir.path().join("strategies"));
 
         let t = trajectory("dev", "legacy task");
         let path = trajectory_store.file_path(&t.regime_key, &t.id).unwrap();
@@ -709,17 +889,30 @@ mod tests {
 
         // (1) S6-era row reads back cleanly, as Pending.
         let found = trajectory_store.find_by_id(&t.id).unwrap().unwrap();
-        assert!(found.verdict_record.is_pending(), "an S6-era row with no outcome/reward keys must read back Pending, not error");
+        assert!(
+            found.verdict_record.is_pending(),
+            "an S6-era row with no outcome/reward keys must read back Pending, not error"
+        );
         assert_eq!(found.verdict_record.reward, 0.5);
 
         // (2) It can then be marked via mark_trajectory_verdict.
-        crate::mark_verdict::mark_trajectory_verdict(&trajectory_store, &t.id, VerdictOutcome::Success, 0.9).unwrap();
+        crate::mark_verdict::mark_trajectory_verdict(
+            &trajectory_store,
+            &t.id,
+            VerdictOutcome::Success,
+            0.9,
+        )
+        .unwrap();
         let marked = trajectory_store.find_by_id(&t.id).unwrap().unwrap();
-        assert_eq!(marked.verdict_record, TrajectoryVerdict::new(VerdictOutcome::Success, 0.9));
+        assert_eq!(
+            marked.verdict_record,
+            TrajectoryVerdict::new(VerdictOutcome::Success, 0.9)
+        );
         let bytes_after_mark = fs::read(&path).unwrap();
 
         // (3) rebuild_namespace must leave those bytes byte-identical.
-        crate::rebuild::rebuild_namespace(&trajectory_store, &strategy_store, &t.regime_key).unwrap();
+        crate::rebuild::rebuild_namespace(&trajectory_store, &strategy_store, &t.regime_key)
+            .unwrap();
         let bytes_after_rebuild = fs::read(&path).unwrap();
         assert_eq!(
             bytes_after_mark, bytes_after_rebuild,

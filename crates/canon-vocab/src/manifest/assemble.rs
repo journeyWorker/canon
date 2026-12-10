@@ -14,7 +14,11 @@ use crate::manifest::snapshot::{CapabilitySnapshot, ResolvedPlugin};
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum AssembleError {
     #[error("{kind} `{id}` is declared by more than one active plugin ({second})")]
-    DuplicateAcrossPlugins { kind: String, id: String, second: String },
+    DuplicateAcrossPlugins {
+        kind: String,
+        id: String,
+        second: String,
+    },
     #[error("active plugin `{id}` is not installed")]
     MissingActivePlugin { id: String },
 }
@@ -32,7 +36,10 @@ impl AssembleError {
 /// capability snapshot. An offending (duplicate/missing) item is dropped,
 /// never merged; the `inactive` index is populated from installed-minus-
 /// active. Never panics.
-pub fn assemble_snapshot(active: &[ActivePlugin], installed: &InstalledPlugins) -> (CapabilitySnapshot, Vec<AssembleError>) {
+pub fn assemble_snapshot(
+    active: &[ActivePlugin],
+    installed: &InstalledPlugins,
+) -> (CapabilitySnapshot, Vec<AssembleError>) {
     let mut snap = CapabilitySnapshot::default();
     let mut errs = Vec::new();
     let mut dir_owner: BTreeMap<String, String> = BTreeMap::new();
@@ -53,15 +60,31 @@ pub fn assemble_snapshot(active: &[ActivePlugin], installed: &InstalledPlugins) 
 
         for d in &pkg.directives {
             if let Some(first) = dir_owner.get(&d.name) {
-                errs.push(AssembleError::DuplicateAcrossPlugins { kind: "directive".into(), id: d.name.clone(), second: format!("{first} vs {}", ap.id) });
+                errs.push(AssembleError::DuplicateAcrossPlugins {
+                    kind: "directive".into(),
+                    id: d.name.clone(),
+                    second: format!("{first} vs {}", ap.id),
+                });
                 continue;
             }
             dir_owner.insert(d.name.clone(), ap.id.clone());
             snap.directives.insert(d.name.clone(), d.clone());
         }
-        merge_map(&mut snap.enums, pkg.enums.iter().map(|(k, v)| (k.clone(), v.clone())), "enum", &ap.id, &mut errs);
+        merge_map(
+            &mut snap.enums,
+            pkg.enums.iter().map(|(k, v)| (k.clone(), v.clone())),
+            "enum",
+            &ap.id,
+            &mut errs,
+        );
 
-        snap.plugins.insert(ap.id.clone(), ResolvedPlugin { version: pkg.manifest.version.clone(), options: ap.options.clone() });
+        snap.plugins.insert(
+            ap.id.clone(),
+            ResolvedPlugin {
+                version: pkg.manifest.version.clone(),
+                options: ap.options.clone(),
+            },
+        );
     }
 
     let active_ids: BTreeSet<&str> = active.iter().map(|a| a.id.as_str()).collect();
@@ -70,18 +93,30 @@ pub fn assemble_snapshot(active: &[ActivePlugin], installed: &InstalledPlugins) 
             continue;
         }
         for d in &inst.loaded.directives {
-            snap.inactive.entry(d.name.clone()).or_insert_with(|| id.clone());
+            snap.inactive
+                .entry(d.name.clone())
+                .or_insert_with(|| id.clone());
         }
     }
 
     (snap, errs)
 }
 
-fn merge_map<V: Clone>(dst: &mut BTreeMap<String, V>, items: impl Iterator<Item = (String, V)>, kind: &str, plugin: &str, errs: &mut Vec<AssembleError>) {
+fn merge_map<V: Clone>(
+    dst: &mut BTreeMap<String, V>,
+    items: impl Iterator<Item = (String, V)>,
+    kind: &str,
+    plugin: &str,
+    errs: &mut Vec<AssembleError>,
+) {
     for (k, v) in items {
         match dst.entry(k) {
             std::collections::btree_map::Entry::Occupied(e) => {
-                errs.push(AssembleError::DuplicateAcrossPlugins { kind: kind.into(), id: e.key().clone(), second: plugin.into() });
+                errs.push(AssembleError::DuplicateAcrossPlugins {
+                    kind: kind.into(),
+                    id: e.key().clone(),
+                    second: plugin.into(),
+                });
             }
             std::collections::btree_map::Entry::Vacant(e) => {
                 e.insert(v);
@@ -101,7 +136,14 @@ mod tests {
     fn plugin(id: &str, directives: Vec<DirectiveDecl>) -> InstalledPlugin {
         InstalledPlugin {
             loaded: LoadedPlugin {
-                manifest: PluginManifest { id: id.into(), version: "0.1.0".into(), kind: PluginKind::Core, depends: vec![], exports: Default::default(), options: vec![] },
+                manifest: PluginManifest {
+                    id: id.into(),
+                    version: "0.1.0".into(),
+                    kind: PluginKind::Core,
+                    depends: vec![],
+                    exports: Default::default(),
+                    options: vec![],
+                },
                 directives,
                 enums: Default::default(),
             },
@@ -110,10 +152,23 @@ mod tests {
 
     #[test]
     fn a_well_formed_plugin_resolves_to_a_directive_index() {
-        let d = DirectiveDecl { name: "task".into(), attrs: vec![AttrDecl { name: "desc".into(), required: true, ty: crate::manifest::types::Type::Str, default: None }] };
+        let d = DirectiveDecl {
+            name: "task".into(),
+            attrs: vec![AttrDecl {
+                name: "desc".into(),
+                required: true,
+                ty: crate::manifest::types::Type::Str,
+                default: None,
+            }],
+        };
         let mut installed = InstalledPlugins::default();
-        installed.by_id.insert(CORE_PLUGIN_ID.into(), plugin(CORE_PLUGIN_ID, vec![d]));
-        let active = vec![ActivePlugin { id: CORE_PLUGIN_ID.into(), options: Default::default() }];
+        installed
+            .by_id
+            .insert(CORE_PLUGIN_ID.into(), plugin(CORE_PLUGIN_ID, vec![d]));
+        let active = vec![ActivePlugin {
+            id: CORE_PLUGIN_ID.into(),
+            options: Default::default(),
+        }];
         let (snap, errs) = assemble_snapshot(&active, &installed);
         assert!(errs.is_empty());
         assert!(snap.directive("task").is_some());
@@ -122,9 +177,15 @@ mod tests {
     #[test]
     fn missing_canon_core_on_disk_never_panics() {
         let installed = InstalledPlugins::default();
-        let active = vec![ActivePlugin { id: CORE_PLUGIN_ID.into(), options: Default::default() }];
+        let active = vec![ActivePlugin {
+            id: CORE_PLUGIN_ID.into(),
+            options: Default::default(),
+        }];
         let (snap, errs) = assemble_snapshot(&active, &installed);
-        assert!(errs.is_empty(), "canon.core missing-on-disk is tolerated, not an assembly error");
+        assert!(
+            errs.is_empty(),
+            "canon.core missing-on-disk is tolerated, not an assembly error"
+        );
         assert!(snap.directives.is_empty());
     }
 }

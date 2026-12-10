@@ -23,8 +23,11 @@ use atip::doc::Constraint;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use super::search::{
+    candidates, constraints, doc_example, exercised, names_of, parse_call, solve, walk_pairs,
+    Found, Goal,
+};
 use super::{given_from, violated};
-use super::search::{candidates, constraints, doc_example, exercised, names_of, parse_call, solve, walk_pairs, Found, Goal};
 
 /// The environment variable that makes the stored table again (the family of `CANON_BLESS_*`).
 pub const BLESS: &str = "CANON_BLESS_RULE_CALLS";
@@ -63,7 +66,12 @@ pub struct Key {
 
 impl Key {
     fn describe(&self) -> String {
-        format!("`{}` ({}) {:?}", self.command, self.source.name(), self.goal)
+        format!(
+            "`{}` ({}) {:?}",
+            self.command,
+            self.source.name(),
+            self.goal
+        )
     }
 }
 
@@ -83,9 +91,17 @@ pub struct Table {
 
 /// The version of `atip` that `Cargo.lock` names.
 pub fn lock_atip_version() -> String {
-    let lock = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.lock")).expect("Cargo.lock");
-    let block = lock.split("[[package]]").find(|block| block.trim_start().starts_with("name = \"atip\"")).expect("Cargo.lock names atip");
-    let version = block.lines().find_map(|line| line.strip_prefix("version = ")).expect("atip has a version");
+    let lock =
+        std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.lock"))
+            .expect("Cargo.lock");
+    let block = lock
+        .split("[[package]]")
+        .find(|block| block.trim_start().starts_with("name = \"atip\""))
+        .expect("Cargo.lock names atip");
+    let version = block
+        .lines()
+        .find_map(|line| line.strip_prefix("version = "))
+        .expect("atip has a version");
     version.trim_matches('"').to_string()
 }
 
@@ -115,7 +131,9 @@ pub fn digest_of(doc: &Value, rules: &[Constraint], example: &[String], atip: &s
     let arguments: Vec<Value> = names
         .iter()
         .map(|name| {
-            let argument = super::search::argument(doc, name).cloned().unwrap_or(Value::Null);
+            let argument = super::search::argument(doc, name)
+                .cloned()
+                .unwrap_or(Value::Null);
             json!({
                 "name": name,
                 "valueType": argument["valueType"],
@@ -127,7 +145,11 @@ pub fn digest_of(doc: &Value, rules: &[Constraint], example: &[String], atip: &s
             })
         })
         .collect();
-    let required: Vec<&Value> = super::search::arguments(doc).into_iter().filter(|argument| argument["required"] == true).map(|argument| &argument["name"]).collect();
+    let required: Vec<&Value> = super::search::arguments(doc)
+        .into_iter()
+        .filter(|argument| argument["required"] == true)
+        .map(|argument| &argument["name"])
+        .collect();
     let input = json!({ "atip": atip, "command": doc["command"], "constraints": doc["constraints"], "required": required, "arguments": arguments });
     hex(&input.to_string())[..16].to_string()
 }
@@ -148,7 +170,9 @@ pub fn render(atip: &str, rows: &BTreeMap<Key, Row>) -> String {
     let mut out = format!("{header}\n");
     for (key, row) in rows {
         let (goal, rules) = goal_json(key.goal);
-        let found = row.found.as_ref().map(|found| json!({ "alsoBreaks": found.also_breaks, "assignment": found.assignment }));
+        let found = row.found.as_ref().map(
+            |found| json!({ "alsoBreaks": found.also_breaks, "assignment": found.assignment }),
+        );
         out.push_str(&json!({ "command": key.command, "digest": row.digest, "found": found, "goal": goal, "rules": rules, "source": key.source.name() }).to_string());
         out.push('\n');
     }
@@ -158,13 +182,27 @@ pub fn render(atip: &str, rows: &BTreeMap<Key, Row>) -> String {
 impl Table {
     pub fn parse(text: &str) -> Result<Table, String> {
         let mut lines = text.lines();
-        let header: Value = serde_json::from_str(lines.next().unwrap_or_default()).map_err(|why| format!("the rule-call table has no header ({why}); {REMEDY}"))?;
-        let atip = header["atip"].as_str().ok_or_else(|| format!("the rule-call table header names no atip revision; {REMEDY}"))?.to_string();
+        let header: Value = serde_json::from_str(lines.next().unwrap_or_default())
+            .map_err(|why| format!("the rule-call table has no header ({why}); {REMEDY}"))?;
+        let atip = header["atip"]
+            .as_str()
+            .ok_or_else(|| format!("the rule-call table header names no atip revision; {REMEDY}"))?
+            .to_string();
         let mut rows = BTreeMap::new();
         for (at, line) in lines.enumerate() {
-            let bad = |what: &str| format!("the rule-call table line {} is not a row ({what}); {REMEDY}", at + 2);
+            let bad = |what: &str| {
+                format!(
+                    "the rule-call table line {} is not a row ({what}); {REMEDY}",
+                    at + 2
+                )
+            };
             let row: Value = serde_json::from_str(line).map_err(|why| bad(&why.to_string()))?;
-            let rules: Vec<usize> = row["rules"].as_array().ok_or_else(|| bad("rules"))?.iter().filter_map(|n| n.as_u64().and_then(|n| usize::try_from(n).ok())).collect();
+            let rules: Vec<usize> = row["rules"]
+                .as_array()
+                .ok_or_else(|| bad("rules"))?
+                .iter()
+                .filter_map(|n| n.as_u64().and_then(|n| usize::try_from(n).ok()))
+                .collect();
             let goal = match (row["goal"].as_str(), rules.as_slice()) {
                 (Some("violate"), [at]) => Goal::Violate(*at),
                 (Some("satisfy"), [at]) => Goal::Satisfy(*at),
@@ -179,13 +217,28 @@ impl Table {
             let found = match &row["found"] {
                 Value::Null => None,
                 found => {
-                    let assignment = serde_json::from_value(found["assignment"].clone()).map_err(|why| bad(&why.to_string()))?;
-                    let also_breaks = serde_json::from_value(found["alsoBreaks"].clone()).map_err(|why| bad(&why.to_string()))?;
-                    Some(Found { assignment, also_breaks })
+                    let assignment = serde_json::from_value(found["assignment"].clone())
+                        .map_err(|why| bad(&why.to_string()))?;
+                    let also_breaks = serde_json::from_value(found["alsoBreaks"].clone())
+                        .map_err(|why| bad(&why.to_string()))?;
+                    Some(Found {
+                        assignment,
+                        also_breaks,
+                    })
                 }
             };
-            let key = Key { command: row["command"].as_str().ok_or_else(|| bad("command"))?.to_string(), source, goal };
-            let digest = row["digest"].as_str().ok_or_else(|| bad("digest"))?.to_string();
+            let key = Key {
+                command: row["command"]
+                    .as_str()
+                    .ok_or_else(|| bad("command"))?
+                    .to_string(),
+                source,
+                goal,
+            };
+            let digest = row["digest"]
+                .as_str()
+                .ok_or_else(|| bad("digest"))?
+                .to_string();
             rows.insert(key, Row { digest, found });
         }
         Ok(Table { atip, rows })
@@ -193,10 +246,25 @@ impl Table {
 
     /// The finding stored for `goal` of `doc` searched from `example`, or why the table cannot answer: no row, or a row made from other
     /// inputs. It never searches.
-    pub fn found(&self, doc: &Value, example: &[String], source: Source, goal: Goal) -> Result<Option<Found>, String> {
+    pub fn found(
+        &self,
+        doc: &Value,
+        example: &[String],
+        source: Source,
+        goal: Goal,
+    ) -> Result<Option<Found>, String> {
         let command = doc["command"].as_str().unwrap_or_default().to_string();
-        let key = Key { command, source, goal };
-        let Some(row) = self.rows.get(&key) else { return Err(format!("the rule-call table has no row for {}; {REMEDY}", key.describe())) };
+        let key = Key {
+            command,
+            source,
+            goal,
+        };
+        let Some(row) = self.rows.get(&key) else {
+            return Err(format!(
+                "the rule-call table has no row for {}; {REMEDY}",
+                key.describe()
+            ));
+        };
         let rules = constraints(doc);
         let digest = digest_of(doc, &rules, example, &self.atip);
         if row.digest != digest {
@@ -209,7 +277,8 @@ impl Table {
 /// The stored table of the repository.
 pub fn table() -> &'static Table {
     static TABLE: LazyLock<Result<Table, String>> = LazyLock::new(|| {
-        let text = std::fs::read_to_string(path()).map_err(|why| format!("cannot read {}: {why}; {REMEDY}", path().display()))?;
+        let text = std::fs::read_to_string(path())
+            .map_err(|why| format!("cannot read {}: {why}; {REMEDY}", path().display()))?;
         let table = Table::parse(&text)?;
         let lock = lock_atip_version();
         if table.atip != lock {
@@ -222,13 +291,19 @@ pub fn table() -> &'static Table {
 
 /// The call stored for `goal`, read from the repository's table; a failure of the table fails the test and names the remedy.
 pub fn read(doc: &Value, example: &[String], source: Source, goal: Goal) -> Option<Found> {
-    table().found(doc, example, source, goal).unwrap_or_else(|why| panic!("{why}"))
+    table()
+        .found(doc, example, source, goal)
+        .unwrap_or_else(|why| panic!("{why}"))
 }
 
 // ------------------------------------------------------------------------------------------------ judging
 
 fn set(items: impl IntoIterator<Item = usize>) -> Vec<usize> {
-    items.into_iter().collect::<BTreeSet<_>>().into_iter().collect()
+    items
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 /// What is wrong with a stored call: it must break what its goal says, and the other rules it breaks are the ones it records.
@@ -243,16 +318,23 @@ fn judge_call(doc: &Value, rules: &[Constraint], key: &Key, found: &Found, out: 
     let tag = key.describe();
     if wanted {
         if !target.iter().all(|at| broken.contains(at)) {
-            out.push(format!("{tag}: the stored call does not break {target:?} now (it breaks {broken:?})"));
+            out.push(format!(
+                "{tag}: the stored call does not break {target:?} now (it breaks {broken:?})"
+            ));
             return;
         }
-    } else if !broken.is_empty() || !matches!(key.goal, Goal::Satisfy(at) if exercised(&rules[at], &given)) {
+    } else if !broken.is_empty()
+        || !matches!(key.goal, Goal::Satisfy(at) if exercised(&rules[at], &given))
+    {
         out.push(format!("{tag}: the stored call should break no rule and exercise its rule; it breaks {broken:?}"));
         return;
     }
     let others = set(broken.iter().copied().filter(|at| !target.contains(at)));
     if others != set(found.also_breaks.iter().copied()) {
-        out.push(format!("{tag}: the stored call also breaks {others:?} now; the table records {:?}", found.also_breaks));
+        out.push(format!(
+            "{tag}: the stored call also breaks {others:?} now; the table records {:?}",
+            found.also_breaks
+        ));
     }
 }
 
@@ -265,7 +347,10 @@ pub fn problems(text: &str, world: &World) -> Vec<String> {
     };
     let mut out = Vec::new();
     if table.atip != world.atip {
-        out.push(format!("the table was made with atip `{}` and Cargo.lock names `{}`", table.atip, world.atip));
+        out.push(format!(
+            "the table was made with atip `{}` and Cargo.lock names `{}`",
+            table.atip, world.atip
+        ));
     }
     let mut wanted: BTreeSet<Key> = BTreeSet::new();
     for doc in world.docs {
@@ -278,20 +363,31 @@ pub fn problems(text: &str, world: &World) -> Vec<String> {
             let example = example_of(doc, source, world);
             let digest = digest_of(doc, &rules, &example, world.atip);
             let mut visit = |goal: Goal, out: &mut Vec<String>| -> Option<Found> {
-                let key = Key { command: command.clone(), source, goal };
+                let key = Key {
+                    command: command.clone(),
+                    source,
+                    goal,
+                };
                 wanted.insert(key.clone());
                 let Some(row) = table.rows.get(&key) else {
                     out.push(format!("{}: no row", key.describe()));
                     return None;
                 };
                 if row.digest != digest {
-                    out.push(format!("{}: made from other inputs (digest {} now {digest})", key.describe(), row.digest));
+                    out.push(format!(
+                        "{}: made from other inputs (digest {} now {digest})",
+                        key.describe(),
+                        row.digest
+                    ));
                     return None;
                 }
                 match &row.found {
                     Some(found) => judge_call(doc, &rules, &key, found, out),
                     None if matches!(goal, Goal::Both(..)) => {}
-                    None => out.push(format!("{}: has no call; only a pair of rules may have none", key.describe())),
+                    None => out.push(format!(
+                        "{}: has no call; only a pair of rules may have none",
+                        key.describe()
+                    )),
                 }
                 row.found.clone()
             };
@@ -302,7 +398,9 @@ pub fn problems(text: &str, world: &World) -> Vec<String> {
                 }
             }
             if source == Source::Doc {
-                walk_pairs(&rules, |first, second| visit(Goal::Both(first, second), &mut out));
+                walk_pairs(&rules, |first, second| {
+                    visit(Goal::Both(first, second), &mut out)
+                });
             }
         }
     }
@@ -336,7 +434,11 @@ fn parallel<T: Sync, R: Send>(jobs: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<
             });
         }
     });
-    done.into_inner().expect("the answers").into_iter().map(|answer| answer.expect("every job answered")).collect()
+    done.into_inner()
+        .expect("the answers")
+        .into_iter()
+        .map(|answer| answer.expect("every job answered"))
+        .collect()
 }
 
 /// The table made by searching: every rule of every command with rules, from both sources.
@@ -345,7 +447,11 @@ pub fn make(world: &World) -> String {
         One(&'a Value, Source, Goal),
         Pairs(&'a Value),
     }
-    let docs: Vec<&Value> = world.docs.iter().filter(|doc| !constraints(doc).is_empty()).collect();
+    let docs: Vec<&Value> = world
+        .docs
+        .iter()
+        .filter(|doc| !constraints(doc).is_empty())
+        .collect();
     let mut jobs = Vec::new();
     for doc in &docs {
         for at in 0..constraints(doc).len() {
@@ -360,17 +466,34 @@ pub fn make(world: &World) -> String {
             let rules = constraints(doc);
             let example = example_of(doc, source, world);
             let digest = digest_of(doc, &rules, &example, world.atip);
-            (Key { command: doc["command"].as_str().unwrap_or_default().to_string(), source, goal }, Row { digest, found })
+            (
+                Key {
+                    command: doc["command"].as_str().unwrap_or_default().to_string(),
+                    source,
+                    goal,
+                },
+                Row { digest, found },
+            )
         };
         match job {
             Job::One(doc, source, goal) => {
-                let found = solve(doc, &example_of(doc, *source, world), &constraints(doc), *goal);
+                let found = solve(
+                    doc,
+                    &example_of(doc, *source, world),
+                    &constraints(doc),
+                    *goal,
+                );
                 vec![finish(doc, *source, *goal, found)]
             }
             Job::Pairs(doc) => {
                 let rules = constraints(doc);
                 let example = doc_example(doc);
-                walk_pairs(&rules, |a, b| solve(doc, &example, &rules, Goal::Both(a, b))).into_iter().map(|((a, b), found)| finish(doc, Source::Doc, Goal::Both(a, b), found)).collect()
+                walk_pairs(&rules, |a, b| {
+                    solve(doc, &example, &rules, Goal::Both(a, b))
+                })
+                .into_iter()
+                .map(|((a, b), found)| finish(doc, Source::Doc, Goal::Both(a, b), found))
+                .collect()
             }
         }
     });

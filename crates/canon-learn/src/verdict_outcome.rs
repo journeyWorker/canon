@@ -71,7 +71,11 @@ impl std::fmt::Display for VerdictOutcome {
 /// hold, so a NaN reward is treated as "unknown" and degrades to the
 /// `Pending` default (0.5) instead of propagating.
 pub fn clamp_reward(reward: f64) -> f64 {
-    if reward.is_nan() { VerdictOutcome::Pending.default_reward() } else { reward.clamp(0.0, 1.0) }
+    if reward.is_nan() {
+        VerdictOutcome::Pending.default_reward()
+    } else {
+        reward.clamp(0.0, 1.0)
+    }
 }
 
 /// The verdict+reward pair carried on a stored [`crate::trajectory::
@@ -86,13 +90,19 @@ pub struct TrajectoryVerdict {
 
 impl TrajectoryVerdict {
     pub fn new(outcome: VerdictOutcome, reward: f64) -> Self {
-        Self { outcome, reward: clamp_reward(reward) }
+        Self {
+            outcome,
+            reward: clamp_reward(reward),
+        }
     }
 
     /// The unset default every trajectory starts at: `Pending` at the
     /// default 0.5 reward (design D2's default convention).
     pub fn pending() -> Self {
-        Self::new(VerdictOutcome::Pending, VerdictOutcome::Pending.default_reward())
+        Self::new(
+            VerdictOutcome::Pending,
+            VerdictOutcome::Pending.default_reward(),
+        )
     }
 
     pub fn is_pending(&self) -> bool {

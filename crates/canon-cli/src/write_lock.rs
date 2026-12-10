@@ -67,8 +67,10 @@ pub enum Holds {
     Never,
 }
 
-const CANON_DIR_WRITER: &str = "writes under .canon/, which `migrate` rewrites and `migrate-revert` restores whole";
-const RECORD_WRITER: &str = "appends records to the ledger, which `purge` and `ledger compact` read and `migrate` renames";
+const CANON_DIR_WRITER: &str =
+    "writes under .canon/, which `migrate` rewrites and `migrate-revert` restores whole";
+const RECORD_WRITER: &str =
+    "appends records to the ledger, which `purge` and `ledger compact` read and `migrate` renames";
 
 /// Every leaf whose [`META`] effect is not `read`, and whether it holds the lock: the audit of the writers of what a plan reads
 /// (spec 12.7). A leaf that writes and is not here fails the audit test, so a new writer must be judged when it is added.
@@ -138,7 +140,12 @@ pub const POLICY: &[(&str, Holds, &str)] = &[
 
 /// The leaves of [`META`] whose effect is not `read` and that [`POLICY`] does not judge.
 pub fn unjudged() -> Vec<&'static str> {
-    META.iter().filter(|row| row.effect != Effect::Read && !POLICY.iter().any(|(path, ..)| *path == row.path)).map(|row| row.path).collect()
+    META.iter()
+        .filter(|row| {
+            row.effect != Effect::Read && !POLICY.iter().any(|(path, ..)| *path == row.path)
+        })
+        .map(|row| row.path)
+        .collect()
 }
 
 /// A lock this thread holds.
@@ -219,7 +226,12 @@ impl Hold {
     /// `.git/info/exclude`, a `.canon` directory) while the lock is still held, so that the repository is as the call found it.
     /// Nothing happens when the file was there before the call or another guard of the lock is still alive.
     pub fn leave_no_trace(self) {
-        let made = HELD.with(|held| held.borrow_mut().get_mut(&self.file).filter(|entry| entry.guards == 1).and_then(|entry| entry.made.take()));
+        let made = HELD.with(|held| {
+            held.borrow_mut()
+                .get_mut(&self.file)
+                .filter(|entry| entry.guards == 1)
+                .and_then(|entry| entry.made.take())
+        });
         let Some(made) = made else { return };
         let _ = std::fs::remove_file(&self.file);
         if let Some(change) = &made.exclude {
@@ -264,7 +276,10 @@ impl Refused {
 /// reach the end of the wait without waiting thirty seconds).
 fn wait() -> Duration {
     #[cfg(debug_assertions)]
-    if let Some(millis) = std::env::var("CANON_TEST_REPO_LOCK_WAIT_MS").ok().and_then(|text| text.parse::<u64>().ok()) {
+    if let Some(millis) = std::env::var("CANON_TEST_REPO_LOCK_WAIT_MS")
+        .ok()
+        .and_then(|text| text.parse::<u64>().ok())
+    {
         return Duration::from_millis(millis);
     }
     WAIT
@@ -298,13 +313,24 @@ fn reenter(file: &Path) -> Option<Hold> {
     HELD.with(|held| {
         held.borrow_mut().get_mut(file).map(|entry| {
             entry.guards += 1;
-            Hold { file: file.to_path_buf() }
+            Hold {
+                file: file.to_path_buf(),
+            }
         })
     })
 }
 
 fn remember(file: PathBuf, lock: FileLock, made: Option<Made>) -> Hold {
-    HELD.with(|held| held.borrow_mut().insert(file.clone(), Held { guards: 1, _lock: lock, made }));
+    HELD.with(|held| {
+        held.borrow_mut().insert(
+            file.clone(),
+            Held {
+                guards: 1,
+                _lock: lock,
+                made,
+            },
+        )
+    });
     Hold { file }
 }
 
@@ -315,11 +341,17 @@ pub fn hold_within(repo: &Path, wait: Duration) -> Result<Hold, Refused> {
     if let Some(hold) = reenter(&file) {
         return Ok(hold);
     }
-    let canon_dir = file.parent().filter(|dir| !dir.exists()).map(Path::to_path_buf);
+    let canon_dir = file
+        .parent()
+        .filter(|dir| !dir.exists())
+        .map(Path::to_path_buf);
     let made_file = !file.exists();
     match FileLock::acquire(&file, wait) {
         Ok(lock) => {
-            let made = made_file.then(|| Made { exclude: keep_out_of_git(&canonical_root(repo)), canon_dir });
+            let made = made_file.then(|| Made {
+                exclude: keep_out_of_git(&canonical_root(repo)),
+                canon_dir,
+            });
             Ok(remember(file, lock, made))
         }
         Err(FileLockError::Busy(waited)) => Err(Refused::Busy(waited)),
@@ -334,7 +366,12 @@ pub fn create_file(repo: &Path) -> std::io::Result<()> {
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(file).map(drop)
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(file)
+        .map(drop)
 }
 
 /// Keeps the lock file the call just made out of `git status`: its line in `.git/info/exclude`, unless `.gitignore` names it
@@ -342,7 +379,12 @@ pub fn create_file(repo: &Path) -> std::io::Result<()> {
 /// line `init` writes). Local state the call owns, so no tracked file is edited; a failure leaves the file untracked and is not
 /// an error. Returns what it changed, for [`Hold::leave_no_trace`].
 fn keep_out_of_git(root: &Path) -> Option<ExcludeChange> {
-    let named = |file: &Path| std::fs::read_to_string(file).is_ok_and(|text| text.lines().any(|line| line.trim().trim_start_matches('/') == REPO_WRITE_LOCK_FILE));
+    let named = |file: &Path| {
+        std::fs::read_to_string(file).is_ok_and(|text| {
+            text.lines()
+                .any(|line| line.trim().trim_start_matches('/') == REPO_WRITE_LOCK_FILE)
+        })
+    };
     let info = root.join(".git/info");
     let exclude = info.join("exclude");
     if named(&root.join(".gitignore")) || !root.join(".git").is_dir() || named(&exclude) {
@@ -351,12 +393,31 @@ fn keep_out_of_git(root: &Path) -> Option<ExcludeChange> {
     let info_dir = (!info.exists()).then(|| info.clone());
     let existing = std::fs::read_to_string(&exclude).ok();
     let created = existing.is_none() && !exclude.exists();
-    let added = format!("{}/{REPO_WRITE_LOCK_FILE}\n", if existing.as_deref().is_some_and(|text| !text.is_empty() && !text.ends_with('\n')) { "\n" } else { "" });
+    let added = format!(
+        "{}/{REPO_WRITE_LOCK_FILE}\n",
+        if existing
+            .as_deref()
+            .is_some_and(|text| !text.is_empty() && !text.ends_with('\n'))
+        {
+            "\n"
+        } else {
+            ""
+        }
+    );
     let _ = std::fs::create_dir_all(&info);
-    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&exclude).ok()?;
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&exclude)
+        .ok()?;
     use std::io::Write as _;
     file.write_all(added.as_bytes()).ok()?;
-    Some(ExcludeChange { exclude, added, info_dir, created })
+    Some(ExcludeChange {
+        exclude,
+        added,
+        info_dir,
+        created,
+    })
 }
 
 /// [`hold_within`] for the wait a command makes, as the refusal it answers with.
@@ -365,7 +426,10 @@ pub fn hold(repo: &Path) -> Result<Hold, CliError> {
 }
 
 fn policy_of(command: &str) -> Option<Holds> {
-    POLICY.iter().find(|(path, ..)| *path == command).map(|(_, holds, _)| *holds)
+    POLICY
+        .iter()
+        .find(|(path, ..)| *path == command)
+        .map(|(_, holds, _)| *holds)
 }
 
 /// Whether the run of `command` holds the lock, given whether it gave `--commit` or `--dry-run` or the option a row asks for.
@@ -385,7 +449,10 @@ pub fn holds(command: &str, has: impl Fn(&str) -> bool) -> Option<bool> {
 /// The lock for the leaf `parsed` names, taken by `main` once every refusal that needs no state is behind it and before the
 /// leaf runs, and released when the run ends. `Ok(None)` for a leaf that does not hold it, a run that writes nothing and a
 /// directory with no `canon.yaml` (nothing there for a plan to read); the refusal is the exit code of the answer already printed.
-pub fn hold_for_call(command_tree: &clap::Command, parsed: &clap::ArgMatches) -> Result<Option<Hold>, ExitCode> {
+pub fn hold_for_call(
+    command_tree: &clap::Command,
+    parsed: &clap::ArgMatches,
+) -> Result<Option<Hold>, ExitCode> {
     let mut names = Vec::new();
     let mut leaf = parsed;
     while let Some((name, sub)) = leaf.subcommand() {
@@ -393,14 +460,32 @@ pub fn hold_for_call(command_tree: &clap::Command, parsed: &clap::ArgMatches) ->
         leaf = sub;
     }
     let command = names.join(" ");
-    let has = |name: &str| leaf.try_get_one::<bool>(name).ok().flatten().copied().unwrap_or(false) || (leaf.try_contains_id(name).unwrap_or(false) && leaf.try_get_one::<bool>(name).is_err());
+    let has = |name: &str| {
+        leaf.try_get_one::<bool>(name)
+            .ok()
+            .flatten()
+            .copied()
+            .unwrap_or(false)
+            || (leaf.try_contains_id(name).unwrap_or(false)
+                && leaf.try_get_one::<bool>(name).is_err())
+    };
     // a child of a remote-mode batch: its parent holds the lock for the whole batch, from the fetch to the push
-    if !holds(&command, has).unwrap_or(false) || !crate::run::entry::leaf_takes_repo(command_tree, &names) || crate::remote::batch_child() {
+    if !holds(&command, has).unwrap_or(false)
+        || !crate::run::entry::leaf_takes_repo(command_tree, &names)
+        || crate::remote::batch_child()
+    {
         return Ok(None);
     }
-    let repo = leaf.get_one::<PathBuf>("repo").map_or_else(|| Path::new("."), PathBuf::as_path);
+    let repo = leaf
+        .get_one::<PathBuf>("repo")
+        .map_or_else(|| Path::new("."), PathBuf::as_path);
     let root = crate::context::resolve_repo_root(repo);
-    let json = leaf.try_get_one::<bool>("json").ok().flatten().copied().unwrap_or(false);
+    let json = leaf
+        .try_get_one::<bool>("json")
+        .ok()
+        .flatten()
+        .copied()
+        .unwrap_or(false);
     if !root.join("canon.yaml").is_file() {
         return Ok(None);
     }
@@ -409,7 +494,9 @@ pub fn hold_for_call(command_tree: &clap::Command, parsed: &clap::ArgMatches) ->
         // A lock file that cannot be made (a read-only `.canon`, a volume without locks) is a refusal for a commit, which must not
         // act unlocked, and nothing for any other leaf: the write it was going to make is the refusal it would have answered with.
         Err(Refused::Io(..)) if !matches!(policy_of(&command), Some(Holds::OnCommit)) => Ok(None),
-        Err(refused) => Err(ExitCode::from(refused.error().emit(&format!("canon {command}"), json))),
+        Err(refused) => Err(ExitCode::from(
+            refused.error().emit(&format!("canon {command}"), json),
+        )),
     }
 }
 
@@ -422,7 +509,11 @@ mod tests {
         assert_eq!(unjudged(), Vec::<&str>::new(), "a leaf that writes must say whether it holds the repository write lock (`write_lock::POLICY`)");
         let mut seen = std::collections::BTreeSet::new();
         for (path, ..) in POLICY {
-            assert!(META.iter().any(|row| row.path == *path && row.effect != Effect::Read), "`{path}` is not a leaf that writes");
+            assert!(
+                META.iter()
+                    .any(|row| row.path == *path && row.effect != Effect::Read),
+                "`{path}` is not a leaf that writes"
+            );
             assert!(seen.insert(*path), "`{path}` is judged twice");
         }
     }
@@ -434,15 +525,31 @@ mod tests {
         let inner = hold_within(dir.path(), Duration::ZERO).unwrap();
         // Another thread holds nothing of this thread's: it waits and gives up.
         let path = dir.path().to_path_buf();
-        let other = std::thread::spawn(move || hold_within(&path, Duration::from_millis(100)).is_err()).join().unwrap();
+        let other =
+            std::thread::spawn(move || hold_within(&path, Duration::from_millis(100)).is_err())
+                .join()
+                .unwrap();
         assert!(other, "another thread waits for the holder");
         drop(inner);
         let path = dir.path().to_path_buf();
-        assert!(std::thread::spawn(move || hold_within(&path, Duration::from_millis(100)).is_err()).join().unwrap(), "one guard is left");
+        assert!(
+            std::thread::spawn(move || hold_within(&path, Duration::from_millis(100)).is_err())
+                .join()
+                .unwrap(),
+            "one guard is left"
+        );
         drop(outer);
         let path = dir.path().to_path_buf();
-        assert!(std::thread::spawn(move || hold_within(&path, Duration::from_secs(5)).is_ok()).join().unwrap(), "the last drop releases");
-        assert!(dir.path().join(REPO_WRITE_LOCK_FILE).is_file(), "the lock file is never deleted");
+        assert!(
+            std::thread::spawn(move || hold_within(&path, Duration::from_secs(5)).is_ok())
+                .join()
+                .unwrap(),
+            "the last drop releases"
+        );
+        assert!(
+            dir.path().join(REPO_WRITE_LOCK_FILE).is_file(),
+            "the lock file is never deleted"
+        );
     }
 
     #[test]
@@ -465,16 +572,32 @@ mod tests {
 
     #[test]
     fn a_refused_call_takes_back_the_lock_file_the_exclude_line_and_the_directory_it_made() {
-        for exclude in [Some("# local\n"), Some("# no final line break"), Some(""), None] {
+        for exclude in [
+            Some("# local\n"),
+            Some("# no final line break"),
+            Some(""),
+            None,
+        ] {
             let dir = tempfile::TempDir::new().unwrap();
             git_dir(dir.path(), exclude);
             let before = exclude.map(str::to_string);
             let hold = hold_within(dir.path(), Duration::ZERO).unwrap();
             assert!(dir.path().join(REPO_WRITE_LOCK_FILE).is_file());
-            assert!(std::fs::read_to_string(dir.path().join(".git/info/exclude")).unwrap().ends_with("/.canon/repo-write.lock\n"));
+            assert!(
+                std::fs::read_to_string(dir.path().join(".git/info/exclude"))
+                    .unwrap()
+                    .ends_with("/.canon/repo-write.lock\n")
+            );
             hold.leave_no_trace();
-            assert!(!dir.path().join(".canon").exists(), "the file and the directory it made are gone");
-            assert_eq!(std::fs::read_to_string(dir.path().join(".git/info/exclude")).ok(), before, "the exclude file is as it was");
+            assert!(
+                !dir.path().join(".canon").exists(),
+                "the file and the directory it made are gone"
+            );
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join(".git/info/exclude")).ok(),
+                before,
+                "the exclude file is as it was"
+            );
             // The lock is free again, and a later call makes the file once more.
             drop(hold_within(dir.path(), Duration::ZERO).unwrap());
         }
@@ -486,24 +609,41 @@ mod tests {
         git_dir(dir.path(), Some(""));
         drop(hold_within(dir.path(), Duration::ZERO).unwrap());
         let exclude = std::fs::read_to_string(dir.path().join(".git/info/exclude")).unwrap();
-        hold_within(dir.path(), Duration::from_secs(5)).unwrap().leave_no_trace();
-        assert!(dir.path().join(REPO_WRITE_LOCK_FILE).is_file(), "a file that was there is never removed");
-        assert_eq!(std::fs::read_to_string(dir.path().join(".git/info/exclude")).unwrap(), exclude);
+        hold_within(dir.path(), Duration::from_secs(5))
+            .unwrap()
+            .leave_no_trace();
+        assert!(
+            dir.path().join(REPO_WRITE_LOCK_FILE).is_file(),
+            "a file that was there is never removed"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(".git/info/exclude")).unwrap(),
+            exclude
+        );
 
         let fresh = tempfile::TempDir::new().unwrap();
         let outer = hold_within(fresh.path(), Duration::ZERO).unwrap();
         let inner = hold_within(fresh.path(), Duration::ZERO).unwrap();
         inner.leave_no_trace();
-        assert!(fresh.path().join(REPO_WRITE_LOCK_FILE).is_file(), "another guard of the lock is alive");
+        assert!(
+            fresh.path().join(REPO_WRITE_LOCK_FILE).is_file(),
+            "another guard of the lock is alive"
+        );
         drop(outer);
     }
 
     #[test]
     fn a_wait_that_runs_out_is_repo_write_busy_and_retryable() {
         let dir = tempfile::TempDir::new().unwrap();
-        let _held = FileLock::acquire(&dir.path().join(REPO_WRITE_LOCK_FILE), Duration::ZERO).unwrap();
-        let error = hold_within(dir.path(), Duration::from_millis(80)).unwrap_err().error();
-        assert_eq!((error.code(), error.exit(), error.retryable()), ("REPO_LOCK_UNAVAILABLE", 2, true));
+        let _held =
+            FileLock::acquire(&dir.path().join(REPO_WRITE_LOCK_FILE), Duration::ZERO).unwrap();
+        let error = hold_within(dir.path(), Duration::from_millis(80))
+            .unwrap_err()
+            .error();
+        assert_eq!(
+            (error.code(), error.exit(), error.retryable()),
+            ("REPO_LOCK_UNAVAILABLE", 2, true)
+        );
     }
 
     #[test]
@@ -513,12 +653,20 @@ mod tests {
         assert_eq!(holds("evidence add", given(&["dry_run"])), Some(false));
         assert_eq!(holds("purge", given(&[])), Some(false), "a preview");
         assert_eq!(holds("purge", given(&["commit"])), Some(true));
-        assert_eq!(holds("subjects move", given(&[])), Some(false), "`subjects move <id>` reads");
+        assert_eq!(
+            holds("subjects move", given(&[])),
+            Some(false),
+            "`subjects move <id>` reads"
+        );
         assert_eq!(holds("subjects move", given(&["to"])), Some(true));
         assert_eq!(holds("init", given(&["check"])), Some(false));
         assert_eq!(holds("export", given(&[])), Some(false));
         assert_eq!(holds("ingest-records", given(&[])), Some(true));
-        assert_eq!(holds("ingest-records", given(&["watch"])), Some(false), "a watcher holds it per pass");
+        assert_eq!(
+            holds("ingest-records", given(&["watch"])),
+            Some(false),
+            "a watcher holds it per pass"
+        );
         assert_eq!(holds("status", given(&[])), None);
     }
 }

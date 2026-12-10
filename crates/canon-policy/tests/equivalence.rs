@@ -11,5 +11,9 @@
 #[test]
 fn cel_and_static_map_agree_on_required_cells_across_the_fixture_corpus() {
     let result = canon_policy::selftest();
-    assert!(result.is_ok(), "canon-policy selftest failures: {:#?}", result.err());
+    assert!(
+        result.is_ok(),
+        "canon-policy selftest failures: {:#?}",
+        result.err()
+    );
 }

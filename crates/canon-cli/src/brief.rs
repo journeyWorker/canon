@@ -119,7 +119,10 @@ pub const REQUIRED_CODE: &str = "BRIEF_APPROVAL_REQUIRED";
 /// `sha256:<hex>` over `text` with every `Approved:` line removed: what
 /// an approval binds to.
 pub fn brief_digest(text: &str) -> String {
-    format!("sha256:{:x}", Sha256::digest(without_field(text, "Approved:").as_bytes()))
+    format!(
+        "sha256:{:x}",
+        Sha256::digest(without_field(text, "Approved:").as_bytes())
+    )
 }
 
 /// [`brief_digest`] as a [`SpecDigest`]: what a change-level review of a
@@ -138,10 +141,17 @@ pub enum Approval {
     /// A line with no digest (pre-0.19): approved, advisory to re-approve.
     Unbound { line: String },
     /// The line's digest does not match: the brief changed after it.
-    Changed { line: String, recorded: String, current: String },
+    Changed {
+        line: String,
+        recorded: String,
+        current: String,
+    },
     /// The line is an approval of the brief's text, but it was written no later than the second of the reopening of
     /// its change (`canon changes reopen`): the approval is void and the human answers again.
-    Reopened { line: String, reopened: DateTime<Utc> },
+    Reopened {
+        line: String,
+        reopened: DateTime<Utc>,
+    },
 }
 
 impl Approval {
@@ -180,7 +190,8 @@ const TREE_OPEN: &str = "(code tree ";
 /// never reads as a marker).
 pub fn split_tree_marker(head: &str) -> Option<(&str, &str)> {
     let (before, tree) = head.trim_end().strip_suffix(')')?.rsplit_once(TREE_OPEN)?;
-    let valid = matches!(tree.len(), 40 | 64) && tree.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    let valid = matches!(tree.len(), 40 | 64)
+        && tree.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     valid.then_some((before.trim_end(), tree))
 }
 
@@ -193,7 +204,9 @@ pub fn approval_tree(line: &str) -> Option<&str> {
 /// Reads the approval of the brief `text` (module doc). The first
 /// readable `Approved:` line decides, as [`field`] reads it.
 pub fn approval_of(text: &str) -> Approval {
-    let Some(line) = field(text, "Approved:") else { return Approval::Missing };
+    let Some(line) = field(text, "Approved:") else {
+        return Approval::Missing;
+    };
     let line = line.to_string();
     match recorded_digest(&line) {
         None => Approval::Unbound { line },
@@ -202,7 +215,11 @@ pub fn approval_of(text: &str) -> Approval {
             if recorded == current {
                 Approval::Bound { line }
             } else {
-                Approval::Changed { recorded: recorded.to_string(), line, current }
+                Approval::Changed {
+                    recorded: recorded.to_string(),
+                    line,
+                    current,
+                }
             }
         }
     }
@@ -217,7 +234,10 @@ pub fn approval_in(repo: &Path, change: &ChangeId, text: &str) -> Approval {
         return verdict;
     };
     match crate::change_state::reopened_since(repo, change, line) {
-        Some(reopened) => Approval::Reopened { line: line.clone(), reopened },
+        Some(reopened) => Approval::Reopened {
+            line: line.clone(),
+            reopened,
+        },
         None => verdict,
     }
 }
@@ -232,7 +252,12 @@ pub fn approved_at(line: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(when)
         .map(|at| at.with_timezone(&Utc))
         .ok()
-        .or_else(|| NaiveDate::parse_from_str(when, "%Y-%m-%d").ok().and_then(|day| day.and_hms_opt(0, 0, 0)).map(|at| at.and_utc()))
+        .or_else(|| {
+            NaiveDate::parse_from_str(when, "%Y-%m-%d")
+                .ok()
+                .and_then(|day| day.and_hms_opt(0, 0, 0))
+                .map(|at| at.and_utc())
+        })
 }
 
 /// The scenarios a chore does not ask evidence for by code scope (0.38).
@@ -383,7 +408,9 @@ impl BriefStatus {
         }
         let call = format!("show the human the brief (`canon briefs get {0} --body`), ask them, and on their explicit approval record it with `canon briefs approve {0} --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest {0}=<the digest shown>` (or the human approves on `canon dashboard`); never unset your role to run it", self.change.as_deref().unwrap_or("<change>"));
         match (self.brief_exists, &self.source) {
-            (false, Some(source)) => format!("create {brief} holding a `Source: {source}` line; when they answer, {call}"),
+            (false, Some(source)) => format!(
+                "create {brief} holding a `Source: {source}` line; when they answer, {call}"
+            ),
             _ => format!("when they answer, {call}"),
         }
     }
@@ -395,20 +422,34 @@ impl BriefStatus {
 /// `Err` names why `canon.yaml`'s `plans:` section cannot be read; then
 /// no external proposal is found.
 pub fn plan_roots(repo: &Path) -> Result<Vec<PathBuf>, crate::plans::PlansError> {
-    crate::plans::load_plan_sources_from_config(&repo.join("canon.yaml"), repo)
-        .map(|sources| sources.iter().filter(|source| source.dialect() == "openspec").map(|source| source.root().to_path_buf()).collect())
+    crate::plans::load_plan_sources_from_config(&repo.join("canon.yaml"), repo).map(|sources| {
+        sources
+            .iter()
+            .filter(|source| source.dialect() == "openspec")
+            .map(|source| source.root().to_path_buf())
+            .collect()
+    })
 }
 
 /// `change`'s canon `brief.md` under `repo`'s `.canon/changes/`, a live
 /// dir before an archived one; `None` when neither holds the file.
 pub(crate) fn canon_brief(repo: &Path, change: &ChangeId) -> Option<PathBuf> {
     let changes = repo.join(paths::CHANGES_DIR);
-    [changes.join(change.as_str()), changes.join("archive").join(change.as_str())].into_iter().map(|dir| dir.join("brief.md")).find(|path| path.is_file())
+    [
+        changes.join(change.as_str()),
+        changes.join("archive").join(change.as_str()),
+    ]
+    .into_iter()
+    .map(|dir| dir.join("brief.md"))
+    .find(|path| path.is_file())
 }
 
 /// `path` relative to `repo`, for output.
 fn rel(repo: &Path, path: &Path) -> String {
-    path.strip_prefix(repo).unwrap_or(path).display().to_string()
+    path.strip_prefix(repo)
+        .unwrap_or(path)
+        .display()
+        .to_string()
 }
 
 /// The brief decision for `subject`: `None` for a subject that needs no
@@ -422,9 +463,19 @@ fn rel(repo: &Path, path: &Path) -> String {
 /// holding the change wins, as in `canon ingest-plans`) is a brief to
 /// answer only while no canon `brief.md` exists; its own lines are never
 /// read.
-pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes: &[ChangeId]) -> Option<BriefStatus> {
+pub fn brief_of(
+    repo: &Path,
+    plan_roots: &[PathBuf],
+    subject: &Subject,
+    changes: &[ChangeId],
+) -> Option<BriefStatus> {
     let proposed = subject.status == SubjectStatus::Proposed;
-    if !proposed && !matches!(subject.status, SubjectStatus::Building | SubjectStatus::Verifying | SubjectStatus::Shipped) {
+    if !proposed
+        && !matches!(
+            subject.status,
+            SubjectStatus::Building | SubjectStatus::Verifying | SubjectStatus::Shipped
+        )
+    {
         return None;
     }
     let Some(change) = changes.last() else {
@@ -452,18 +503,32 @@ pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes:
         });
     };
     let brief = canon_brief(repo, change);
-    let external = || plan_roots.iter().find_map(|root| canon_ingest::plan_adapters::openspec::proposal_path(root, change));
+    let external = || {
+        plan_roots
+            .iter()
+            .find_map(|root| canon_ingest::plan_adapters::openspec::proposal_path(root, change))
+    };
     let status = match brief {
         Some(path) => {
             let text = canon_store::eio::read_to_string(&path).unwrap_or_default();
             let verdict = approval_in(repo, change, &text);
             let reopened = match &verdict {
-                Approval::Reopened { reopened, .. } => Some(reopened.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
+                Approval::Reopened { reopened, .. } => {
+                    Some(reopened.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+                }
                 _ => None,
             };
             // A stale approval is no approval: `status` says it is stale, not that it is there.
-            let approval = field(&text, "Approved:").filter(|_| reopened.is_none()).map(str::to_string);
-            let old_format = canon_ingest::brief::parse(&text).old_format.map(|old| crate::old_briefs::OldBrief { change: change.as_str().to_string(), path: rel(repo, &path), what: old.describe() });
+            let approval = field(&text, "Approved:")
+                .filter(|_| reopened.is_none())
+                .map(str::to_string);
+            let old_format = canon_ingest::brief::parse(&text).old_format.map(|old| {
+                crate::old_briefs::OldBrief {
+                    change: change.as_str().to_string(),
+                    path: rel(repo, &path),
+                    what: old.describe(),
+                }
+            });
             BriefStatus {
                 status: BriefState::of(&verdict),
                 reason: None,
@@ -474,7 +539,9 @@ pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes:
                 brief_exists: true,
                 source: field(&text, "Source:").map(str::to_string),
                 relay: approval.as_deref().and_then(crate::relay::parse_marker),
-                delegation: approval.as_deref().and_then(crate::delegation::parse_marker),
+                delegation: approval
+                    .as_deref()
+                    .and_then(crate::delegation::parse_marker),
                 approval,
                 changed: matches!(verdict, Approval::Changed { .. }),
                 reopened,
@@ -494,7 +561,11 @@ pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes:
                 approved: false,
                 enforced: true,
                 change: Some(change.as_str().to_string()),
-                brief: Some(format!("{}/{}/brief.md", paths::CHANGES_DIR, change.as_str())),
+                brief: Some(format!(
+                    "{}/{}/brief.md",
+                    paths::CHANGES_DIR,
+                    change.as_str()
+                )),
                 brief_exists: false,
                 source: Some(rel(repo, &proposal)),
                 approval: None,
@@ -603,7 +674,11 @@ impl Governing {
     /// The changes whose brief reopen, ship and the structure check read, in
     /// adoption order.
     pub fn judged(&self) -> Vec<ChangeId> {
-        self.governed.iter().map(|(change, _)| change.clone()).chain(self.awaiting.clone()).collect()
+        self.governed
+            .iter()
+            .map(|(change, _)| change.clone())
+            .chain(self.awaiting.clone())
+            .collect()
     }
 
     /// The last judged change: where a reopen keeps its follow-up.
@@ -613,7 +688,10 @@ impl Governing {
 
     /// The reason `change` governs, when it does.
     pub fn reason_of(&self, change: &ChangeId) -> Option<Reason> {
-        self.governed.iter().find(|(c, _)| c == change).map(|(_, reason)| *reason)
+        self.governed
+            .iter()
+            .find(|(c, _)| c == change)
+            .map(|(_, reason)| *reason)
     }
 }
 
@@ -622,17 +700,33 @@ impl Governing {
 /// ([`Reason::Tagged`]), when its brief has an `Approved:` line
 /// ([`Reason::Approved`]) or when it is a chore ([`Reason::Chore`]); the
 /// rest are pending drafts. Independent of adoption order and approval order.
-pub fn governing(repo: &Path, ctx: &GateContext, flow_changes: &crate::brief_check::FlowChangesIndex, subject: &Subject, changes: &[ChangeId]) -> Governing {
-    let tagged: Vec<ChangeId> = canon_gate::spec_coverage::subject_scenarios(ctx, &subject.subject_id)
-        .into_iter()
-        .flat_map(|s| flow_changes.changes_of(repo, &s.project_id, &s.scenario_id).iter().cloned())
-        .collect();
+pub fn governing(
+    repo: &Path,
+    ctx: &GateContext,
+    flow_changes: &crate::brief_check::FlowChangesIndex,
+    subject: &Subject,
+    changes: &[ChangeId],
+) -> Governing {
+    let tagged: Vec<ChangeId> =
+        canon_gate::spec_coverage::subject_scenarios(ctx, &subject.subject_id)
+            .into_iter()
+            .flat_map(|s| {
+                flow_changes
+                    .changes_of(repo, &s.project_id, &s.scenario_id)
+                    .iter()
+                    .cloned()
+            })
+            .collect();
     let mut out = Governing::default();
     for change in changes {
-        let text = canon_brief(repo, change).and_then(|path| canon_store::eio::read_to_string(path).ok());
+        let text =
+            canon_brief(repo, change).and_then(|path| canon_store::eio::read_to_string(path).ok());
         let reason = if tagged.contains(change) {
             Some(Reason::Tagged)
-        } else if text.as_deref().is_some_and(|text| field(text, "Approved:").is_some()) {
+        } else if text
+            .as_deref()
+            .is_some_and(|text| field(text, "Approved:").is_some())
+        {
             Some(Reason::Approved)
         } else if text.as_deref().is_some_and(crate::brief_check::is_chore) {
             Some(Reason::Chore)
@@ -646,7 +740,8 @@ pub fn governing(repo: &Path, ctx: &GateContext, flow_changes: &crate::brief_che
     }
     if out.governed.is_empty() {
         out.awaiting = changes.last().cloned();
-        out.drafts.retain(|draft| Some(draft) != out.awaiting.as_ref());
+        out.drafts
+            .retain(|draft| Some(draft) != out.awaiting.as_ref());
     }
     out
 }
@@ -654,8 +749,19 @@ pub fn governing(repo: &Path, ctx: &GateContext, flow_changes: &crate::brief_che
 /// The one line a transition prints when `drafts` are pending drafts,
 /// naming every one.
 pub fn pending_draft_line(drafts: &[ChangeId]) -> String {
-    let names = drafts.iter().map(|d| format!("`{}`", d.as_str())).collect::<Vec<_>>().join(", ");
-    let (verb, tags) = if drafts.len() == 1 { ("is a pending draft", format!("`@flow:{}.*`", drafts[0].as_str())) } else { ("are pending drafts", "`@flow:<change>.*`".to_string()) };
+    let names = drafts
+        .iter()
+        .map(|d| format!("`{}`", d.as_str()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let (verb, tags) = if drafts.len() == 1 {
+        (
+            "is a pending draft",
+            format!("`@flow:{}.*`", drafts[0].as_str()),
+        )
+    } else {
+        ("are pending drafts", "`@flow:<change>.*`".to_string())
+    };
     format!("{names} {verb} (never approved, not a chore, no scenario tagged {tags}): not part of this transition, which judges the subject's tagged, approved and chore changes")
 }
 
@@ -669,7 +775,13 @@ pub fn record_all(blockers: &[&BriefStatus]) -> String {
             let creates = many
                 .iter()
                 .filter(|brief| !brief.brief_exists)
-                .map(|brief| format!("create {} holding a `Source: {}` line", brief.brief.as_deref().unwrap_or_default(), brief.source.as_deref().unwrap_or_default()))
+                .map(|brief| {
+                    format!(
+                        "create {} holding a `Source: {}` line",
+                        brief.brief.as_deref().unwrap_or_default(),
+                        brief.source.as_deref().unwrap_or_default()
+                    )
+                })
                 .collect::<Vec<_>>();
             let call = approve_all_call(many);
             if creates.is_empty() {
@@ -684,7 +796,11 @@ pub fn record_all(blockers: &[&BriefStatus]) -> String {
 /// The human's call that answers every brief in `blockers` at once, as the
 /// hint of a refusal names it: one `canon briefs approve <id>…` line.
 pub fn approve_all_call(blockers: &[&BriefStatus]) -> String {
-    let ids = blockers.iter().filter_map(|b| b.change.as_deref()).collect::<Vec<_>>().join(" ");
+    let ids = blockers
+        .iter()
+        .filter_map(|b| b.change.as_deref())
+        .collect::<Vec<_>>()
+        .join(" ");
     format!("show the human each brief (`canon briefs get <change> --body`), ask them, and on their explicit approval record it with `canon briefs approve {ids} --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id>` and a `--digest <change>=<the digest shown>` for each (or the human approves on `canon dashboard`); never unset your role to run it")
 }
 
@@ -695,17 +811,32 @@ pub fn approve_all_call(blockers: &[&BriefStatus]) -> String {
 fn first_adopted_at(ctx: &GateContext, subject: &Subject) -> Option<DateTime<Utc>> {
     let mut subjects: Vec<Subject> = ctx.subjects.clone();
     let mut changes: Vec<canon_model::Change> = ctx.changes.clone();
-    if let Some(archive) = canon_store::git_tier::GitTier::new(&ctx.ctx.ledger_root).archive_tier() {
+    if let Some(archive) = canon_store::git_tier::GitTier::new(&ctx.ctx.ledger_root).archive_tier()
+    {
         use canon_store::tier::{Tier, TierQuery};
         if let Ok(read) = archive.read(&TierQuery::kind(canon_model::RecordKind::Subject)) {
-            subjects.extend(read.records.iter().filter_map(|r| serde_json::from_value::<Subject>(r.0.clone()).ok()));
+            subjects.extend(
+                read.records
+                    .iter()
+                    .filter_map(|r| serde_json::from_value::<Subject>(r.0.clone()).ok()),
+            );
         }
         if let Ok(read) = archive.read(&TierQuery::kind(canon_model::RecordKind::Change)) {
-            changes.extend(read.records.iter().filter_map(|r| serde_json::from_value::<canon_model::Change>(r.0.clone()).ok()));
+            changes.extend(
+                read.records.iter().filter_map(|r| {
+                    serde_json::from_value::<canon_model::Change>(r.0.clone()).ok()
+                }),
+            );
         }
     }
-    let by_subject = subjects.iter().filter(|s| s.subject_id == subject.subject_id && !s.change_ids.is_empty()).map(|s| s.envelope.at);
-    let by_change = changes.iter().filter(|c| c.subject_ids.contains(&subject.subject_id)).map(|c| c.envelope.at);
+    let by_subject = subjects
+        .iter()
+        .filter(|s| s.subject_id == subject.subject_id && !s.change_ids.is_empty())
+        .map(|s| s.envelope.at);
+    let by_change = changes
+        .iter()
+        .filter(|c| c.subject_ids.contains(&subject.subject_id))
+        .map(|c| c.envelope.at);
     by_subject.chain(by_change).min()
 }
 
@@ -719,16 +850,25 @@ pub fn old_format_governing(
     task: Option<&TaskId>,
     scenario: Option<(&ProjectId, &ScenarioId)>,
 ) -> Vec<crate::old_briefs::OldBrief> {
-    let owner = scenario.and_then(|(project, id)| latest_scenario(ctx, project, id).and_then(|s| s.subject_id.as_ref()));
+    let owner = scenario.and_then(|(project, id)| {
+        latest_scenario(ctx, project, id).and_then(|s| s.subject_id.as_ref())
+    });
     let task_change = task.map(TaskId::change_id);
     let mut out: Vec<crate::old_briefs::OldBrief> = Vec::new();
     for subject in latest_subjects(ctx) {
         let changes = subject_change_ids(ctx, subject);
-        let involved = owner == Some(&subject.subject_id) || task_change.as_ref().is_some_and(|change| changes.contains(change));
+        let involved = owner == Some(&subject.subject_id)
+            || task_change
+                .as_ref()
+                .is_some_and(|change| changes.contains(change));
         if !involved {
             continue;
         }
-        let governed: Vec<ChangeId> = governing(repo, ctx, flow_changes, subject, &changes).governed.into_iter().map(|(change, _)| change).collect();
+        let governed: Vec<ChangeId> = governing(repo, ctx, flow_changes, subject, &changes)
+            .governed
+            .into_iter()
+            .map(|(change, _)| change)
+            .collect();
         for old in crate::old_briefs::among(repo, &governed) {
             if !out.contains(&old) {
                 out.push(old);
@@ -755,8 +895,17 @@ pub fn old_format_governing(
 ///    newest tagged change, or, with no governing change at all, its newest
 ///    adopted change ([`Governing::awaiting`]). A chore or a pending draft
 ///    is never it, so neither blocks evidence.
-fn untagged_scope(repo: &Path, changes: &[ChangeId], waiting_on: Option<ChangeId>, evidenced: impl FnOnce() -> bool) -> Vec<ChangeId> {
-    let approved: Vec<ChangeId> = changes.iter().filter(|change| has_approved_line(repo, change)).cloned().collect();
+fn untagged_scope(
+    repo: &Path,
+    changes: &[ChangeId],
+    waiting_on: Option<ChangeId>,
+    evidenced: impl FnOnce() -> bool,
+) -> Vec<ChangeId> {
+    let approved: Vec<ChangeId> = changes
+        .iter()
+        .filter(|change| has_approved_line(repo, change))
+        .cloned()
+        .collect();
     if !approved.is_empty() {
         return approved;
     }
@@ -788,9 +937,12 @@ pub fn attested_briefs<'a>(
     task: Option<&TaskId>,
     scenario: Option<(&ProjectId, &ScenarioId)>,
 ) -> Vec<(&'a Subject, BriefStatus)> {
-    let owner = scenario.and_then(|(project, id)| latest_scenario(ctx, project, id).and_then(|s| s.subject_id.as_ref()));
+    let owner = scenario.and_then(|(project, id)| {
+        latest_scenario(ctx, project, id).and_then(|s| s.subject_id.as_ref())
+    });
     let task_change = task.map(TaskId::change_id);
-    let tagged = scenario.map_or_default(|(project, id)| flow_changes.changes_of(repo, project, id).to_vec());
+    let tagged = scenario
+        .map_or_default(|(project, id)| flow_changes.changes_of(repo, project, id).to_vec());
     let mut subjects: Vec<(&Subject, Vec<ChangeId>)> = latest_subjects(ctx)
         .into_iter()
         .map(|s| (s, subject_change_ids(ctx, s)))
@@ -801,7 +953,11 @@ pub fn attested_briefs<'a>(
         let mut answers: Vec<ChangeId> = Vec::new();
         if owner == Some(&subject.subject_id) {
             // A tag counts only for a change this subject adopted.
-            let counted: Vec<ChangeId> = tagged.iter().filter(|c| changes.contains(c)).cloned().collect();
+            let counted: Vec<ChangeId> = tagged
+                .iter()
+                .filter(|c| changes.contains(c))
+                .cloned()
+                .collect();
             if counted.is_empty() {
                 let evidenced = || {
                     scenario.is_some_and(|(project, id)| {
@@ -812,12 +968,19 @@ pub fn attested_briefs<'a>(
                                 r.brief_override.is_none()
                                     && r.project_id.as_ref() == Some(project)
                                     && r.scenario_id.as_ref() == Some(id)
-                                    && first_adopted_at(ctx, subject).is_some_and(|first| r.envelope.at < first)
+                                    && first_adopted_at(ctx, subject)
+                                        .is_some_and(|first| r.envelope.at < first)
                             })
                     })
                 };
                 let governing = governing(repo, ctx, flow_changes, subject, &changes);
-                let waiting_on = governing.governed.iter().rev().find(|(_, reason)| *reason == Reason::Tagged).map(|(change, _)| change.clone()).or(governing.awaiting.clone());
+                let waiting_on = governing
+                    .governed
+                    .iter()
+                    .rev()
+                    .find(|(_, reason)| *reason == Reason::Tagged)
+                    .map(|(change, _)| change.clone())
+                    .or(governing.awaiting.clone());
                 answers.extend(untagged_scope(repo, &changes, waiting_on, evidenced));
             } else {
                 answers.extend(counted);
@@ -864,13 +1027,27 @@ pub fn hold_code(brief: &BriefStatus) -> Option<&'static str> {
 /// How many of `subject`'s scenarios `canon evidence add` stops for each of `briefs` (0.48): one count per entry, by the
 /// same [`attested_briefs`] and [`hold_code`] the batch skips by. Computed only when some entry is not approved or is in the
 /// 0.30 format; otherwise every count is `0` and nothing is read.
-pub fn held_scenarios(repo: &Path, plan_roots: &[PathBuf], ctx: &GateContext, flow_changes: &crate::brief_check::FlowChangesIndex, subject: &Subject, briefs: &[BriefStatus]) -> Vec<usize> {
+pub fn held_scenarios(
+    repo: &Path,
+    plan_roots: &[PathBuf],
+    ctx: &GateContext,
+    flow_changes: &crate::brief_check::FlowChangesIndex,
+    subject: &Subject,
+    briefs: &[BriefStatus],
+) -> Vec<usize> {
     let mut held = vec![0; briefs.len()];
     if briefs.iter().all(|brief| hold_code(brief).is_none()) {
         return held;
     }
     for scenario in canon_gate::spec_coverage::subject_scenarios(ctx, &subject.subject_id) {
-        for (owner, brief) in attested_briefs(repo, plan_roots, ctx, flow_changes, None, Some((&scenario.project_id, &scenario.scenario_id))) {
+        for (owner, brief) in attested_briefs(
+            repo,
+            plan_roots,
+            ctx,
+            flow_changes,
+            None,
+            Some((&scenario.project_id, &scenario.scenario_id)),
+        ) {
             if owner.subject_id != subject.subject_id || hold_code(&brief).is_none() {
                 continue;
             }
@@ -888,7 +1065,11 @@ pub fn held_scenarios(repo: &Path, plan_roots: &[PathBuf], ctx: &GateContext, fl
 /// the line says what does wait, and how to take the adoption back. `None`
 /// for a proposed or specced subject, an approved brief, or a change with
 /// no brief to answer.
-pub fn adoption_warning(repo: &Path, subject: &Subject, change: &ChangeId) -> Option<crate::json_out::Warning> {
+pub fn adoption_warning(
+    repo: &Path,
+    subject: &Subject,
+    change: &ChangeId,
+) -> Option<crate::json_out::Warning> {
     if !matches!(
         subject.status,
         SubjectStatus::Building | SubjectStatus::Verifying | SubjectStatus::Shipped
@@ -911,7 +1092,12 @@ pub fn adoption_warning(repo: &Path, subject: &Subject, change: &ChangeId) -> Op
 /// subjects waived, and the reason. `canon status` lists them as warnings
 /// and `canon gate check` as advisories; neither fails on them.
 pub fn override_lines(ctx: &GateContext) -> Vec<String> {
-    let mut records: Vec<_> = ctx.evidence.iter().chain(&ctx.audits).filter(|r| r.brief_override.is_some()).collect();
+    let mut records: Vec<_> = ctx
+        .evidence
+        .iter()
+        .chain(&ctx.audits)
+        .filter(|r| r.brief_override.is_some())
+        .collect();
     records.sort_by_key(|r| r.envelope.at);
     records
         .into_iter()
@@ -947,8 +1133,14 @@ mod tests {
     #[test]
     fn the_approval_time_reads_as_a_time_or_a_date_and_never_from_the_note() {
         let at = |line: &str| approved_at(line).map(|t| t.to_rfc3339());
-        assert_eq!(at("Journey 2026-10-17T05:12:33Z — \"ok\" (brief sha256:ab)").as_deref(), Some("2026-10-17T05:12:33+00:00"));
-        assert_eq!(at("Ana Kim 2026-10-12 — \"ship 2026-12-31\"").as_deref(), Some("2026-10-12T00:00:00+00:00"));
+        assert_eq!(
+            at("Journey 2026-10-17T05:12:33Z — \"ok\" (brief sha256:ab)").as_deref(),
+            Some("2026-10-17T05:12:33+00:00")
+        );
+        assert_eq!(
+            at("Ana Kim 2026-10-12 — \"ship 2026-12-31\"").as_deref(),
+            Some("2026-10-12T00:00:00+00:00")
+        );
         assert_eq!(at("Journey — \"no time here\""), None);
     }
 }

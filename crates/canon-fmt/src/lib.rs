@@ -26,7 +26,6 @@ pub mod util;
 pub use check::check;
 pub use report::{FmtFailureClass, FmtReport, Violation, PROVENANCE_FIX};
 
-
 /// canon-fmt's shared-contract selftest entry point (Wave-2 `canon
 /// selftest` aggregator, per-crate registration, S11 task 8.3): runs
 /// `canon format` against this crate's checked-in consumer-repo
@@ -38,14 +37,35 @@ pub use report::{FmtFailureClass, FmtReport, Violation, PROVENANCE_FIX};
 /// surface. Never panics; the fixture path is embedded at compile time
 /// (no live consumer-repo read).
 pub fn selftest() -> Result<usize, Vec<String>> {
-    use report::FmtFailureClass::{LayoutGrammar, MissingEnvelope, MissingProvenance, MissingActor, UnspecifiedEvidence, FreeTextRef, JoinedRef, AbbreviatedSha, OneWayBackref, MissingJoinIdentity};
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/consumer-corpus/pre/spec");
+    use report::FmtFailureClass::{
+        AbbreviatedSha, FreeTextRef, JoinedRef, LayoutGrammar, MissingActor, MissingEnvelope,
+        MissingJoinIdentity, MissingProvenance, OneWayBackref, UnspecifiedEvidence,
+    };
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/consumer-corpus/pre/spec");
     let report = check::check(&root);
-    let observed: std::collections::BTreeSet<&str> = report.observed_classes().iter().map(|c| c.as_str()).collect();
-    let expected =
-        [LayoutGrammar, MissingEnvelope, MissingProvenance, MissingActor, UnspecifiedEvidence, FreeTextRef, JoinedRef, AbbreviatedSha, OneWayBackref, MissingJoinIdentity];
-    let failures: Vec<String> =
-        expected.iter().filter(|c| !observed.contains(c.as_str())).map(|c| format!("fixture corpus failed to surface `{}`", c.as_str())).collect();
+    let observed: std::collections::BTreeSet<&str> = report
+        .observed_classes()
+        .iter()
+        .map(|c| c.as_str())
+        .collect();
+    let expected = [
+        LayoutGrammar,
+        MissingEnvelope,
+        MissingProvenance,
+        MissingActor,
+        UnspecifiedEvidence,
+        FreeTextRef,
+        JoinedRef,
+        AbbreviatedSha,
+        OneWayBackref,
+        MissingJoinIdentity,
+    ];
+    let failures: Vec<String> = expected
+        .iter()
+        .filter(|c| !observed.contains(c.as_str()))
+        .map(|c| format!("fixture corpus failed to surface `{}`", c.as_str()))
+        .collect();
     if failures.is_empty() {
         Ok(expected.len())
     } else {

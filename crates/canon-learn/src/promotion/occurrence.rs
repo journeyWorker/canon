@@ -62,7 +62,10 @@ impl OccurrencePromotionGate {
     /// `super` module doc's "a role declares which gate applies via
     /// `canon.yaml`" contract).
     pub fn from_config(config: PromotionRoleConfig) -> Self {
-        Self { n_min: config.n_min, window: Duration::days(config.window_days) }
+        Self {
+            n_min: config.n_min,
+            window: Duration::days(config.window_days),
+        }
     }
 }
 
@@ -73,7 +76,12 @@ impl Default for OccurrencePromotionGate {
 }
 
 impl PromotionGate for OccurrencePromotionGate {
-    fn evaluate(&self, regime_key: &RegimeKey, samples: &[Trajectory], as_of: DateTime<Utc>) -> PromotionDecision {
+    fn evaluate(
+        &self,
+        regime_key: &RegimeKey,
+        samples: &[Trajectory],
+        as_of: DateTime<Utc>,
+    ) -> PromotionDecision {
         let cutoff = as_of - self.window;
 
         // Defense-in-depth (`super` module doc: samples are TYPICALLY
@@ -83,8 +91,10 @@ impl PromotionGate for OccurrencePromotionGate {
         // n_min successes AND the zero-contradiction check are scoped
         // to samples inside the trailing window, nothing older counts
         // either way.
-        let mut in_window: Vec<&Trajectory> =
-            samples.iter().filter(|t| &t.regime_key == regime_key && t.recorded_at >= cutoff).collect();
+        let mut in_window: Vec<&Trajectory> = samples
+            .iter()
+            .filter(|t| &t.regime_key == regime_key && t.recorded_at >= cutoff)
+            .collect();
         in_window.sort_by_key(|t| t.recorded_at);
 
         // A contradicting failure resets the counter rather than being
@@ -124,7 +134,7 @@ impl PromotionGate for OccurrencePromotionGate {
 #[cfg(test)]
 mod tests {
     use canon_ingest::verdict::{Becomes, Polarity, VerdictRow};
-    use canon_model::ids::{RoleId, regime_key};
+    use canon_model::ids::{regime_key, RoleId};
 
     use super::*;
     use crate::ids::TrajectoryId;
@@ -135,10 +145,22 @@ mod tests {
     }
 
     fn trajectory_at(outcome: VerdictOutcome, recorded_at: DateTime<Utc>) -> Trajectory {
-        let verdict = VerdictRow { role: RoleId::parse("dev").unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate };
-        Trajectory::new(TrajectoryId::new(), regime(), "task", "context", vec![verdict], recorded_at, vec![])
-            .unwrap()
-            .with_verdict_record(TrajectoryVerdict::new(outcome, outcome.default_reward()))
+        let verdict = VerdictRow {
+            role: RoleId::parse("dev").unwrap(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        };
+        Trajectory::new(
+            TrajectoryId::new(),
+            regime(),
+            "task",
+            "context",
+            vec![verdict],
+            recorded_at,
+            vec![],
+        )
+        .unwrap()
+        .with_verdict_record(TrajectoryVerdict::new(outcome, outcome.default_reward()))
     }
 
     /// A fixed evaluation instant — every test below passes this
@@ -154,7 +176,9 @@ mod tests {
     fn n_min_successes_with_zero_contradictions_promotes() {
         let gate = OccurrencePromotionGate::new(3, Duration::days(30));
         let now = fixed_as_of();
-        let samples: Vec<Trajectory> = (0..3).map(|i| trajectory_at(VerdictOutcome::Success, now - Duration::days(3 - i))).collect();
+        let samples: Vec<Trajectory> = (0..3)
+            .map(|i| trajectory_at(VerdictOutcome::Success, now - Duration::days(3 - i)))
+            .collect();
 
         let decision = gate.evaluate(&regime(), &samples, now);
         assert!(decision.is_promote(), "{decision:?}");
@@ -164,7 +188,9 @@ mod tests {
     fn below_n_min_rejects() {
         let gate = OccurrencePromotionGate::new(5, Duration::days(30));
         let now = fixed_as_of();
-        let samples: Vec<Trajectory> = (0..3).map(|i| trajectory_at(VerdictOutcome::Success, now - Duration::days(3 - i))).collect();
+        let samples: Vec<Trajectory> = (0..3)
+            .map(|i| trajectory_at(VerdictOutcome::Success, now - Duration::days(3 - i)))
+            .collect();
 
         let decision = gate.evaluate(&regime(), &samples, now);
         assert!(!decision.is_promote(), "{decision:?}");
@@ -174,8 +200,13 @@ mod tests {
     fn a_contradicting_failure_resets_the_count_even_at_n_min_minus_one() {
         let gate = OccurrencePromotionGate::new(3, Duration::days(30));
         let now = fixed_as_of();
-        let mut samples: Vec<Trajectory> = (0..2).map(|i| trajectory_at(VerdictOutcome::Success, now - Duration::days(5 - i))).collect();
-        samples.push(trajectory_at(VerdictOutcome::Failure, now - Duration::days(1)));
+        let mut samples: Vec<Trajectory> = (0..2)
+            .map(|i| trajectory_at(VerdictOutcome::Success, now - Duration::days(5 - i)))
+            .collect();
+        samples.push(trajectory_at(
+            VerdictOutcome::Failure,
+            now - Duration::days(1),
+        ));
 
         let decision = gate.evaluate(&regime(), &samples, now);
         assert!(!decision.is_promote(), "{decision:?}");
@@ -243,12 +274,28 @@ mod tests {
     #[test]
     fn a_trajectory_from_a_different_regime_is_ignored() {
         let gate = OccurrencePromotionGate::new(1, Duration::days(30));
-        let other_regime = RegimeKey::parse(regime_key("dev", "repo", "other-area", "cafebabe")).unwrap();
+        let other_regime =
+            RegimeKey::parse(regime_key("dev", "repo", "other-area", "cafebabe")).unwrap();
         let now = fixed_as_of();
-        let verdict = VerdictRow { role: RoleId::parse("dev").unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate };
-        let foreign = Trajectory::new(TrajectoryId::new(), other_regime, "task", "context", vec![verdict], now, vec![])
-            .unwrap()
-            .with_verdict_record(TrajectoryVerdict::new(VerdictOutcome::Success, VerdictOutcome::Success.default_reward()));
+        let verdict = VerdictRow {
+            role: RoleId::parse("dev").unwrap(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        };
+        let foreign = Trajectory::new(
+            TrajectoryId::new(),
+            other_regime,
+            "task",
+            "context",
+            vec![verdict],
+            now,
+            vec![],
+        )
+        .unwrap()
+        .with_verdict_record(TrajectoryVerdict::new(
+            VerdictOutcome::Success,
+            VerdictOutcome::Success.default_reward(),
+        ));
 
         let decision = gate.evaluate(&regime(), &[foreign], now);
         assert!(!decision.is_promote(), "{decision:?}");
@@ -273,14 +320,18 @@ mod tests {
     fn evaluate_is_deterministic_for_the_same_regime_key_samples_and_as_of() {
         let gate = OccurrencePromotionGate::new(3, Duration::days(30));
         let as_of = fixed_as_of();
-        let samples: Vec<Trajectory> =
-            (0..3).map(|i| trajectory_at(VerdictOutcome::Success, as_of - Duration::days(3 - i))).collect();
+        let samples: Vec<Trajectory> = (0..3)
+            .map(|i| trajectory_at(VerdictOutcome::Success, as_of - Duration::days(3 - i)))
+            .collect();
 
         let first = gate.evaluate(&regime(), &samples, as_of);
         std::thread::sleep(std::time::Duration::from_millis(5));
         let second = gate.evaluate(&regime(), &samples, as_of);
 
-        assert_eq!(first, second, "the same (regime_key, samples, as_of) must yield an identical decision every time");
+        assert_eq!(
+            first, second,
+            "the same (regime_key, samples, as_of) must yield an identical decision every time"
+        );
         assert!(first.is_promote(), "{first:?}");
     }
 
@@ -294,22 +345,35 @@ mod tests {
     /// the window tracks `as_of`, not a clock frozen at gate-construction
     /// time.
     #[test]
-    fn a_sample_outside_as_of_minus_window_is_excluded_and_advancing_as_of_can_drop_a_sample_out_of_view() {
+    fn a_sample_outside_as_of_minus_window_is_excluded_and_advancing_as_of_can_drop_a_sample_out_of_view(
+    ) {
         let gate = OccurrencePromotionGate::new(1, Duration::days(7));
         let as_of = fixed_as_of();
         let window_start = as_of - Duration::days(7);
 
         // One millisecond before the window's opening instant: outside
         // [as_of - window, as_of], must not count.
-        let just_outside = vec![trajectory_at(VerdictOutcome::Success, window_start - Duration::milliseconds(1))];
+        let just_outside = vec![trajectory_at(
+            VerdictOutcome::Success,
+            window_start - Duration::milliseconds(1),
+        )];
         let decision = gate.evaluate(&regime(), &just_outside, as_of);
-        assert!(!decision.is_promote(), "a success just before the window start must not count: {decision:?}");
+        assert!(
+            !decision.is_promote(),
+            "a success just before the window start must not count: {decision:?}"
+        );
 
         // A success recorded ONE day INTO the window counts for the
         // original as_of...
-        let borderline = vec![trajectory_at(VerdictOutcome::Success, window_start + Duration::days(1))];
+        let borderline = vec![trajectory_at(
+            VerdictOutcome::Success,
+            window_start + Duration::days(1),
+        )];
         let decision_in_window = gate.evaluate(&regime(), &borderline, as_of);
-        assert!(decision_in_window.is_promote(), "a success inside the window must count: {decision_in_window:?}");
+        assert!(
+            decision_in_window.is_promote(),
+            "a success inside the window must count: {decision_in_window:?}"
+        );
 
         // ...but advancing as_of forward by more than a window's worth
         // pushes the window's start PAST that same sample's

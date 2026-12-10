@@ -28,7 +28,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use canon_model::RecordKind;
 
-use crate::diagnostic::{Diagnostic, E_PLUGIN_CORE_COLLISION, E_PLUGIN_CORE_KIND, E_PLUGIN_DUP_OVERLAY, E_PLUGIN_EMPTY, E_PLUGIN_GRAMMAR};
+use crate::diagnostic::{
+    Diagnostic, E_PLUGIN_CORE_COLLISION, E_PLUGIN_CORE_KIND, E_PLUGIN_DUP_OVERLAY, E_PLUGIN_EMPTY,
+    E_PLUGIN_GRAMMAR,
+};
 use crate::manifest::grammar::is_kebab_token;
 use crate::manifest::loader::LoadedPlugin;
 use crate::manifest::snapshot::{OverlayDecl, PluginSnapshot, ResolvedPlugin};
@@ -65,19 +68,30 @@ fn diag(code: &str, message: impl Into<String>, subject: impl Into<String>) -> D
 /// violation found, so the caller can report all of them at once rather
 /// than stopping at the first. Pure, never panics.
 fn validate_plugin(loaded: &LoadedPlugin) -> Result<Vec<OverlayDecl>, Vec<Diagnostic>> {
-    let subject = format!("{}/{}/plugin.yaml", canon_model::paths::PLUGINS_DIR, loaded.manifest.id);
+    let subject = format!(
+        "{}/{}/plugin.yaml",
+        canon_model::paths::PLUGINS_DIR,
+        loaded.manifest.id
+    );
     let mut errs = Vec::new();
 
     if !is_kebab_token(&loaded.manifest.namespace) {
         errs.push(diag(
             E_PLUGIN_GRAMMAR,
-            format!("namespace `{}` does not match [a-z0-9]+(-[a-z0-9]+)*", loaded.manifest.namespace),
+            format!(
+                "namespace `{}` does not match [a-z0-9]+(-[a-z0-9]+)*",
+                loaded.manifest.namespace
+            ),
             subject.clone(),
         ));
     }
 
     if loaded.manifest.overlays.is_empty() {
-        errs.push(diag(E_PLUGIN_EMPTY, "manifest declares no overlays -- one or more required", subject.clone()));
+        errs.push(diag(
+            E_PLUGIN_EMPTY,
+            "manifest declares no overlays -- one or more required",
+            subject.clone(),
+        ));
     }
 
     let mut decls = Vec::new();
@@ -86,7 +100,10 @@ fn validate_plugin(loaded: &LoadedPlugin) -> Result<Vec<OverlayDecl>, Vec<Diagno
         if !is_kebab_token(&entry.kind) {
             errs.push(diag(
                 E_PLUGIN_GRAMMAR,
-                format!("overlay kind `{}` does not match [a-z0-9]+(-[a-z0-9]+)*", entry.kind),
+                format!(
+                    "overlay kind `{}` does not match [a-z0-9]+(-[a-z0-9]+)*",
+                    entry.kind
+                ),
                 subject.clone(),
             ));
             continue;
@@ -94,18 +111,32 @@ fn validate_plugin(loaded: &LoadedPlugin) -> Result<Vec<OverlayDecl>, Vec<Diagno
         if entry.attaches_to.core_kind != SUPPORTED_CORE_KIND {
             errs.push(diag(
                 E_PLUGIN_CORE_KIND,
-                format!("core_kind `{}` is unsupported -- s16 projects onto `scenario` only", entry.attaches_to.core_kind),
+                format!(
+                    "core_kind `{}` is unsupported -- s16 projects onto `scenario` only",
+                    entry.attaches_to.core_kind
+                ),
                 subject.clone(),
             ));
             continue;
         }
         let identity = format!("{}.{}", loaded.manifest.namespace, entry.kind);
         if identity_collides_with_core_kind(&identity) {
-            errs.push(diag(E_PLUGIN_CORE_COLLISION, format!("overlay identity `{identity}` collides with a core RecordKind"), subject.clone()));
+            errs.push(diag(
+                E_PLUGIN_CORE_COLLISION,
+                format!("overlay identity `{identity}` collides with a core RecordKind"),
+                subject.clone(),
+            ));
             continue;
         }
         if !seen_kinds.insert(entry.kind.as_str()) {
-            errs.push(diag(E_PLUGIN_DUP_OVERLAY, format!("duplicate overlay kind `{}` declared twice in the same plugin", entry.kind), subject.clone()));
+            errs.push(diag(
+                E_PLUGIN_DUP_OVERLAY,
+                format!(
+                    "duplicate overlay kind `{}` declared twice in the same plugin",
+                    entry.kind
+                ),
+                subject.clone(),
+            ));
             continue;
         }
         if entry.attaches_to.join_key.is_empty() {
@@ -126,7 +157,11 @@ fn validate_plugin(loaded: &LoadedPlugin) -> Result<Vec<OverlayDecl>, Vec<Diagno
         });
     }
 
-    if errs.is_empty() { Ok(decls) } else { Err(errs) }
+    if errs.is_empty() {
+        Ok(decls)
+    } else {
+        Err(errs)
+    }
 }
 
 /// Fold every loaded plugin into one [`PluginSnapshot`], rejecting (as
@@ -137,14 +172,19 @@ fn validate_plugin(loaded: &LoadedPlugin) -> Result<Vec<OverlayDecl>, Vec<Diagno
 /// deterministic, documented tie-break, distinct from `load_plugins_dir`'s
 /// directory-sort tie-break for same-`id` duplicates). Never panics,
 /// never a partial merge of one plugin's overlays.
-pub fn assemble_snapshot(installed: &BTreeMap<String, LoadedPlugin>) -> (PluginSnapshot, Vec<Diagnostic>) {
+pub fn assemble_snapshot(
+    installed: &BTreeMap<String, LoadedPlugin>,
+) -> (PluginSnapshot, Vec<Diagnostic>) {
     let mut snapshot = PluginSnapshot::default();
     let mut diags = Vec::new();
 
     for (id, loaded) in installed {
         match validate_plugin(loaded) {
             Ok(decls) => {
-                if let Some(collision) = decls.iter().find(|d| snapshot.overlays.contains_key(&d.identity)) {
+                if let Some(collision) = decls
+                    .iter()
+                    .find(|d| snapshot.overlays.contains_key(&d.identity))
+                {
                     diags.push(diag(
                         E_PLUGIN_DUP_OVERLAY,
                         format!("overlay identity `{}` already declared by another plugin -- dropping plugin `{id}`", collision.identity),
@@ -153,7 +193,13 @@ pub fn assemble_snapshot(installed: &BTreeMap<String, LoadedPlugin>) -> (PluginS
                     continue;
                 }
                 let owned: Vec<String> = decls.iter().map(|d| d.identity.clone()).collect();
-                snapshot.plugins.insert(id.clone(), ResolvedPlugin { namespace: loaded.manifest.namespace.clone(), overlays: owned });
+                snapshot.plugins.insert(
+                    id.clone(),
+                    ResolvedPlugin {
+                        namespace: loaded.manifest.namespace.clone(),
+                        overlays: owned,
+                    },
+                );
                 for decl in decls {
                     snapshot.overlays.insert(decl.identity.clone(), decl);
                 }
@@ -174,7 +220,11 @@ mod tests {
 
     fn plugin(id: &str, namespace: &str, overlays: Vec<OverlayEntry>) -> LoadedPlugin {
         LoadedPlugin {
-            manifest: PluginManifest { id: id.to_string(), namespace: namespace.to_string(), overlays },
+            manifest: PluginManifest {
+                id: id.to_string(),
+                namespace: namespace.to_string(),
+                overlays,
+            },
             dir: PathBuf::from(format!("{}/{id}", canon_model::paths::PLUGINS_DIR)),
         }
     }
@@ -182,8 +232,14 @@ mod tests {
     fn scenario_overlay(kind: &str) -> OverlayEntry {
         OverlayEntry {
             kind: kind.to_string(),
-            attaches_to: AttachesTo { core_kind: "scenario".to_string(), join_key: vec!["project_id".to_string(), "scenario_id".to_string()] },
-            fields: vec![FieldDecl { name: "covered".to_string(), ty: Type::Bool }],
+            attaches_to: AttachesTo {
+                core_kind: "scenario".to_string(),
+                join_key: vec!["project_id".to_string(), "scenario_id".to_string()],
+            },
+            fields: vec![FieldDecl {
+                name: "covered".to_string(),
+                ty: Type::Bool,
+            }],
         }
     }
 
@@ -199,20 +255,29 @@ mod tests {
     #[test]
     fn a_well_formed_plugin_resolves_its_declared_shape_exactly() {
         let mut installed = BTreeMap::new();
-        installed.insert("porting".to_string(), plugin("porting", "porting", vec![scenario_overlay("coverage")]));
+        installed.insert(
+            "porting".to_string(),
+            plugin("porting", "porting", vec![scenario_overlay("coverage")]),
+        );
         let (snap, diags) = assemble_snapshot(&installed);
         assert!(diags.is_empty(), "diags: {diags:?}");
         assert!(snap.plugins.contains_key("porting"));
         let decl = snap.overlay("porting.coverage").expect("overlay present");
         assert_eq!(decl.core_kind, "scenario");
-        assert_eq!(decl.join_key, vec!["project_id".to_string(), "scenario_id".to_string()]);
+        assert_eq!(
+            decl.join_key,
+            vec!["project_id".to_string(), "scenario_id".to_string()]
+        );
         assert_eq!(decl.fields.len(), 1);
     }
 
     #[test]
     fn a_grammar_violating_namespace_excludes_the_whole_plugin() {
         let mut installed = BTreeMap::new();
-        installed.insert("bad".to_string(), plugin("bad", "Porting_Two", vec![scenario_overlay("coverage")]));
+        installed.insert(
+            "bad".to_string(),
+            plugin("bad", "Porting_Two", vec![scenario_overlay("coverage")]),
+        );
         let (snap, diags) = assemble_snapshot(&installed);
         assert!(snap.is_empty());
         assert!(diags.iter().any(|d| d.code == E_PLUGIN_GRAMMAR));
@@ -221,7 +286,10 @@ mod tests {
     #[test]
     fn a_grammar_violating_overlay_kind_excludes_the_whole_plugin() {
         let mut installed = BTreeMap::new();
-        installed.insert("bad".to_string(), plugin("bad", "porting", vec![scenario_overlay("coverage/extra")]));
+        installed.insert(
+            "bad".to_string(),
+            plugin("bad", "porting", vec![scenario_overlay("coverage/extra")]),
+        );
         let (snap, diags) = assemble_snapshot(&installed);
         assert!(snap.is_empty());
         assert!(diags.iter().any(|d| d.code == E_PLUGIN_GRAMMAR));
@@ -241,7 +309,14 @@ mod tests {
     #[test]
     fn two_overlays_with_the_same_kind_in_one_manifest_excludes_the_whole_plugin() {
         let mut installed = BTreeMap::new();
-        installed.insert("bad".to_string(), plugin("bad", "porting", vec![scenario_overlay("coverage"), scenario_overlay("coverage")]));
+        installed.insert(
+            "bad".to_string(),
+            plugin(
+                "bad",
+                "porting",
+                vec![scenario_overlay("coverage"), scenario_overlay("coverage")],
+            ),
+        );
         let (snap, diags) = assemble_snapshot(&installed);
         assert!(snap.is_empty());
         assert!(diags.iter().any(|d| d.code == E_PLUGIN_DUP_OVERLAY));
@@ -270,8 +345,14 @@ mod tests {
     #[test]
     fn two_different_plugins_declaring_the_same_identity_drops_the_later_one() {
         let mut installed = BTreeMap::new();
-        installed.insert("plugin-a".to_string(), plugin("plugin-a", "porting", vec![scenario_overlay("coverage")]));
-        installed.insert("plugin-b".to_string(), plugin("plugin-b", "porting", vec![scenario_overlay("coverage")]));
+        installed.insert(
+            "plugin-a".to_string(),
+            plugin("plugin-a", "porting", vec![scenario_overlay("coverage")]),
+        );
+        installed.insert(
+            "plugin-b".to_string(),
+            plugin("plugin-b", "porting", vec![scenario_overlay("coverage")]),
+        );
         let (snap, diags) = assemble_snapshot(&installed);
         // BTreeMap iterates "plugin-a" before "plugin-b" -- the first
         // survives, the second is dropped with a diagnostic.

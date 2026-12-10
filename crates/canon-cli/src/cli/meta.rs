@@ -1,7 +1,12 @@
 //! The metadata row of every command, by exhaustive `match`: adding a command
 //! (or a group's leaf) without saying which row it is fails to compile.
 
-use super::{Command, PolicyCommand, ContextPackCommand, PromptCommand, FeatureCommand, ScenarioCommand, SubjectCommand, ChangeCommand, BriefCommand, InventoryCommand, GateCommand, TaskCommand, EvidenceCommand, ArtifactsCommand, FindingCommand, ReviewCommand, DivergenceCliCommand, StrategyCommand, DispatchCommand, ReportCommand, PluginCommand, LedgerCommand, RemoteCommand};
+use super::{
+    ArtifactsCommand, BriefCommand, ChangeCommand, Command, ContextPackCommand, DispatchCommand,
+    DivergenceCliCommand, EvidenceCommand, FeatureCommand, FindingCommand, GateCommand,
+    InventoryCommand, LedgerCommand, PluginCommand, PolicyCommand, PromptCommand, RemoteCommand,
+    ReportCommand, ReviewCommand, ScenarioCommand, StrategyCommand, SubjectCommand, TaskCommand,
+};
 use crate::schema::{meta_for, CommandMeta};
 
 /// The canonical command path of `cmd`, e.g. `evidence add`. No wildcard arm:

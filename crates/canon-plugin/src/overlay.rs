@@ -32,7 +32,10 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::diagnostic::{Diagnostic, E_PLUGIN_BODY_KIND, E_PLUGIN_BODY_MISSING, E_PLUGIN_BODY_TYPE, E_PLUGIN_BODY_UNDECLARED};
+use crate::diagnostic::{
+    Diagnostic, E_PLUGIN_BODY_KIND, E_PLUGIN_BODY_MISSING, E_PLUGIN_BODY_TYPE,
+    E_PLUGIN_BODY_UNDECLARED,
+};
 use crate::manifest::snapshot::OverlayDecl;
 use crate::manifest::types::type_accepts;
 
@@ -54,7 +57,12 @@ pub struct OverlayEnvelope {
 
 impl OverlayEnvelope {
     pub fn new(schema: u32, kind: impl Into<String>, at: DateTime<Utc>, actor: Actor) -> Self {
-        Self { schema, kind: kind.into(), at, actor }
+        Self {
+            schema,
+            kind: kind.into(),
+            at,
+            actor,
+        }
     }
 }
 
@@ -66,8 +74,13 @@ impl OverlayEnvelope {
 /// plugin-declared, not compile-time Rust types). The one body-assembly
 /// point this module's own tests and a future P4 `OverlaySource` both use,
 /// so envelope-flattening logic never drifts between them.
-pub fn compose_overlay_body(envelope: &OverlayEnvelope, mut fields: serde_json::Map<String, Value>) -> RawRecord {
-    let Value::Object(mut obj) = serde_json::to_value(envelope).expect("OverlayEnvelope always serializes") else {
+pub fn compose_overlay_body(
+    envelope: &OverlayEnvelope,
+    mut fields: serde_json::Map<String, Value>,
+) -> RawRecord {
+    let Value::Object(mut obj) =
+        serde_json::to_value(envelope).expect("OverlayEnvelope always serializes")
+    else {
         unreachable!("OverlayEnvelope serializes to a JSON object")
     };
     obj.append(&mut fields);
@@ -96,7 +109,11 @@ fn check_envelope_fields(body: &RawRecord, identity: &str, diags: &mut Vec<Diagn
             Some(obj) if envelope_field_is_present(obj, &violation.subject) => E_PLUGIN_BODY_TYPE,
             _ => E_PLUGIN_BODY_MISSING,
         };
-        diags.push(diag(code, violation.detail, format!("{identity}.{}", violation.subject)));
+        diags.push(diag(
+            code,
+            violation.detail,
+            format!("{identity}.{}", violation.subject),
+        ));
     }
 }
 
@@ -109,10 +126,16 @@ fn check_envelope_fields(body: &RawRecord, identity: &str, diags: &mut Vec<Diagn
 /// as absent, since there is no field there to be "present".
 fn envelope_field_is_present(obj: &serde_json::Map<String, Value>, subject: &str) -> bool {
     let mut parts = subject.split('.');
-    let Some(first) = parts.next() else { return false };
-    let Some(mut value) = obj.get(first) else { return false };
+    let Some(first) = parts.next() else {
+        return false;
+    };
+    let Some(mut value) = obj.get(first) else {
+        return false;
+    };
     for part in parts {
-        let Some(next) = value.as_object().and_then(|m| m.get(part)) else { return false };
+        let Some(next) = value.as_object().and_then(|m| m.get(part)) else {
+            return false;
+        };
         value = next;
     }
     true
@@ -152,7 +175,10 @@ pub fn validate_overlay_body(decl: &OverlayDecl, body: &RawRecord) -> Result<(),
         if kind != &decl.identity {
             diags.push(diag(
                 E_PLUGIN_BODY_KIND,
-                format!("body kind `{kind}` does not match this overlay's identity `{}`", decl.identity),
+                format!(
+                    "body kind `{kind}` does not match this overlay's identity `{}`",
+                    decl.identity
+                ),
                 decl.identity.clone(),
             ));
         }
@@ -160,17 +186,36 @@ pub fn validate_overlay_body(decl: &OverlayDecl, body: &RawRecord) -> Result<(),
 
     for key in &decl.join_key {
         match obj.get(key) {
-            None => diags.push(diag(E_PLUGIN_BODY_MISSING, format!("missing required join-key field `{key}`"), decl.identity.clone())),
+            None => diags.push(diag(
+                E_PLUGIN_BODY_MISSING,
+                format!("missing required join-key field `{key}`"),
+                decl.identity.clone(),
+            )),
             Some(Value::String(_)) => {}
-            Some(_) => diags.push(diag(E_PLUGIN_BODY_TYPE, format!("join-key field `{key}` is not a string"), decl.identity.clone())),
+            Some(_) => diags.push(diag(
+                E_PLUGIN_BODY_TYPE,
+                format!("join-key field `{key}` is not a string"),
+                decl.identity.clone(),
+            )),
         }
     }
 
     for field in &decl.fields {
         match obj.get(&field.name) {
-            None => diags.push(diag(E_PLUGIN_BODY_MISSING, format!("missing declared field `{}`", field.name), decl.identity.clone())),
+            None => diags.push(diag(
+                E_PLUGIN_BODY_MISSING,
+                format!("missing declared field `{}`", field.name),
+                decl.identity.clone(),
+            )),
             Some(value) if type_accepts(&field.ty, value) => {}
-            Some(_) => diags.push(diag(E_PLUGIN_BODY_TYPE, format!("declared field `{}` does not match its manifest type", field.name), decl.identity.clone())),
+            Some(_) => diags.push(diag(
+                E_PLUGIN_BODY_TYPE,
+                format!(
+                    "declared field `{}` does not match its manifest type",
+                    field.name
+                ),
+                decl.identity.clone(),
+            )),
         }
     }
 
@@ -189,7 +234,11 @@ pub fn validate_overlay_body(decl: &OverlayDecl, body: &RawRecord) -> Result<(),
         }
     }
 
-    if diags.is_empty() { Ok(()) } else { Err(diags) }
+    if diags.is_empty() {
+        Ok(())
+    } else {
+        Err(diags)
+    }
 }
 
 /// Derive an overlay's `natural_key` from its OWN validated body -- the
@@ -254,18 +303,28 @@ impl std::error::Error for OverlayWriteError {}
 /// actually be exercised through THIS call path (it exists to catch a
 /// hypothetical different/future/misbehaving caller of the primitive --
 /// design.md R5's "defense in depth" framing).
-pub fn write_overlay(tier: &GitTier, decl: &OverlayDecl, body: RawRecord) -> Result<NamespacedWriteReceipt, OverlayWriteError> {
+pub fn write_overlay(
+    tier: &GitTier,
+    decl: &OverlayDecl,
+    body: RawRecord,
+) -> Result<NamespacedWriteReceipt, OverlayWriteError> {
     validate_overlay_body(decl, &body).map_err(OverlayWriteError::Validation)?;
     let natural_key = derive_natural_key(decl, &body);
-    tier.write_namespaced(&decl.identity, &natural_key, body).map_err(OverlayWriteError::Store)
+    tier.write_namespaced(&decl.identity, &natural_key, body)
+        .map_err(OverlayWriteError::Store)
 }
 
 /// [`write_overlay`] under `--dry-run`: the same validation and refusal and
 /// the receipt it would return, nothing written.
-pub fn check_overlay(tier: &GitTier, decl: &OverlayDecl, body: &RawRecord) -> Result<NamespacedWriteReceipt, OverlayWriteError> {
+pub fn check_overlay(
+    tier: &GitTier,
+    decl: &OverlayDecl,
+    body: &RawRecord,
+) -> Result<NamespacedWriteReceipt, OverlayWriteError> {
     validate_overlay_body(decl, body).map_err(OverlayWriteError::Validation)?;
     let natural_key = derive_natural_key(decl, body);
-    tier.check_namespaced(&decl.identity, &natural_key, body).map_err(OverlayWriteError::Store)
+    tier.check_namespaced(&decl.identity, &natural_key, body)
+        .map_err(OverlayWriteError::Store)
 }
 
 #[cfg(test)]
@@ -289,8 +348,14 @@ mod tests {
             core_kind: "scenario".to_string(),
             join_key: vec!["project_id".to_string(), "scenario_id".to_string()],
             fields: vec![
-                FieldDecl { name: "covered".to_string(), ty: Type::Bool },
-                FieldDecl { name: "surface_ref".to_string(), ty: Type::List(Box::new(Type::Str)) },
+                FieldDecl {
+                    name: "covered".to_string(),
+                    ty: Type::Bool,
+                },
+                FieldDecl {
+                    name: "surface_ref".to_string(),
+                    ty: Type::List(Box::new(Type::Str)),
+                },
             ],
         }
     }
@@ -332,7 +397,10 @@ mod tests {
         // surface_ref omitted entirely.
         let body = compose_overlay_body(&envelope, fields);
         let diags = validate_overlay_body(&coverage_decl(), &body).unwrap_err();
-        assert!(diags.iter().any(|d| d.code == E_PLUGIN_BODY_MISSING), "{diags:?}");
+        assert!(
+            diags.iter().any(|d| d.code == E_PLUGIN_BODY_MISSING),
+            "{diags:?}"
+        );
     }
 
     #[test]
@@ -345,7 +413,10 @@ mod tests {
         fields.insert("surface_ref".to_string(), json!([]));
         let body = compose_overlay_body(&envelope, fields);
         let diags = validate_overlay_body(&coverage_decl(), &body).unwrap_err();
-        assert!(diags.iter().any(|d| d.code == E_PLUGIN_BODY_MISSING), "{diags:?}");
+        assert!(
+            diags.iter().any(|d| d.code == E_PLUGIN_BODY_MISSING),
+            "{diags:?}"
+        );
     }
 
     #[test]
@@ -359,7 +430,10 @@ mod tests {
         fields.insert("notes".to_string(), json!("stray field")); // undeclared
         let body = compose_overlay_body(&envelope, fields);
         let diags = validate_overlay_body(&coverage_decl(), &body).unwrap_err();
-        assert!(diags.iter().any(|d| d.code == E_PLUGIN_BODY_UNDECLARED), "{diags:?}");
+        assert!(
+            diags.iter().any(|d| d.code == E_PLUGIN_BODY_UNDECLARED),
+            "{diags:?}"
+        );
     }
 
     #[test]
@@ -372,7 +446,10 @@ mod tests {
         fields.insert("surface_ref".to_string(), json!([]));
         let body = compose_overlay_body(&envelope, fields);
         let diags = validate_overlay_body(&coverage_decl(), &body).unwrap_err();
-        assert!(diags.iter().any(|d| d.code == E_PLUGIN_BODY_TYPE), "{diags:?}");
+        assert!(
+            diags.iter().any(|d| d.code == E_PLUGIN_BODY_TYPE),
+            "{diags:?}"
+        );
     }
 
     #[test]
@@ -385,7 +462,10 @@ mod tests {
         fields.insert("surface_ref".to_string(), json!([]));
         let body = compose_overlay_body(&envelope, fields);
         let diags = validate_overlay_body(&coverage_decl(), &body).unwrap_err();
-        assert!(diags.iter().any(|d| d.code == E_PLUGIN_BODY_TYPE), "{diags:?}");
+        assert!(
+            diags.iter().any(|d| d.code == E_PLUGIN_BODY_TYPE),
+            "{diags:?}"
+        );
     }
 
     #[test]
@@ -419,7 +499,10 @@ mod tests {
         fields.insert("surface_ref".to_string(), json!([]));
         let body = compose_overlay_body(&envelope, fields);
         let diags = validate_overlay_body(&coverage_decl(), &body).unwrap_err();
-        assert!(diags.iter().any(|d| d.code == E_PLUGIN_BODY_KIND), "{diags:?}");
+        assert!(
+            diags.iter().any(|d| d.code == E_PLUGIN_BODY_KIND),
+            "{diags:?}"
+        );
     }
 
     #[test]
@@ -428,10 +511,21 @@ mod tests {
         // never E-PLUGIN-BODY-MISSING -- only a truly ABSENT field
         // keeps the MISSING class.
         let mut body = well_formed_body();
-        body.0.as_object_mut().unwrap().insert("at".to_string(), json!("not-rfc3339"));
+        body.0
+            .as_object_mut()
+            .unwrap()
+            .insert("at".to_string(), json!("not-rfc3339"));
         let diags = validate_overlay_body(&coverage_decl(), &body).unwrap_err();
-        assert!(diags.iter().any(|d| d.code == E_PLUGIN_BODY_TYPE && d.subject.ends_with(".at")), "{diags:?}");
-        assert!(!diags.iter().any(|d| d.code == E_PLUGIN_BODY_MISSING), "{diags:?}");
+        assert!(
+            diags
+                .iter()
+                .any(|d| d.code == E_PLUGIN_BODY_TYPE && d.subject.ends_with(".at")),
+            "{diags:?}"
+        );
+        assert!(
+            !diags.iter().any(|d| d.code == E_PLUGIN_BODY_MISSING),
+            "{diags:?}"
+        );
     }
 
     #[test]
@@ -441,8 +535,18 @@ mod tests {
         let mut body = well_formed_body();
         body.0.as_object_mut().unwrap().remove("at");
         let diags = validate_overlay_body(&coverage_decl(), &body).unwrap_err();
-        assert!(diags.iter().any(|d| d.code == E_PLUGIN_BODY_MISSING && d.subject.ends_with(".at")), "{diags:?}");
-        assert!(!diags.iter().any(|d| d.code == E_PLUGIN_BODY_TYPE && d.subject.ends_with(".at")), "{diags:?}");
+        assert!(
+            diags
+                .iter()
+                .any(|d| d.code == E_PLUGIN_BODY_MISSING && d.subject.ends_with(".at")),
+            "{diags:?}"
+        );
+        assert!(
+            !diags
+                .iter()
+                .any(|d| d.code == E_PLUGIN_BODY_TYPE && d.subject.ends_with(".at")),
+            "{diags:?}"
+        );
     }
 
     // --- write_overlay ---
@@ -452,7 +556,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tier = GitTier::new(dir.path());
         let receipt = write_overlay(&tier, &coverage_decl(), well_formed_body()).unwrap();
-        assert!(receipt.location.starts_with("kind=porting.coverage/root_world.hotdeal.01_"), "got {}", receipt.location);
+        assert!(
+            receipt
+                .location
+                .starts_with("kind=porting.coverage/root_world.hotdeal.01_"),
+            "got {}",
+            receipt.location
+        );
     }
 
     #[test]
@@ -463,7 +573,7 @@ mod tests {
         let (records, violations) = tier.scan_namespaced_kind("porting.coverage").unwrap();
         assert!(violations.is_empty(), "{violations:?}");
         assert_eq!(records.len(), 1);
-        assert_eq!(records[0].1.0["scenario_id"], "world.hotdeal.01");
+        assert_eq!(records[0].1 .0["scenario_id"], "world.hotdeal.01");
     }
 
     #[test]
@@ -479,7 +589,10 @@ mod tests {
 
         let err = write_overlay(&tier, &coverage_decl(), body).unwrap_err();
         assert!(matches!(err, OverlayWriteError::Validation(_)));
-        assert!(!dir.path().join("kind=porting.coverage").exists(), "an invalid body must never reach disk");
+        assert!(
+            !dir.path().join("kind=porting.coverage").exists(),
+            "an invalid body must never reach disk"
+        );
     }
 
     #[test]
@@ -537,6 +650,10 @@ mod tests {
 
         let (records, violations) = tier.scan_namespaced_kind("porting.coverage").unwrap();
         assert!(violations.is_empty());
-        assert_eq!(records.len(), 2, "the flipped record must append, never overwrite the first");
+        assert_eq!(
+            records.len(),
+            2,
+            "the flipped record must append, never overwrite the first"
+        );
     }
 }

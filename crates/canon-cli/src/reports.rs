@@ -69,7 +69,15 @@ pub struct ReportRow {
 }
 
 fn entry<R: Report>(command: &'static str, name: &str) -> ReportRow {
-    ReportRow { command, name: name.to_string(), schema_version: crate::json_out::schema_version_of::<R>(command), type_name: std::any::type_name::<R>(), state: R::STATE_IN_DATA && crate::json_out::carries_state(command), schema: schema_of::<R>, batch: false }
+    ReportRow {
+        command,
+        name: name.to_string(),
+        schema_version: crate::json_out::schema_version_of::<R>(command),
+        type_name: std::any::type_name::<R>(),
+        state: R::STATE_IN_DATA && crate::json_out::carries_state(command),
+        schema: schema_of::<R>,
+        batch: false,
+    }
 }
 
 fn batch_entry<R: Report + 'static>(command: &'static str, name: &str) -> ReportRow {
@@ -92,13 +100,19 @@ pub fn output_name<R: Report>(command: &str) -> Option<String> {
     if of_command.len() < 2 {
         return None;
     }
-    of_command.iter().find(|row| row.type_name == std::any::type_name::<R>()).map(|row| row.name.clone())
+    of_command
+        .iter()
+        .find(|row| row.type_name == std::any::type_name::<R>())
+        .map(|row| row.name.clone())
 }
 
 /// The `meta.output` of the report of a batch `--input` (`Batch<Name>Report`): the batch variant of the
 /// command's first output.
 pub fn batch_output_name(command: &str) -> Option<String> {
-    report_rows().iter().find(|row| row.command == command && row.batch).map(|row| row.name.clone())
+    report_rows()
+        .iter()
+        .find(|row| row.command == command && row.batch)
+        .map(|row| row.name.clone())
 }
 
 /// The `meta.schemaVersion` of a failure without `data` (spec 6.11): the version of the output the
@@ -106,8 +120,12 @@ pub fn batch_output_name(command: &str) -> Option<String> {
 /// first output that is not a batch, in the order its command document lists them.
 pub fn declared_version(command: &str, batch: bool) -> Option<String> {
     let rows = report_rows();
-    let mut of_command = rows.iter().filter(|row| row.command == command && row.batch == batch);
-    let first_named = (!batch).then(|| crate::spec_facts::facts_for(command).and_then(|facts| facts.outputs.first())).flatten();
+    let mut of_command = rows
+        .iter()
+        .filter(|row| row.command == command && row.batch == batch);
+    let first_named = (!batch)
+        .then(|| crate::spec_facts::facts_for(command).and_then(|facts| facts.outputs.first()))
+        .flatten();
     match first_named {
         Some(first) => of_command.find(|row| row.name == first.report),
         None => of_command.next(),
@@ -118,7 +136,9 @@ pub fn declared_version(command: &str, batch: bool) -> Option<String> {
 /// The JSON Schema of `R` as a value.
 pub fn schema_of<R: JsonSchema>() -> Value {
     // A report is only ever serialized, so its schema follows what `Serialize` writes (renames, skipped fields).
-    let generator = schemars::generate::SchemaSettings::draft2020_12().for_serialize().into_generator();
+    let generator = schemars::generate::SchemaSettings::draft2020_12()
+        .for_serialize()
+        .into_generator();
     serde_json::to_value(generator.into_root_schema_for::<R>()).expect("a JSON Schema serializes")
 }
 
@@ -141,12 +161,24 @@ impl ReportRow {
 
 /// The typed reports of `command` (one entry per output, the batch output included), their schemas not built.
 pub fn rows_of(command: &str) -> impl Iterator<Item = &'static ReportRow> + '_ {
-    report_rows().iter().filter(move |row| row.command == command)
+    report_rows()
+        .iter()
+        .filter(move |row| row.command == command)
 }
 
 fn row_schema(row: &ReportRow) -> ReportSchema {
     let schema = (row.schema)();
-    ReportSchema { command: row.command, name: row.name.clone(), schema_version: row.schema_version.clone(), type_name: row.type_name, schema: if row.state { crate::json_out::with_state_properties(schema) } else { schema } }
+    ReportSchema {
+        command: row.command,
+        name: row.name.clone(),
+        schema_version: row.schema_version.clone(),
+        type_name: row.type_name,
+        schema: if row.state {
+            crate::json_out::with_state_properties(schema)
+        } else {
+            schema
+        },
+    }
 }
 
 /// Every typed report, one entry per `(command, name)`, sorted by command, with its schema.
@@ -161,7 +193,12 @@ fn report_rows() -> &'static [ReportRow] {
 }
 
 fn build_rows() -> Vec<ReportRow> {
-    use crate::{adapter, artifact_ingest, artifacts, artifacts_prune, brief_approve, brief_check, change, completion, context, context_pack, demo, dispatch, divergence, evidence, finding, gate, learn, ledger, migrate, plans, policy_approval, retention, retrieve, review, scaffold, selftest, status, subject};
+    use crate::{
+        adapter, artifact_ingest, artifacts, artifacts_prune, brief_approve, brief_check, change,
+        completion, context, context_pack, demo, dispatch, divergence, evidence, finding, gate,
+        learn, ledger, migrate, plans, policy_approval, retention, retrieve, review, scaffold,
+        selftest, status, subject,
+    };
     let mut schemas: Vec<ReportRow> = vec![
         entry::<change::ChangeNewReport<'static>>("changes create", "ChangeNewReport"),
         entry::<crate::change_state::ChangeStateReport>("changes defer", "ChangeDeferReport"),
@@ -172,15 +209,30 @@ fn build_rows() -> Vec<ReportRow> {
         entry::<dispatch::DispatchBeginReport<'static>>("runs create", "DispatchBeginReport"),
         entry::<dispatch::DispatchDiffReport<'static>>("runs diff", "DispatchDiffReport"),
         entry::<dispatch::DispatchEndReport>("runs end", "DispatchEndReport"),
-        entry::<divergence::DivergenceAcceptReport<'static>>("divergences accept", "DivergenceAcceptReport"),
+        entry::<divergence::DivergenceAcceptReport<'static>>(
+            "divergences accept",
+            "DivergenceAcceptReport",
+        ),
         entry::<divergence::DivergenceAddReport>("divergences add", "DivergenceAddReport"),
         entry::<divergence::DivergenceCommitReport>("divergences defer", "DivergenceDeferReport"),
-        entry::<divergence::DivergenceCommitReport>("divergences resolve", "DivergenceResolveReport"),
-        entry::<divergence::DivergenceListReport<'static>>("divergences list", "DivergenceListReport"),
-        entry::<evidence::EvidenceApprovalPayloadReport>("evidence approval-payload", "EvidenceApprovalPayloadReport"),
+        entry::<divergence::DivergenceCommitReport>(
+            "divergences resolve",
+            "DivergenceResolveReport",
+        ),
+        entry::<divergence::DivergenceListReport<'static>>(
+            "divergences list",
+            "DivergenceListReport",
+        ),
+        entry::<evidence::EvidenceApprovalPayloadReport>(
+            "evidence approval-payload",
+            "EvidenceApprovalPayloadReport",
+        ),
         entry::<evidence::EvidenceAddReport>("evidence add", "EvidenceAddReport"),
         entry::<evidence::EvidenceAddReport>("evidence add-all", "EvidenceAddReport"),
-        entry::<evidence::EvidencePromotionPartialReport>("evidence add-all", "EvidencePromotionPartialReport"),
+        entry::<evidence::EvidencePromotionPartialReport>(
+            "evidence add-all",
+            "EvidencePromotionPartialReport",
+        ),
         entry::<evidence::EvidenceAddReport>("evidence audit", "EvidenceAuditReport"),
         entry::<scaffold::FeatureNewReport<'static>>("features create", "FeatureNewReport"),
         entry::<finding::FindingAddReport<'static>>("findings create", "FindingAddReport"),
@@ -192,14 +244,20 @@ fn build_rows() -> Vec<ReportRow> {
         entry::<gate::TaskDoneReport<'static>>("tasks done", "TaskDoneReport"),
         entry::<learn::StrategyPromoteReport>("strategies promote", "StrategyPromoteReport"),
         entry::<learn::StrategyRollbackReport>("strategies rollback", "StrategyRollbackReport"),
-        entry::<policy_approval::PolicyApproveReport<'static>>("policy approve", "PolicyApproveReport"),
+        entry::<policy_approval::PolicyApproveReport<'static>>(
+            "policy approve",
+            "PolicyApproveReport",
+        ),
         entry::<policy_approval::PolicyShowReport<'static>>("policy get", "PolicyShowReport"),
         entry::<review::ReviewBriefReport>("reviews brief", "ReviewBriefReport"),
         entry::<review::ReviewReport>("reviews change", "ReviewChangeReport"),
         entry::<review::ReviewReport>("reviews scenario", "ReviewScenarioReport"),
         entry::<scaffold::ScenarioNewReport<'static>>("scenarios create", "ScenarioNewReport"),
         entry::<evidence::ArtifactsStoreReport<'static>>("artifacts store", "ArtifactsStoreReport"),
-        entry::<artifacts::ArtifactsVerifyReport<'static>>("artifacts verify", "ArtifactsVerifyReport"),
+        entry::<artifacts::ArtifactsVerifyReport<'static>>(
+            "artifacts verify",
+            "ArtifactsVerifyReport",
+        ),
         entry::<adapter::AuthorizationResult>("adapter-authorize", "AdapterAuthorizeReport"),
         entry::<adapter::ValidationSummary>("adapter-validate", "AdapterValidateReport"),
         entry::<brief_check::BriefCheckReport>("briefs check", "BriefCheckReport"),
@@ -215,11 +273,20 @@ fn build_rows() -> Vec<ReportRow> {
         entry::<plans::PlansOutcome>("ingest-plans", "IngestPlansReport"),
         entry::<artifacts_prune::ArtifactsPruneReport>("artifacts prune", "ArtifactsPruneReport"),
         entry::<ledger::LedgerCompactReport>("ledger compact", "LedgerCompactReport"),
-        entry::<crate::remote::enable::RemoteArchiveReport>("remote archive", "RemoteArchiveReport"),
+        entry::<crate::remote::enable::RemoteArchiveReport>(
+            "remote archive",
+            "RemoteArchiveReport",
+        ),
         entry::<crate::remote::ops::RemoteCheckReport>("remote check", "RemoteCheckReport"),
-        entry::<crate::remote::enable::RemoteDisableReport>("remote disable", "RemoteDisableReport"),
+        entry::<crate::remote::enable::RemoteDisableReport>(
+            "remote disable",
+            "RemoteDisableReport",
+        ),
         entry::<crate::remote::enable::RemoteEnableReport>("remote enable", "RemoteEnableReport"),
-        entry::<crate::remote::ops::RemoteExchangeReport>("remote exchange", "RemoteExchangeReport"),
+        entry::<crate::remote::ops::RemoteExchangeReport>(
+            "remote exchange",
+            "RemoteExchangeReport",
+        ),
         entry::<crate::remote::ops::RemoteGetReport>("remote get", "RemoteGetReport"),
         entry::<crate::remote::land::RemoteLandReport>("remote land", "RemoteLandReport"),
         entry::<crate::remote::ops::RemoteLoginReport>("remote login", "RemoteLoginReport"),
@@ -231,7 +298,10 @@ fn build_rows() -> Vec<ReportRow> {
         entry::<retention::PurgeReport>("purge", "PurgeReport"),
         entry::<context_pack::PromptReport<'static>>("prompts create", "PromptAddReport"),
         entry::<context_pack::PromptReport<'static>>("prompts get", "PromptShowReport"),
-        entry::<learn::StrategyApprovalPayloadReport>("strategies approval-payload", "StrategyApprovalPayloadReport"),
+        entry::<learn::StrategyApprovalPayloadReport>(
+            "strategies approval-payload",
+            "StrategyApprovalPayloadReport",
+        ),
         entry::<retrieve::RetrieveReport<'static>>("retrieve", "RetrieveReport"),
         entry::<selftest::SelftestSummary>("selftest", "SelftestReport"),
         entry::<status::StatusReport>("status", "StatusReport"),
@@ -241,15 +311,24 @@ fn build_rows() -> Vec<ReportRow> {
         entry::<subject::SubjectReport<'static>>("subjects get", "SubjectShowReport"),
         entry::<subject::SubjectReport<'static>>("subjects unadopt", "SubjectUnadoptReport"),
         entry::<crate::dashboard::DashboardReport>("dashboard", "DashboardReport"),
-        entry::<crate::dashboard::DashboardStatusReport<'static>>("dashboard", "DashboardStatusReport"),
-        entry::<crate::dashboard_briefs::DashboardBriefsReport>("dashboard", "DashboardBriefsReport"),
+        entry::<crate::dashboard::DashboardStatusReport<'static>>(
+            "dashboard",
+            "DashboardStatusReport",
+        ),
+        entry::<crate::dashboard_briefs::DashboardBriefsReport>(
+            "dashboard",
+            "DashboardBriefsReport",
+        ),
         entry::<crate::retention::ExportManifest>("export", "ExportReport"),
         entry::<crate::retention::ExportWritten>("export", "ExportWrittenReport"),
         entry::<crate::retention::ExportPreview>("export", "ExportPreviewReport"),
         entry::<crate::fmt::FormatReport<'static>>("format", "FormatReport"),
         entry::<crate::init::InitReport>("init", "InitReport"),
         entry::<crate::init::InitCheckReport>("init-check", "InitCheckReport"),
-        entry::<crate::inventory::InventorySyncReport<'static>>("inventory sync", "InventorySyncReport"),
+        entry::<crate::inventory::InventorySyncReport<'static>>(
+            "inventory sync",
+            "InventorySyncReport",
+        ),
         entry::<crate::plugin_sync::PluginSyncReport<'static>>("plugins sync", "PluginSyncReport"),
         entry::<crate::query::QueryReport>("query", "QueryReport"),
         entry::<crate::search::SearchReport>("search", "SearchReport"),
@@ -257,58 +336,142 @@ fn build_rows() -> Vec<ReportRow> {
         entry::<crate::retrieve::RegimeShowReport<'static>>("regime-show", "RegimeShowReport"),
         entry::<crate::report::ReportBuildReport>("report build", "ReportBuildReport"),
         entry::<crate::report::ReportCheckReport>("report check", "ReportCheckReport"),
-        entry::<crate::report::ReportSnapshotReport<'static>>("report snapshot", "ReportSnapshotReport"),
+        entry::<crate::report::ReportSnapshotReport<'static>>(
+            "report snapshot",
+            "ReportSnapshotReport",
+        ),
         entry::<crate::schema::SchemaReport>("schema", "SchemaAnswer"),
         entry::<crate::skills::SkillsCheckReport>("skills-check", "SkillsCheckReport"),
         entry::<crate::skills::SkillsDoctorReport<'static>>("skills-doctor", "SkillsDoctorReport"),
-        entry::<crate::skills::SkillsInstallReport<'static>>("skills-install", "SkillsInstallReport"),
+        entry::<crate::skills::SkillsInstallReport<'static>>(
+            "skills-install",
+            "SkillsInstallReport",
+        ),
         entry::<crate::skills::GuideReport>("skills get", "Guide"),
         entry::<crate::skills::GuideListReport>("skills list", "GuideList"),
         batch_entry::<change::ChangeNewReport<'static>>("changes create", "BatchChangeNewReport"),
-        batch_entry::<crate::change_state::ChangeStateReport>("changes defer", "BatchChangeDeferReport"),
-        batch_entry::<crate::change_state::ChangeStateReport>("changes drop", "BatchChangeDropReport"),
-        batch_entry::<crate::change_state::ChangeStateReport>("changes reopen", "BatchChangeReopenReport"),
+        batch_entry::<crate::change_state::ChangeStateReport>(
+            "changes defer",
+            "BatchChangeDeferReport",
+        ),
+        batch_entry::<crate::change_state::ChangeStateReport>(
+            "changes drop",
+            "BatchChangeDropReport",
+        ),
+        batch_entry::<crate::change_state::ChangeStateReport>(
+            "changes reopen",
+            "BatchChangeReopenReport",
+        ),
         batch_entry::<demo::DemoReviewReport>("demo-review", "BatchDemoReviewReport"),
         batch_entry::<demo::DemoInitReport>("demo-init", "BatchDemoInitReport"),
-        batch_entry::<dispatch::DispatchBeginReport<'static>>("runs create", "BatchDispatchBeginReport"),
+        batch_entry::<dispatch::DispatchBeginReport<'static>>(
+            "runs create",
+            "BatchDispatchBeginReport",
+        ),
         batch_entry::<dispatch::DispatchEndReport>("runs end", "BatchDispatchEndReport"),
-        batch_entry::<divergence::DivergenceAcceptReport<'static>>("divergences accept", "BatchDivergenceAcceptReport"),
-        batch_entry::<divergence::DivergenceAddReport>("divergences add", "BatchDivergenceAddReport"),
-        batch_entry::<divergence::DivergenceCommitReport>("divergences defer", "BatchDivergenceDeferReport"),
-        batch_entry::<divergence::DivergenceCommitReport>("divergences resolve", "BatchDivergenceResolveReport"),
+        batch_entry::<divergence::DivergenceAcceptReport<'static>>(
+            "divergences accept",
+            "BatchDivergenceAcceptReport",
+        ),
+        batch_entry::<divergence::DivergenceAddReport>(
+            "divergences add",
+            "BatchDivergenceAddReport",
+        ),
+        batch_entry::<divergence::DivergenceCommitReport>(
+            "divergences defer",
+            "BatchDivergenceDeferReport",
+        ),
+        batch_entry::<divergence::DivergenceCommitReport>(
+            "divergences resolve",
+            "BatchDivergenceResolveReport",
+        ),
         batch_entry::<evidence::EvidenceAddReport>("evidence add", "BatchEvidenceAddReport"),
         batch_entry::<evidence::EvidenceAddReport>("evidence add-all", "BatchEvidenceAddAllReport"),
         batch_entry::<evidence::EvidenceAddReport>("evidence audit", "BatchEvidenceAuditReport"),
-        batch_entry::<scaffold::FeatureNewReport<'static>>("features create", "BatchFeatureNewReport"),
-        batch_entry::<finding::FindingAddReport<'static>>("findings create", "BatchFindingAddReport"),
-        batch_entry::<finding::FindingCloseReport<'static>>("findings close", "BatchFindingCloseReport"),
-        batch_entry::<gate::GateInstallHooksReport>("gate install-hooks", "BatchGateInstallHooksReport"),
+        batch_entry::<scaffold::FeatureNewReport<'static>>(
+            "features create",
+            "BatchFeatureNewReport",
+        ),
+        batch_entry::<finding::FindingAddReport<'static>>(
+            "findings create",
+            "BatchFindingAddReport",
+        ),
+        batch_entry::<finding::FindingCloseReport<'static>>(
+            "findings close",
+            "BatchFindingCloseReport",
+        ),
+        batch_entry::<gate::GateInstallHooksReport>(
+            "gate install-hooks",
+            "BatchGateInstallHooksReport",
+        ),
         batch_entry::<gate::GatePromoteReport>("gate promote", "BatchGatePromoteReport"),
         batch_entry::<gate::TaskDoneReport<'static>>("tasks done", "BatchTaskDoneReport"),
-        batch_entry::<learn::StrategyPromoteReport>("strategies promote", "BatchStrategyPromoteReport"),
-        batch_entry::<learn::StrategyRollbackReport>("strategies rollback", "BatchStrategyRollbackReport"),
-        batch_entry::<policy_approval::PolicyApproveReport<'static>>("policy approve", "BatchPolicyApproveReport"),
+        batch_entry::<learn::StrategyPromoteReport>(
+            "strategies promote",
+            "BatchStrategyPromoteReport",
+        ),
+        batch_entry::<learn::StrategyRollbackReport>(
+            "strategies rollback",
+            "BatchStrategyRollbackReport",
+        ),
+        batch_entry::<policy_approval::PolicyApproveReport<'static>>(
+            "policy approve",
+            "BatchPolicyApproveReport",
+        ),
         batch_entry::<review::ReviewBriefReport>("reviews brief", "BatchReviewBriefReport"),
         batch_entry::<review::ReviewReport>("reviews change", "BatchReviewChangeReport"),
         batch_entry::<review::ReviewReport>("reviews scenario", "BatchReviewScenarioReport"),
-        batch_entry::<scaffold::ScenarioNewReport<'static>>("scenarios create", "BatchScenarioNewReport"),
-        batch_entry::<evidence::ArtifactsStoreReport<'static>>("artifacts store", "BatchArtifactsStoreReport"),
+        batch_entry::<scaffold::ScenarioNewReport<'static>>(
+            "scenarios create",
+            "BatchScenarioNewReport",
+        ),
+        batch_entry::<evidence::ArtifactsStoreReport<'static>>(
+            "artifacts store",
+            "BatchArtifactsStoreReport",
+        ),
         batch_entry::<brief_approve::Approved>("briefs approve", "BatchBriefApproveReport"),
-        batch_entry::<context_pack::ContextPack>("context-packs create", "BatchContextPackAddReport"),
-        batch_entry::<artifact_ingest::ArtifactIngestOutcome>("ingest-records", "BatchIngestRecordsReport"),
+        batch_entry::<context_pack::ContextPack>(
+            "context-packs create",
+            "BatchContextPackAddReport",
+        ),
+        batch_entry::<artifact_ingest::ArtifactIngestOutcome>(
+            "ingest-records",
+            "BatchIngestRecordsReport",
+        ),
         batch_entry::<plans::PlansOutcome>("ingest-plans", "BatchIngestPlansReport"),
-        batch_entry::<context_pack::PromptReport<'static>>("prompts create", "BatchPromptAddReport"),
+        batch_entry::<context_pack::PromptReport<'static>>(
+            "prompts create",
+            "BatchPromptAddReport",
+        ),
         batch_entry::<subject::SubjectReport<'static>>("subjects adopt", "BatchSubjectAdoptReport"),
         batch_entry::<subject::SubjectReport<'static>>("subjects create", "BatchSubjectNewReport"),
-        batch_entry::<subject::SubjectMoveReport<'static>>("subjects move", "BatchSubjectMoveReport"),
-        batch_entry::<subject::SubjectReport<'static>>("subjects unadopt", "BatchSubjectUnadoptReport"),
+        batch_entry::<subject::SubjectMoveReport<'static>>(
+            "subjects move",
+            "BatchSubjectMoveReport",
+        ),
+        batch_entry::<subject::SubjectReport<'static>>(
+            "subjects unadopt",
+            "BatchSubjectUnadoptReport",
+        ),
         batch_entry::<crate::retention::ExportAnswer>("export", "BatchExportReport"),
         batch_entry::<crate::init::InitReport>("init", "BatchInitReport"),
-        batch_entry::<crate::inventory::InventorySyncReport<'static>>("inventory sync", "BatchInventorySyncReport"),
-        batch_entry::<crate::plugin_sync::PluginSyncReport<'static>>("plugins sync", "BatchPluginSyncReport"),
+        batch_entry::<crate::inventory::InventorySyncReport<'static>>(
+            "inventory sync",
+            "BatchInventorySyncReport",
+        ),
+        batch_entry::<crate::plugin_sync::PluginSyncReport<'static>>(
+            "plugins sync",
+            "BatchPluginSyncReport",
+        ),
         batch_entry::<crate::report::ReportBuildReport>("report build", "BatchReportBuildReport"),
-        batch_entry::<crate::report::ReportSnapshotReport<'static>>("report snapshot", "BatchReportSnapshotReport"),
-        batch_entry::<crate::skills::SkillsInstallReport<'static>>("skills-install", "BatchSkillsInstallReport"),
+        batch_entry::<crate::report::ReportSnapshotReport<'static>>(
+            "report snapshot",
+            "BatchReportSnapshotReport",
+        ),
+        batch_entry::<crate::skills::SkillsInstallReport<'static>>(
+            "skills-install",
+            "BatchSkillsInstallReport",
+        ),
     ];
     schemas.sort_by(|a, b| a.command.cmp(b.command).then_with(|| a.name.cmp(&b.name)));
     schemas

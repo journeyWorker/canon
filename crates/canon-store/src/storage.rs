@@ -70,7 +70,12 @@ static REFUSED: std::sync::OnceLock<ProgressDbRefusal> = std::sync::OnceLock::ne
 pub fn require_current_progress_db(repo: &std::path::Path) -> Result<(), ProgressDbRefusal> {
     match progress_db_state(repo) {
         ProgressDbState::Current => Ok(()),
-        state => Err(REFUSED.get_or_init(|| ProgressDbRefusal { repo: repo.to_path_buf(), state }).clone()),
+        state => Err(REFUSED
+            .get_or_init(|| ProgressDbRefusal {
+                repo: repo.to_path_buf(),
+                state,
+            })
+            .clone()),
     }
 }
 
@@ -155,7 +160,10 @@ pub enum StorageError {
     #[error("canon.yaml has the removed `{key}:` key; run `canon migrate`")]
     OldKey { key: &'static str },
     #[error("canon.yaml `{field}` is not a valid storage setting ({expected})")]
-    Invalid { field: String, expected: &'static str },
+    Invalid {
+        field: String,
+        expected: &'static str,
+    },
 }
 
 impl StorageError {
@@ -178,15 +186,22 @@ impl StorageConfig {
     /// Read the storage setting of a `canon.yaml` text. Every other top-level key is not this module's and is ignored.
     pub fn from_yaml(canon_yaml: &str) -> Result<Self, StorageError> {
         let root: serde_yaml::Value = serde_yaml::from_str(canon_yaml)?;
-        let Some(root) = root.as_mapping() else { return Ok(Self::default()) };
+        let Some(root) = root.as_mapping() else {
+            return Ok(Self::default());
+        };
         if let Some(key) = OLD_KEYS.into_iter().find(|key| root.contains_key(*key)) {
             return Err(StorageError::OldKey { key });
         }
-        let invalid = |field: &str, expected| StorageError::Invalid { field: field.to_string(), expected };
+        let invalid = |field: &str, expected| StorageError::Invalid {
+            field: field.to_string(),
+            expected,
+        };
         let mut config = Self::default();
         let mut remote_mode = false;
         if let Some(block) = root.get("storage") {
-            let Some(block) = block.as_mapping() else { return Err(invalid("storage", "a mapping of `mode` and `attachments`")) };
+            let Some(block) = block.as_mapping() else {
+                return Err(invalid("storage", "a mapping of `mode` and `attachments`"));
+            };
             for (key, value) in block {
                 match key.as_str() {
                     Some("mode") => {
@@ -203,31 +218,91 @@ impl StorageConfig {
                             _ => return Err(invalid("storage.attachments", "`git` or `lfs`")),
                         };
                     }
-                    Some(other) => return Err(invalid(&format!("storage.{other}"), "only `mode` and `attachments` are known")),
+                    Some(other) => {
+                        return Err(invalid(
+                            &format!("storage.{other}"),
+                            "only `mode` and `attachments` are known",
+                        ))
+                    }
                     None => return Err(invalid("storage", "keys are strings")),
                 }
             }
         }
         match (remote_mode, root.get("remote")) {
             (false, None) => {}
-            (false, Some(_)) => return Err(invalid("remote", "`remote:` only with `storage.mode: remote`")),
-            (true, None) => return Err(invalid("remote.url", "`storage.mode: remote` needs `remote.url`, the canon server")),
+            (false, Some(_)) => {
+                return Err(invalid(
+                    "remote",
+                    "`remote:` only with `storage.mode: remote`",
+                ))
+            }
+            (true, None) => {
+                return Err(invalid(
+                    "remote.url",
+                    "`storage.mode: remote` needs `remote.url`, the canon server",
+                ))
+            }
             (true, Some(block)) => {
-                let Some(block) = block.as_mapping() else { return Err(invalid("remote", "a mapping of `url`, `git` and `product`")) };
+                let Some(block) = block.as_mapping() else {
+                    return Err(invalid("remote", "a mapping of `url`, `git` and `product`"));
+                };
                 let (mut url, mut git, mut product) = (None, None, None);
                 for (key, value) in block {
-                    let Some(key) = key.as_str() else { return Err(invalid("remote", "keys are strings")) };
+                    let Some(key) = key.as_str() else {
+                        return Err(invalid("remote", "keys are strings"));
+                    };
                     let field = format!("remote.{key}");
-                    let text = || value.as_str().map(str::trim).filter(|text| !text.is_empty()).map(str::to_string);
+                    let text = || {
+                        value
+                            .as_str()
+                            .map(str::trim)
+                            .filter(|text| !text.is_empty())
+                            .map(str::to_string)
+                    };
                     match key {
-                        "url" => url = Some(text().filter(|url| is_http_url(url)).ok_or_else(|| invalid(&field, "an http(s) URL"))?),
-                        "git" => git = Some(text().filter(|url| is_http_url(url)).ok_or_else(|| invalid(&field, "an http(s) URL"))?),
-                        "product" => product = Some(text().filter(|product| product.split('/').count() == 3 && !product.split('/').any(str::is_empty)).ok_or_else(|| invalid(&field, "`<host>/<owner>/<name>`"))?),
-                        _ => return Err(invalid(&field, "only `url`, `git` and `product` are known")),
+                        "url" => {
+                            url = Some(
+                                text()
+                                    .filter(|url| is_http_url(url))
+                                    .ok_or_else(|| invalid(&field, "an http(s) URL"))?,
+                            );
+                        }
+                        "git" => {
+                            git = Some(
+                                text()
+                                    .filter(|url| is_http_url(url))
+                                    .ok_or_else(|| invalid(&field, "an http(s) URL"))?,
+                            );
+                        }
+                        "product" => {
+                            product = Some(
+                                text()
+                                    .filter(|product| {
+                                        product.split('/').count() == 3
+                                            && !product.split('/').any(str::is_empty)
+                                    })
+                                    .ok_or_else(|| invalid(&field, "`<host>/<owner>/<name>`"))?,
+                            );
+                        }
+                        _ => {
+                            return Err(invalid(
+                                &field,
+                                "only `url`, `git` and `product` are known",
+                            ))
+                        }
                     }
                 }
-                let url: String = url.ok_or_else(|| invalid("remote.url", "`storage.mode: remote` needs `remote.url`, the canon server"))?;
-                config.remote = Some(RemoteConfig { url: url.trim_end_matches('/').to_string(), git: git.map(|g: String| g.trim_end_matches('/').to_string()), product });
+                let url: String = url.ok_or_else(|| {
+                    invalid(
+                        "remote.url",
+                        "`storage.mode: remote` needs `remote.url`, the canon server",
+                    )
+                })?;
+                config.remote = Some(RemoteConfig {
+                    url: url.trim_end_matches('/').to_string(),
+                    git: git.map(|g: String| g.trim_end_matches('/').to_string()),
+                    product,
+                });
             }
         }
         Ok(config)
@@ -236,7 +311,9 @@ impl StorageConfig {
 
 /// `http://` or `https://` followed by a host.
 fn is_http_url(text: &str) -> bool {
-    text.strip_prefix("https://").or_else(|| text.strip_prefix("http://")).is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'))
+    text.strip_prefix("https://")
+        .or_else(|| text.strip_prefix("http://"))
+        .is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'))
 }
 
 #[cfg(test)]
@@ -245,23 +322,58 @@ mod tests {
 
     #[test]
     fn placement_puts_task_handoff_run_in_the_progress_file_and_the_other_ten_in_the_ledger() {
-        let progress: Vec<_> = RecordKind::ALL.into_iter().filter(|kind| placement(*kind) == Placement::Progress).collect();
-        assert_eq!(progress, [RecordKind::Task, RecordKind::Run, RecordKind::Handoff]);
+        let progress: Vec<_> = RecordKind::ALL
+            .into_iter()
+            .filter(|kind| placement(*kind) == Placement::Progress)
+            .collect();
+        assert_eq!(
+            progress,
+            [RecordKind::Task, RecordKind::Run, RecordKind::Handoff]
+        );
         assert_eq!(RecordKind::ALL.len() - progress.len(), 10);
     }
 
     #[test]
     fn no_storage_key_is_local_mode_with_git_attachments() {
-        assert_eq!(StorageConfig::from_yaml("language: en\n").unwrap(), StorageConfig { attachments: Attachments::Git, remote: None });
-        assert_eq!(StorageConfig::from_yaml("").unwrap(), StorageConfig::default());
+        assert_eq!(
+            StorageConfig::from_yaml("language: en\n").unwrap(),
+            StorageConfig {
+                attachments: Attachments::Git,
+                remote: None
+            }
+        );
+        assert_eq!(
+            StorageConfig::from_yaml("").unwrap(),
+            StorageConfig::default()
+        );
     }
 
     #[test]
     fn the_closed_values_parse_and_anything_else_names_its_key() {
-        assert_eq!(StorageConfig::from_yaml("storage: { mode: local, attachments: lfs }\n").unwrap().attachments, Attachments::Lfs);
-        assert_eq!(StorageConfig::from_yaml("storage: { mode: local }\n").unwrap().attachments, Attachments::Git);
-        let remote = StorageConfig::from_yaml("storage: { mode: remote }\nremote: { url: https://canon.example.com/ }\n").unwrap();
-        assert_eq!(remote.remote, Some(RemoteConfig { url: "https://canon.example.com".into(), git: None, product: None }));
+        assert_eq!(
+            StorageConfig::from_yaml("storage: { mode: local, attachments: lfs }\n")
+                .unwrap()
+                .attachments,
+            Attachments::Lfs
+        );
+        assert_eq!(
+            StorageConfig::from_yaml("storage: { mode: local }\n")
+                .unwrap()
+                .attachments,
+            Attachments::Git
+        );
+        let remote = StorageConfig::from_yaml(
+            "storage: { mode: remote }\nremote: { url: https://canon.example.com/ }\n",
+        )
+        .unwrap();
+        assert_eq!(
+            remote.remote,
+            Some(RemoteConfig {
+                url: "https://canon.example.com".into(),
+                git: None,
+                product: None
+            })
+        );
         for (yaml, field) in [
             ("storage: { mode: cloud }\n", "storage.mode"),
             ("storage: { mode: remote }\n", "remote.url"),
@@ -297,7 +409,10 @@ mod tests {
     fn each_removed_key_is_refused_by_name() {
         for key in OLD_KEYS {
             let err = StorageConfig::from_yaml(&format!("{key}: {{}}\n")).unwrap_err();
-            assert!(matches!(err, StorageError::OldKey { key: found } if found == key), "{key}");
+            assert!(
+                matches!(err, StorageError::OldKey { key: found } if found == key),
+                "{key}"
+            );
         }
     }
 }

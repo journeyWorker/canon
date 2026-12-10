@@ -64,7 +64,10 @@ pub(crate) struct Existing {
 impl Existing {
     /// The `staged`/`committed` pair a write reports (`null` where absent).
     pub(crate) fn landing(&self) -> Landing {
-        Landing { staged: self.staged.clone(), committed: self.committed.clone() }
+        Landing {
+            staged: self.staged.clone(),
+            committed: self.committed.clone(),
+        }
     }
 
     /// Human wording for where the record already is.
@@ -88,7 +91,9 @@ fn comparable(body: &Value, stamped: &[&str]) -> Value {
 }
 
 fn at_of(body: &Value) -> Option<chrono::DateTime<chrono::FixedOffset>> {
-    body.get("at").and_then(Value::as_str).and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+    body.get("at")
+        .and_then(Value::as_str)
+        .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
 }
 
 /// Every parsed `*.json` record under `<root>/kind=<kind>/`, with its path
@@ -96,15 +101,23 @@ fn at_of(body: &Value) -> Option<chrono::DateTime<chrono::FixedOffset>> {
 /// looks for a repeat, and the gate reports malformed records itself.
 fn records_under(root: &Path, kind: &str) -> Vec<(String, Value)> {
     fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, Value)>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
-            let Ok(file_type) = entry.file_type() else { continue };
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
             if file_type.is_dir() {
                 walk(root, &path, out);
             } else if file_type.is_file() && path.extension().is_some_and(|e| e == "json") {
-                let Ok(bytes) = std::fs::read(&path) else { continue };
-                let Ok(body) = serde_json::from_slice::<Value>(&bytes) else { continue };
+                let Ok(bytes) = std::fs::read(&path) else {
+                    continue;
+                };
+                let Ok(body) = serde_json::from_slice::<Value>(&bytes) else {
+                    continue;
+                };
                 if let Ok(relative) = path.strip_prefix(root) {
                     out.push((relative.display().to_string(), body));
                 }
@@ -138,7 +151,12 @@ pub(crate) fn repeats_latest(
     subject: impl Fn(&Value) -> bool,
     followed_by: Option<FollowedBy<'_>>,
 ) -> Option<Existing> {
-    let corpus = RepeatCorpus::read(ledger_root, staging, kind, followed_by.map(|(later_kind, _)| later_kind));
+    let corpus = RepeatCorpus::read(
+        ledger_root,
+        staging,
+        kind,
+        followed_by.map(|(later_kind, _)| later_kind),
+    );
     corpus.repeats(body, subject, followed_by.map(|(_, matches)| matches))
 }
 
@@ -160,17 +178,54 @@ pub(crate) struct RepeatCorpus {
 }
 
 impl RepeatCorpus {
-    pub(crate) fn read(ledger_root: &Path, staging: Option<&Path>, kind: &str, later_kind: Option<&str>) -> Self {
-        let mut stored: Vec<(Existing, Value)> =
-            records_under(ledger_root, kind).into_iter().map(|(path, body)| (Existing { staged: None, committed: Some(path) }, body)).collect();
+    pub(crate) fn read(
+        ledger_root: &Path,
+        staging: Option<&Path>,
+        kind: &str,
+        later_kind: Option<&str>,
+    ) -> Self {
+        let mut stored: Vec<(Existing, Value)> = records_under(ledger_root, kind)
+            .into_iter()
+            .map(|(path, body)| {
+                (
+                    Existing {
+                        staged: None,
+                        committed: Some(path),
+                    },
+                    body,
+                )
+            })
+            .collect();
         if let Some(staging) = staging {
-            stored.extend(records_under(staging, kind).into_iter().map(|(path, body)| (Existing { staged: Some(path), committed: None }, body)));
+            stored.extend(
+                records_under(staging, kind)
+                    .into_iter()
+                    .map(|(path, body)| {
+                        (
+                            Existing {
+                                staged: Some(path),
+                                committed: None,
+                            },
+                            body,
+                        )
+                    }),
+            );
         }
-        Self { stored, stamped: stamped_keys(kind), later_source: later_kind.map(|later| (ledger_root.to_path_buf(), later.to_string())), later: std::sync::OnceLock::new() }
+        Self {
+            stored,
+            stamped: stamped_keys(kind),
+            later_source: later_kind.map(|later| (ledger_root.to_path_buf(), later.to_string())),
+            later: std::sync::OnceLock::new(),
+        }
     }
 
     /// [`repeats_latest`]'s answer for `body`, from the records read.
-    pub(crate) fn repeats(&self, body: &Value, subject: impl Fn(&Value) -> bool, followed_by: Option<&dyn Fn(&Value) -> bool>) -> Option<Existing> {
+    pub(crate) fn repeats(
+        &self,
+        body: &Value,
+        subject: impl Fn(&Value) -> bool,
+        followed_by: Option<&dyn Fn(&Value) -> bool>,
+    ) -> Option<Existing> {
         let mut latest: Option<&(Existing, Value)> = None;
         for candidate in &self.stored {
             if !subject(&candidate.1) {
@@ -186,8 +241,15 @@ impl RepeatCorpus {
         }
         if let Some(matches) = followed_by {
             let stored_at = at_of(stored);
-            let later = self.later.get_or_init(|| self.later_source.as_ref().map_or_default(|(root, kind)| records_under(root, kind)));
-            if later.iter().any(|(_, later)| matches(later) && at_of(later) > stored_at) {
+            let later = self.later.get_or_init(|| {
+                self.later_source
+                    .as_ref()
+                    .map_or_default(|(root, kind)| records_under(root, kind))
+            });
+            if later
+                .iter()
+                .any(|(_, later)| matches(later) && at_of(later) > stored_at)
+            {
                 return None;
             }
         }
@@ -213,14 +275,46 @@ mod tests {
     fn only_the_newest_record_of_the_subject_counts() {
         let dir = tempfile::tempdir().unwrap();
         let ledger = dir.path();
-        write(ledger, "kind=k/a.json", &rec("2026-01-01T00:00:00Z", "faithful"));
+        write(
+            ledger,
+            "kind=k/a.json",
+            &rec("2026-01-01T00:00:00Z", "faithful"),
+        );
         let same_subject = |v: &Value| v["scenario_id"] == "s";
-        assert!(repeats_latest(ledger, None, "k", &rec("2026-02-01T00:00:00Z", "faithful"), same_subject, None).is_some());
-        assert!(repeats_latest(ledger, None, "k", &rec("2026-02-01T00:00:00Z", "divergent"), same_subject, None).is_none());
+        assert!(repeats_latest(
+            ledger,
+            None,
+            "k",
+            &rec("2026-02-01T00:00:00Z", "faithful"),
+            same_subject,
+            None
+        )
+        .is_some());
+        assert!(repeats_latest(
+            ledger,
+            None,
+            "k",
+            &rec("2026-02-01T00:00:00Z", "divergent"),
+            same_subject,
+            None
+        )
+        .is_none());
 
         // A different record landed in between: the old identical one no longer counts.
-        write(ledger, "kind=k/b.json", &rec("2026-01-02T00:00:00Z", "divergent"));
-        assert!(repeats_latest(ledger, None, "k", &rec("2026-02-01T00:00:00Z", "faithful"), same_subject, None).is_none());
+        write(
+            ledger,
+            "kind=k/b.json",
+            &rec("2026-01-02T00:00:00Z", "divergent"),
+        );
+        assert!(repeats_latest(
+            ledger,
+            None,
+            "k",
+            &rec("2026-02-01T00:00:00Z", "faithful"),
+            same_subject,
+            None
+        )
+        .is_none());
     }
 
     #[test]
@@ -231,12 +325,32 @@ mod tests {
         committed["run_seq"] = serde_json::json!(3);
         committed["staging_id"] = serde_json::json!("abc");
         write(ledger, "kind=k/a.json", &committed);
-        let found = repeats_latest(ledger, None, "k", &rec("2026-02-01T00:00:00Z", "faithful"), |_| true, None).unwrap();
+        let found = repeats_latest(
+            ledger,
+            None,
+            "k",
+            &rec("2026-02-01T00:00:00Z", "faithful"),
+            |_| true,
+            None,
+        )
+        .unwrap();
         assert_eq!(found.committed.as_deref(), Some("kind=k/a.json"));
 
         let staging = ledger.join("_staging");
-        write(&staging, "kind=k/b.json", &rec("2026-03-01T00:00:00Z", "faithful"));
-        let found = repeats_latest(ledger, Some(&staging), "k", &rec("2026-04-01T00:00:00Z", "faithful"), |_| true, None).unwrap();
+        write(
+            &staging,
+            "kind=k/b.json",
+            &rec("2026-03-01T00:00:00Z", "faithful"),
+        );
+        let found = repeats_latest(
+            ledger,
+            Some(&staging),
+            "k",
+            &rec("2026-04-01T00:00:00Z", "faithful"),
+            |_| true,
+            None,
+        )
+        .unwrap();
         assert_eq!(found.staged.as_deref(), Some("kind=k/b.json"));
     }
 
@@ -244,12 +358,22 @@ mod tests {
     fn a_later_record_that_depends_on_it_makes_the_write_deliberate() {
         let dir = tempfile::tempdir().unwrap();
         let ledger = dir.path();
-        write(ledger, "kind=k/a.json", &rec("2026-01-01T00:00:00Z", "faithful"));
+        write(
+            ledger,
+            "kind=k/a.json",
+            &rec("2026-01-01T00:00:00Z", "faithful"),
+        );
         let body = rec("2026-03-01T00:00:00Z", "faithful");
         let dependent = |v: &Value| v["scenario_id"] == "s";
         let followed = Some(("dep", &dependent as &dyn Fn(&Value) -> bool));
-        assert!(repeats_latest(ledger, None, "k", &body, |_| true, followed).is_some(), "nothing followed it yet");
+        assert!(
+            repeats_latest(ledger, None, "k", &body, |_| true, followed).is_some(),
+            "nothing followed it yet"
+        );
         write(ledger, "kind=dep/r.json", &rec("2026-02-01T00:00:00Z", "x"));
-        assert!(repeats_latest(ledger, None, "k", &body, |_| true, followed).is_none(), "a review landed after it");
+        assert!(
+            repeats_latest(ledger, None, "k", &body, |_| true, followed).is_none(),
+            "a review landed after it"
+        );
     }
 }

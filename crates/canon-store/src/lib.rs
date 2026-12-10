@@ -108,7 +108,9 @@ pub fn selftest() -> Result<usize, Vec<String>> {
 }
 
 fn selftest_fixture_root(sub: &str) -> std::path::PathBuf {
-    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/git-tier").join(sub)
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures/git-tier")
+        .join(sub)
 }
 
 /// Mirrors `tests/git_tier_fixtures.rs::well_formed_fixtures_read_back_clean`'s
@@ -119,20 +121,35 @@ fn selftest_well_formed_fixtures() -> Result<(), String> {
 
     let tier = git_tier::GitTier::new(selftest_fixture_root("well-formed"));
 
-    let scenario = tier.read(&TierQuery::kind(RecordKind::Scenario)).map_err(|e| format!("well-formed corpus: reading `scenario` failed: {e}"))?;
+    let scenario = tier
+        .read(&TierQuery::kind(RecordKind::Scenario))
+        .map_err(|e| format!("well-formed corpus: reading `scenario` failed: {e}"))?;
     if !scenario.violations.is_empty() {
-        return Err(format!("well-formed corpus: `scenario` fixture produced unexpected violations: {:?}", scenario.violations));
+        return Err(format!(
+            "well-formed corpus: `scenario` fixture produced unexpected violations: {:?}",
+            scenario.violations
+        ));
     }
-    if scenario.records.len() != 1 || scenario.records[0].0["scenario_id"] != "world.firstbuy-hotdeal.26" {
+    if scenario.records.len() != 1
+        || scenario.records[0].0["scenario_id"] != "world.firstbuy-hotdeal.26"
+    {
         return Err(format!("well-formed corpus: expected exactly 1 `scenario` record `world.firstbuy-hotdeal.26`, got {:?}", scenario.records));
     }
 
-    let change = tier.read(&TierQuery::kind(RecordKind::Change)).map_err(|e| format!("well-formed corpus: reading `change` failed: {e}"))?;
+    let change = tier
+        .read(&TierQuery::kind(RecordKind::Change))
+        .map_err(|e| format!("well-formed corpus: reading `change` failed: {e}"))?;
     if !change.violations.is_empty() {
-        return Err(format!("well-formed corpus: `change` fixture produced unexpected violations: {:?}", change.violations));
+        return Err(format!(
+            "well-formed corpus: `change` fixture produced unexpected violations: {:?}",
+            change.violations
+        ));
     }
     if change.records.len() != 1 || change.records[0].0["change_id"] != "s2-tiered-storage" {
-        return Err(format!("well-formed corpus: expected exactly 1 `change` record `s2-tiered-storage`, got {:?}", change.records));
+        return Err(format!(
+            "well-formed corpus: expected exactly 1 `change` record `s2-tiered-storage`, got {:?}",
+            change.records
+        ));
     }
 
     Ok(())
@@ -149,7 +166,9 @@ fn selftest_misfiled_fixtures() -> Result<(), String> {
     let expected_bytes = std::fs::read(selftest_fixture_root("").join("EXPECTED-violations.json"))
         .map_err(|e| format!("misfiled corpus: reading EXPECTED-violations.json failed: {e}"))?;
     let expected: std::collections::BTreeMap<String, String> =
-        serde_json::from_slice(&expected_bytes).map_err(|e| format!("misfiled corpus: parsing EXPECTED-violations.json failed: {e}"))?;
+        serde_json::from_slice(&expected_bytes).map_err(|e| {
+            format!("misfiled corpus: parsing EXPECTED-violations.json failed: {e}")
+        })?;
     if expected.is_empty() {
         return Err("misfiled corpus: EXPECTED-violations.json is empty".to_string());
     }
@@ -157,7 +176,9 @@ fn selftest_misfiled_fixtures() -> Result<(), String> {
     let tier = git_tier::GitTier::new(selftest_fixture_root("misfiled"));
     let mut violation_count = 0;
     for kind in [RecordKind::Scenario, RecordKind::Change, RecordKind::Task] {
-        let result = tier.read(&TierQuery::kind(kind)).map_err(|e| format!("misfiled corpus: reading `{}` failed: {e}", kind.as_str()))?;
+        let result = tier
+            .read(&TierQuery::kind(kind))
+            .map_err(|e| format!("misfiled corpus: reading `{}` failed: {e}", kind.as_str()))?;
         if !result.records.is_empty() {
             return Err(format!(
                 "misfiled corpus: `{}` wrongly accepted {} record(s) as valid, expected all excluded",
@@ -186,7 +207,15 @@ mod selftest_tests {
     #[test]
     fn selftest_passes_against_the_shipped_fixture_corpus() {
         let result = super::selftest();
-        assert!(result.is_ok(), "canon_store::selftest() failed: {:?}", result.err());
-        assert_eq!(result.unwrap(), 2, "expected both the well-formed and misfiled fixture-corpus checks to pass");
+        assert!(
+            result.is_ok(),
+            "canon_store::selftest() failed: {:?}",
+            result.err()
+        );
+        assert_eq!(
+            result.unwrap(),
+            2,
+            "expected both the well-formed and misfiled fixture-corpus checks to pass"
+        );
     }
 }

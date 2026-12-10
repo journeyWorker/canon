@@ -32,13 +32,31 @@ fn a_digit_containing_table_name_exports_with_a_byte_identical_filename() {
     // production function rather than restated here.
     let table = "mart_2fa_test";
     let dest = out_dir.join(format!("{table}.parquet"));
-    let sql = format!("CREATE OR REPLACE TABLE \"{table}\" AS SELECT 1 AS x; {}", copy_statement(table, &dest));
+    let sql = format!(
+        "CREATE OR REPLACE TABLE \"{table}\" AS SELECT 1 AS x; {}",
+        copy_statement(table, &dest)
+    );
 
     run_command(&roots, &sql).unwrap();
 
-    assert!(dest.is_file(), "expected byte-identical filename {}, none found — dir contents: {:?}", dest.display(), std::fs::read_dir(&out_dir).unwrap().map(|e| e.unwrap().file_name()).collect::<Vec<_>>());
+    assert!(
+        dest.is_file(),
+        "expected byte-identical filename {}, none found — dir contents: {:?}",
+        dest.display(),
+        std::fs::read_dir(&out_dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect::<Vec<_>>()
+    );
     // No escaped variant (e.g. a URL-encoded or otherwise altered
     // name) landed alongside it.
-    let files: Vec<_> = std::fs::read_dir(&out_dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    assert_eq!(files, vec![format!("{table}.parquet")], "no other file should have been written: {files:?}");
+    let files: Vec<_> = std::fs::read_dir(&out_dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        files,
+        vec![format!("{table}.parquet")],
+        "no other file should have been written: {files:?}"
+    );
 }

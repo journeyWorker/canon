@@ -1,6 +1,6 @@
 //! `canon ingest-plans` and `canon ingest-records` — the clap tree of the two operations.
 
-use canon_model::{RunId};
+use canon_model::RunId;
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
 

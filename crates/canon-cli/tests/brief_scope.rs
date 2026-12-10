@@ -15,9 +15,22 @@ use tempfile::TempDir;
 /// Makes `repo` a git work tree with one commit, which every revision-bound
 /// write needs.
 fn git_seed(repo: &Path) {
-    for args in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "t"], &["config", "user.email", "t@example.com"], &["commit", "-q", "--allow-empty", "-m", "x"]] {
-        let out = Command::new("git").args(args).current_dir(repo).output().expect("spawn git");
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@example.com"],
+        &["commit", "-q", "--allow-empty", "-m", "x"],
+    ] {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("spawn git");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }
 
@@ -70,22 +83,21 @@ fn repo_with_subject(status: &str) -> TempDir {
     let repo = dir.path();
     ok(
         repo,
+        &["init", "--no-harness", "--no-agents-md", "--no-policy"],
+    );
+    ok(
+        repo,
         &[
-            "init",
-            "--no-harness",
-            "--no-agents-md",
-            "--no-policy",
+            "subjects", "create", "--id", "s", "--domain", "dev", "--title", "S",
         ],
     );
     ok(
         repo,
-        &["subjects", "create", "--id", "s", "--domain", "dev", "--title", "S"],
-    );
-    ok(
-        repo,
         &[
-            "features", "create",
-            "--id", "shop.cart",
+            "features",
+            "create",
+            "--id",
+            "shop.cart",
             "--title",
             "Cart",
             "--actor",
@@ -109,8 +121,10 @@ fn change(repo: &Path, change: &str, approve: bool) -> Output {
     let out = ok(
         repo,
         &[
-            "changes", "create",
-            "--id", change,
+            "changes",
+            "create",
+            "--id",
+            change,
             "--subject",
             "s",
             "--title",
@@ -122,7 +136,8 @@ fn change(repo: &Path, change: &str, approve: bool) -> Output {
         ok(
             repo,
             &[
-                "briefs", "approve",
+                "briefs",
+                "approve",
                 change,
                 "--approver",
                 "Ana",
@@ -139,8 +154,10 @@ fn scenario(repo: &Path, id: &str, flow: Option<&str>) {
     ok(
         repo,
         &[
-            "scenarios", "create",
-            "--id", id,
+            "scenarios",
+            "create",
+            "--id",
+            id,
             "--title",
             id,
             "--subject",
@@ -260,8 +277,9 @@ fn evidence_add_100_a_draft_change_freezes_only_the_scenarios_it_is_tagged_on() 
     ok(
         repo,
         &[
-            "briefs", "approve",
-                "b",
+            "briefs",
+            "approve",
+            "b",
             "--approver",
             "Ana",
             "--note",
@@ -296,8 +314,9 @@ fn evidence_add_101_an_unapproved_only_change_and_an_edited_approval_still_refus
     ok(
         repo,
         &[
-            "briefs", "approve",
-                "a",
+            "briefs",
+            "approve",
+            "a",
             "--approver",
             "Ana",
             "--note",
@@ -336,7 +355,11 @@ fn evidence_add_102_a_legacy_subject_keeps_re_verifying_its_evidenced_scenarios(
     assert!(first.status.success(), "{}", stderr(&first));
 
     let adopted = change(repo, "a", false);
-    assert!(stderr(&adopted).contains("canon subjects unadopt s --change a"), "{}", stderr(&adopted));
+    assert!(
+        stderr(&adopted).contains("canon subjects unadopt s --change a"),
+        "{}",
+        stderr(&adopted)
+    );
     let again = attest(repo, "shop.cart.01", "re-verified");
     assert!(again.status.success(), "{}", stderr(&again));
     let never = attest(repo, "shop.cart.02", "new");
@@ -351,7 +374,9 @@ fn evidence_add_102_a_legacy_subject_keeps_re_verifying_its_evidenced_scenarios(
 /// `meta.warnings`: `{code, message, field?}` objects, `[]` when the member is absent.
 fn warnings(out: &Output) -> Vec<Value> {
     let json: Value = serde_json::from_str(&stdout(out)).unwrap();
-    json["meta"].get("warnings").map_or_default(|w| w.as_array().expect("meta.warnings is an array").clone())
+    json["meta"]
+        .get("warnings")
+        .map_or_default(|w| w.as_array().expect("meta.warnings is an array").clone())
 }
 
 /// The steps `canon status` lists, from its human form, under `role` when given:
@@ -359,21 +384,28 @@ fn warnings(out: &Output) -> Vec<Value> {
 /// form's `meta.next` does not carry it, nor any step holding a `<placeholder>`).
 fn status_steps(repo: &Path, role: Option<&str>) -> Vec<Value> {
     let mut command = hermetic::canon();
-    command.args(["status"]).current_dir(repo).env_remove("CANON_ROLE");
+    command
+        .args(["status"])
+        .current_dir(repo)
+        .env_remove("CANON_ROLE");
     if let Some(role) = role {
         command.env("CANON_ROLE", role);
     }
     let out = command.output().expect("spawn canon binary");
     assert!(out.status.success(), "{}", stderr(&out));
     let text = stdout(&out);
-    let Some((_, block)) = text.split_once("\nnext:\n") else { return Vec::new() };
+    let Some((_, block)) = text.split_once("\nnext:\n") else {
+        return Vec::new();
+    };
     let mut steps = Vec::new();
     let mut why = None;
     for line in block.lines() {
         if let Some(reason) = line.strip_prefix("  # ") {
             why = Some(reason.to_string());
         } else if let (Some(command), Some(reason)) = (line.strip_prefix("  "), why.take()) {
-            let (actor, command) = command.strip_prefix("human: ").map_or(("agent", command), |rest| ("human", rest));
+            let (actor, command) = command
+                .strip_prefix("human: ")
+                .map_or(("agent", command), |rest| ("human", rest));
             steps.push(serde_json::json!({"actor": actor, "command": command, "why": reason}));
         }
     }
@@ -383,7 +415,9 @@ fn status_steps(repo: &Path, role: Option<&str>) -> Vec<Value> {
 /// The entries of `status --json`'s `meta.next`, `[]` when the member is absent.
 fn status_entries(repo: &Path) -> Vec<Value> {
     let status: Value = serde_json::from_str(&stdout(&ok(repo, &["status", "--json"]))).unwrap();
-    status["meta"].get("next").map_or_default(|n| n.as_array().unwrap().clone())
+    status["meta"]
+        .get("next")
+        .map_or_default(|n| n.as_array().unwrap().clone())
 }
 
 /// The message of a coded adoption warning.
@@ -402,8 +436,10 @@ fn subject_lifecycle_35_adopting_an_unapproved_change_warns_only_where_it_matter
         let out = ok(
             dir.path(),
             &[
-                "changes", "create",
-                "--id", "a",
+                "changes",
+                "create",
+                "--id",
+                "a",
                 "--subject",
                 "s",
                 "--title",
@@ -422,8 +458,10 @@ fn subject_lifecycle_35_adopting_an_unapproved_change_warns_only_where_it_matter
     let out = ok(
         repo,
         &[
-            "changes", "create",
-            "--id", "a",
+            "changes",
+            "create",
+            "--id",
+            "a",
             "--subject",
             "s",
             "--title",
@@ -433,8 +471,15 @@ fn subject_lifecycle_35_adopting_an_unapproved_change_warns_only_where_it_matter
     );
     let found = warnings(&out);
     let message = adoption_warning(&found);
-    assert!(message.contains("canon subjects unadopt s --change a"), "{found:?}");
-    assert!(stderr(&out).is_empty(), "JSON mode writes nothing to stderr: {}", stderr(&out));
+    assert!(
+        message.contains("canon subjects unadopt s --change a"),
+        "{found:?}"
+    );
+    assert!(
+        stderr(&out).is_empty(),
+        "JSON mode writes nothing to stderr: {}",
+        stderr(&out)
+    );
 
     // `subject adopt` warns the same way; an approved brief does not.
     let other = repo_with_subject("verifying");
@@ -448,8 +493,10 @@ fn subject_lifecycle_35_adopting_an_unapproved_change_warns_only_where_it_matter
     ok(
         repo2,
         &[
-            "changes", "create",
-            "--id", "c",
+            "changes",
+            "create",
+            "--id",
+            "c",
             "--subject",
             "holding",
             "--title",
@@ -466,8 +513,9 @@ fn subject_lifecycle_35_adopting_an_unapproved_change_warns_only_where_it_matter
     ok(
         repo2,
         &[
-            "briefs", "approve",
-                "c",
+            "briefs",
+            "approve",
+            "c",
             "--approver",
             "Ana",
             "--note",
@@ -509,10 +557,20 @@ fn subject_lifecycle_36_unadopt_removes_the_link_on_both_sides() {
     let json: Value = serde_json::from_str(&stdout(&out)).unwrap();
     assert_eq!(json["meta"]["operation"], "subjects.unadopt");
     // The remaining steps hold placeholders, so no entry: the member is absent, never `[]`.
-    let next: Vec<Value> = json["meta"].get("next").map_or_default(|n| n.as_array().expect("meta.next is an array").clone());
-    let status: Vec<Value> = status_entries(repo).into_iter().filter(|s| s["reason"].as_str().unwrap().starts_with("s:")).collect();
+    let next: Vec<Value> = json["meta"]
+        .get("next")
+        .map_or_default(|n| n.as_array().expect("meta.next is an array").clone());
+    let status: Vec<Value> = status_entries(repo)
+        .into_iter()
+        .filter(|s| s["reason"].as_str().unwrap().starts_with("s:"))
+        .collect();
     assert_eq!(next, status, "{json}");
-    assert!(json["meta"]["next"].as_array().is_none_or(|next| !next.is_empty()), "never an empty `meta.next`: {json}");
+    assert!(
+        json["meta"]["next"]
+            .as_array()
+            .is_none_or(|next| !next.is_empty()),
+        "never an empty `meta.next`: {json}"
+    );
     let records = |kind: &str| -> Vec<Value> {
         serde_json::from_str::<Value>(&stdout(&ok(repo, &["query", "--kind", kind, "--json"])))
             .unwrap()["data"]["records"]
@@ -573,17 +631,35 @@ fn evidence_add_100_a_tag_naming_a_change_the_subject_did_not_adopt_is_ignored()
     change(repo, "a", false);
     ok(
         repo,
-        &["subjects", "create", "--id", "other", "--domain", "dev", "--title", "Other"],
+        &[
+            "subjects", "create", "--id", "other", "--domain", "dev", "--title", "Other",
+        ],
     );
     ok(
         repo,
-        &["changes", "create", "--id", "x", "--subject", "other", "--title", "X"],
+        &[
+            "changes",
+            "create",
+            "--id",
+            "x",
+            "--subject",
+            "other",
+            "--title",
+            "X",
+        ],
     );
     std::fs::write(brief_path(repo, "x"), brief("")).unwrap();
     ok(
         repo,
-        &["briefs", "approve",
-                "x", "--approver", "Ana", "--note", "Go"],
+        &[
+            "briefs",
+            "approve",
+            "x",
+            "--approver",
+            "Ana",
+            "--note",
+            "Go",
+        ],
     );
     scenario(repo, "shop.cart.01", Some("zzz.F1"));
     scenario(repo, "shop.cart.02", Some("x.F1"));
@@ -614,15 +690,33 @@ fn evidence_add_101_an_override_attestation_does_not_exempt_the_scenario_later()
     let waived = run(
         repo,
         &[
-            "evidence", "add", "--project", "root", "--scenario", "shop.cart.01",
-            "--class", "test-run", "--ref", "waived run", "--role", "implementer",
-            "--actor", "impl", "--promote", "--override-reason", "urgent fix",
+            "evidence",
+            "add",
+            "--project",
+            "root",
+            "--scenario",
+            "shop.cart.01",
+            "--class",
+            "test-run",
+            "--ref",
+            "waived run",
+            "--role",
+            "implementer",
+            "--actor",
+            "impl",
+            "--promote",
+            "--override-reason",
+            "urgent fix",
         ],
     );
     assert!(waived.status.success(), "{}", stderr(&waived));
     let again = attest(repo, "shop.cart.01", "run again");
     assert_eq!(again.status.code(), Some(2), "{}", stderr(&again));
-    assert!(stderr(&again).contains("BRIEF_APPROVAL_REQUIRED"), "{}", stderr(&again));
+    assert!(
+        stderr(&again).contains("BRIEF_APPROVAL_REQUIRED"),
+        "{}",
+        stderr(&again)
+    );
 }
 
 /// subject.lifecycle.37: a change a scenario of the subject is tagged
@@ -664,11 +758,24 @@ fn subject_lifecycle_35_adopting_an_unapproved_change_into_a_shipped_subject_war
     ok(repo, &["subjects", "move", "s", "--to", "shipped"]);
     let out = ok(
         repo,
-        &["changes", "create", "--id", "a", "--subject", "s", "--title", "A", "--json"],
+        &[
+            "changes",
+            "create",
+            "--id",
+            "a",
+            "--subject",
+            "s",
+            "--title",
+            "A",
+            "--json",
+        ],
     );
     let found = warnings(&out);
     let message = adoption_warning(&found);
-    assert!(message.contains("canon subjects unadopt s --change a"), "{found:?}");
+    assert!(
+        message.contains("canon subjects unadopt s --change a"),
+        "{found:?}"
+    );
 }
 
 /// subject.lifecycle.38: on a shipped subject a newest adopted draft change
@@ -686,7 +793,10 @@ fn subject_lifecycle_38_a_pending_draft_does_not_freeze_a_shipped_subject() {
     let text = std::fs::read_to_string(&path).unwrap();
     std::fs::write(
         &path,
-        text.replace("@case:happy\n  @flow:a.F1\n  @shop.cart.03", "@case:failure\n  @flow:a.F1\n  @shop.cart.03"),
+        text.replace(
+            "@case:happy\n  @flow:a.F1\n  @shop.cart.03",
+            "@case:failure\n  @flow:a.F1\n  @shop.cart.03",
+        ),
     )
     .unwrap();
     for id in ["shop.cart.01", "shop.cart.03"] {
@@ -697,20 +807,46 @@ fn subject_lifecycle_38_a_pending_draft_does_not_freeze_a_shipped_subject() {
     assert!(shipped.status.success(), "{}", stderr(&shipped));
 
     let adopted = change(repo, "b", false);
-    assert!(stderr(&adopted).contains("canon subjects unadopt s --change b"), "{}", stderr(&adopted));
+    assert!(
+        stderr(&adopted).contains("canon subjects unadopt s --change b"),
+        "{}",
+        stderr(&adopted)
+    );
 
     let reopen = run(
         repo,
-        &["subjects", "move", "s", "--to", "verifying", "--reason", "fix the cart"],
+        &[
+            "subjects",
+            "move",
+            "s",
+            "--to",
+            "verifying",
+            "--reason",
+            "fix the cart",
+        ],
     );
     assert!(reopen.status.success(), "{}", stderr(&reopen));
-    assert!(stderr(&reopen).contains("`@flow:b.*`"), "{}", stderr(&reopen));
+    assert!(
+        stderr(&reopen).contains("`@flow:b.*`"),
+        "{}",
+        stderr(&reopen)
+    );
     let again = attest(repo, "shop.cart.01", "second run");
     assert!(again.status.success(), "{}", stderr(&again));
-    let ship = run(repo, &["subjects", "move", "s", "--to", "shipped", "--json"]);
+    let ship = run(
+        repo,
+        &["subjects", "move", "s", "--to", "shipped", "--json"],
+    );
     assert!(ship.status.success(), "{}", stderr(&ship));
     let shipped: Value = serde_json::from_str(&stdout(&ship)).unwrap();
-    assert!(shipped["meta"]["warnings"].as_array().unwrap().iter().any(|w| w["code"] == "BRIEF_DRAFT_PENDING"), "{shipped}");
+    assert!(
+        shipped["meta"]["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["code"] == "BRIEF_DRAFT_PENDING"),
+        "{shipped}"
+    );
 
     // Status still shows the draft as awaiting the human, and as not yet
     // part of the subject's scope.
@@ -718,12 +854,23 @@ fn subject_lifecycle_38_a_pending_draft_does_not_freeze_a_shipped_subject() {
     let text = status.to_string();
     assert!(text.contains("\"pendingDrafts\":[\"b\"]"), "{text}");
     let briefs = status["data"]["subjects"][0]["briefs"].to_string();
-    assert!(!briefs.contains("\"change\":\"b\""), "a pending draft is shown, never judged: {briefs}");
+    assert!(
+        !briefs.contains("\"change\":\"b\""),
+        "a pending draft is shown, never judged: {briefs}"
+    );
 
     // Once a scenario is tagged for the draft, shipping needs its approval.
     ok(
         repo,
-        &["subjects", "move", "s", "--to", "verifying", "--reason", "more"],
+        &[
+            "subjects",
+            "move",
+            "s",
+            "--to",
+            "verifying",
+            "--reason",
+            "more",
+        ],
     );
     scenario(repo, "shop.cart.02", Some("b.F1"));
     let ship = run(repo, &["subjects", "move", "s", "--to", "shipped"]);
@@ -750,36 +897,85 @@ fn subject_lifecycle_38_a_pending_drafts_next_step_follows_its_brief_check() {
     let text = std::fs::read_to_string(&path).unwrap();
     std::fs::write(
         &path,
-        text.replace("@case:happy\n  @flow:a.F1\n  @shop.cart.02", "@case:failure\n  @flow:a.F1\n  @shop.cart.02"),
+        text.replace(
+            "@case:happy\n  @flow:a.F1\n  @shop.cart.02",
+            "@case:failure\n  @flow:a.F1\n  @shop.cart.02",
+        ),
     )
     .unwrap();
     for id in ["shop.cart.01", "shop.cart.02"] {
         assert!(attest(repo, id, "run").status.success());
     }
     // An unfilled brief skeleton: blockers.
-    ok(repo, &["changes", "create", "--id", "b", "--subject", "s", "--title", "B"]);
+    ok(
+        repo,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "b",
+            "--subject",
+            "s",
+            "--title",
+            "B",
+        ],
+    );
 
     // The human form lists every step (the human's report step is no canon command,
     // `subject move` holds `<placeholder>` words); `meta.next` carries the runnable ones.
     let steps = |repo: &Path| status_steps(repo, None);
-    let has = |steps: &[Value], prefix: &str| steps.iter().any(|s| s["command"].as_str().unwrap().starts_with(prefix));
+    let has = |steps: &[Value], prefix: &str| {
+        steps
+            .iter()
+            .any(|s| s["command"].as_str().unwrap().starts_with(prefix))
+    };
 
     let blocked = steps(repo);
     assert!(has(&blocked, "canon briefs check b"), "{blocked:?}");
-    assert!(!blocked.iter().any(|s| s["actor"] == "human" && s["command"].as_str().unwrap().contains(".canon/changes/b/brief.md")), "{blocked:?}");
-    assert!(has(&blocked, "canon subjects move s --to shipped"), "{blocked:?}");
+    assert!(
+        !blocked.iter().any(|s| s["actor"] == "human"
+            && s["command"]
+                .as_str()
+                .unwrap()
+                .contains(".canon/changes/b/brief.md")),
+        "{blocked:?}"
+    );
+    assert!(
+        has(&blocked, "canon subjects move s --to shipped"),
+        "{blocked:?}"
+    );
     let entries = status_entries(repo);
-    assert_eq!(entries.len(), 1, "only the check is runnable as printed: {entries:?}");
+    assert_eq!(
+        entries.len(),
+        1,
+        "only the check is runnable as printed: {entries:?}"
+    );
     assert_eq!(entries[0]["operation"], "briefs.check");
     assert_eq!(entries[0]["arguments"], serde_json::json!({"id": "b"}));
-    assert_eq!(entries[0]["x-canon"], serde_json::json!({"actor": "agent", "role": "planner"}));
+    assert_eq!(
+        entries[0]["x-canon"],
+        serde_json::json!({"actor": "agent", "role": "planner"})
+    );
 
     std::fs::write(brief_path(repo, "b"), brief("")).unwrap();
     let clean = steps(repo);
-    assert!(clean.iter().any(|s| s["actor"] == "human" && s["command"].as_str().unwrap().contains(".canon/changes/b/brief.md")), "{clean:?}");
+    assert!(
+        clean.iter().any(|s| s["actor"] == "human"
+            && s["command"]
+                .as_str()
+                .unwrap()
+                .contains(".canon/changes/b/brief.md")),
+        "{clean:?}"
+    );
     assert!(!has(&clean, "canon briefs check"), "{clean:?}");
-    assert!(has(&clean, "canon subjects move s --to shipped"), "{clean:?}");
-    assert!(status_entries(repo).is_empty(), "no step of a clean draft is a runnable canon command");
+    assert!(
+        has(&clean, "canon subjects move s --to shipped"),
+        "{clean:?}"
+    );
+    assert!(
+        status_entries(repo).is_empty(),
+        "no step of a clean draft is a runnable canon command"
+    );
 }
 
 /// A subject that shipped with approved `a`, then adopted a draft `b`
@@ -794,7 +990,10 @@ fn shipped_with_tagged_draft() -> TempDir {
     let text = std::fs::read_to_string(&path).unwrap();
     std::fs::write(
         &path,
-        text.replace("@case:happy\n  @flow:a.F1\n  @shop.cart.02", "@case:failure\n  @flow:a.F1\n  @shop.cart.02"),
+        text.replace(
+            "@case:happy\n  @flow:a.F1\n  @shop.cart.02",
+            "@case:failure\n  @flow:a.F1\n  @shop.cart.02",
+        ),
     )
     .unwrap();
     for id in ["shop.cart.01", "shop.cart.02"] {
@@ -815,26 +1014,68 @@ fn subject_lifecycle_39_a_tagged_draft_under_a_newer_untagged_draft_still_blocks
     let dir = shipped_with_tagged_draft();
     let repo = dir.path();
     let reopen = |repo: &Path| {
-        run(repo, &["subjects", "move", "s", "--to", "verifying", "--reason", "fix"])
+        run(
+            repo,
+            &[
+                "subjects",
+                "move",
+                "s",
+                "--to",
+                "verifying",
+                "--reason",
+                "fix",
+            ],
+        )
     };
     let control = reopen(repo);
     assert_eq!(control.status.code(), Some(2), "{}", stderr(&control));
-    assert!(stderr(&control).contains(".canon/changes/b/brief.md"), "{}", stderr(&control));
+    assert!(
+        stderr(&control).contains(".canon/changes/b/brief.md"),
+        "{}",
+        stderr(&control)
+    );
 
     // A newer untagged draft c changes nothing: the scope still ends at b.
     change(repo, "c", false);
     let out = reopen(repo);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(stderr(&out).contains(".canon/changes/b/brief.md"), "{}", stderr(&out));
-    assert!(!stderr(&out).contains(".canon/changes/c/brief.md"), "{}", stderr(&out));
-    assert!(stderr(&out).contains("`@flow:c.*`"), "a refused reopen names what it set aside: {}", stderr(&out));
-    let json = run(repo, &["subjects", "move", "s", "--to", "verifying", "--reason", "fix", "--json"]);
+    assert!(
+        stderr(&out).contains(".canon/changes/b/brief.md"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(
+        !stderr(&out).contains(".canon/changes/c/brief.md"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(
+        stderr(&out).contains("`@flow:c.*`"),
+        "a refused reopen names what it set aside: {}",
+        stderr(&out)
+    );
+    let json = run(
+        repo,
+        &[
+            "subjects",
+            "move",
+            "s",
+            "--to",
+            "verifying",
+            "--reason",
+            "fix",
+            "--json",
+        ],
+    );
     assert_eq!(json.status.code(), Some(2));
     assert!(stdout(&json).contains("`@flow:c.*`"), "{}", stdout(&json));
 
     // Status does not advise the reopen the guard refuses.
     let text = stdout(&ok(repo, &["status"]));
-    assert!(!text.contains("canon subjects move s --to verifying"), "{text}");
+    assert!(
+        !text.contains("canon subjects move s --to verifying"),
+        "{text}"
+    );
 }
 
 /// subject.lifecycle.39: ship, from verifying, is refused naming b under
@@ -851,7 +1092,10 @@ fn subject_lifecycle_39_ship_names_the_tagged_draft_and_every_change_set_aside()
     let text = std::fs::read_to_string(&path).unwrap();
     std::fs::write(
         &path,
-        text.replace("@case:happy\n  @flow:a.F1\n  @shop.cart.02", "@case:failure\n  @flow:a.F1\n  @shop.cart.02"),
+        text.replace(
+            "@case:happy\n  @flow:a.F1\n  @shop.cart.02",
+            "@case:failure\n  @flow:a.F1\n  @shop.cart.02",
+        ),
     )
     .unwrap();
     for id in ["shop.cart.01", "shop.cart.02"] {
@@ -863,9 +1107,20 @@ fn subject_lifecycle_39_ship_names_the_tagged_draft_and_every_change_set_aside()
     change(repo, "c", false);
     let ship = run(repo, &["subjects", "move", "s", "--to", "shipped"]);
     assert_eq!(ship.status.code(), Some(2), "{}", stderr(&ship));
-    assert!(stderr(&ship).contains(".canon/changes/b/brief.md"), "{}", stderr(&ship));
-    assert!(stderr(&ship).contains("`@flow:c.*`"), "a refused ship names what it set aside: {}", stderr(&ship));
-    let json = run(repo, &["subjects", "move", "s", "--to", "shipped", "--json"]);
+    assert!(
+        stderr(&ship).contains(".canon/changes/b/brief.md"),
+        "{}",
+        stderr(&ship)
+    );
+    assert!(
+        stderr(&ship).contains("`@flow:c.*`"),
+        "a refused ship names what it set aside: {}",
+        stderr(&ship)
+    );
+    let json = run(
+        repo,
+        &["subjects", "move", "s", "--to", "shipped", "--json"],
+    );
     assert_eq!(json.status.code(), Some(2));
     assert!(stdout(&json).contains("`@flow:c.*`"), "{}", stdout(&json));
 
@@ -876,7 +1131,11 @@ fn subject_lifecycle_39_ship_names_the_tagged_draft_and_every_change_set_aside()
     assert!(attest(repo, "shop.cart.03", "run").status.success());
     let ship = run(repo, &["subjects", "move", "s", "--to", "shipped"]);
     assert!(ship.status.success(), "{}", stderr(&ship));
-    assert!(stderr(&ship).contains("`b`") && stderr(&ship).contains("`c`"), "{}", stderr(&ship));
+    assert!(
+        stderr(&ship).contains("`b`") && stderr(&ship).contains("`c`"),
+        "{}",
+        stderr(&ship)
+    );
 }
 
 /// evidence.add.102: evidence recorded after the subject adopted its first
@@ -895,7 +1154,11 @@ fn evidence_add_102_evidence_recorded_after_adoption_does_not_exempt() {
     ok(repo, &["subjects", "move", "s", "--to", "building"]);
     let again = attest(repo, "shop.cart.01", "after building");
     assert_eq!(again.status.code(), Some(2), "{}", stderr(&again));
-    assert!(stderr(&again).contains("BRIEF_APPROVAL_REQUIRED"), "{}", stderr(&again));
+    assert!(
+        stderr(&again).contains("BRIEF_APPROVAL_REQUIRED"),
+        "{}",
+        stderr(&again)
+    );
 }
 
 /// context.status.82: a pending draft whose brief has no blockers and
@@ -907,20 +1170,67 @@ fn context_status_82_a_pending_draft_with_advisories_is_polished_before_it_is_re
     let repo = dir.path();
     change(repo, "a", true);
     scenario(repo, "shop.cart.01", Some("a.F1"));
-    ok(repo, &["changes", "create", "--id", "b", "--subject", "s", "--title", "B"]);
-    std::fs::write(brief_path(repo, "b"), brief("").replace(" ==**F1 is the happy path.**==", "")).unwrap();
+    ok(
+        repo,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "b",
+            "--subject",
+            "s",
+            "--title",
+            "B",
+        ],
+    );
+    std::fs::write(
+        brief_path(repo, "b"),
+        brief("").replace(" ==**F1 is the happy path.**==", ""),
+    )
+    .unwrap();
 
     let steps = status_steps(repo, None);
-    let position = |needle: &str| steps.iter().position(|s| s["command"].as_str().unwrap().contains(needle));
+    let position = |needle: &str| {
+        steps
+            .iter()
+            .position(|s| s["command"].as_str().unwrap().contains(needle))
+    };
     let polish = position("canon skills get brief-polish").unwrap_or_else(|| panic!("{steps:?}"));
-    let report = steps.iter().position(|s| s["actor"] == "human" && s["command"].as_str().unwrap().contains(".canon/changes/b/brief.md")).unwrap_or_else(|| panic!("{steps:?}"));
+    let report = steps
+        .iter()
+        .position(|s| {
+            s["actor"] == "human"
+                && s["command"]
+                    .as_str()
+                    .unwrap()
+                    .contains(".canon/changes/b/brief.md")
+        })
+        .unwrap_or_else(|| panic!("{steps:?}"));
     assert_eq!(report, polish + 1, "{steps:?}");
-    assert_eq!((steps[polish]["actor"].as_str(), steps[report]["actor"].as_str()), (Some("agent"), Some("human")), "{steps:?}");
+    assert_eq!(
+        (
+            steps[polish]["actor"].as_str(),
+            steps[report]["actor"].as_str()
+        ),
+        (Some("agent"), Some("human")),
+        "{steps:?}"
+    );
     // The role is not printed: the planner's step is the one a planner is left with.
-    assert!(status_steps(repo, Some("planner")).iter().any(|s| s == &steps[polish]), "the polish step is the planner's");
-    assert!(steps[polish]["command"].as_str().unwrap().contains("`canon briefs check b`"), "{}", steps[polish]);
+    assert!(
+        status_steps(repo, Some("planner"))
+            .iter()
+            .any(|s| s == &steps[polish]),
+        "the polish step is the planner's"
+    );
+    assert!(
+        steps[polish]["command"]
+            .as_str()
+            .unwrap()
+            .contains("`canon briefs check b`"),
+        "{}",
+        steps[polish]
+    );
     let why = steps[polish]["why"].as_str().unwrap();
     assert!(why.contains("prose.key-sentence"), "{why}");
     assert!(steps.len() > 2, "the subject's own steps stay: {steps:?}");
 }
-
