@@ -992,9 +992,14 @@
       },
       {
         "code": "CONFIG_INVALID",
-        "fix": "Fix canon.yaml (`canon init-check` names the problem), or the section the reason names (`DASHBOARD`: the dashboard section of canon.yaml; `POLICY`: the adapter policy in .canon/policy.yaml; `SPECS`: the `specs:` section; `SKILLS`: the `skills:` section; `STORAGE`: the key the message names in the `storage:` section, or a removed key, which `canon migrate` rewrites), then run the command again.",
+        "fix": "Fix canon.yaml (`canon init-check` names the problem), or the section the reason names (`DASHBOARD`: the dashboard section of canon.yaml; `POLICY`: the adapter policy in .canon/policy.yaml; `SPECS`: the `specs:` section; `PLANS`: a removed plan dialect in `plans.sources`; `ARTIFACTS`: a removed key of the `artifacts:` section; `SKILLS`: the `skills:` section; `STORAGE`: the key the message names in the `storage:` section, or a removed key, which `canon migrate` rewrites), then run the command again.",
         "meaning": "canon.yaml or a policy file a person edits is present but unusable: it does not parse, it is a directory, or a section of it is malformed (the reason, when there is one, names which); a file this user may not read is CONFIG_DENIED",
         "reasons": [
+          {
+            "fix": "Remove the key from the `artifacts:` section; nothing replaces it.",
+            "meaning": "the `artifacts:` section of canon.yaml holds a key canon removed (`openspec_root`, removed in 0.54.0): a removed key is refused, never read as absent",
+            "reason": "ARTIFACTS"
+          },
           {
             "fix": "Fix canon.yaml so it parses (`canon init-check` names the problem), then run the command again.",
             "meaning": "canon.yaml itself is present but unusable: it does not parse, is not a mapping, or is no file, in a part no other reason of this code names (`specs:`, `skills:`, `storage:` and the dashboard have their own)",
@@ -1004,6 +1009,11 @@
             "fix": "Fix the dashboard section of canon.yaml, then start the dashboard again.",
             "meaning": "the dashboard's canon.yaml section is present but unusable",
             "reason": "DASHBOARD"
+          },
+          {
+            "fix": "Remove that entry from `plans.sources` and keep the directory it names as history; canon reads nothing under it.",
+            "meaning": "a `plans.sources` entry of canon.yaml names a plan dialect canon removed (`openspec`, removed in 0.54.0); `error.expected` lists the dialects that remain",
+            "reason": "PLANS"
           },
           {
             "fix": "Fix the policy file the message names, then run the command again.",
@@ -8417,7 +8427,7 @@
           "when": "--input is an array or NDJSON"
         }
       ],
-      "summary": "Import plans as Change/Task records: canon's own .canon/changes, then the configured external sources (openspec, superpowers)",
+      "summary": "Import plans as Change/Task records: canon's own .canon/changes, then the configured external sources (superpowers)",
       "x-canon": {
         "roles": [
           "orchestrator"
@@ -9009,7 +9019,7 @@
           "schemaVersion": "1.2"
         }
       ],
-      "summary": "Bring a repo from an earlier canon up to date: the 0.17 layout (specs, changes, approvals, skills, .gitignore), the 0.28 hooks, scripts and skill stub (backed up under .canon/migrate-backup/), the 0.23 latest-only ledger (superseded versions to .canon/archive) and 0.23 review pins",
+      "summary": "Bring a repo from an earlier canon up to date: the 0.17 layout (specs, skills, .gitignore), the 0.28 hooks, scripts and skill stub (backed up under .canon/migrate-backup/), the 0.23 latest-only ledger (superseded versions to .canon/archive) and 0.23 review pins",
       "validators": [
         {
           "arguments": [
@@ -16152,6 +16162,20 @@
       ],
       "since": "0.49.0",
       "to": "0.49.0"
+    },
+    {
+      "from": "0.53.0",
+      "kind": "value",
+      "new": "none",
+      "note": "keep the directory as history and remove the source",
+      "old": "openspec",
+      "rule": "the end of OpenSpec support (canon-0-54-openspec-end)",
+      "scope": [
+        "ingest-plans --dialect",
+        "canon.yaml plans.sources[].dialect"
+      ],
+      "since": "0.54.0",
+      "to": "0.54.0"
     },
     {
       "from": "0.50.0",
@@ -27902,7 +27926,7 @@
           "type": "string"
         },
         "ChangeStatus": {
-          "description": "A `Change`'s lifecycle state (mirrors an openspec change's own\nproposal → tasks → archive flow).",
+          "description": "A `Change`'s lifecycle state (proposal → tasks → archive).",
           "enum": [
             "proposed",
             "in_progress",
@@ -28047,7 +28071,7 @@
           ]
         },
         "MalformedEntry": {
-          "description": "One structurally-broken construct a [`PlanAdapter::parse`] call\nskipped (s18 `loud-plan-import-diagnostics` spec's \"Every malformed\nplan-import construct is named by path and reason\"): a NAMED entry\ncarrying the construct's relative path and a reason drawn from a\nfixed, per-adapter reason vocabulary — never an anonymous increment\nto a bare count with no way to identify WHICH construct failed or\nWHY. `hint` carries an additional actionable hint for a specific\nnear-miss signature (e.g. the openspec dialect's root-one-level-\ntoo-high `changes`-basename hint) — `None` for every ordinary\nmalformed entry.",
+          "description": "One structurally-broken construct a [`PlanAdapter::parse`] call\nskipped (s18 `loud-plan-import-diagnostics` spec's \"Every malformed\nplan-import construct is named by path and reason\"): a NAMED entry\ncarrying the construct's relative path and a reason drawn from a\nfixed, per-adapter reason vocabulary — never an anonymous increment\nto a bare count with no way to identify WHICH construct failed or\nWHY. `hint` carries an additional actionable hint for a specific\nnear-miss signature — `None` for every ordinary malformed entry.",
           "properties": {
             "hint": {
               "description": "An additional actionable hint for a specific near-miss\nsignature — `None` for every ordinary malformed entry.",
@@ -28061,7 +28085,7 @@
               "type": "string"
             },
             "reason": {
-              "description": "A stable reason string drawn from the adapter's own fixed\nvocabulary (e.g. the openspec dialect's `\"missing-proposal-md\"`,\n`\"invalid-change-id-grammar\"`, `\"unreadable-directory\"`).",
+              "description": "A stable reason string drawn from the adapter's own fixed\nvocabulary (e.g. `\"missing-brief-md\"`,\n`\"invalid-change-id-grammar\"`, `\"unreadable-directory\"`).",
               "type": "string"
             }
           },
@@ -28265,7 +28289,7 @@
               "type": "string"
             },
             "depends_on": {
-              "description": "Optional, declaratively-authored DEPENDENCY references (s37\n`execution-graph-topology`, subject `flywheel-execution-graph`)\n— which sibling `Task`(s) in the SAME change this task's own\nplan text declares it comes after. Populated ONLY from a\ndependency expression the dialect's corpus demonstrably uses\n(the openspec dialect's in-row `depends on <n>`/`after <n>`\nmarker prose; the superpowers dialect's `- Consumes: … from\nTask <n>` interface line), never from a syntax invented for\ncanon's convenience and never from dotted-numbering nesting —\n`<change>#6.2` does NOT implicitly depend on `<change>#6`. A\nreference that fails to resolve to a real sibling row is\nDROPPED with a named import diagnostic, never an import\nfailure, because prose is ambiguous and \"malformed evidence is\nno evidence\".\n\nDECLARED INTENT ONLY: canon never schedules, orders, blocks, or\nexecutes anything from this field. It is the PLAN-side half of\nthe execution graph — the half s37's plan-vs-actual diff reads\nagainst `Run.parent_run_id`'s OBSERVED dispatch lineage, which\nis what makes a declared-but-never-honored ordering visible to\nthe reward flywheel at all.\n\nEmpty by default, mirroring [`Task::scenario_refs`]'s own\nadditive-field shape (and, like it, `skip_serializing_if` so an\nempty vec never introduces a spurious key — every pre-s37\n`Task` stays byte-identical on the wire, and its content digest\nwith it).\n\nThis field IS nonetheless what bumped `Task` to\n[`RecordKind::schema_version`] `2`\n(`s38-evidence-bearing-memory`), and NOT because the wire form\nbroke — it did not. A `Task`'s `Envelope.at` is\n`file_modified_at(<source plan doc>)` (s20 D7), byte-stable so an\nunchanged plan re-imports idempotently; adding this field changed\nthe PARSER, not the source document's mtime, so the stale and\nfresh record for one `task_id` carry an IDENTICAL `at` and\n`canon_store::fold::fold_latest_by_key` needs a generation signal\nto order them. Without the bump it fell through to the\nlexicographic digest tie-break and surfaced this field on an\narbitrary SUBSET of one file's rows. See\n[`RecordKind::schema_version`] for why `Run`/`Handoff` gained\nfields on the same branch and correctly stayed at `1`.",
+              "description": "Optional, declaratively-authored DEPENDENCY references (s37\n`execution-graph-topology`, subject `flywheel-execution-graph`)\n— which sibling `Task`(s) in the SAME change this task's own\nplan text declares it comes after. Populated ONLY from a\ndependency expression the dialect's corpus demonstrably uses\n(canon's own change dirs' in-row `depends on <n>`/`after <n>`\nmarker prose; the superpowers dialect's `- Consumes: … from\nTask <n>` interface line), never from a syntax invented for\ncanon's convenience and never from dotted-numbering nesting —\n`<change>#6.2` does NOT implicitly depend on `<change>#6`. A\nreference that fails to resolve to a real sibling row is\nDROPPED with a named import diagnostic, never an import\nfailure, because prose is ambiguous and \"malformed evidence is\nno evidence\".\n\nDECLARED INTENT ONLY: canon never schedules, orders, blocks, or\nexecutes anything from this field. It is the PLAN-side half of\nthe execution graph — the half s37's plan-vs-actual diff reads\nagainst `Run.parent_run_id`'s OBSERVED dispatch lineage, which\nis what makes a declared-but-never-honored ordering visible to\nthe reward flywheel at all.\n\nEmpty by default, mirroring [`Task::scenario_refs`]'s own\nadditive-field shape (and, like it, `skip_serializing_if` so an\nempty vec never introduces a spurious key — every pre-s37\n`Task` stays byte-identical on the wire, and its content digest\nwith it).\n\nThis field IS nonetheless what bumped `Task` to\n[`RecordKind::schema_version`] `2`\n(`s38-evidence-bearing-memory`), and NOT because the wire form\nbroke — it did not. A `Task`'s `Envelope.at` is\n`file_modified_at(<source plan doc>)` (s20 D7), byte-stable so an\nunchanged plan re-imports idempotently; adding this field changed\nthe PARSER, not the source document's mtime, so the stale and\nfresh record for one `task_id` carry an IDENTICAL `at` and\n`canon_store::fold::fold_latest_by_key` needs a generation signal\nto order them. Without the bump it fell through to the\nlexicographic digest tie-break and surfaced this field on an\narbitrary SUBSET of one file's rows. See\n[`RecordKind::schema_version`] for why `Run`/`Handoff` gained\nfields on the same branch and correctly stayed at `1`.",
               "items": {
                 "$ref": "#/schemas/TaskId"
               },
@@ -36787,14 +36811,14 @@
               ]
             },
             "brief": {
-              "description": "That change's canon `brief.md`, relative to the repo root: the one\nfile the approval is read from. Omitted when the change has no\nbrief to answer (neither a canon `brief.md` nor an external\n`proposal.md`).",
+              "description": "That change's canon `brief.md`, relative to the repo root: the one\nfile the approval is read from. Omitted when the change has no\ncanon `brief.md` to answer.",
               "type": [
                 "string",
                 "null"
               ]
             },
             "briefExists": {
-              "description": "Whether [`Self::brief`] exists. `false` for an external change\nwhose canon brief is still to be created, with a `Source:` line\nnaming [`Self::source`].",
+              "description": "Whether [`Self::brief`] exists.",
               "type": "boolean"
             },
             "change": {
@@ -36884,7 +36908,7 @@
               "description": "An approved chore the code scopes of the policy let off part of its evidence (0.38):\nhow many scenarios need nothing from it and by which `code_scopes` keys. Set by\n`canon status` for a chore entry."
             },
             "source": {
-              "description": "The external plan document the change comes from: the `Source:`\nline of the canon `brief.md`, or, before that file exists, the\nexternal openspec `proposal.md` found under the plan sources.",
+              "description": "The external plan document the change comes from: the `Source:`\nline of the canon `brief.md`.",
               "type": [
                 "string",
                 "null"
@@ -41718,7 +41742,7 @@
       {
         "effect": "write",
         "operation": "ingest-plans",
-        "summary": "Import plans as Change/Task records: canon's own .canon/changes, then the configured external sources (openspec, superpowers)"
+        "summary": "Import plans as Change/Task records: canon's own .canon/changes, then the configured external sources (superpowers)"
       },
       {
         "effect": "write",
@@ -41750,7 +41774,7 @@
       {
         "effect": "destructive",
         "operation": "migrate",
-        "summary": "Bring a repo from an earlier canon up to date: the 0.17 layout (specs, changes, approvals, skills, .gitignore), the 0.28 hooks, scripts and skill stub (backed up under .canon/migrate-backup/), the 0.23 latest-only ledger (superseded versions to .canon/archive) and 0.23 review pins"
+        "summary": "Bring a repo from an earlier canon up to date: the 0.17 layout (specs, skills, .gitignore), the 0.28 hooks, scripts and skill stub (backed up under .canon/migrate-backup/), the 0.23 latest-only ledger (superseded versions to .canon/archive) and 0.23 review pins"
       },
       {
         "effect": "destructive",
@@ -42082,11 +42106,6 @@
         "code": "CONFIG_MISSING",
         "fix": "Run `canon init` or pass --repo <DIR> to a directory holding canon.yaml.",
         "meaning": "canon.yaml does not exist"
-      },
-      {
-        "code": "CONFIG_UNREADABLE",
-        "fix": "Fix the canon.yaml, policy or setting named in the error, then run `canon init-check` to confirm.",
-        "meaning": "canon.yaml, policy or a setting it carries could not be read or is invalid"
       },
       {
         "code": "DASHBOARD_SNAPSHOT_UNAVAILABLE",

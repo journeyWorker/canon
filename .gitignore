@@ -14,7 +14,7 @@ man-pages/
 *.duckdb
 # Local runtime store roots (git ledger + cursors + trajectory,
 # written by `canon ingest`/`sync` and tests; derived from committed
-# openspec/ + specs/ sources, regenerable, never committed).
+# .canon/changes + specs sources, regenerable, never committed).
 #
 # FOUR exceptions, all for the same reason: the record is not
 # regenerable from any committed source because it is AUTHORED.

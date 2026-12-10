@@ -8,10 +8,10 @@ agent-neutral: Claude Code, Codex, OpenHands, or another executor can be selecte
 by the caller.
 ```sh
 python3 evals/run_eval.py \
-  --task-id plan-adapter-openspec-03 \
+  --task-id plan-adapter-change-dir-03 \
   --agent-cmd 'codex --full-auto "Implement the task described by CANON_EVAL_TASK_FILE"' \
   --timeout 900 \
-  --result /tmp/openspec.result.json
+  --result /tmp/change-dir.result.json
 ```
 
 The repository-default corpus is exactly 37 tasks and is pinned by

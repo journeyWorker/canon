@@ -4,7 +4,36 @@ The full release notes before 0.32 are readable with `git show e304d13b:README.m
 
 ## Unreleased
 
-- The repository moved to `monotide-haus/canon`, and the server image and the Helm chart are now published to `ghcr.io/monotide-haus/canon-server` and `oci://ghcr.io/monotide-haus/charts/canon-remote`; the old `ghcr.io/journeyworker` addresses keep the versions pushed there so far.
+- The repository moved to `monotide-haus/canon`, and the server image and the Helm chart are now published to `ghcr.io/monotide-haus/canon-server` and `oci://ghcr.io/monotide-haus/charts/canon-remote`
+
+OpenSpec support ends (`canon-0-54-openspec-end`, #183, #178). Nobody used the `openspec` plan dialect any more, and a default that was never asked for had survived three requests to remove it.
+
+### Breaking
+
+- The `openspec` plan dialect and the `openspec-task` artifact adapter are gone. A `plans.sources` entry that names `openspec` is refused by every command that reads the plan sources: `canon tasks done`, `canon runs create --task`, `canon evidence add --task` and `canon ingest-plans` exit 2 with `CONFIG_INVALID`, reason `PLANS`, `refused: true`, `error.expected` `[superpowers]` and neither `field` nor `received`; `canon init-check` fails its `plans` section (exit 1, `CONFIG_CHECK_FAILED`); `canon status` and `canon search` exit 0 with the warning `REFERENCES_UNCHECKED`; `canon query` exits 0 with `data.dangling.unchecked`. `canon ingest-plans --dialect openspec` is `INPUT_INVALID` (reason `INVALID_VALUE`, field `/dialect`, exit 2). Remove the entry from `plans.sources` and keep the `openspec/` directory as history: canon reads nothing under it.
+- A key `artifacts.openspec_root` in `canon.yaml` is refused by `canon ingest-records` (`CONFIG_INVALID`, reason `ARTIFACTS`, exit 2) instead of being read as absent; remove it.
+- `canon tasks done` flips a task of canon's own `.canon/changes/<change>/tasks.md` only. A `superpowers` plan document locates a task but never flipped one.
+- `canon migrate` no longer moves the changes `canon change new` wrote under `openspec/changes/` to `.canon/changes/`, copies no `Approved:` line of an external `proposal.md` into a pointer brief, and reads no `plans:` section (so it no longer refuses a repository for an entry it cannot read). A repository that has not run `canon migrate` since 0.16 migrates with 0.53 first.
+- A change with no canon `brief.md` no longer has an external `proposal.md` looked up for it: it reads as `briefExists: false`, with no `source` and not enforced. `canon status` no longer warns `CONFIG_UNREADABLE` for an unreadable `plans:` section (that warning had no other producer and is gone from the warning registry); the `REFERENCES_UNCHECKED` warning stays.
+- `canon init` writes no commented `openspec` example in `plans:`, and the sentence "which canon only reads: it never writes into them, except that `canon tasks done` flips a task's checkbox in their tasks.md" is one line, "which canon only reads and never writes into."
+
+### Changed
+
+- `canon migrate` takes the two example lines and the sentence above out of the `canon.yaml` an earlier `canon init` wrote (0.17.0 to 0.53.0), each only when its bytes are exactly what that release wrote, and its preview names a line it removes with its number and no new line. The scaffold table may now take lines away.
+- `canon-ingest`'s change-directory engine moved out of the adapter into `plan_adapters/change_dir.rs`; canon's own plan source uses it as before.
+- The error code `CONFIG_INVALID` has two new reasons, `PLANS` and `ARTIFACTS`.
+
+### Removed spellings (0.54)
+
+<!-- canon:generated removed-054 begin -->
+| 0.53.0 spelling | 0.54.0 spelling | What changed |
+|---|---|---|
+| the value `openspec` of `canon ingest-plans --dialect` and `plans.sources[].dialect` in canon.yaml | none | keep the directory as history and remove the source |
+<!-- canon:generated removed-054 end -->
+
+### Upgrading
+
+Remove every `plans.sources` entry that names `openspec` (and `artifacts.openspec_root`), keep the directory, and run `canon migrate` to take the scaffold lines out of `canon.yaml`. A script that passed `--dialect openspec` to `canon ingest-plans` uses a `superpowers` plan document, or canon's own `.canon/changes/`.; the old `ghcr.io/journeyworker` addresses keep the versions pushed there so far.
 
 ## 0.53.0 (2026-12-10)
 

@@ -345,12 +345,8 @@ in a change's plan document. It resolves `<task_id>` (`<change_id>#<n>`)
 through canon's own `.canon/changes/` (read first, with no `plans:` entry)
 and then `canon.yaml`'s `plans.sources` — the first dialect whose
 write-back locates the task wins, so the flip is plan-dialect agnostic
-(canon's own `tasks.md`, external `openspec` change dirs, `superpowers`
-plan docs). A repo with no `plans:` section falls back to the compat
-default `[{ dialect: openspec, root: <repo> }]`. Canon only reads
-external plans with this one exception: for a task from an external
-plan, the flip writes the checkbox in that plan's own `tasks.md`. It
-requires a matching, non-`Divergent` `EvidenceRecord` in the ledger, and
+(canon's own `tasks.md`, `superpowers` plan docs, which locate a task but cannot flip it). A repo with no `plans:` section has no external plan. Canon only reads
+external plans and never writes into them. The flip requires a matching, non-`Divergent` `EvidenceRecord` in the ledger, and
 flips `- [ ]` → `- [x]` with an appended evidence note **only** on a clean
 check. The note sums up every record bound to the task on one line —
 `3 evidence records (2 faithful, 1 not-applicable); latest: <summary>`.

@@ -354,8 +354,7 @@ refuses (exit `2`, nothing staged or stored) while a subject the record
 attests for has an enforced, unapproved brief: a change the record
 answers to (below) has a canon `.canon/changes/<change>/brief.md` with no `Approved:`
 line, was edited after its approval (`BRIEF_APPROVAL_STALE`), or
-there is no canon `brief.md` yet but the change comes from an
-external openspec plan with a `proposal.md` under the plan sources (the
+there is a canon `brief.md` (a pointer brief with a `Source:` line, for a change from an external plan) that holds no approval (the
 check `canon status` and the ship guard use; see
 `canon-subject`; which changes a scenario answers to is scoped by its `@flow:<change>.<F-id>` tags, described there). The subjects are the scenario's `@subject` owner for
 `--scenario`, and every subject adopting the task's change for
@@ -366,18 +365,13 @@ stderr: canon evidence add: unreviewed-promotion demo-subject — evidence for w
 stderr: canon evidence add: refused — stop and get the human's answer to the brief: nothing is built or attested for a subject before its brief is approved. Show it (`canon briefs get <change> --body`), ask with the harness question tool, and on their explicit approval record it with `canon briefs approve --approver <their name> --note "<their words>" --relayed-via <the question tool> --actor <your actor id> --digest <change>=<the digest shown>` (or they approve on `canon dashboard`); never unset your role to run it; to attest anyway, pass --override-reason <text>, which is recorded on the evidence record
 ```
 
-For a change from an external plan with no canon brief yet, the first
-line says instead ``.canon/changes/c-ext/brief.md does not exist yet:
-change `c-ext` comes from the external plan
-openspec/changes/c-ext/proposal.md, which canon reads and never edits, so
-its approval lives in that canon file, so the human has not answered it;
-once they do, create .canon/changes/c-ext/brief.md holding a `Source:
-openspec/changes/c-ext/proposal.md` line, then record their words with
-`canon briefs approve c-ext --approver <the human> --note "<their words>"` ``. An `Approved:` line in the
-external `proposal.md` itself is never read.
+For a change from an external plan, the canon brief holds a `Source:
+<path>` line that points at the external document, and the human's
+`Approved:` line is recorded there; an `Approved:` line inside the
+external document itself is never read.
 
 A subject with no brief to answer (no adopted change, or a newest change
-with neither a canon `brief.md` nor an external `proposal.md`) and a
+with no canon `brief.md`) and a
 scenario no subject owns are unaffected.
 `canon reviews scenario` and `canon findings create` are never refused.
 `--override-reason "<one line>"` attests anyway, prints the `waived …`
@@ -864,11 +858,11 @@ The evidence-gated task checkbox flip. Resolves `<task_id>`
 first whenever the directory exists, with no `plans:` entry) and then
 `canon.yaml`'s `plans.sources` — the first dialect whose `PlanWriteBack`
 locates the task's document wins, so the flip is plan-dialect agnostic
-(canon's own `tasks.md`, external `openspec` change dirs, `superpowers`
-plan docs). External plans are read only from the sources `plans.sources`
-names: a repo with no `plans:` key has none (`canon migrate` writes the
-`openspec` entry for one that still keeps changes under
-`openspec/changes/`). No source locating the
+(canon's own `tasks.md`, `superpowers` plan docs, which locate a task
+but cannot flip it). External plans are read only from the sources
+`plans.sources` names: a repo with no `plans:` key has none. An entry
+that names a removed plan dialect is refused (`CONFIG_INVALID`, reason
+`PLANS`). No source locating the
 task at all is a loud failure naming every source consulted. A repo with
 no `.canon/changes/` and `sources: []` is refused: "this repo configures
 no plan sources (no `.canon/changes` and no `plans.sources` entries in

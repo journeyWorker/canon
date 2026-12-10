@@ -66,7 +66,7 @@ specs:
 # records ARE its evidence of record.
 #
 # DELIBERATELY the only key here: `native_records` is XOR-exclusive with
-# `ledger_root`/`divergences_root`/`openspec_root` (design D7). The two
+# `ledger_root`/`divergences_root` (design D7). The two
 # families' verdict rows differ slightly, so `trajectory_content_digest`
 # would not dedupe them and the same underlying evidence would be
 # double-counted; `canon ingest artifacts` rejects a config that sets

@@ -49,17 +49,13 @@ fix it; run `canon migrate`, which moves `features/kind=feature/` to
 moves has uncommitted changes, and when a destination already exists.
 A root at the repo-level `specs` moves to `.canon/specs`, and
 `canon.yaml` records `former_roots: [specs]`, so reviews pinned before
-the move still find their scenarios. Changes `canon changes create` wrote
-under `openspec/changes/` move to `.canon/changes/<slug>/`
-(`proposal.md` becomes `brief.md`). An `Approved:` line in an external
-`proposal.md` is copied into a canon pointer `brief.md`. The command
+the move still find their scenarios. The command
 also writes `skills.providers` from the install lock, adds the missing
-canon `.gitignore` lines, and ends with a full index rebuild. It is
+canon `.gitignore` lines, brings the scaffold comment lines an earlier
+`canon init` wrote up to date (and takes out the ones 0.54 dropped),
+and ends with a full index rebuild. It reads no `plans:` section. It is
 idempotent, and a run that stopped partway is finished by the next run:
-`canon.yaml` is written atomically, a half-moved change is completed,
-and the openspec source `canon init` wrote is removed only after every
-pointer brief is written and nothing unread is left under
-`openspec/changes/` (each unread directory is named).
+`canon.yaml` is written atomically.
 
 The refresh treats a file as stale when its latest index
 generation has another `source_digest` or `scenario_digest`. A

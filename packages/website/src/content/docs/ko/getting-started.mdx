@@ -97,7 +97,7 @@ canon의 모든 명령은 명세 하나(`docs/cli/canon.cli.json`)에서 생성�
    작성하고 git으로 추적합니다), 그리고 `sources: []`인 `plans:` 섹션까지.
    canon 자체의 change는 `.canon/changes/`에 있어 여기에 항목이 필요 없고,
    주석은 직접 준비한 외부 plan을 나열하는 법을 보여 줍니다(주석 처리된
-   `openspec`, `superpowers` 예시). canon은 외부 plan을 읽기만 합니다.
+   `superpowers` 예시). canon은 외부 plan을 읽기만 합니다.
    함께 쓰는 것은 다음과 같습니다:
 
    - **`.canon/policy.yaml`**: `spec_coverage`를 켜는 시작 정책입니다.
@@ -172,7 +172,7 @@ canon의 모든 명령은 명세 하나(`docs/cli/canon.cli.json`)에서 생성�
    승인을 읽어 `briefs`에 보여 주고, 승인이 없을 때만 사람에게 요청하라고 안내합니다.
    사용자에게 보이는 것이 바뀌지 않는 작업(의존성, 빌드, 리팩터링)은
    `canon changes create --id <slug> --change-kind chore`로 하며, 짧은 brief에 새 시나리오가 없습니다.
-   외부 plan(`plans.sources`에 나열한 openspec `proposal.md`)에서 온 change도
+   외부 plan(`plans.sources`에 나열한 superpowers plan 문서)에서 온 change도
    `.canon/changes/<change>/brief.md`에 brief를 두며, 그 파일의
    `Source: <path>` 줄이 plan을 가리킵니다. canon은 plan을 고치지 않습니다.
    수정과 후속 작업은 승인된 change 안에 머뭅니다. 새 `canon changes create`는 새

@@ -40,15 +40,15 @@
       "gate": {"evidence_path": ".canon/evidence/gate.json", "required_keys": ["status", "checks", "evidence"]}
     },
     {
-      "id": "plan-adapter-openspec-03",
+      "id": "plan-adapter-change-dir-03",
       "category": "plan-adapter",
-      "instructions": "Add or repair OpenSpec plan normalization for a change with proposal, design, and tasks. Preserve deterministic ordering, source provenance, and malformed-input violations; never drop an incomplete task silently.",
-      "setup_seed": {"files": [{"path": "openspec/changes/sample/proposal.md", "content": "# Proposal\n"}, {"path": "openspec/changes/sample/tasks.md", "content": "- [ ] implement adapter\n"}]},
-      "expected_contract": {"checks": [{"name": "openspec-adapter-tests", "kind": "command", "command": ["cargo", "test", "-p", "canon-ingest", "plan_fixture_dialect_seam"], "exit_code": 0}]},
-      "allowed_diff_paths": ["crates/canon-ingest/src/plan_adapters/openspec.rs", "crates/canon-ingest/src/plan_writeback.rs", "crates/canon-ingest/tests/**"],
-      "forbidden_side_effects": {"paths": ["Cargo.lock", ".github/**", "target/**", "openspec/changes/**"]},
+      "instructions": "Add or repair plan normalization for a change directory of canon's own plan source (a brief.md and a tasks.md). Preserve deterministic ordering, source provenance, and malformed-input violations; never drop an incomplete task silently.",
+      "setup_seed": {"files": [{"path": ".canon/changes/sample/brief.md", "content": "# Brief\n"}, {"path": ".canon/changes/sample/tasks.md", "content": "- [ ] implement adapter\n"}]},
+      "expected_contract": {"checks": [{"name": "change-dir-adapter-tests", "kind": "command", "command": ["cargo", "test", "-p", "canon-ingest", "plan_fixture_dialect_seam"], "exit_code": 0}]},
+      "allowed_diff_paths": ["crates/canon-ingest/src/plan_adapters/change_dir.rs", "crates/canon-ingest/src/plan_writeback.rs", "crates/canon-ingest/tests/**"],
+      "forbidden_side_effects": {"paths": ["Cargo.lock", ".github/**", "target/**", ".canon/changes/**"]},
       "grader": {"command": ["cargo", "test", "-p", "canon-ingest", "plan_fixture_dialect_seam"], "exit_code": 0, "output_schema": {"type": "text"}},
-      "required_evidence": [{"path": ".canon/evidence/plan-openspec.json", "format": "json", "required_keys": ["status", "source_digest", "commands"]}],
+      "required_evidence": [{"path": ".canon/evidence/plan-change-dir.json", "format": "json", "required_keys": ["status", "source_digest", "commands"]}],
       "gate": {"evidence_path": ".canon/evidence/gate.json", "required_keys": ["status", "checks", "evidence"]}
     },
     {
