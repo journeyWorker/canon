@@ -1,0 +1,46 @@
+{
+  "$schema": "schemas/harness-support.schema.json",
+  "schemaVersion": 1,
+  "harnesses": [
+    {
+      "id": "claude",
+      "harness": "claude (`.claude`)",
+      "subagents": "yes, a subagent tool; a child shares your environment, so pass the role in the task",
+      "isolation": "a subagent can run in its own git worktree",
+      "askHuman": "yes, a question tool",
+      "hooks": "yes, in the harness settings; `scripts/canon-retrieve-pre-dispatch.sh` is a sidecar, not installed",
+      "skipped": "none",
+      "reviewed": "2026-10-21"
+    },
+    {
+      "id": "codex",
+      "harness": "codex (`.agents`)",
+      "subagents": "`verify`: none when #39 was filed; start the reviewer as a new `codex exec` run",
+      "isolation": "none from canon: use a separate worktree you create",
+      "askHuman": "no in `codex exec`; ask in the chat",
+      "hooks": "`verify`",
+      "skipped": "in-harness spawn, unless a newer version provides it",
+      "reviewed": "2026-10-21"
+    },
+    {
+      "id": "omp",
+      "harness": "omp (`.omp`)",
+      "subagents": "yes, the task tool",
+      "isolation": "`verify`",
+      "askHuman": "yes, an ask tool",
+      "hooks": "yes",
+      "skipped": "none",
+      "reviewed": "2026-10-21"
+    },
+    {
+      "id": "pi",
+      "harness": "pi (`.pi`)",
+      "subagents": "`verify`: assume none; start a new `pi` process",
+      "isolation": "none from canon",
+      "askHuman": "`verify`",
+      "hooks": "`verify`",
+      "skipped": "in-harness spawn, isolation",
+      "reviewed": "2026-10-21"
+    }
+  ]
+}

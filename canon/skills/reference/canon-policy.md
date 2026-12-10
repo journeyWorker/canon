@@ -83,6 +83,8 @@ A fresh `canon init` writes `.canon/policy.yaml` (skip it with
 light|standard|strict` picks how much it asks for; the default is
 `strict`:
 
+The canonical list of these level names is `docs/cli/canon.cli.json`.
+
 | Level | `spec_coverage` |
 |---|---|
 | `light` | `require_evidence: true` — every scenario needs evidence |

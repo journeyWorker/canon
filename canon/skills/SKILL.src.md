@@ -463,6 +463,8 @@ evidence rather than bypassing the gate.
 Every name below is a guide built into the binary. Load only the one the
 current step needs.
 
+The canonical list of these names is `docs/cli/canon.cli.json`.
+
 | Name | What it is for |
 | --- | --- |
 | `canon` | This core guide: the loop, driving the CLI, routing. |
