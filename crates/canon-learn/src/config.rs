@@ -268,7 +268,7 @@ mod tests {
     }
 
     #[test]
-    fn a_role_with_no_promotion_entry_gets_the_conservative_occurrence_default() {
+    fn learn_promotion_07_a_role_with_no_promotion_entry_gets_the_conservative_occurrence_default() {
         let config = LearnConfig::from_manifest("").unwrap();
         let dev = RoleId::parse("dev").unwrap();
         assert_eq!(config.promotion_config_for(&dev), PromotionRoleConfig::default_occurrence());
@@ -278,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn explicit_promotion_entries_parse_mode_and_occurrence_fields() {
+    fn learn_promotion_08_explicit_promotion_entries_parse_mode_and_occurrence_fields() {
         let yaml = "learn:\n  promotion:\n    dev:\n      mode: occurrence\n      n_min: 8\n      window_days: 14\n    sim:\n      mode: crn\n";
         let config = LearnConfig::from_manifest(yaml).unwrap();
         let dev = RoleId::parse("dev").unwrap();
