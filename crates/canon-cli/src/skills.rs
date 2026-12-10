@@ -897,8 +897,8 @@ pub fn configured_providers(canon_yaml: &Path) -> Result<Option<Vec<Provider>>, 
 /// `skills:` section.
 pub const SKILLS_CONFIG_COMMENT: &str = "\
 # Harnesses the canon skill is installed for: any of claude, codex, omp, pi
-# (`[]` for none). `canon skills-install|check|doctor` follow this list;
-# `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it.
+# (`[]` for none). `canon skills-install`, `canon skills-check` and `canon skills-doctor`
+# follow this list; `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it.
 ";
 
 /// `skills:\n  providers: [claude, omp]\n`.
