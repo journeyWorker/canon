@@ -1,4 +1,4 @@
-# DEP-1: cargo-deny floor, started from the rust-dev-guide reference `deny.toml`. CI runs `cargo deny --locked check` (DEP-2, test.yml job `deny`).
+# DEP-1: cargo-deny floor, started from the rust-dev-guide reference `deny.toml`. CI runs `cargo deny --locked check` (DEP-2, test.yml job `rust`, the `cargo deny` step of monotide-haus/ci rust.yml).
 # The license list, exceptions and allowed git sources are each repo's decision.
 
 [graph]

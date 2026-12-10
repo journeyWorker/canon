@@ -1564,6 +1564,44 @@ class TestedTests(unittest.TestCase):
         self.assertTrue(self.check(text))
 
 
+class CiCallTests(unittest.TestCase):
+    """test.yml's call of monotide-haus/ci's rust.yml: a full SHA, an allowed runner, `cache: github`, the two read permissions, and `record` waits for it."""
+
+    NAME = "test.yml"
+    SHA = "ee5feb60cc2c583763addfccea6e8dc88e6b8ac3"
+
+    def check(self, text: str) -> list[str]:
+        return CHECKER.ci_call_errors(text, self.NAME)
+
+    def test_accepts_the_shipped_workflow(self) -> None:
+        self.assertEqual(self.check(workflow(self.NAME)), [])
+
+    def test_rejects_a_call_that_is_not_pinned_to_a_full_commit_sha(self) -> None:
+        for ref in ("v1.0.0", "main", self.SHA[:12]):
+            self.assertTrue(self.check(mutate(workflow(self.NAME), "rust.yml@" + self.SHA, "rust.yml@" + ref)), ref)
+
+    def test_rejects_a_call_of_another_workflow_or_repository(self) -> None:
+        self.assertTrue(self.check(mutate(workflow(self.NAME), "monotide-haus/ci/.github/workflows/rust.yml@", "monotide-haus/ci/.github/workflows/ts.yml@")))
+        self.assertTrue(self.check(mutate(workflow(self.NAME), "monotide-haus/ci/.github/workflows/rust.yml@", "someone/ci/.github/workflows/rust.yml@")))
+
+    def test_rejects_a_runner_that_is_not_an_allowed_label_or_not_an_array(self) -> None:
+        for runs_on in ("'[\"ubuntu-latest\"]'", "'[\"ubuntu-26.04\", \"self-hosted\"]'", "ubuntu-26.04", "'[]'"):
+            self.assertTrue(self.check(mutate(workflow(self.NAME), "      runs-on: '[\"ubuntu-26.04\"]'\n", f"      runs-on: {runs_on}\n")), runs_on)
+
+    def test_rejects_the_node_cache_on_these_runners(self) -> None:
+        self.assertTrue(self.check(mutate(workflow(self.NAME), "      cache: github\n", "      cache: node\n")))
+
+    def test_rejects_permissions_the_called_workflow_cannot_run_with_or_that_are_wider(self) -> None:
+        job = CHECKER._job_block(workflow(self.NAME), "rust")
+        self.assertTrue(self.check(workflow(self.NAME).replace(job, job.replace("      actions: read\n", ""), 1)))
+        self.assertTrue(self.check(workflow(self.NAME).replace(job, job.replace("      contents: read\n", "      contents: write\n"), 1)))
+
+    def test_rejects_a_workflow_without_the_call_and_a_record_that_does_not_wait_for_it(self) -> None:
+        self.assertTrue(self.check(workflow(self.NAME).replace(CHECKER._job_block(workflow(self.NAME), "rust"), "", 1)))
+        text = mutate(workflow(self.NAME), "bench-shape, rust, audit", "bench-shape, audit")
+        self.assertTrue(CHECKER.tested_errors(text, self.NAME))
+
+
 class DeployableTests(unittest.TestCase):
     """0.51: the canon server image and the canon-remote chart go out from publish.yml, from the binaries build-native.yml
     built, with `packages: write` on those two jobs alone, and a dry run that pushes nothing."""
