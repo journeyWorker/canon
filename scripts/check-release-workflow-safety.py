@@ -1724,13 +1724,13 @@ def cache_save_errors(text: str, workflow: str) -> list[str]:
     return errors
 
 
-# test.yml's calls of the stack standard's reusable workflows (journeyWorker/ci, STD-CI): job name -> workflow file.
-CI_WORKFLOWS = "journeyWorker/ci/.github/workflows/"
+# test.yml's calls of the stack standard's reusable workflows (monotide-haus/ci, STD-CI): job name -> workflow file.
+CI_WORKFLOWS = "monotide-haus/ci/.github/workflows/"
 CI_CALLS = {"rust": "rust.yml"}
 
 
 def ci_call_errors(text: str, workflow: str) -> list[str]:
-    """Each job of `CI_CALLS` calls its journeyWorker/ci workflow at a full commit SHA (STD-CI-1), names its runner as a JSON array of labels of
+    """Each job of `CI_CALLS` calls its monotide-haus/ci workflow at a full commit SHA (STD-CI-1), names its runner as a JSON array of labels of
     `ALLOWED_RUNNERS` (STD-CI-2: the input has no default) and `cache: github` (every allowed runner is GitHub-hosted: `node` is the cache of a self-hosted
     runner), and grants `contents: read` and `actions: read` and nothing more (the workflow reads the artifacts API; a nested job cannot hold more than its caller)."""
     errors: list[str] = []

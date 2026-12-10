@@ -16,12 +16,13 @@ name: Test
 # (`scripts/start-cost.py`, limits in `scripts/start-cost.json`), in the build each job makes: from 0.49 to 0.51 every call built the whole
 # catalog, and the tests took ten times as long with no test failing.
 #
-# `rust` is the stack standard's Rust job (STD-CI), called from journeyWorker/ci by commit SHA: `rust.yml` runs `cargo fmt --all --check`, `cargo clippy --workspace
+# `rust` is the stack standard's Rust job (STD-CI), called from monotide-haus/ci by commit SHA: `rust.yml` runs `cargo fmt --all --check`, `cargo clippy --workspace
 # --all-targets -- -D warnings`, `cargo deny --locked check`, `cargo nextest run --workspace` and the doc tests, in the default features, as the jobs it replaced ran. It replaced the job
-# `deny` and the first clippy step of `clippy`. It does not replace `offline` (the network namespace, `--offline`, the output witness, the DuckDB and Forgejo tests, the
+# `deny` and the first clippy step of `clippy`. `mise: true` installs the tools of `mise.toml` (the DuckDB CLI the report and ingest tests run) before its tests.
+# It does not replace `offline`, which keeps only the conditions the shared test lacks (the network namespace, `--offline`, the output witness, the DuckDB and Forgejo tests, the
 # three callers, canon's gate, the start cost), and it runs neither `-D clippy::unwrap_used` nor `scripts/check_visibility.sh` nor `scripts/check_git_boundary.py`:
 # those stay in the jobs below. The call has no `timeout-minutes` (a job that calls a workflow takes none; `rust.yml` limits its job to 60 minutes), skips itself in a
-# seeding run (its own `skip-tested-tree`) and keeps its own cache (Swatinem/rust-cache through the `rust-cache` action of journeyWorker/ci, saved by a push to main
+# seeding run (its own `skip-tested-tree`) and keeps its own cache (Swatinem/rust-cache through the `rust-cache` action of monotide-haus/ci, saved by a push to main
 # and only restored by a pull request run), not the `canon-test-<job>-deps-` ones.
 #
 # Caches (0.42): every cache job restores on every run, by `canon-test-<job>-deps-<hash of rust-toolchain.toml>-<hash of Cargo.lock>-<hash of Cargo.toml>`
@@ -161,17 +162,21 @@ jobs:
   # No `features`: the removed clippy and `deny` jobs ran the default features, and so does `offline`; only `atip` builds `remote-fake`, and `features` would also compile out
   # the test `a_build_without_the_remote_fake_feature_ignores_canon_remote_fake` (it asserts the release shape) from the clippy, nextest and doc-test runs the call makes.
   rust:
-    name: rust (journeyWorker/ci rust.yml)
+    name: rust (monotide-haus/ci rust.yml)
     permissions:
       actions: read
       contents: read
-    uses: journeyWorker/ci/.github/workflows/rust.yml@8318990a3855d72c27fadae2ac414b0239ebf8af # v1.0.0
+    uses: monotide-haus/ci/.github/workflows/rust.yml@ee5feb60cc2c583763addfccea6e8dc88e6b8ac3 # v1.3.0
     with:
       runs-on: '["ubuntu-26.04"]'
       cache: github
+      mise: true
 
+  # The same suite again, but under conditions the shared `rust` job cannot give, so not a second run of the same test: a network namespace of its own
+  # (0.51 F8: no local-mode command needs the network), a fresh HOME for DuckDB, three callers, a real Forgejo and the released 0.50.0, the output
+  # witness (T9), canon's own gate and the start cost.
   offline:
-    name: cargo test --workspace (offline)
+    name: canon-only conditions (no network, fresh HOME, callers, Forgejo, witness, start cost)
     runs-on: ubuntu-26.04
     needs: tested
     if: ${{ !cancelled() }}

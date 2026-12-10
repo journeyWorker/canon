@@ -1565,10 +1565,10 @@ class TestedTests(unittest.TestCase):
 
 
 class CiCallTests(unittest.TestCase):
-    """test.yml's call of journeyWorker/ci's rust.yml: a full SHA, an allowed runner, `cache: github`, the two read permissions, and `record` waits for it."""
+    """test.yml's call of monotide-haus/ci's rust.yml: a full SHA, an allowed runner, `cache: github`, the two read permissions, and `record` waits for it."""
 
     NAME = "test.yml"
-    SHA = "8318990a3855d72c27fadae2ac414b0239ebf8af"
+    SHA = "ee5feb60cc2c583763addfccea6e8dc88e6b8ac3"
 
     def check(self, text: str) -> list[str]:
         return CHECKER.ci_call_errors(text, self.NAME)
@@ -1581,8 +1581,8 @@ class CiCallTests(unittest.TestCase):
             self.assertTrue(self.check(mutate(workflow(self.NAME), "rust.yml@" + self.SHA, "rust.yml@" + ref)), ref)
 
     def test_rejects_a_call_of_another_workflow_or_repository(self) -> None:
-        self.assertTrue(self.check(mutate(workflow(self.NAME), "journeyWorker/ci/.github/workflows/rust.yml@", "journeyWorker/ci/.github/workflows/ts.yml@")))
-        self.assertTrue(self.check(mutate(workflow(self.NAME), "journeyWorker/ci/.github/workflows/rust.yml@", "someone/ci/.github/workflows/rust.yml@")))
+        self.assertTrue(self.check(mutate(workflow(self.NAME), "monotide-haus/ci/.github/workflows/rust.yml@", "monotide-haus/ci/.github/workflows/ts.yml@")))
+        self.assertTrue(self.check(mutate(workflow(self.NAME), "monotide-haus/ci/.github/workflows/rust.yml@", "someone/ci/.github/workflows/rust.yml@")))
 
     def test_rejects_a_runner_that_is_not_an_allowed_label_or_not_an_array(self) -> None:
         for runs_on in ("'[\"ubuntu-latest\"]'", "'[\"ubuntu-26.04\", \"self-hosted\"]'", "ubuntu-26.04", "'[]'"):
