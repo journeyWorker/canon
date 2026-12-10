@@ -9,7 +9,7 @@
   "kind": "change_state",
   "reason": "the offline job takes 33 minutes 32 seconds, longer than the 30 minutes 1 second it replaces",
   "refs": [
-    "https://github.com/journeyWorker/canon/pull/147"
+    "https://github.com/monotide-haus/canon/pull/147"
   ],
   "relay": {
     "actor": "codex-cli",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/journeyWorker/canon/docs/design/schemas/ledger-layout.schema.json",
+  "$id": "https://github.com/monotide-haus/canon/docs/design/schemas/ledger-layout.schema.json",
   "title": "Ledger file naming tables",
   "type": "object",
   "required": [

@@ -590,7 +590,7 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: |
           set -euo pipefail
-          IMAGE=ghcr.io/journeyworker/canon-server
+          IMAGE=ghcr.io/monotide-haus/canon-server
           for arch in amd64 arm64; do (cd "image/bin/$arch" && sha256sum -c canon-server.sha256); done
           chmod +x image/bin/*/canon-server
           build=(docker buildx build --file deploy/image/Dockerfile --target release --build-arg "VERSION=$VERSION" --build-arg "REVISION=$REVISION")
@@ -617,7 +617,7 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  # The canon-remote chart, packaged at the release's version and pushed to ghcr.io/journeyworker/charts (OCI). Its
+  # The canon-remote chart, packaged at the release's version and pushed to ghcr.io/monotide-haus/charts (OCI). Its
   # version, appVersion and the image tag it runs must be the release's version, or the job fails before it packages.
   # Helm is the checksum-pinned release. A manual dry run packages and pushes nothing (`(dry-run)`), as `image` does.
   chart:
@@ -650,7 +650,7 @@ jobs:
           set -euo pipefail
           helm version
           CHART=deploy/chart/canon-remote
-          REPOSITORY=oci://ghcr.io/journeyworker/charts
+          REPOSITORY=oci://ghcr.io/monotide-haus/charts
           for line in "version: $VERSION" "appVersion: \"$VERSION\""; do
             grep -qxF "$line" "$CHART/Chart.yaml" || { echo "::error::$CHART/Chart.yaml does not say $line" >&2; exit 1; }
           done
@@ -690,7 +690,7 @@ jobs:
       # Trusted Publishing (OIDC) needs npm >= 11.5.1; ubuntu's bundled
       # npm lags. npm tries OIDC FIRST (mints a short-lived token from
       # `id-token: write` against each package's configured trusted publisher
-      # — owner journeyWorker / repo canon / workflow publish.yml) and only
+      # — owner monotide-haus / repo canon / workflow publish.yml) and only
       # falls back to NODE_AUTH_TOKEN if OIDC is unavailable. The token is
       # the BOOTSTRAP path: a brand-new package has no settings page yet, so
       # a trusted publisher cannot be configured until it exists. Set the

@@ -1,4 +1,4 @@
-# The canon server image, ghcr.io/journeyworker/canon-server:<version>: one static binary (musl), git (which `check` and
+# The canon server image, ghcr.io/monotide-haus/canon-server:<version>: one static binary (musl), git (which `check` and
 # `backup` run) and the CA certificates, as the non-root user `canon` (uid 1000, the user the chart runs it as).
 # The subcommands are `serve`, `prepare`, `check`, `sweep` and `backup`, each with `--config <file>`.
 #
@@ -21,7 +21,7 @@ ARG VERSION=unreleased
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="canon-server" \
       org.opencontainers.image.description="The canon server of remote mode: Forgejo tokens narrowed to one records repository" \
-      org.opencontainers.image.source="https://github.com/journeyWorker/canon" \
+      org.opencontainers.image.source="https://github.com/monotide-haus/canon" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}"
 USER canon
