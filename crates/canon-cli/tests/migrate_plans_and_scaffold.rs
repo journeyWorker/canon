@@ -235,13 +235,16 @@ fn skills_comment_at(text: &str) -> usize {
     text.lines().position(|line| line.starts_with("# (`[]` for none).")).expect("the skills comment")
 }
 
-/// migrate.release053.09 (#195): the 0.48.1 and 0.50.0 scaffolds' two `skills:` comment lines are planned with their numbers, the old
+/// migrate.release053.09 (#195): the 0.37.0, 0.48.1 and 0.50.0 scaffolds' two `skills:` comment lines are planned with their numbers, the old
 /// line and the new one, and written; every command name is in the result and no old line is; the second run has nothing to do; the
 /// rewrite of the `skills:` section (`canon skills-install --harness`) and `canon init` write the same lines. Lines changed by hand
 /// (words added, indent changed) stay, and `\r\n` endings stay.
 #[test]
 fn migrate_release053_09_the_skills_comment_names_all_three_commands_and_migrate_brings_the_old_lines_up() {
-    for yaml in [V0_50, V0_48] {
+    // The scaffold of 0.17.0 to 0.37.0: the 0.48 one with the `--providers` wording of the second line (the option 0.38 replaced by `--harness`).
+    let v0_37 = V0_48.replace("# `canon skills install --harness <name>` (once per name) or `--no-harness` rewrites it.", "# `canon skills install --providers=<list>` rewrites it.");
+    assert_ne!(v0_37, V0_48, "the fixture holds the 0.38 wording of the line");
+    for yaml in [V0_50, V0_48, v0_37.as_str()] {
         let dir = repo(&[("canon.yaml", yaml)]);
         let root = dir.path();
         let at = skills_comment_at(yaml);
