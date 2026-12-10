@@ -389,7 +389,7 @@ fn crashed(child: &Child) -> CliError {
             child.exit, child.stderr
         )
     };
-    crate::cli_error::failed("INTERNAL", message).hint(atip::Hint::text("run the element on its own to see its output, and report what it prints at https://github.com/journeyWorker/canon/issues"))
+    crate::cli_error::failed("INTERNAL", message).hint(atip::Hint::text("run the element on its own to see its output, and report what it prints at https://github.com/monotide-haus/canon/issues"))
 }
 
 /// The error of a batch that stopped at element `index` (ATIP-0047 2.2): `BATCH_INCOMPLETE`, `field` exactly `/<index>`,

@@ -11,7 +11,7 @@ use canon_cli::run::entry::{refuse_without_config, set_sigpipe, usage_error};
 use clap::FromArgMatches;
 
 /// Where to report a bug: the message of an `INTERNAL` error names it.
-const ISSUES: &str = "https://github.com/journeyWorker/canon/issues";
+const ISSUES: &str = "https://github.com/monotide-haus/canon/issues";
 
 /// musl's allocator is slow for canon's allocation pattern; a musl build (the static Linux release binary) allocates through jemalloc instead.
 /// Other targets keep the system allocator and do not depend on the crate.

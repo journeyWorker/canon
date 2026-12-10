@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/journeyWorker/canon/docs/design/schemas/render.schema.json",
+  "$id": "https://github.com/monotide-haus/canon/docs/design/schemas/render.schema.json",
   "title": "렌더 명세",
   "description": "한 종류의 데이터에서 어떤 표, mermaid 그래프, archify candidate를 만들지 적는다. 스키마 옆 `<종류>.render.json`에 두고 스키마와 함께 사본을 둔다. 경로는 RFC 9535 JSONPath이고, 행 경로의 `$`는 그 행이다.",
   "type": "object",
