@@ -340,7 +340,11 @@ ids); the human step comes after it. A policy that no longer matches its approva
      saying in the chat that they approve. A question, a condition ("yes, if
      …") or an approval of part of it is a revision request: change the brief,
      `briefs check` until clean, show it again and ask again. No answer means
-     nothing is recorded: wait.
+     nothing is recorded: wait. A go-ahead from anyone other than the
+     approver (a secretary, a proxy, a provisional approval) lets the work
+     start but is no approval: record only the approver's own answer to that
+     request, or `--delegated` under a `delegation:` entry of the approved
+     policy.
    A subagent has no question tool and no human in front of it: the
    orchestrator (the session talking to the human) shows, asks and records.
    They may also approve on `canon dashboard` (the briefs page,
