@@ -2361,7 +2361,7 @@ def main(argv: list[str] | None = None) -> int:
         ".agent-packs.yaml",
         ".docs-baseline.json",
         ".writing-baseline.json",
-        # Renovate config extending journeyWorker/ci's shared preset (stack standard).
+        # Renovate config extending monotide-haus/ci's shared preset (stack standard).
         "renovate.json",
         "Cargo.lock",
         "Cargo.toml",
