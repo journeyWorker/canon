@@ -9,7 +9,10 @@ use canon_model::envelope::RecordKind;
 use canon_model::evidence::{EvidenceViolation, RawRecord};
 use canon_model::FailureClass;
 
-use crate::partition::{content_digest, expected_relative_path, validate_body, validate_kind_matches_content, validate_layout};
+use crate::partition::{
+    content_digest, expected_relative_path, validate_body, validate_kind_matches_content,
+    validate_layout,
+};
 use crate::storage::Placement;
 use crate::tier::{StoreError, StoredRecord, Tier, TierQuery, TierReadResult, WriteReceipt};
 
@@ -36,7 +39,10 @@ impl SharedRead {
     /// The owned [`TierReadResult`]: a body is moved out when nothing else
     /// holds it, cloned otherwise.
     pub fn into_owned(self) -> TierReadResult {
-        TierReadResult { records: self.records.into_iter().map(Arc::unwrap_or_clone).collect(), violations: self.violations }
+        TierReadResult {
+            records: self.records.into_iter().map(Arc::unwrap_or_clone).collect(),
+            violations: self.violations,
+        }
     }
 }
 
@@ -109,15 +115,24 @@ pub struct NamespacedWriteReceipt {
 /// kinds -- an overlay can never live under `kind=<ns>.<kind>/` while
 /// its own body claims a different kind, at either half of this
 /// primitive.
-fn validate_namespaced_kind_matches_content(namespaced_kind: &str, json: &serde_json::Value) -> Result<(), EvidenceViolation> {
+fn validate_namespaced_kind_matches_content(
+    namespaced_kind: &str,
+    json: &serde_json::Value,
+) -> Result<(), EvidenceViolation> {
     match json.get("kind").and_then(serde_json::Value::as_str) {
         Some(found) if found == namespaced_kind => Ok(()),
         Some(found) => Err(EvidenceViolation::new(
             FailureClass::Malformed,
             "layout",
-            format!("directory `kind={namespaced_kind}/` but overlay body's own `kind` is `{found}`"),
+            format!(
+                "directory `kind={namespaced_kind}/` but overlay body's own `kind` is `{found}`"
+            ),
         )),
-        None => Err(EvidenceViolation::new(FailureClass::Malformed, "kind", "missing or non-string `kind` field")),
+        None => Err(EvidenceViolation::new(
+            FailureClass::Malformed,
+            "kind",
+            "missing or non-string `kind` field",
+        )),
     }
 }
 
@@ -132,7 +147,12 @@ struct PlannedWrite {
 
 impl PlannedWrite {
     fn receipt(&self) -> WriteReceipt {
-        WriteReceipt { kind: self.kind, location: self.relative.display().to_string(), digest: content_digest(&self.raw.0), deduped: false }
+        WriteReceipt {
+            kind: self.kind,
+            location: self.relative.display().to_string(),
+            digest: content_digest(&self.raw.0),
+            deduped: false,
+        }
     }
 }
 
@@ -147,7 +167,11 @@ pub struct GitTier {
 /// told about cannot fix it. The field, when there is one, moves into
 /// the detail.
 fn at_file(violation: EvidenceViolation, relative: &Path) -> EvidenceViolation {
-    let detail = if violation.subject == "<candidate>" { violation.detail } else { format!("{}: {}", violation.subject, violation.detail) };
+    let detail = if violation.subject == "<candidate>" {
+        violation.detail
+    } else {
+        format!("{}: {}", violation.subject, violation.detail)
+    };
     EvidenceViolation::new(violation.class, relative.display().to_string(), detail)
 }
 
@@ -157,11 +181,26 @@ fn at_file(violation: EvidenceViolation, relative: &Path) -> EvidenceViolation {
 /// [`validate_body`]. Shared by [`GitTier::scan_kind_where`] and
 /// [`GitTier::read_at`], so reading one file can never accept what a
 /// scan would reject.
-fn validate_file(kind: RecordKind, relative: &Path, bytes: &[u8]) -> Result<RawRecord, EvidenceViolation> {
-    let json: serde_json::Value =
-        serde_json::from_slice(bytes).map_err(|e| EvidenceViolation::new(FailureClass::Malformed, relative.display().to_string(), e.to_string()))?;
+fn validate_file(
+    kind: RecordKind,
+    relative: &Path,
+    bytes: &[u8],
+) -> Result<RawRecord, EvidenceViolation> {
+    let json: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| {
+        EvidenceViolation::new(
+            FailureClass::Malformed,
+            relative.display().to_string(),
+            e.to_string(),
+        )
+    })?;
     validate_kind_matches_content(kind, &json).map_err(|violation| at_file(violation, relative))?;
-    validate_layout(kind, relative, &json).map_err(|violation| if violation.class == FailureClass::OldLayout { violation } else { at_file(violation, relative) })?;
+    validate_layout(kind, relative, &json).map_err(|violation| {
+        if violation.class == FailureClass::OldLayout {
+            violation
+        } else {
+            at_file(violation, relative)
+        }
+    })?;
     let raw = RawRecord(json);
     validate_body(kind, &raw).map_err(|violation| at_file(violation, relative))?;
     Ok(raw)
@@ -190,7 +229,10 @@ impl FileStamp {
 
     pub fn of(metadata: &std::fs::Metadata) -> Option<Self> {
         let modified = metadata.modified().ok()?;
-        (modified.elapsed().ok()? >= Self::SETTLE).then_some(Self { len: metadata.len(), modified })
+        (modified.elapsed().ok()? >= Self::SETTLE).then_some(Self {
+            len: metadata.len(),
+            modified,
+        })
     }
 }
 
@@ -202,11 +244,15 @@ type Loaded = Result<Arc<RawRecord>, EvidenceViolation>;
 /// whose [`FileStamp`] is unchanged is not read and parsed again, and a
 /// new or changed file is, so the result is always what a fresh scan
 /// returns.
-type FileMemo = std::sync::Mutex<std::collections::HashMap<(PathBuf, RecordKind), (FileStamp, Loaded)>>;
+type FileMemo =
+    std::sync::Mutex<std::collections::HashMap<(PathBuf, RecordKind), (FileStamp, Loaded)>>;
 static FILE_MEMO: std::sync::LazyLock<FileMemo> = std::sync::LazyLock::new(Default::default);
 
 /// One file read and validated, uncached.
-fn read_validated(kind: RecordKind, candidate: &Candidate) -> Result<Result<RawRecord, EvidenceViolation>, StoreError> {
+fn read_validated(
+    kind: RecordKind,
+    candidate: &Candidate,
+) -> Result<Result<RawRecord, EvidenceViolation>, StoreError> {
     let bytes = crate::eio::read(&candidate.absolute)?;
     Ok(validate_file(kind, &candidate.relative, &bytes))
 }
@@ -223,31 +269,56 @@ fn load_candidate(kind: RecordKind, candidate: &Candidate) -> Result<Loaded, Sto
     }
     let loaded = read_validated(kind, candidate)?.map(Arc::new);
     if let Some(stamp) = candidate.stamp {
-        FILE_MEMO.lock().expect("file memo lock poisoned").insert(key, (stamp, loaded.clone()));
+        FILE_MEMO
+            .lock()
+            .expect("file memo lock poisoned")
+            .insert(key, (stamp, loaded.clone()));
     }
     Ok(loaded)
 }
 
 /// `load` of every candidate, in order. The files are independent, so a large batch is read by several
 /// threads.
-fn load_each<T: Send>(candidates: &[Candidate], load: impl Fn(&Candidate) -> Result<T, StoreError> + Sync) -> Vec<Result<T, StoreError>> {
+fn load_each<T: Send>(
+    candidates: &[Candidate],
+    load: impl Fn(&Candidate) -> Result<T, StoreError> + Sync,
+) -> Vec<Result<T, StoreError>> {
     const PARALLEL_FROM: usize = 32;
-    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get).min(8);
+    let threads = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .min(8);
     if candidates.len() < PARALLEL_FROM || threads < 2 {
         return candidates.iter().map(&load).collect();
     }
     let chunk = candidates.len().div_ceil(threads);
     let load = &load;
     std::thread::scope(|scope| {
-        let handles: Vec<_> = candidates.chunks(chunk).map(|part| scope.spawn(move || part.iter().map(load).collect::<Vec<_>>())).collect();
-        handles.into_iter().flat_map(|handle| handle.join().expect("a record reader thread does not panic")).collect()
+        let handles: Vec<_> = candidates
+            .chunks(chunk)
+            .map(|part| scope.spawn(move || part.iter().map(load).collect::<Vec<_>>()))
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| {
+                handle
+                    .join()
+                    .expect("a record reader thread does not panic")
+            })
+            .collect()
     })
 }
 
 /// Read and validate every candidate, in order. The first read error in path order is the one returned.
-fn load_candidates(kind: RecordKind, candidates: Vec<Candidate>) -> Result<Vec<(PathBuf, Loaded)>, StoreError> {
+fn load_candidates(
+    kind: RecordKind,
+    candidates: Vec<Candidate>,
+) -> Result<Vec<(PathBuf, Loaded)>, StoreError> {
     let results = load_each(&candidates, |candidate| load_candidate(kind, candidate));
-    candidates.into_iter().zip(results).map(|(candidate, loaded)| Ok((candidate.relative, loaded?))).collect()
+    candidates
+        .into_iter()
+        .zip(results)
+        .map(|(candidate, loaded)| Ok((candidate.relative, loaded?)))
+        .collect()
 }
 
 impl GitTier {
@@ -279,7 +350,13 @@ impl GitTier {
         keep: impl Fn(chrono::DateTime<chrono::Utc>) -> bool,
     ) -> Result<ScanResult, StoreError> {
         let (found, violations) = self.scan_kind_shared(kind, keep)?;
-        Ok((found.into_iter().map(|(relative, raw)| (relative, Arc::unwrap_or_clone(raw))).collect(), violations))
+        Ok((
+            found
+                .into_iter()
+                .map(|(relative, raw)| (relative, Arc::unwrap_or_clone(raw)))
+                .collect(),
+            violations,
+        ))
     }
 
     /// The record files under `kind={kind}/` in path order, none when the directory is missing or is not
@@ -292,27 +369,53 @@ impl GitTier {
             Err(err) => return Err(err.into()),
         };
         if kind_metadata.file_type().is_symlink() {
-            let relative = kind_dir.strip_prefix(&self.root).expect("kind directory is under root");
-            return Err(StoreError::Policy(format!("refusing to traverse symlink `{}`", relative.display())));
+            let relative = kind_dir
+                .strip_prefix(&self.root)
+                .expect("kind directory is under root");
+            return Err(StoreError::Policy(format!(
+                "refusing to traverse symlink `{}`",
+                relative.display()
+            )));
         }
         if !kind_metadata.is_dir() {
             return Ok(Vec::new());
         }
         let mut candidates: Vec<Candidate> = Vec::new();
-        for entry in walkdir::WalkDir::new(&kind_dir).sort_by_file_name().into_iter() {
-            let entry = entry.map_err(|err| StoreError::Policy(format!("failed to scan `{}`: {err}", kind_dir.display())))?;
+        for entry in walkdir::WalkDir::new(&kind_dir)
+            .sort_by_file_name()
+            .into_iter()
+        {
+            let entry = entry.map_err(|err| {
+                StoreError::Policy(format!("failed to scan `{}`: {err}", kind_dir.display()))
+            })?;
             let file_type = entry.file_type();
             if file_type.is_symlink() {
-                let relative = entry.path().strip_prefix(&self.root).expect("walked entries are under root");
-                return Err(StoreError::Policy(format!("refusing to traverse symlink `{}`", relative.display())));
+                let relative = entry
+                    .path()
+                    .strip_prefix(&self.root)
+                    .expect("walked entries are under root");
+                return Err(StoreError::Policy(format!(
+                    "refusing to traverse symlink `{}`",
+                    relative.display()
+                )));
             }
             if !file_type.is_file() {
                 continue;
             }
             let absolute = entry.path().to_path_buf();
-            let relative = absolute.strip_prefix(&self.root).expect("walked entries are under root").to_path_buf();
-            let stamp = entry.metadata().ok().and_then(|metadata| FileStamp::of(&metadata));
-            candidates.push(Candidate { absolute, relative, stamp });
+            let relative = absolute
+                .strip_prefix(&self.root)
+                .expect("walked entries are under root")
+                .to_path_buf();
+            let stamp = entry
+                .metadata()
+                .ok()
+                .and_then(|metadata| FileStamp::of(&metadata));
+            candidates.push(Candidate {
+                absolute,
+                relative,
+                stamp,
+            });
         }
         Ok(candidates)
     }
@@ -350,8 +453,12 @@ impl GitTier {
     /// the body (`T::deserialize(&raw.0)`) of every row.
     pub fn read_shared(&self, query: &TierQuery) -> Result<SharedRead, StoreError> {
         let since = query.since;
-        let (found, violations) = self.scan_kind_shared(query.kind, move |at| since.is_none_or(|s| at >= s))?;
-        Ok(SharedRead { records: found.into_iter().map(|(_, raw)| raw).collect(), violations })
+        let (found, violations) =
+            self.scan_kind_shared(query.kind, move |at| since.is_none_or(|s| at >= s))?;
+        Ok(SharedRead {
+            records: found.into_iter().map(|(_, raw)| raw).collect(),
+            violations,
+        })
     }
 
     /// [`Tier::read`]'s scan, validation and `since` filter, but each record is handed to `each` as soon as
@@ -359,7 +466,11 @@ impl GitTier {
     /// the per-process file cache neither holds the record nor is consulted. For a reader that wants a few
     /// fields of many records (the archive's old versions). The violations are returned, as [`Tier::read`]
     /// returns them; a symlink or an unreadable file or directory is the same `Err`.
-    pub fn visit(&self, query: &TierQuery, mut each: impl FnMut(RawRecord)) -> Result<Vec<EvidenceViolation>, StoreError> {
+    pub fn visit(
+        &self,
+        query: &TierQuery,
+        mut each: impl FnMut(RawRecord),
+    ) -> Result<Vec<EvidenceViolation>, StoreError> {
         /// Files read ahead of the visit: bounds the bodies alive at once.
         const BATCH: usize = 256;
         let kind = query.kind;
@@ -367,7 +478,13 @@ impl GitTier {
         for batch in self.candidates(kind)?.chunks(BATCH) {
             for loaded in load_each(batch, |candidate| read_validated(kind, candidate)) {
                 match loaded? {
-                    Ok(raw) if query.since.is_none_or(|since| crate::tier::raw_record_at(&raw) >= since) => each(raw),
+                    Ok(raw)
+                        if query
+                            .since
+                            .is_none_or(|since| crate::tier::raw_record_at(&raw) >= since) =>
+                    {
+                        each(raw);
+                    }
                     Ok(_) => {}
                     Err(violation) => violations.push(violation),
                 }
@@ -379,7 +496,10 @@ impl GitTier {
     /// Whether a staging read would refuse `body` as a record of `kind`: the answer of [`GitTier::read_at`] for the file a write of
     /// `body` would make, without writing it. `None` is accepted. A caller that must know before its first write whether the
     /// promotion of a record it is about to stage will refuse it asks here.
-    pub fn staged_body_violation(kind: RecordKind, body: &serde_json::Value) -> Option<EvidenceViolation> {
+    pub fn staged_body_violation(
+        kind: RecordKind,
+        body: &serde_json::Value,
+    ) -> Option<EvidenceViolation> {
         let relative = match expected_relative_path(kind, body) {
             Ok(relative) => relative,
             Err(violation) => return Some(violation),
@@ -395,13 +515,29 @@ impl GitTier {
     /// `StoreError::Io` with `NotFound`. A path that leaves the root
     /// (`..`, absolute) or is a symlink is refused, as the scan refuses
     /// to traverse one.
-    pub fn read_at(&self, kind: RecordKind, relative: &Path) -> Result<Result<RawRecord, EvidenceViolation>, StoreError> {
-        if !relative.components().all(|component| matches!(component, std::path::Component::Normal(_))) {
-            return Err(StoreError::Policy(format!("refusing to read `{}`: not a path inside the tier root", relative.display())));
+    pub fn read_at(
+        &self,
+        kind: RecordKind,
+        relative: &Path,
+    ) -> Result<Result<RawRecord, EvidenceViolation>, StoreError> {
+        if !relative
+            .components()
+            .all(|component| matches!(component, std::path::Component::Normal(_)))
+        {
+            return Err(StoreError::Policy(format!(
+                "refusing to read `{}`: not a path inside the tier root",
+                relative.display()
+            )));
         }
         let absolute = self.absolute(relative);
-        if std::fs::symlink_metadata(&absolute)?.file_type().is_symlink() {
-            return Err(StoreError::Policy(format!("refusing to traverse symlink `{}`", relative.display())));
+        if std::fs::symlink_metadata(&absolute)?
+            .file_type()
+            .is_symlink()
+        {
+            return Err(StoreError::Policy(format!(
+                "refusing to traverse symlink `{}`",
+                relative.display()
+            )));
         }
         let bytes = crate::eio::read(&absolute)?;
         Ok(validate_file(kind, relative, &bytes))
@@ -418,9 +554,14 @@ impl GitTier {
         }
         let mut found = Vec::new();
         for entry in walkdir::WalkDir::new(&dir).sort_by_file_name() {
-            let entry = entry.map_err(|err| StoreError::Policy(format!("failed to scan `{}`: {err}", dir.display())))?;
+            let entry = entry.map_err(|err| {
+                StoreError::Policy(format!("failed to scan `{}`: {err}", dir.display()))
+            })?;
             if entry.file_type().is_file() {
-                let relative = entry.path().strip_prefix(&self.root).expect("walked entries are under root");
+                let relative = entry
+                    .path()
+                    .strip_prefix(&self.root)
+                    .expect("walked entries are under root");
                 found.push(crate::partition::old_layout(relative));
             }
         }
@@ -455,14 +596,20 @@ impl GitTier {
             }
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            let Some(kind_str) = name.strip_prefix("kind=") else { continue };
+            let Some(kind_str) = name.strip_prefix("kind=") else {
+                continue;
+            };
             match RecordKind::ALL.into_iter().find(|k| k.as_str() == kind_str) {
                 Some(kind) => {
                     let (found, violations) = self.scan_kind_where(kind, |_| true)?;
-                    result.records.extend(found.into_iter().map(|(path, raw)| (kind, path, raw)));
+                    result
+                        .records
+                        .extend(found.into_iter().map(|(path, raw)| (kind, path, raw)));
                     result.violations.extend(violations);
                 }
-                None => result.foreign_namespaces.push(ForeignNamespace { kind: kind_str.to_string() }),
+                None => result.foreign_namespaces.push(ForeignNamespace {
+                    kind: kind_str.to_string(),
+                }),
             }
         }
         Ok(result)
@@ -514,7 +661,12 @@ impl GitTier {
     /// ever reports success over them -- a 12-hex-digest collision or a
     /// hand-tampered file at the SAME path holding DIFFERENT content is
     /// a loud `StoreError::Layout`, never a silent `deduped: true`.
-    pub fn write_namespaced(&self, namespaced_kind: &str, key: &[String], body: RawRecord) -> Result<NamespacedWriteReceipt, StoreError> {
+    pub fn write_namespaced(
+        &self,
+        namespaced_kind: &str,
+        key: &[String],
+        body: RawRecord,
+    ) -> Result<NamespacedWriteReceipt, StoreError> {
         let (receipt, absolute, canonical) = self.plan_namespaced(namespaced_kind, key, &body)?;
         if !receipt.deduped {
             crate::atomic::write_atomic(&absolute, &canonical)?;
@@ -525,18 +677,30 @@ impl GitTier {
     /// What [`GitTier::write_namespaced`] would do, without writing: the
     /// same validation and the same refusal, and the receipt it would
     /// return (`deduped` when the identical record is already stored).
-    pub fn check_namespaced(&self, namespaced_kind: &str, key: &[String], body: &RawRecord) -> Result<NamespacedWriteReceipt, StoreError> {
-        self.plan_namespaced(namespaced_kind, key, body).map(|(receipt, _, _)| receipt)
+    pub fn check_namespaced(
+        &self,
+        namespaced_kind: &str,
+        key: &[String],
+        body: &RawRecord,
+    ) -> Result<NamespacedWriteReceipt, StoreError> {
+        self.plan_namespaced(namespaced_kind, key, body)
+            .map(|(receipt, _, _)| receipt)
     }
 
-    fn plan_namespaced(&self, namespaced_kind: &str, key: &[String], body: &RawRecord) -> Result<(NamespacedWriteReceipt, PathBuf, Vec<u8>), StoreError> {
+    fn plan_namespaced(
+        &self,
+        namespaced_kind: &str,
+        key: &[String],
+        body: &RawRecord,
+    ) -> Result<(NamespacedWriteReceipt, PathBuf, Vec<u8>), StoreError> {
         crate::partition::validate_namespaced_kind(namespaced_kind)?;
         let components = crate::partition::overlay_components(key)?;
         crate::partition::overlay_key_matches_body(key, &body.0)?;
         validate_namespaced_kind_matches_content(namespaced_kind, &body.0)?;
 
         let digest = content_digest(&body.0);
-        let relative = canon_model::layout::name(&components, &digest).relative_path(namespaced_kind, "json");
+        let relative =
+            canon_model::layout::name(&components, &digest).relative_path(namespaced_kind, "json");
         let absolute = self.absolute(&relative);
 
         // The canonical bytes this write would produce. `serde_json::Value`
@@ -551,9 +715,16 @@ impl GitTier {
 
         let deduped = absolute.exists();
         if deduped && std::fs::read(&absolute)? != canonical {
-            return Err(StoreError::KeyConflict { location: relative.display().to_string() });
+            return Err(StoreError::KeyConflict {
+                location: relative.display().to_string(),
+            });
         }
-        let receipt = NamespacedWriteReceipt { namespaced_kind: namespaced_kind.to_string(), location: relative.display().to_string(), digest, deduped };
+        let receipt = NamespacedWriteReceipt {
+            namespaced_kind: namespaced_kind.to_string(),
+            location: relative.display().to_string(),
+            digest,
+            deduped,
+        };
         Ok((receipt, absolute, canonical))
     }
 
@@ -594,12 +765,18 @@ impl GitTier {
         if !kind_dir.exists() {
             return Ok((records, violations));
         }
-        for entry in walkdir::WalkDir::new(&kind_dir).into_iter().filter_map(Result::ok) {
+        for entry in walkdir::WalkDir::new(&kind_dir)
+            .into_iter()
+            .filter_map(Result::ok)
+        {
             if !entry.file_type().is_file() {
                 continue;
             }
             let absolute = entry.path();
-            let relative = absolute.strip_prefix(&self.root).expect("walked entries are under root").to_path_buf();
+            let relative = absolute
+                .strip_prefix(&self.root)
+                .expect("walked entries are under root")
+                .to_path_buf();
 
             // F3: the canonical overlay path shape `write_namespaced`
             // writes is FLAT (`kind={namespaced_kind}/{file}.json`, no
@@ -629,18 +806,26 @@ impl GitTier {
             let json: serde_json::Value = match serde_json::from_slice(&bytes) {
                 Ok(v) => v,
                 Err(e) => {
-                    violations.push(EvidenceViolation::new(FailureClass::Malformed, relative.display().to_string(), e.to_string()));
+                    violations.push(EvidenceViolation::new(
+                        FailureClass::Malformed,
+                        relative.display().to_string(),
+                        e.to_string(),
+                    ));
                     continue;
                 }
             };
 
-            if let Err(violation) = validate_namespaced_kind_matches_content(namespaced_kind, &json) {
+            if let Err(violation) = validate_namespaced_kind_matches_content(namespaced_kind, &json)
+            {
                 violations.push(violation);
                 continue;
             }
 
             let digest = content_digest(&json);
-            let stem = absolute.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+            let stem = absolute
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
             if crate::partition::is_old_stem(stem) {
                 violations.push(crate::partition::old_layout(&relative));
                 continue;
@@ -649,7 +834,8 @@ impl GitTier {
                 violations.push(EvidenceViolation::new(
                     FailureClass::Malformed,
                     relative.display().to_string(),
-                    "filename is not `<key>_<digest8>` (the digest is 8 lowercase-hex characters)".to_string(),
+                    "filename is not `<key>_<digest8>` (the digest is 8 lowercase-hex characters)"
+                        .to_string(),
                 ));
                 continue;
             };
@@ -665,7 +851,8 @@ impl GitTier {
                 violations.push(EvidenceViolation::new(
                     FailureClass::Malformed,
                     relative.display().to_string(),
-                    "filename key does not match the join-key field values in the record body".to_string(),
+                    "filename key does not match the join-key field values in the record body"
+                        .to_string(),
                 ));
                 continue;
             }
@@ -678,9 +865,24 @@ impl GitTier {
     /// The refusal of a write whose path is taken: the same bytes is a
     /// duplicate write, other bytes is a key conflict (an 8-hex digest
     /// collision or a tampered file), never a silent no-op.
-    fn occupied(&self, kind: RecordKind, relative: &Path, absolute: &Path, raw: &RawRecord) -> Result<StoreError, StoreError> {
+    fn occupied(
+        &self,
+        kind: RecordKind,
+        relative: &Path,
+        absolute: &Path,
+        raw: &RawRecord,
+    ) -> Result<StoreError, StoreError> {
         let same = std::fs::read(absolute)? == serde_json::to_vec_pretty(&raw.0)?;
-        Ok(if same { StoreError::DuplicatePath { kind, location: relative.display().to_string() } } else { StoreError::KeyConflict { location: relative.display().to_string() } })
+        Ok(if same {
+            StoreError::DuplicatePath {
+                kind,
+                location: relative.display().to_string(),
+            }
+        } else {
+            StoreError::KeyConflict {
+                location: relative.display().to_string(),
+            }
+        })
     }
 
     /// [`Tier::write`] without the archive step: the record lands and
@@ -713,10 +915,18 @@ impl GitTier {
         if let Some(archive) = self.archive_tier() {
             let archived = archive.absolute(&relative);
             if archived.exists() && std::fs::read(&archived)? != bytes {
-                return Err(StoreError::KeyConflict { location: relative.display().to_string() });
+                return Err(StoreError::KeyConflict {
+                    location: relative.display().to_string(),
+                });
             }
         }
-        Ok(PlannedWrite { kind, raw, relative, absolute, bytes })
+        Ok(PlannedWrite {
+            kind,
+            raw,
+            relative,
+            absolute,
+            bytes,
+        })
     }
 
     /// Every record file of `kind` in this tier, validated as
@@ -729,12 +939,19 @@ impl GitTier {
     /// `belongs`, validated as a scan validates them. For the append
     /// path, which only needs the files that can share a key with the
     /// record it just wrote.
-    pub(crate) fn scan_dir(&self, kind: RecordKind, dir: &Path, belongs: &dyn Fn(&str) -> bool) -> Result<ScanResult, StoreError> {
+    pub(crate) fn scan_dir(
+        &self,
+        kind: RecordKind,
+        dir: &Path,
+        belongs: &dyn Fn(&str) -> bool,
+    ) -> Result<ScanResult, StoreError> {
         let mut records = Vec::new();
         let mut violations = Vec::new();
         let entries = match crate::eio::read_dir(self.absolute(dir)) {
             Ok(entries) => entries,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok((records, violations)),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Ok((records, violations))
+            }
             Err(err) => return Err(err.into()),
         };
         let mut names: Vec<String> = Vec::new();
@@ -792,7 +1009,14 @@ impl Tier for GitTier {
             let next = self.plan_write(*record)?;
             if let Some(earlier) = planned.iter().find(|p| p.relative == next.relative) {
                 let location = next.relative.display().to_string();
-                return Err(if earlier.bytes == next.bytes { StoreError::DuplicatePath { kind: next.kind, location } } else { StoreError::KeyConflict { location } });
+                return Err(if earlier.bytes == next.bytes {
+                    StoreError::DuplicatePath {
+                        kind: next.kind,
+                        location,
+                    }
+                } else {
+                    StoreError::KeyConflict { location }
+                });
             }
             planned.push(next);
         }
@@ -816,18 +1040,35 @@ impl Tier for GitTier {
         self.read_shared(query).map(SharedRead::into_owned)
     }
 
-    fn purge_keys(&self, kind: RecordKind, before: chrono::DateTime<chrono::Utc>) -> Result<Vec<String>, StoreError> {
+    fn purge_keys(
+        &self,
+        kind: RecordKind,
+        before: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Vec<String>, StoreError> {
         let (candidates, _) = self.scan_kind_where(kind, |at| at < before)?;
-        let mut keys: Vec<String> = candidates.iter().map(|(relative, raw)| crate::partition::purge_id(kind, raw, &relative.display().to_string())).collect();
+        let mut keys: Vec<String> = candidates
+            .iter()
+            .map(|(relative, raw)| {
+                crate::partition::purge_id(kind, raw, &relative.display().to_string())
+            })
+            .collect();
         keys.sort();
         Ok(keys)
     }
 
-    fn purge_before(&self, kind: RecordKind, before: chrono::DateTime<chrono::Utc>, dry_run: bool) -> Result<crate::tier::PurgeCount, StoreError> {
+    fn purge_before(
+        &self,
+        kind: RecordKind,
+        before: chrono::DateTime<chrono::Utc>,
+        dry_run: bool,
+    ) -> Result<crate::tier::PurgeCount, StoreError> {
         let (candidates, _) = self.scan_kind_where(kind, |at| at < before)?;
         let matched = candidates.len();
         if dry_run {
-            return Ok(crate::tier::PurgeCount { matched, deleted: 0 });
+            return Ok(crate::tier::PurgeCount {
+                matched,
+                deleted: 0,
+            });
         }
         let mut deleted = 0;
         for (relative, _) in candidates {
@@ -836,7 +1077,10 @@ impl Tier for GitTier {
             let path = self.absolute(&relative);
             let metadata = std::fs::symlink_metadata(&path)?;
             if metadata.file_type().is_symlink() {
-                return Err(StoreError::Policy(format!("refusing to purge symlink {}", relative.display())));
+                return Err(StoreError::Policy(format!(
+                    "refusing to purge symlink {}",
+                    relative.display()
+                )));
             }
             std::fs::remove_file(path)?;
             deleted += 1;
@@ -874,18 +1118,29 @@ mod tests {
         assert!(receipt.location.starts_with("kind=change/"));
 
         let result = tier.read(&TierQuery::kind(RecordKind::Change)).unwrap();
-        assert!(result.violations.is_empty(), "unexpected violations: {:?}", result.violations);
+        assert!(
+            result.violations.is_empty(),
+            "unexpected violations: {:?}",
+            result.violations
+        );
         assert_eq!(result.records.len(), 1);
         assert_eq!(result.records[0].0["change_id"], "s2-tiered-storage");
     }
 
     fn change_named(id: &str) -> Change {
-        Change::new(Envelope::new(1, RecordKind::Change, Utc::now(), actor()), ChangeId::parse(id).unwrap(), "S2", "tiered storage", ChangeStatus::InProgress)
+        Change::new(
+            Envelope::new(1, RecordKind::Change, Utc::now(), actor()),
+            ChangeId::parse(id).unwrap(),
+            "S2",
+            "tiered storage",
+            ChangeStatus::InProgress,
+        )
     }
 
     fn set_age(path: &Path, age: std::time::Duration) {
         let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
-        file.set_modified(std::time::SystemTime::now() - age).unwrap();
+        file.set_modified(std::time::SystemTime::now() - age)
+            .unwrap();
     }
 
     /// A scan repeated in one process reads what the disk holds now: an
@@ -906,16 +1161,26 @@ mod tests {
         assert_eq!((first.records.len(), first.violations.len()), (3, 0));
 
         let edited_path = dir.path().join(&edited);
-        let same_size_garbage = vec![b'x'; usize::try_from(std::fs::metadata(&edited_path).unwrap().len()).unwrap()];
+        let same_size_garbage =
+            vec![b'x'; usize::try_from(std::fs::metadata(&edited_path).unwrap().len()).unwrap()];
         std::fs::write(&edited_path, same_size_garbage).unwrap();
         set_age(&edited_path, hour - std::time::Duration::from_secs(5));
         std::fs::remove_file(dir.path().join(&gone)).unwrap();
         tier.write(&change_named("added-change")).unwrap();
 
         let second = tier.read(&TierQuery::kind(RecordKind::Change)).unwrap();
-        let ids: Vec<&str> = second.records.iter().map(|r| r.0["change_id"].as_str().unwrap()).collect();
+        let ids: Vec<&str> = second
+            .records
+            .iter()
+            .map(|r| r.0["change_id"].as_str().unwrap())
+            .collect();
         assert_eq!(ids, ["added-change", "kept-change"]);
-        assert_eq!(second.violations.len(), 1, "the edited file is read again and refused: {:?}", second.violations);
+        assert_eq!(
+            second.violations.len(),
+            1,
+            "the edited file is read again and refused: {:?}",
+            second.violations
+        );
     }
 
     /// `read_shared` returns what `read` does, and a repeat scan of
@@ -935,19 +1200,46 @@ mod tests {
         let first = tier.read_shared(&query).unwrap();
         let second = tier.read_shared(&query).unwrap();
 
-        assert_eq!(first.records.iter().map(std::convert::AsRef::as_ref).collect::<Vec<_>>(), owned.records.iter().collect::<Vec<_>>());
-        assert!(first.records.iter().zip(&second.records).all(|(a, b)| Arc::ptr_eq(a, b)), "a repeat scan shares the cached rows");
+        assert_eq!(
+            first
+                .records
+                .iter()
+                .map(std::convert::AsRef::as_ref)
+                .collect::<Vec<_>>(),
+            owned.records.iter().collect::<Vec<_>>()
+        );
+        assert!(
+            first
+                .records
+                .iter()
+                .zip(&second.records)
+                .all(|(a, b)| Arc::ptr_eq(a, b)),
+            "a repeat scan shares the cached rows"
+        );
         assert_eq!(second.into_owned().records, owned.records);
     }
 
     /// The versions a reader sees, as a sorted list that keeps duplicates: digest and `at` of each record.
-    fn versions_of(records: impl IntoIterator<Item = RawRecord>) -> Vec<(String, chrono::DateTime<chrono::Utc>)> {
-        let mut versions: Vec<_> = records.into_iter().map(|raw| (crate::partition::content_digest(&raw.0), crate::tier::raw_record_at(&raw))).collect();
+    fn versions_of(
+        records: impl IntoIterator<Item = RawRecord>,
+    ) -> Vec<(String, chrono::DateTime<chrono::Utc>)> {
+        let mut versions: Vec<_> = records
+            .into_iter()
+            .map(|raw| {
+                (
+                    crate::partition::content_digest(&raw.0),
+                    crate::tier::raw_record_at(&raw),
+                )
+            })
+            .collect();
         versions.sort();
         versions
     }
 
-    fn visited(tier: &GitTier, kind: RecordKind) -> Result<(Vec<RawRecord>, Vec<EvidenceViolation>), StoreError> {
+    fn visited(
+        tier: &GitTier,
+        kind: RecordKind,
+    ) -> Result<(Vec<RawRecord>, Vec<EvidenceViolation>), StoreError> {
         let mut records = Vec::new();
         let violations = tier.visit(&TierQuery::kind(kind), |raw| records.push(raw))?;
         Ok((records, violations))
@@ -959,7 +1251,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tier = GitTier::new(dir.path());
         for n in 0..300 {
-            tier.write(&change_named(&format!("change-{n:03}"))).unwrap();
+            tier.write(&change_named(&format!("change-{n:03}")))
+                .unwrap();
         }
         let read = tier.read(&TierQuery::kind(RecordKind::Change)).unwrap();
         let (records, violations) = visited(&tier, RecordKind::Change).unwrap();
@@ -976,7 +1269,11 @@ mod tests {
         for id in ["first-change", "second-change"] {
             tier.write(&change_named(id)).unwrap();
         }
-        std::fs::write(dir.path().join("kind=change/not-a-record.json"), b"{ not json").unwrap();
+        std::fs::write(
+            dir.path().join("kind=change/not-a-record.json"),
+            b"{ not json",
+        )
+        .unwrap();
         let read = tier.read(&TierQuery::kind(RecordKind::Change)).unwrap();
         let (records, violations) = visited(&tier, RecordKind::Change).unwrap();
         assert_eq!((read.violations.len(), violations.len()), (1, 1));
@@ -990,9 +1287,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tier = GitTier::new(dir.path());
         let location = tier.write(&change_named("linked-change")).unwrap().location;
-        std::os::unix::fs::symlink(dir.path().join(&location), dir.path().join("kind=change/link.json")).unwrap();
-        assert!(matches!(tier.read(&TierQuery::kind(RecordKind::Change)), Err(StoreError::Policy(_))));
-        assert!(matches!(visited(&tier, RecordKind::Change), Err(StoreError::Policy(_))));
+        std::os::unix::fs::symlink(
+            dir.path().join(&location),
+            dir.path().join("kind=change/link.json"),
+        )
+        .unwrap();
+        assert!(matches!(
+            tier.read(&TierQuery::kind(RecordKind::Change)),
+            Err(StoreError::Policy(_))
+        ));
+        assert!(matches!(
+            visited(&tier, RecordKind::Change),
+            Err(StoreError::Policy(_))
+        ));
     }
 
     /// A kind big enough to be read by several threads comes back in
@@ -1007,7 +1314,11 @@ mod tests {
         }
         expected.sort();
         let result = tier.read(&TierQuery::kind(RecordKind::Change)).unwrap();
-        let ids: Vec<String> = result.records.iter().map(|r| r.0["change_id"].as_str().unwrap().to_string()).collect();
+        let ids: Vec<String> = result
+            .records
+            .iter()
+            .map(|r| r.0["change_id"].as_str().unwrap().to_string())
+            .collect();
         assert_eq!(ids, expected);
     }
 
@@ -1024,7 +1335,13 @@ mod tests {
             SpecDigest::of(b"fixture .feature bytes"),
         );
         let receipt = tier.write(&scenario).unwrap();
-        assert!(receipt.location.starts_with("kind=scenario/root_world.firstbuy-hotdeal.26_"), "no area= level (R1), got {}", receipt.location);
+        assert!(
+            receipt
+                .location
+                .starts_with("kind=scenario/root_world.firstbuy-hotdeal.26_"),
+            "no area= level (R1), got {}",
+            receipt.location
+        );
 
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         assert_eq!(result.records.len(), 1);
@@ -1035,10 +1352,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tier = GitTier::new(dir.path());
         let envelope = Envelope::new(1, RecordKind::Change, Utc::now(), actor());
-        let change = Change::new(envelope.clone(), ChangeId::parse("s2-tiered-storage").unwrap(), "S2", "x", ChangeStatus::Proposed);
+        let change = Change::new(
+            envelope.clone(),
+            ChangeId::parse("s2-tiered-storage").unwrap(),
+            "S2",
+            "x",
+            ChangeStatus::Proposed,
+        );
         tier.write(&change).unwrap();
         let err = tier.write(&change).unwrap_err();
-        assert!(matches!(err, StoreError::DuplicatePath { .. }), "expected DuplicatePath, got {err:?}");
+        assert!(
+            matches!(err, StoreError::DuplicatePath { .. }),
+            "expected DuplicatePath, got {err:?}"
+        );
     }
 
     #[test]
@@ -1079,7 +1405,9 @@ mod tests {
         tier.write(&old).unwrap();
         tier.write(&new).unwrap();
         let cutoff = Utc::now() - chrono::Duration::days(1);
-        let result = tier.read(&TierQuery::kind(RecordKind::Change).since(cutoff)).unwrap();
+        let result = tier
+            .read(&TierQuery::kind(RecordKind::Change).since(cutoff))
+            .unwrap();
         assert_eq!(result.records.len(), 1);
         assert_eq!(result.records[0].0["change_id"], "new-change");
     }
@@ -1094,20 +1422,47 @@ mod tests {
         // first regardless of which one was written first.
         let dir = tempfile::tempdir().unwrap();
         let tier = GitTier::new(dir.path());
-        let zzz = Change::new(Envelope::new(1, RecordKind::Change, Utc::now(), actor()), ChangeId::parse("zzz-change").unwrap(), "zzz", "x", ChangeStatus::Proposed);
-        let aaa = Change::new(Envelope::new(1, RecordKind::Change, Utc::now(), actor()), ChangeId::parse("aaa-change").unwrap(), "aaa", "x", ChangeStatus::Proposed);
+        let zzz = Change::new(
+            Envelope::new(1, RecordKind::Change, Utc::now(), actor()),
+            ChangeId::parse("zzz-change").unwrap(),
+            "zzz",
+            "x",
+            ChangeStatus::Proposed,
+        );
+        let aaa = Change::new(
+            Envelope::new(1, RecordKind::Change, Utc::now(), actor()),
+            ChangeId::parse("aaa-change").unwrap(),
+            "aaa",
+            "x",
+            ChangeStatus::Proposed,
+        );
         tier.write(&zzz).unwrap();
         tier.write(&aaa).unwrap();
 
         let result = tier.read(&TierQuery::kind(RecordKind::Change)).unwrap();
         assert_eq!(result.records.len(), 2);
-        let ids: Vec<&str> = result.records.iter().map(|r| r.0["change_id"].as_str().unwrap()).collect();
-        assert_eq!(ids, vec!["aaa-change", "zzz-change"], "sorted (lexicographic-by-path) order, never creation order");
+        let ids: Vec<&str> = result
+            .records
+            .iter()
+            .map(|r| r.0["change_id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ids,
+            vec!["aaa-change", "zzz-change"],
+            "sorted (lexicographic-by-path) order, never creation order"
+        );
 
         // Two scans of an unchanged directory must agree byte-for-byte.
         let second_read = tier.read(&TierQuery::kind(RecordKind::Change)).unwrap();
-        let second_ids: Vec<&str> = second_read.records.iter().map(|r| r.0["change_id"].as_str().unwrap()).collect();
-        assert_eq!(ids, second_ids, "two scans of an unchanged directory must return the identical order both times");
+        let second_ids: Vec<&str> = second_read
+            .records
+            .iter()
+            .map(|r| r.0["change_id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ids, second_ids,
+            "two scans of an unchanged directory must return the identical order both times"
+        );
     }
 
     #[test]
@@ -1130,7 +1485,10 @@ mod tests {
         .unwrap();
 
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
-        assert!(result.records.is_empty(), "misfiled record must be excluded from records");
+        assert!(
+            result.records.is_empty(),
+            "misfiled record must be excluded from records"
+        );
         assert_eq!(result.violations.len(), 1);
         assert_eq!(result.violations[0].class, FailureClass::Malformed);
     }
@@ -1158,7 +1516,13 @@ mod tests {
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         assert!(result.records.is_empty());
         assert_eq!(result.violations.len(), 1);
-        assert!(result.violations[0].detail.contains("root_promise-date.play.03_"), "detail: {}", result.violations[0].detail);
+        assert!(
+            result.violations[0]
+                .detail
+                .contains("root_promise-date.play.03_"),
+            "detail: {}",
+            result.violations[0].detail
+        );
     }
 
     #[test]
@@ -1167,7 +1531,11 @@ mod tests {
         let tier = GitTier::new(dir.path());
         let kind_dir = dir.path().join("kind=change");
         std::fs::create_dir_all(&kind_dir).unwrap();
-        std::fs::write(kind_dir.join("not-json__abcdef123456.json"), "{not valid json").unwrap();
+        std::fs::write(
+            kind_dir.join("not-json__abcdef123456.json"),
+            "{not valid json",
+        )
+        .unwrap();
 
         let result = tier.read(&TierQuery::kind(RecordKind::Change)).unwrap();
         assert!(result.records.is_empty());
@@ -1193,24 +1561,42 @@ mod tests {
         let mut bad_verdict = valid.clone();
         bad_verdict["verdict"] = serde_json::json!("not-a-verdict");
         let mut no_agent = valid;
-        no_agent["actor"].as_object_mut().unwrap().remove("agent_id");
+        no_agent["actor"]
+            .as_object_mut()
+            .unwrap()
+            .remove("agent_id");
 
         let mut planted = Vec::new();
         for body in [bad_verdict, no_agent] {
             let relative = expected_relative_path(RecordKind::Evidence, &body).unwrap();
             std::fs::create_dir_all(dir.path().join(&relative).parent().unwrap()).unwrap();
-            std::fs::write(dir.path().join(&relative), serde_json::to_vec_pretty(&body).unwrap()).unwrap();
+            std::fs::write(
+                dir.path().join(&relative),
+                serde_json::to_vec_pretty(&body).unwrap(),
+            )
+            .unwrap();
             planted.push(relative.display().to_string());
         }
 
         let result = tier.read(&TierQuery::kind(RecordKind::Evidence)).unwrap();
         assert!(result.records.is_empty(), "{:?}", result.records);
-        let mut subjects: Vec<_> = result.violations.iter().map(|v| v.subject.clone()).collect();
+        let mut subjects: Vec<_> = result
+            .violations
+            .iter()
+            .map(|v| v.subject.clone())
+            .collect();
         subjects.sort();
         planted.sort();
-        assert_eq!(subjects, planted, "every refusal names its file: {:?}", result.violations);
+        assert_eq!(
+            subjects, planted,
+            "every refusal names its file: {:?}",
+            result.violations
+        );
         assert!(
-            result.violations.iter().any(|v| v.detail.starts_with("actor.agent_id: ")),
+            result
+                .violations
+                .iter()
+                .any(|v| v.detail.starts_with("actor.agent_id: ")),
             "the field a validator named moves into the detail: {:?}",
             result.violations
         );
@@ -1237,9 +1623,22 @@ mod tests {
         tier.write(&change).unwrap();
 
         let result = tier.scan_corpus().unwrap();
-        assert_eq!(result.foreign_namespaces, vec![ForeignNamespace { kind: "plugin-widget".to_string() }]);
-        assert!(result.violations.is_empty(), "an unrecognized kind dir must never contribute a malformed violation: {:?}", result.violations);
-        assert_eq!(result.records.len(), 1, "the one recognized `change` record must still be scanned normally");
+        assert_eq!(
+            result.foreign_namespaces,
+            vec![ForeignNamespace {
+                kind: "plugin-widget".to_string()
+            }]
+        );
+        assert!(
+            result.violations.is_empty(),
+            "an unrecognized kind dir must never contribute a malformed violation: {:?}",
+            result.violations
+        );
+        assert_eq!(
+            result.records.len(),
+            1,
+            "the one recognized `change` record must still be scanned normally"
+        );
         assert_eq!(result.records[0].0, RecordKind::Change);
     }
 
@@ -1253,12 +1652,23 @@ mod tests {
         let tier = GitTier::new(dir.path());
         let kind_dir = dir.path().join("kind=change");
         std::fs::create_dir_all(&kind_dir).unwrap();
-        std::fs::write(kind_dir.join("not-json__abcdef123456.json"), "{not valid json").unwrap();
+        std::fs::write(
+            kind_dir.join("not-json__abcdef123456.json"),
+            "{not valid json",
+        )
+        .unwrap();
 
         let result = tier.scan_corpus().unwrap();
-        assert!(result.foreign_namespaces.is_empty(), "a known kind must never be reported as foreign-namespace");
+        assert!(
+            result.foreign_namespaces.is_empty(),
+            "a known kind must never be reported as foreign-namespace"
+        );
         assert!(result.records.is_empty());
-        assert_eq!(result.violations.len(), 1, "a malformed record under a known kind must still fail loud");
+        assert_eq!(
+            result.violations.len(),
+            1,
+            "a malformed record under a known kind must still fail loud"
+        );
         assert_eq!(result.violations[0].class, FailureClass::Malformed);
     }
 
@@ -1288,8 +1698,14 @@ mod tests {
         assert!(result.violations.is_empty());
         assert!(result.foreign_namespaces.is_empty());
         assert_eq!(result.records.len(), 2);
-        assert!(result.records.iter().any(|(kind, _, _)| *kind == RecordKind::Change));
-        assert!(result.records.iter().any(|(kind, _, _)| *kind == RecordKind::Scenario));
+        assert!(result
+            .records
+            .iter()
+            .any(|(kind, _, _)| *kind == RecordKind::Change));
+        assert!(result
+            .records
+            .iter()
+            .any(|(kind, _, _)| *kind == RecordKind::Scenario));
     }
 
     /// A well-formed `porting.coverage`-shaped overlay body -- canon-store's
@@ -1312,15 +1728,30 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tier = GitTier::new(dir.path());
         let body = overlay_body("root", "world.hotdeal.01", true);
-        let receipt = tier.write_namespaced("porting.coverage", &["root".to_string(), "world.hotdeal.01".to_string()], body).unwrap();
+        let receipt = tier
+            .write_namespaced(
+                "porting.coverage",
+                &["root".to_string(), "world.hotdeal.01".to_string()],
+                body,
+            )
+            .unwrap();
         assert!(!receipt.deduped);
         assert_eq!(receipt.namespaced_kind, "porting.coverage");
-        assert!(receipt.location.starts_with("kind=porting.coverage/root_world.hotdeal.01_"), "got {}", receipt.location);
+        assert!(
+            receipt
+                .location
+                .starts_with("kind=porting.coverage/root_world.hotdeal.01_"),
+            "got {}",
+            receipt.location
+        );
 
         let (records, violations) = tier.scan_namespaced_kind("porting.coverage").unwrap();
-        assert!(violations.is_empty(), "unexpected violations: {violations:?}");
+        assert!(
+            violations.is_empty(),
+            "unexpected violations: {violations:?}"
+        );
         assert_eq!(records.len(), 1);
-        assert_eq!(records[0].1.0["scenario_id"], "world.hotdeal.01");
+        assert_eq!(records[0].1 .0["scenario_id"], "world.hotdeal.01");
     }
 
     #[test]
@@ -1335,15 +1766,34 @@ mod tests {
                 "project_id": "root", "scenario_id": "world.hotdeal.01", "covered": true,
             }))
         };
-        let first = tier.write_namespaced("porting.coverage", &["root".to_string(), "world.hotdeal.01".to_string()], body()).unwrap();
+        let first = tier
+            .write_namespaced(
+                "porting.coverage",
+                &["root".to_string(), "world.hotdeal.01".to_string()],
+                body(),
+            )
+            .unwrap();
         assert!(!first.deduped);
-        let second = tier.write_namespaced("porting.coverage", &["root".to_string(), "world.hotdeal.01".to_string()], body()).unwrap();
-        assert!(second.deduped, "byte-identical resubmission must dedupe, never a rejected-duplicate error");
+        let second = tier
+            .write_namespaced(
+                "porting.coverage",
+                &["root".to_string(), "world.hotdeal.01".to_string()],
+                body(),
+            )
+            .unwrap();
+        assert!(
+            second.deduped,
+            "byte-identical resubmission must dedupe, never a rejected-duplicate error"
+        );
         assert_eq!(first.location, second.location);
         assert_eq!(first.digest, second.digest);
 
         let (records, _) = tier.scan_namespaced_kind("porting.coverage").unwrap();
-        assert_eq!(records.len(), 1, "a dedup no-op must never create a second distinct file");
+        assert_eq!(
+            records.len(),
+            1,
+            "a dedup no-op must never create a second distinct file"
+        );
     }
 
     #[test]
@@ -1362,19 +1812,38 @@ mod tests {
                 "project_id": "root", "scenario_id": "world.hotdeal.01", "covered": true,
             }))
         };
-        let receipt = tier.write_namespaced("porting.coverage", &["root".to_string(), "world.hotdeal.01".to_string()], body()).unwrap();
+        let receipt = tier
+            .write_namespaced(
+                "porting.coverage",
+                &["root".to_string(), "world.hotdeal.01".to_string()],
+                body(),
+            )
+            .unwrap();
         assert!(!receipt.deduped);
 
         // Hand-tamper the file at the exact resolved path: same
         // location, deliberately different content.
-        std::fs::write(dir.path().join(&receipt.location), serde_json::json!({"tampered": true}).to_string()).unwrap();
+        std::fs::write(
+            dir.path().join(&receipt.location),
+            serde_json::json!({"tampered": true}).to_string(),
+        )
+        .unwrap();
 
         // Resubmitting the SAME logical body resolves to the SAME
         // digest-suffixed path (`body()` is deterministic) -- an
         // identical resubmission would normally dedupe, but the file
         // now sitting there is NOT what it claims to be.
-        let err = tier.write_namespaced("porting.coverage", &["root".to_string(), "world.hotdeal.01".to_string()], body()).unwrap_err();
-        assert!(matches!(err, StoreError::KeyConflict { .. }), "expected a loud KeyConflict rejection (R7), got {err:?}");
+        let err = tier
+            .write_namespaced(
+                "porting.coverage",
+                &["root".to_string(), "world.hotdeal.01".to_string()],
+                body(),
+            )
+            .unwrap_err();
+        assert!(
+            matches!(err, StoreError::KeyConflict { .. }),
+            "expected a loud KeyConflict rejection (R7), got {err:?}"
+        );
     }
 
     #[test]
@@ -1396,7 +1865,13 @@ mod tests {
                 "project_id": "root", "scenario_id": "world.hotdeal.01", "covered": true,
             }))
         };
-        let receipt = tier.write_namespaced("porting.coverage", &["root".to_string(), "world.hotdeal.01".to_string()], body()).unwrap();
+        let receipt = tier
+            .write_namespaced(
+                "porting.coverage",
+                &["root".to_string(), "world.hotdeal.01".to_string()],
+                body(),
+            )
+            .unwrap();
         assert!(!receipt.deduped);
 
         // Overwrite with the SAME Value serialized COMPACT (to_string) --
@@ -1404,10 +1879,20 @@ mod tests {
         // sorted-key pretty form on disk.
         let compact = serde_json::to_string(&body().0).unwrap();
         let pretty = serde_json::to_vec_pretty(&body().0).unwrap();
-        assert_ne!(compact.as_bytes(), pretty.as_slice(), "the two serializations must actually differ");
+        assert_ne!(
+            compact.as_bytes(),
+            pretty.as_slice(),
+            "the two serializations must actually differ"
+        );
         std::fs::write(dir.path().join(&receipt.location), &compact).unwrap();
 
-        let err = tier.write_namespaced("porting.coverage", &["root".to_string(), "world.hotdeal.01".to_string()], body()).unwrap_err();
+        let err = tier
+            .write_namespaced(
+                "porting.coverage",
+                &["root".to_string(), "world.hotdeal.01".to_string()],
+                body(),
+            )
+            .unwrap_err();
         assert!(matches!(err, StoreError::KeyConflict { .. }), "a same-Value but non-canonical-bytes file must be a loud KeyConflict rejection, got {err:?}");
     }
 
@@ -1417,35 +1902,91 @@ mod tests {
         let tier = GitTier::new(dir.path());
         let first_body = overlay_body("root", "world.hotdeal.01", false);
         let second_body = overlay_body("root", "world.hotdeal.01", true); // covered flips false -> true
-        let first = tier.write_namespaced("porting.coverage", &["root".to_string(), "world.hotdeal.01".to_string()], first_body).unwrap();
-        let second = tier.write_namespaced("porting.coverage", &["root".to_string(), "world.hotdeal.01".to_string()], second_body).unwrap();
-        assert!(!second.deduped, "a logically different body must be a genuine append, not a dedup");
-        assert_ne!(first.location, second.location, "different content must resolve to a different digest-suffixed path");
+        let first = tier
+            .write_namespaced(
+                "porting.coverage",
+                &["root".to_string(), "world.hotdeal.01".to_string()],
+                first_body,
+            )
+            .unwrap();
+        let second = tier
+            .write_namespaced(
+                "porting.coverage",
+                &["root".to_string(), "world.hotdeal.01".to_string()],
+                second_body,
+            )
+            .unwrap();
+        assert!(
+            !second.deduped,
+            "a logically different body must be a genuine append, not a dedup"
+        );
+        assert_ne!(
+            first.location, second.location,
+            "different content must resolve to a different digest-suffixed path"
+        );
 
         let (records, violations) = tier.scan_namespaced_kind("porting.coverage").unwrap();
         assert!(violations.is_empty());
-        assert_eq!(records.len(), 2, "the first record must never be deleted or overwritten by the second");
-        assert!(dir.path().join(&first.location).exists(), "first record's file must still exist unchanged");
+        assert_eq!(
+            records.len(),
+            2,
+            "the first record must never be deleted or overwritten by the second"
+        );
+        assert!(
+            dir.path().join(&first.location).exists(),
+            "first record's file must still exist unchanged"
+        );
     }
 
     #[test]
     fn write_namespaced_rejects_namespaced_kind_colliding_with_a_core_recordkind() {
         let dir = tempfile::tempdir().unwrap();
         let tier = GitTier::new(dir.path());
-        let err = tier.write_namespaced("scenario", &["x".to_string()], RawRecord(serde_json::json!({}))).unwrap_err();
-        assert!(matches!(err, StoreError::Layout(_)), "expected a Layout rejection, got {err:?}");
-        assert!(!dir.path().join("kind=scenario").exists(), "a core kind directory must never be touched by a namespaced write");
+        let err = tier
+            .write_namespaced(
+                "scenario",
+                &["x".to_string()],
+                RawRecord(serde_json::json!({})),
+            )
+            .unwrap_err();
+        assert!(
+            matches!(err, StoreError::Layout(_)),
+            "expected a Layout rejection, got {err:?}"
+        );
+        assert!(
+            !dir.path().join("kind=scenario").exists(),
+            "a core kind directory must never be touched by a namespaced write"
+        );
     }
 
     #[test]
     fn write_namespaced_rejects_a_namespaced_kind_failing_the_two_token_kebab_grammar() {
         let dir = tempfile::tempdir().unwrap();
         let tier = GitTier::new(dir.path());
-        for bad in ["porting/coverage", "porting", "porting.coverage.extra", "Porting.Coverage", "porting.cov erage", "porting..coverage"] {
-            let err = tier.write_namespaced(bad, &["x".to_string()], RawRecord(serde_json::json!({"x": "x"}))).unwrap_err();
-            assert!(matches!(err, StoreError::Layout(_)), "expected `{bad}` rejected as Layout, got {err:?}");
+        for bad in [
+            "porting/coverage",
+            "porting",
+            "porting.coverage.extra",
+            "Porting.Coverage",
+            "porting.cov erage",
+            "porting..coverage",
+        ] {
+            let err = tier
+                .write_namespaced(
+                    bad,
+                    &["x".to_string()],
+                    RawRecord(serde_json::json!({"x": "x"})),
+                )
+                .unwrap_err();
+            assert!(
+                matches!(err, StoreError::Layout(_)),
+                "expected `{bad}` rejected as Layout, got {err:?}"
+            );
         }
-        assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none(), "no directory must be created for any rejected namespaced_kind");
+        assert!(
+            std::fs::read_dir(dir.path()).unwrap().next().is_none(),
+            "no directory must be created for any rejected namespaced_kind"
+        );
     }
 
     #[test]
@@ -1453,10 +1994,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tier = GitTier::new(dir.path());
         for bad_key in ["../../etc/passwd", "a/b", "a\\b", "..", ".hidden", "/abs"] {
-            let err = tier.write_namespaced("porting.coverage", &[bad_key.to_string()], overlay_body("root", "world.hotdeal.01", true)).unwrap_err();
-            assert!(matches!(err, StoreError::Layout(_)), "expected `{bad_key}` rejected as Layout, got {err:?}");
+            let err = tier
+                .write_namespaced(
+                    "porting.coverage",
+                    &[bad_key.to_string()],
+                    overlay_body("root", "world.hotdeal.01", true),
+                )
+                .unwrap_err();
+            assert!(
+                matches!(err, StoreError::Layout(_)),
+                "expected `{bad_key}` rejected as Layout, got {err:?}"
+            );
         }
-        assert!(!dir.path().join("kind=porting.coverage").exists(), "no path may be constructed for a rejected natural_key");
+        assert!(
+            !dir.path().join("kind=porting.coverage").exists(),
+            "no path may be constructed for a rejected natural_key"
+        );
     }
 
     #[test]
@@ -1465,8 +2018,17 @@ mod tests {
         let tier = GitTier::new(dir.path());
         // body carries scenario_id "world.hotdeal.99"; natural_key names ".01" instead.
         let body = overlay_body("root", "world.hotdeal.99", true);
-        let err = tier.write_namespaced("porting.coverage", &["root".to_string(), "world.hotdeal.01".to_string()], body).unwrap_err();
-        assert!(matches!(err, StoreError::Layout(_)), "expected a Layout rejection, got {err:?}");
+        let err = tier
+            .write_namespaced(
+                "porting.coverage",
+                &["root".to_string(), "world.hotdeal.01".to_string()],
+                body,
+            )
+            .unwrap_err();
+        assert!(
+            matches!(err, StoreError::Layout(_)),
+            "expected a Layout rejection, got {err:?}"
+        );
         assert!(!dir.path().join("kind=porting.coverage").exists());
     }
 
@@ -1479,9 +2041,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tier = GitTier::new(dir.path());
         let body = overlay_body("root", "world.hotdeal.01", true); // body kind is "porting.coverage"
-        let err = tier.write_namespaced("other.coverage", &["root".to_string(), "world.hotdeal.01".to_string()], body).unwrap_err();
-        assert!(matches!(err, StoreError::Layout(_)), "expected a Layout rejection, got {err:?}");
-        assert!(!dir.path().join("kind=other.coverage").exists(), "no path may be constructed for a body/namespaced_kind mismatch");
+        let err = tier
+            .write_namespaced(
+                "other.coverage",
+                &["root".to_string(), "world.hotdeal.01".to_string()],
+                body,
+            )
+            .unwrap_err();
+        assert!(
+            matches!(err, StoreError::Layout(_)),
+            "expected a Layout rejection, got {err:?}"
+        );
+        assert!(
+            !dir.path().join("kind=other.coverage").exists(),
+            "no path may be constructed for a body/namespaced_kind mismatch"
+        );
     }
 
     #[test]
@@ -1498,7 +2072,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tier = GitTier::new(dir.path());
         let err = tier.scan_namespaced_kind("scenario").unwrap_err();
-        assert!(matches!(err, StoreError::Layout(_)), "expected a Layout rejection, got {err:?}");
+        assert!(
+            matches!(err, StoreError::Layout(_)),
+            "expected a Layout rejection, got {err:?}"
+        );
     }
 
     #[test]
@@ -1507,7 +2084,11 @@ mod tests {
         let tier = GitTier::new(dir.path());
         let kind_dir = dir.path().join("kind=porting.coverage");
         std::fs::create_dir_all(&kind_dir).unwrap();
-        std::fs::write(kind_dir.join("not-json__abcdef123456.json"), "{not valid json").unwrap();
+        std::fs::write(
+            kind_dir.join("not-json__abcdef123456.json"),
+            "{not valid json",
+        )
+        .unwrap();
         // Well-formed JSON, but the filename's digest suffix disagrees
         // with the file's own content -- a planted layout violation, not
         // just a malformed-JSON one.
@@ -1543,10 +2124,17 @@ mod tests {
             "project_id": "root", "scenario_id": "world.hotdeal.03", "covered": true,
         });
         let digest = content_digest(&planted);
-        std::fs::write(kind_dir.join(format!("root__world.hotdeal.03__{digest}.json")), planted.to_string()).unwrap();
+        std::fs::write(
+            kind_dir.join(format!("root__world.hotdeal.03__{digest}.json")),
+            planted.to_string(),
+        )
+        .unwrap();
 
         let (records, violations) = tier.scan_namespaced_kind("porting.coverage").unwrap();
-        assert!(records.is_empty(), "a body/directory kind mismatch must never be returned as an active record");
+        assert!(
+            records.is_empty(),
+            "a body/directory kind mismatch must never be returned as an active record"
+        );
         assert_eq!(violations.len(), 1);
         assert_eq!(violations[0].class, FailureClass::Malformed);
     }
@@ -1566,14 +2154,25 @@ mod tests {
 
         let body_a = overlay_body("root", "world.hotdeal.04", true).0;
         let digest_a = content_digest(&body_a);
-        std::fs::write(nested_dir.join(format!("root__world.hotdeal.04__{digest_a}.json")), body_a.to_string()).unwrap();
+        std::fs::write(
+            nested_dir.join(format!("root__world.hotdeal.04__{digest_a}.json")),
+            body_a.to_string(),
+        )
+        .unwrap();
 
         let body_b = overlay_body("root", "world.hotdeal.05", true).0;
         let digest_b = content_digest(&body_b);
-        std::fs::write(kind_dir.join(format!("root__world.hotdeal.05__{digest_b}.txt")), body_b.to_string()).unwrap();
+        std::fs::write(
+            kind_dir.join(format!("root__world.hotdeal.05__{digest_b}.txt")),
+            body_b.to_string(),
+        )
+        .unwrap();
 
         let (records, violations) = tier.scan_namespaced_kind("porting.coverage").unwrap();
-        assert!(records.is_empty(), "neither a nested path nor a non-.json file may be returned as an active record");
+        assert!(
+            records.is_empty(),
+            "neither a nested path nor a non-.json file may be returned as an active record"
+        );
         assert_eq!(violations.len(), 2);
     }
 
@@ -1583,7 +2182,12 @@ mod tests {
         // must still round-trip, unaffected by the new layout checks.
         let dir = tempfile::tempdir().unwrap();
         let tier = GitTier::new(dir.path());
-        tier.write_namespaced("porting.coverage", &["root".to_string(), "world.hotdeal.06".to_string()], overlay_body("root", "world.hotdeal.06", true)).unwrap();
+        tier.write_namespaced(
+            "porting.coverage",
+            &["root".to_string(), "world.hotdeal.06".to_string()],
+            overlay_body("root", "world.hotdeal.06", true),
+        )
+        .unwrap();
 
         let (records, violations) = tier.scan_namespaced_kind("porting.coverage").unwrap();
         assert!(violations.is_empty(), "{violations:?}");
@@ -1610,7 +2214,9 @@ mod tests {
         std::fs::create_dir_all(managed_path.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(source_root.join(&receipt.location), &managed_path).unwrap();
 
-        let err = managed.purge_before(RecordKind::Change, Utc::now(), false).unwrap_err();
+        let err = managed
+            .purge_before(RecordKind::Change, Utc::now(), false)
+            .unwrap_err();
         assert!(
             matches!(&err, StoreError::Policy(detail) if detail.contains("symlink")),
             "expected an explicit symlink policy error, got {err:?}"

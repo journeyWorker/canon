@@ -14,8 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use canon_cli::cli_error::{
-    all_codes, code_info, CliErrorExt as _, CodeInfo, ReasonInfo, EXIT_FAILED,
-    EXIT_REFUSED,
+    all_codes, code_info, CliErrorExt as _, CodeInfo, ReasonInfo, EXIT_FAILED, EXIT_REFUSED,
 };
 use serde_json::Value;
 
@@ -161,7 +160,8 @@ fn first_step_problems(envelope: &Value, command: &str, root: &Path, source: &Pa
     if described["data"]["effect"] != "read" && !argv.contains(&"--dry-run") {
         problems.push(format!(
             "the first step `{}` has effect {}, not read",
-            step_command(&next[0]), described["data"]["effect"]
+            step_command(&next[0]),
+            described["data"]["effect"]
         ));
     }
     problems
@@ -173,11 +173,27 @@ fn first_step_problems(envelope: &Value, command: &str, root: &Path, source: &Pa
 /// under it. `BATCH_INCOMPLETE` is the batch's own core code and is not in the table.
 const INCOMPLETE: &[(&str, bool, &[&str])] = &[
     ("ARTIFACTS_PRUNE_INCOMPLETE", false, &["WRITE_FAILED"]),
-    ("ARTIFACTS_STORE_INCOMPLETE", true, &["ARTIFACTS_STORE_FAILED", "ARTIFACTS_STORE_UNAVAILABLE"]),
-    ("BRIEF_APPROVAL_INCOMPLETE", false, &["BRIEF_INVALID", "BRIEF_WRITE_FAILED", "POLICY_APPROVAL_FAILED"]),
+    (
+        "ARTIFACTS_STORE_INCOMPLETE",
+        true,
+        &["ARTIFACTS_STORE_FAILED", "ARTIFACTS_STORE_UNAVAILABLE"],
+    ),
+    (
+        "BRIEF_APPROVAL_INCOMPLETE",
+        false,
+        &[
+            "BRIEF_INVALID",
+            "BRIEF_WRITE_FAILED",
+            "POLICY_APPROVAL_FAILED",
+        ],
+    ),
     ("CHANGE_ADOPTION_INCOMPLETE", false, &["WRITE_FAILED"]),
     ("DIVERGENCE_INCOMPLETE", false, &["PROMOTION_INVALID"]),
-    ("EVIDENCE_INCOMPLETE", false, &["PROMOTION_FAILED", "PROMOTION_INVALID"]),
+    (
+        "EVIDENCE_INCOMPLETE",
+        false,
+        &["PROMOTION_FAILED", "PROMOTION_INVALID"],
+    ),
     ("FINDING_INCOMPLETE", false, &["PROMOTION_INVALID"]),
     ("HOOKS_INSTALL_INCOMPLETE", false, &["WRITE_FAILED"]),
     (
@@ -189,11 +205,28 @@ const INCOMPLETE: &[(&str, bool, &[&str])] = &[
             "SKILLS_TARGET_INVALID",
         ],
     ),
-    ("INVENTORY_INCOMPLETE", false, &["INVENTORY_FAILED", "INVENTORY_INVALID"]),
-    ("LEDGER_COMPACT_INCOMPLETE", false, &["REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE", "WRITE_FAILED"]),
+    (
+        "INVENTORY_INCOMPLETE",
+        false,
+        &["INVENTORY_FAILED", "INVENTORY_INVALID"],
+    ),
+    (
+        "LEDGER_COMPACT_INCOMPLETE",
+        false,
+        &[
+            "REPO_DENIED",
+            "REPO_INVALID",
+            "REPO_UNAVAILABLE",
+            "WRITE_FAILED",
+        ],
+    ),
     ("MIGRATION_INCOMPLETE", false, &["INDEX", "PINS", "STOPPED"]),
     ("PLUGIN_SYNC_INCOMPLETE", false, &["WRITE_FAILED"]),
-    ("REMOTE_PUSH_INCOMPLETE", true, &["RETRIES_EXHAUSTED", "UNCONFIRMED"]),
+    (
+        "REMOTE_PUSH_INCOMPLETE",
+        true,
+        &["RETRIES_EXHAUSTED", "UNCONFIRMED"],
+    ),
     ("RETENTION_PURGE_INCOMPLETE", false, &["WRITE_FAILED"]),
     (
         "STRATEGY_INCOMPLETE",
@@ -212,7 +245,10 @@ const REFUSAL_REASONS: &[&str] = &[
 
 /// These stops can report a refusal or a failure encountered after an earlier write.
 const STOPPING_CODES: &[(&str, &[&str])] = &[
-    ("BRIEF_APPROVAL_INCOMPLETE", &["BRIEF_WRITE_FAILED", "POLICY_APPROVAL_FAILED"]),
+    (
+        "BRIEF_APPROVAL_INCOMPLETE",
+        &["BRIEF_WRITE_FAILED", "POLICY_APPROVAL_FAILED"],
+    ),
     ("EVIDENCE_INCOMPLETE", &["PROMOTION_FAILED"]),
 ];
 
@@ -232,7 +268,8 @@ fn registry_problems(rows: &[CodeInfo]) -> Vec<String> {
         if (exit_of(row), row.retryable) != (EXIT_FAILED, *retryable) {
             problems.push(format!(
                 "{code} is exit {} retryable {}, not exit 1 retryable {retryable}",
-                exit_of(row), row.retryable
+                exit_of(row),
+                row.retryable
             ));
         }
         let names: Vec<&str> = row.reasons.iter().map(|reason| reason.reason).collect();
@@ -262,10 +299,24 @@ fn registry_problems(rows: &[CodeInfo]) -> Vec<String> {
                     Some(other) if exit_of(other) != EXIT_REFUSED => problems.push(format!("{code}: the reason {} is exit {}, a reason is the code of an exit-2 refusal", reason.reason, exit_of(other))),
                     Some(_) => {}
                 }
-            } else if let Some((_, failures)) = STOPPING_CODES.iter().find(|(owner, _)| owner == code) {
-                let want = if failures.contains(&reason.reason) { EXIT_FAILED } else { EXIT_REFUSED };
-                if rows.iter().find(|other| other.code == reason.reason).map(exit_of) != Some(want) {
-                    problems.push(format!("{code}: {} must be registered at exit {want}", reason.reason));
+            } else if let Some((_, failures)) =
+                STOPPING_CODES.iter().find(|(owner, _)| owner == code)
+            {
+                let want = if failures.contains(&reason.reason) {
+                    EXIT_FAILED
+                } else {
+                    EXIT_REFUSED
+                };
+                if rows
+                    .iter()
+                    .find(|other| other.code == reason.reason)
+                    .map(exit_of)
+                    != Some(want)
+                {
+                    problems.push(format!(
+                        "{code}: {} must be registered at exit {want}",
+                        reason.reason
+                    ));
                 }
             }
         }
@@ -390,23 +441,31 @@ fn atip_midway_01_the_reserved_code_is_gone_and_each_incomplete_code_is_register
             (Value::Bool(false), Value::Bool(*retryable)),
             "{code}"
         );
-        let listed: Vec<&str> = from_all["reasons"]
-            .as_array()
-            .map_or_default(|list| {
-                list.iter()
-                    .filter_map(|reason| reason["reason"].as_str())
-                    .collect()
-            });
+        let listed: Vec<&str> = from_all["reasons"].as_array().map_or_default(|list| {
+            list.iter()
+                .filter_map(|reason| reason["reason"].as_str())
+                .collect()
+        });
         assert_eq!(listed, *reasons, "{code}");
         assert!(
-            atip::check::contract_problem(atip::schema::Shape::RegistryEntry, &from_all).into_iter().collect::<Vec<String>>().is_empty(),
+            atip::check::contract_problem(atip::schema::Shape::RegistryEntry, &from_all)
+                .into_iter()
+                .collect::<Vec<String>>()
+                .is_empty(),
             "{code} validates against the contract's registry-entry schema"
         );
     }
     // A sync that indexed nothing refuses before its work (spec 7.2.2, 8.3): exit 2 with details and the reasons of what it met.
     let invalid = code_info("INVENTORY_INVALID").expect("registered");
     assert_eq!((exit_of(invalid), invalid.retryable), (2, false));
-    assert_eq!(invalid.reasons.iter().map(|reason| reason.reason).collect::<Vec<_>>(), ["DUPLICATE_SCENARIOS", "VIOLATIONS"]);
+    assert_eq!(
+        invalid
+            .reasons
+            .iter()
+            .map(|reason| reason.reason)
+            .collect::<Vec<_>>(),
+        ["DUPLICATE_SCENARIOS", "VIOLATIONS"]
+    );
     let gone = plain(
         dir.path(),
         &["schema", "--error", "STOPPED_MIDWAY", "--json"],
@@ -523,13 +582,14 @@ fn atip_midway_02_a_registry_that_registers_the_reserved_code_or_breaks_a_row_fa
             && problem.contains("not in the table")));
 
     // A reason the registry does not hold under the code fails where the error is rendered (a debug build asserts it).
-    let held = canon_cli::cli_error::failed("INIT_INCOMPLETE", "m").reason("SKILLS_SOURCE_NOT_FOUND");
+    let held =
+        canon_cli::cli_error::failed("INIT_INCOMPLETE", "m").reason("SKILLS_SOURCE_NOT_FOUND");
+    assert_eq!(held.body().reason_name(), Some("SKILLS_SOURCE_NOT_FOUND"));
     assert_eq!(
-        held.body().reason_name(),
-        Some("SKILLS_SOURCE_NOT_FOUND")
-    );
-    assert_eq!(
-        (canon_cli::cli_error::CliErrorExt::exit(&held), held.retryable()),
+        (
+            canon_cli::cli_error::CliErrorExt::exit(&held),
+            held.retryable()
+        ),
         (1, false),
         "the exit and retryability come from the row"
     );
@@ -542,13 +602,15 @@ fn atip_midway_02_a_registry_that_registers_the_reserved_code_or_breaks_a_row_fa
         std::panic::catch_unwind(|| made_up.emit("canon init", true)).is_err(),
         "emitting a reason the registry does not hold fails"
     );
-    let exit_one_reason = canon_cli::cli_error::failed("INIT_INCOMPLETE", "m").reason("WRITE_FAILED");
+    let exit_one_reason =
+        canon_cli::cli_error::failed("INIT_INCOMPLETE", "m").reason("WRITE_FAILED");
     assert!(
         std::panic::catch_unwind(|| exit_one_reason.emit("canon init", true)).is_err(),
         "an exit-1 code is not a reason"
     );
     // The reason of one code is not the reason of another: each code keeps its own list.
-    let borrowed = canon_cli::cli_error::failed("EVIDENCE_INCOMPLETE", "m").reason("SKILLS_SOURCE_NOT_FOUND");
+    let borrowed =
+        canon_cli::cli_error::failed("EVIDENCE_INCOMPLETE", "m").reason("SKILLS_SOURCE_NOT_FOUND");
     assert!(
         std::panic::catch_unwind(|| borrowed.emit("canon evidence add", true)).is_err(),
         "a reason of another code is not registered here"
@@ -658,7 +720,11 @@ fn atip_midway_03_init_is_incomplete_when_the_skill_install_meets_a_refusal_afte
         ),
         "{envelope}"
     );
-    assert!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &envelope, None).is_empty(), "{envelope}");
+    assert!(
+        atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &envelope, None)
+            .is_empty(),
+        "{envelope}"
+    );
     assert!(std::fs::read_to_string(repo.join("canon.yaml"))
         .expect("canon.yaml stays")
         .ends_with("skills:\n  providers: [pi]\n"));
@@ -717,7 +783,8 @@ fn atip_midway_05_a_skill_install_failure_that_is_not_a_refusal_keeps_the_skills
     let source = skill_source(dir.path());
     let repo = pi_repo(dir.path(), "repo");
     std::fs::create_dir_all(repo.join(".canon/skills")).expect("a directory");
-    std::fs::write(repo.join(".canon/skills/.install-lock.json"), "{ not json").expect("a lock that is not JSON");
+    std::fs::write(repo.join(".canon/skills/.install-lock.json"), "{ not json")
+        .expect("a lock that is not JSON");
     let out = canon(&repo, &["init", "--json"], &source);
     assert_eq!(
         out.status.code(),
@@ -796,7 +863,10 @@ fn atip_midway_07_the_first_next_step_of_a_stopped_command_reads_what_was_done()
         "{envelope}"
     );
     let next = envelope["meta"]["next"].as_array().expect("next");
-    assert_eq!(serde_json::json!(step::argv(&next[0])), serde_json::json!(["status", "--json"]));
+    assert_eq!(
+        serde_json::json!(step::argv(&next[0])),
+        serde_json::json!(["status", "--json"])
+    );
     assert_eq!(
         serde_json::json!(step::argv(&next[1])),
         serde_json::json!(["skills-install", "--json"]),
@@ -909,7 +979,8 @@ fn io_problems(rows: &[CodeInfo]) -> Vec<String> {
         if (exit_of(row), row.retryable) != (EXIT_FAILED, retryable) {
             problems.push(format!(
                 "{code} is exit {} retryable {}, not exit 1 retryable {retryable}",
-                exit_of(row), row.retryable
+                exit_of(row),
+                row.retryable
             ));
         }
         if !row.reasons.is_empty() {
@@ -1046,8 +1117,10 @@ fn atip_midway_12_a_half_written_adoption_keeps_change_adoption_incomplete_and_i
             .expect("spawn canon")
     };
     assert!(run(&[
-        "subjects", "create",
-        "--id", "demo-subject",
+        "subjects",
+        "create",
+        "--id",
+        "demo-subject",
         "--domain",
         "dev",
         "--title",
@@ -1061,8 +1134,10 @@ fn atip_midway_12_a_half_written_adoption_keeps_change_adoption_incomplete_and_i
             .success()
     );
     assert!(run(&[
-        "changes", "create",
-        "--id", "s36-demo",
+        "changes",
+        "create",
+        "--id",
+        "s36-demo",
         "--subject",
         "other",
         "--title",
@@ -1081,7 +1156,8 @@ fn atip_midway_12_a_half_written_adoption_keeps_change_adoption_incomplete_and_i
         return;
     }
     let out = run(&[
-        "subjects", "adopt",
+        "subjects",
+        "adopt",
         "demo-subject",
         "--change",
         "s36-demo",
@@ -1101,7 +1177,12 @@ fn atip_midway_12_a_half_written_adoption_keeps_change_adoption_incomplete_and_i
         "{envelope}"
     );
     assert_eq!(envelope["error"]["reason"], "WRITE_FAILED", "{envelope}");
-    assert!(envelope["error"]["hint"]["text"].as_str().is_some_and(|hint| hint.contains("canon subjects adopt demo-subject --change s36-demo")), "{envelope}");
+    assert!(
+        envelope["error"]["hint"]["text"].as_str().is_some_and(
+            |hint| hint.contains("canon subjects adopt demo-subject --change s36-demo")
+        ),
+        "{envelope}"
+    );
     assert_eq!(
         code_info("CHANGE_ADOPTION_INCOMPLETE").map(|row| (exit_of(row), row.retryable)),
         Some((1, false))
@@ -1133,7 +1214,14 @@ fn repo_with_scenario() -> tempfile::TempDir {
     for args in [
         &["init", "--no-harness"][..],
         &["features", "create", "--id", "world.a", "--title", "A"],
-        &["scenarios", "create", "--id", "world.a.01", "--title", "one"],
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "world.a.01",
+            "--title",
+            "one",
+        ],
         &["inventory", "sync"],
     ] {
         let out = plain(repo, args);
@@ -1145,13 +1233,12 @@ fn repo_with_scenario() -> tempfile::TempDir {
 }
 
 fn files_in(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(dir)
-        .map_or_default(|entries| {
-            entries
-                .flatten()
-                .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                .collect()
-        });
+    let mut names: Vec<String> = std::fs::read_dir(dir).map_or_default(|entries| {
+        entries
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect()
+    });
     names.sort();
     names
 }
@@ -1188,7 +1275,8 @@ fn atip_incomplete_01_a_record_the_gate_refuses_after_it_was_staged_is_its_subje
     // A committed finding for `finding close` to move, made without the damage.
     let seeded = run(
         &[
-            "findings", "create",
+            "findings",
+            "create",
             "--change",
             "c2",
             "--round",
@@ -1214,7 +1302,8 @@ fn atip_incomplete_01_a_record_the_gate_refuses_after_it_was_staged_is_its_subje
         (
             "findings create",
             &[
-                "findings", "create",
+                "findings",
+                "create",
                 "--change",
                 "c1",
                 "--round",
@@ -1237,12 +1326,9 @@ fn atip_incomplete_01_a_record_the_gate_refuses_after_it_was_staged_is_its_subje
         (
             "findings close",
             &[
-                "findings", "close",
+                "findings",
+                "close",
                 "c2_1_1",
-                
-                
-                
-                
                 "--disposition",
                 "rejected",
                 "--reason",
@@ -1281,7 +1367,8 @@ fn atip_incomplete_01_a_record_the_gate_refuses_after_it_was_staged_is_its_subje
         (
             "divergences add",
             &[
-                "divergences", "add",
+                "divergences",
+                "add",
                 "world.a.01",
                 "--actor",
                 "a1",
@@ -1315,7 +1402,11 @@ fn atip_incomplete_01_a_record_the_gate_refuses_after_it_was_staged_is_its_subje
             body.get("data").is_none(),
             "{leaf}: the stop carries no data: {body}"
         );
-        assert!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &body, None).is_empty(), "{leaf}: {body}");
+        assert!(
+            atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &body, None)
+                .is_empty(),
+            "{leaf}: {body}"
+        );
         assert_eq!(
             serde_json::json!(step::argv(&body["meta"]["next"][0])),
             serde_json::json!(["gate", "promote", "--input={\"dryRun\":true}", "--json"]),
@@ -1380,7 +1471,8 @@ fn atip_incomplete_01_a_record_the_gate_refuses_after_it_was_staged_is_its_subje
     // Without the damage the same call passes and commits.
     let fresh = run(
         &[
-            "findings", "create",
+            "findings",
+            "create",
             "--change",
             "c9",
             "--round",
@@ -1587,12 +1679,36 @@ fn atip_incomplete_04_a_hook_install_that_stops_after_the_first_file_is_incomple
 fn atip_incomplete_04_a_script_write_that_fails_after_both_hook_files_is_incomplete() {
     let dir = repo_with_scenario();
     let repo = dir.path();
-    let out = canon_env(repo, &["gate", "install-hooks", "--json"], None, &[("CANON_TEST_STOP_AT", "hooks-script")]);
+    let out = canon_env(
+        repo,
+        &["gate", "install-hooks", "--json"],
+        None,
+        &[("CANON_TEST_STOP_AT", "hooks-script")],
+    );
     let body = document(&out);
     assert_eq!(out.status.code(), Some(1), "{body}");
-    assert_eq!((body["error"]["code"].as_str(), body["error"]["reason"].as_str(), body["error"]["retryable"].as_bool()), (Some("HOOKS_INSTALL_INCOMPLETE"), Some("WRITE_FAILED"), Some(false)), "{body}");
-    assert_eq!(serde_json::json!(step::argv(&body["meta"]["next"][0])), serde_json::json!(["status", "--json"]), "{body}");
-    assert!(repo.join(".claude/settings.json").is_file() && repo.join(".codex/hooks.json").is_file(), "both hook files stay installed");
+    assert_eq!(
+        (
+            body["error"]["code"].as_str(),
+            body["error"]["reason"].as_str(),
+            body["error"]["retryable"].as_bool()
+        ),
+        (
+            Some("HOOKS_INSTALL_INCOMPLETE"),
+            Some("WRITE_FAILED"),
+            Some(false)
+        ),
+        "{body}"
+    );
+    assert_eq!(
+        serde_json::json!(step::argv(&body["meta"]["next"][0])),
+        serde_json::json!(["status", "--json"]),
+        "{body}"
+    );
+    assert!(
+        repo.join(".claude/settings.json").is_file() && repo.join(".codex/hooks.json").is_file(),
+        "both hook files stay installed"
+    );
 
     // The rerun without the seam writes the script and exits 0.
     let rerun = canon_env(repo, &["gate", "install-hooks", "--json"], None, &[]);
@@ -1600,7 +1716,6 @@ fn atip_incomplete_04_a_script_write_that_fails_after_both_hook_files_is_incompl
 }
 
 // ------------------------------------------------------------------ purge, compaction and tier aging
-
 
 fn old_trajectories(fixture: &support::Fixture) {
     fixture.plant_trajectory_in_git(chrono::Utc::now() - chrono::Duration::days(5), 0.1);
@@ -1932,13 +2047,46 @@ fn atip_incomplete_05_a_purge_that_fails_before_it_deleted_anything_is_not_incom
     let root = fixture.root.path();
     let cutoff = (chrono::Utc::now() - chrono::Duration::days(1)).to_rfc3339();
     let env: [(&str, &str); 0] = [];
-    let digest = digest_of(&canon_env(root, &["purge", "--kind", "trajectory", "--before", &cutoff, "--json"], None, &env));
+    let digest = digest_of(&canon_env(
+        root,
+        &[
+            "purge",
+            "--kind",
+            "trajectory",
+            "--before",
+            &cutoff,
+            "--json",
+        ],
+        None,
+        &env,
+    ));
     let seam = [("CANON_TEST_STOP_AT", "purge-before-delete")];
-    let out = canon_env(root, &["purge", "--kind", "trajectory", "--before", &cutoff, "--commit", "--plan-digest", &digest, "--json"], None, &seam);
+    let out = canon_env(
+        root,
+        &[
+            "purge",
+            "--kind",
+            "trajectory",
+            "--before",
+            &cutoff,
+            "--commit",
+            "--plan-digest",
+            &digest,
+            "--json",
+        ],
+        None,
+        &seam,
+    );
     let body = document(&out);
     assert_eq!(out.status.code(), Some(2), "{body}");
     assert_eq!(body["error"]["code"], "RETENTION_STORE_INVALID", "{body}");
-    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(step)) != serde_json::json!(["status", "--json"]))), "{body}");
+    assert!(
+        body["meta"]["next"].as_array().is_none_or(|next| next
+            .iter()
+            .all(|step| serde_json::json!(step::argv(step))
+                != serde_json::json!(["status", "--json"]))),
+        "{body}"
+    );
     assert_eq!(trajectories_in_ledger(&fixture), 2, "nothing was deleted");
 }
 
@@ -1947,12 +2095,23 @@ fn atip_incomplete_05_a_purge_that_fails_before_it_deleted_anything_is_not_incom
 /// (`REPO_DENIED`, exit 2), with no `meta.next` read of what moved, and nothing moved. (Skipped for a user the mode does not stop, such as root.)
 #[cfg(unix)]
 #[test]
-fn atip_incomplete_06_a_compaction_that_cannot_read_the_ledger_before_it_moved_anything_is_not_incomplete() {
+fn atip_incomplete_06_a_compaction_that_cannot_read_the_ledger_before_it_moved_anything_is_not_incomplete(
+) {
     use std::os::unix::fs::PermissionsExt;
 
     let fixture = compactable();
     let root = fixture.root.path();
-    let kinds: Vec<PathBuf> = std::fs::read_dir(fixture.git_root()).unwrap().flatten().map(|entry| entry.path()).filter(|path| path.is_dir() && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("kind="))).collect();
+    let kinds: Vec<PathBuf> = std::fs::read_dir(fixture.git_root())
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_dir()
+                && path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with("kind="))
+        })
+        .collect();
     assert!(!kinds.is_empty());
     for kind in &kinds {
         std::fs::set_permissions(kind, std::fs::Permissions::from_mode(0o000)).unwrap();
@@ -1967,13 +2126,31 @@ fn atip_incomplete_06_a_compaction_that_cannot_read_the_ledger_before_it_moved_a
         return;
     }
     let preview = canon_env(root, &["ledger", "compact", "--json"], None, &[]);
-    let commit = canon_env(root, &["ledger", "compact", "--commit", "--plan-digest", "sha256:0000000000000000000000000000000000000000000000000000000000000000", "--json"], None, &[]);
+    let commit = canon_env(
+        root,
+        &[
+            "ledger",
+            "compact",
+            "--commit",
+            "--plan-digest",
+            "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "--json",
+        ],
+        None,
+        &[],
+    );
     restore();
     for (what, out) in [("preview", preview), ("commit", commit)] {
         let body = document(&out);
         assert_eq!(out.status.code(), Some(2), "{what}: {body}");
         assert_eq!(body["error"]["code"], "REPO_DENIED", "{what}: {body}");
-        assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(step)) != serde_json::json!(["status", "--json"]))), "{what}: {body}");
+        assert!(
+            body["meta"]["next"].as_array().is_none_or(|next| next
+                .iter()
+                .all(|step| serde_json::json!(step::argv(step))
+                    != serde_json::json!(["status", "--json"]))),
+            "{what}: {body}"
+        );
     }
     assert_eq!(archived(&fixture), 0, "nothing moved");
 }
@@ -1998,19 +2175,25 @@ fn write(dir: &Path, rel: &str, body: &str) {
     std::fs::write(path, body).unwrap();
 }
 
-const TWO_ROOTS: &str = "specs:\n  roots:\n    - id: first\n      root: first\n    - id: second\n      root: second\n";
+const TWO_ROOTS: &str =
+    "specs:\n  roots:\n    - id: first\n      root: first\n    - id: second\n      root: second\n";
 
 /// A repository with two spec roots, the first clean and the second holding `second` as its corpus.
 fn two_roots(second: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "canon.yaml", TWO_ROOTS);
-    write(dir.path(), "first/kind=feature/area=one/a.feature", &feature("one a", &["one.a.01"]));
+    write(
+        dir.path(),
+        "first/kind=feature/area=one/a.feature",
+        &feature("one a", &["one.a.01"]),
+    );
     write(dir.path(), "second/kind=feature/area=two/b.feature", second);
     dir
 }
 
 fn ledger_has_scenarios(repo: &Path) -> bool {
-    std::fs::read_dir(repo.join(".canon/ledger/kind=scenario")).is_ok_and(|entries| entries.count() > 0)
+    std::fs::read_dir(repo.join(".canon/ledger/kind=scenario"))
+        .is_ok_and(|entries| entries.count() > 0)
 }
 
 /// atip.incomplete.09: `inventory sync` indexes each spec root in turn. A commit that indexed an earlier root and then left a later one unindexed is
@@ -2019,39 +2202,112 @@ fn ledger_has_scenarios(repo: &Path) -> bool {
 /// the answer is the refusal `INVENTORY_INVALID` (exit 2, the reasons `VIOLATIONS` and `DUPLICATE_SCENARIOS`, each one in `error.details`, no `data`), not an `_INCOMPLETE` code. A corpus with neither is indexed
 /// whole.
 #[test]
-fn atip_incomplete_09_a_spec_root_left_unindexed_after_an_earlier_one_was_indexed_is_incomplete_with_its_reason() {
+fn atip_incomplete_09_a_spec_root_left_unindexed_after_an_earlier_one_was_indexed_is_incomplete_with_its_reason(
+) {
     let dir = two_roots(&feature("two b", &["two.b.01", "two.b.01"]));
     let repo = dir.path();
     let out = canon_env(repo, &["inventory", "sync", "--json"], None, &[]);
     let body = document(&out);
     assert_eq!(out.status.code(), Some(1), "{body}");
-    assert_eq!((body["error"]["code"].as_str(), body["error"]["reason"].as_str(), body["error"]["retryable"].as_bool()), (Some("INVENTORY_INCOMPLETE"), Some("INVENTORY_INVALID"), Some(false)), "{body}");
+    assert_eq!(
+        (
+            body["error"]["code"].as_str(),
+            body["error"]["reason"].as_str(),
+            body["error"]["retryable"].as_bool()
+        ),
+        (
+            Some("INVENTORY_INCOMPLETE"),
+            Some("INVENTORY_INVALID"),
+            Some(false)
+        ),
+        "{body}"
+    );
     let roots = body["data"]["roots"].as_array().expect("data.roots");
     assert_eq!(roots.len(), 2, "{body}");
-    assert!(roots[0]["written"].as_u64().is_some_and(|written| written > 0), "the first root was indexed: {body}");
-    assert_eq!(roots[1]["written"].as_u64(), Some(0), "the second was not: {body}");
-    assert_eq!(serde_json::json!(step::argv(&body["meta"]["next"][0])), serde_json::json!(["status", "--json"]), "{body}");
-    assert!(ledger_has_scenarios(repo), "the earlier root's records stay");
+    assert!(
+        roots[0]["written"]
+            .as_u64()
+            .is_some_and(|written| written > 0),
+        "the first root was indexed: {body}"
+    );
+    assert_eq!(
+        roots[1]["written"].as_u64(),
+        Some(0),
+        "the second was not: {body}"
+    );
+    assert_eq!(
+        serde_json::json!(step::argv(&body["meta"]["next"][0])),
+        serde_json::json!(["status", "--json"]),
+        "{body}"
+    );
+    assert!(
+        ledger_has_scenarios(repo),
+        "the earlier root's records stay"
+    );
 
     // The first root is indexed now: a rerun writes nothing before it meets the second root again, so the answer is the corpus's refusal.
     let again = canon_env(repo, &["inventory", "sync", "--json"], None, &[]);
     let again_body = document(&again);
     assert_eq!(again.status.code(), Some(2), "{again_body}");
-    assert_eq!((again_body["error"]["code"].as_str(), again_body["error"]["reason"].as_str(), again_body["error"]["retryable"].as_bool()), (Some("INVENTORY_INVALID"), Some("DUPLICATE_SCENARIOS"), Some(false)), "{again_body}");
-    assert!(again_body.get("data").is_none(), "a refusal carries no data: {again_body}");
-    let details = again_body["error"]["details"].as_array().expect("error.details names each duplicate");
-    assert!(details.len() >= 2 && details.iter().all(|detail| detail["code"] == "INVENTORY_INVALID"), "{again_body}");
-    assert!(details.iter().skip(1).any(|detail| detail["reason"] == "DUPLICATE_SCENARIOS"), "{again_body}");
+    assert_eq!(
+        (
+            again_body["error"]["code"].as_str(),
+            again_body["error"]["reason"].as_str(),
+            again_body["error"]["retryable"].as_bool()
+        ),
+        (
+            Some("INVENTORY_INVALID"),
+            Some("DUPLICATE_SCENARIOS"),
+            Some(false)
+        ),
+        "{again_body}"
+    );
+    assert!(
+        again_body.get("data").is_none(),
+        "a refusal carries no data: {again_body}"
+    );
+    let details = again_body["error"]["details"]
+        .as_array()
+        .expect("error.details names each duplicate");
+    assert!(
+        details.len() >= 2
+            && details
+                .iter()
+                .all(|detail| detail["code"] == "INVENTORY_INVALID"),
+        "{again_body}"
+    );
+    assert!(
+        details
+            .iter()
+            .skip(1)
+            .any(|detail| detail["reason"] == "DUPLICATE_SCENARIOS"),
+        "{again_body}"
+    );
 
     // A second root with a violation (a scenario with no provenance line).
-    write(repo, "second/kind=feature/area=two/b.feature", "Feature: two b\n\n  @two.b.01\n  Scenario: two\n    Given a step\n");
+    write(
+        repo,
+        "second/kind=feature/area=two/b.feature",
+        "Feature: two b\n\n  @two.b.01\n  Scenario: two\n    Given a step\n",
+    );
     let violated = canon_env(repo, &["inventory", "sync", "--json"], None, &[]);
     let violated_body = document(&violated);
     assert_eq!(violated.status.code(), Some(2), "{violated_body}");
-    assert_eq!((violated_body["error"]["code"].as_str(), violated_body["error"]["reason"].as_str()), (Some("INVENTORY_INVALID"), Some("VIOLATIONS")), "{violated_body}");
+    assert_eq!(
+        (
+            violated_body["error"]["code"].as_str(),
+            violated_body["error"]["reason"].as_str()
+        ),
+        (Some("INVENTORY_INVALID"), Some("VIOLATIONS")),
+        "{violated_body}"
+    );
 
     // A corpus without either is indexed whole.
-    write(repo, "second/kind=feature/area=two/b.feature", &feature("two b", &["two.b.01"]));
+    write(
+        repo,
+        "second/kind=feature/area=two/b.feature",
+        &feature("two b", &["two.b.01"]),
+    );
     let done = canon_env(repo, &["inventory", "sync", "--json"], None, &[]);
     assert_eq!(done.status.code(), Some(0), "{}", text(&done));
 }
@@ -2061,50 +2317,127 @@ fn atip_incomplete_09_a_spec_root_left_unindexed_after_an_earlier_one_was_indexe
 /// `meta.next`, and no ledger is created. The preview of a sync that would stop on a second root after indexing the first
 /// answers the same refusal, with nothing written.
 #[test]
-fn atip_incomplete_09_a_sync_that_indexed_nothing_answers_the_corpus_refusal_and_a_preview_never_answers_incomplete() {
+fn atip_incomplete_09_a_sync_that_indexed_nothing_answers_the_corpus_refusal_and_a_preview_never_answers_incomplete(
+) {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
-    write(repo, "canon.yaml", "specs:\n  roots:\n    - id: first\n      root: first\n");
-    write(repo, "first/kind=feature/area=one/a.feature", "Feature: one a\n\n  @one.a.01\n  Scenario: no provenance\n    Given a step\n");
+    write(
+        repo,
+        "canon.yaml",
+        "specs:\n  roots:\n    - id: first\n      root: first\n",
+    );
+    write(
+        repo,
+        "first/kind=feature/area=one/a.feature",
+        "Feature: one a\n\n  @one.a.01\n  Scenario: no provenance\n    Given a step\n",
+    );
     let out = canon_env(repo, &["inventory", "sync", "--json"], None, &[]);
     let body = document(&out);
     assert_eq!(out.status.code(), Some(2), "{body}");
-    assert_eq!((body["error"]["code"].as_str(), body["error"]["reason"].as_str(), body["error"]["retryable"].as_bool()), (Some("INVENTORY_INVALID"), Some("VIOLATIONS"), Some(false)), "{body}");
-    assert!(body.get("data").is_none(), "a refusal carries no data: {body}");
-    assert!(body["error"]["details"].as_array().is_some_and(|details| details.len() >= 2 && details[1]["reason"] == "VIOLATIONS"), "each violation is in error.details: {body}");
-    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(step)) != serde_json::json!(["status", "--json"]))), "no read of what was indexed: {body}");
+    assert_eq!(
+        (
+            body["error"]["code"].as_str(),
+            body["error"]["reason"].as_str(),
+            body["error"]["retryable"].as_bool()
+        ),
+        (Some("INVENTORY_INVALID"), Some("VIOLATIONS"), Some(false)),
+        "{body}"
+    );
+    assert!(
+        body.get("data").is_none(),
+        "a refusal carries no data: {body}"
+    );
+    assert!(
+        body["error"]["details"]
+            .as_array()
+            .is_some_and(|details| details.len() >= 2 && details[1]["reason"] == "VIOLATIONS"),
+        "each violation is in error.details: {body}"
+    );
+    assert!(
+        body["meta"]["next"].as_array().is_none_or(|next| next
+            .iter()
+            .all(|step| serde_json::json!(step::argv(step))
+                != serde_json::json!(["status", "--json"]))),
+        "no read of what was indexed: {body}"
+    );
     assert!(!repo.join(".canon/ledger").exists(), "nothing was written");
 
     // A preview over two roots (the second duplicates a scenario): never `_INCOMPLETE`, writes nothing.
     let two = two_roots(&feature("two b", &["two.b.01", "two.b.01"]));
-    let preview = canon_env(two.path(), &["inventory", "sync", "--dry-run", "--json"], None, &[]);
+    let preview = canon_env(
+        two.path(),
+        &["inventory", "sync", "--dry-run", "--json"],
+        None,
+        &[],
+    );
     let preview_body = document(&preview);
     assert_eq!(preview.status.code(), Some(2), "{preview_body}");
-    assert_eq!((preview_body["error"]["code"].as_str(), preview_body["error"]["reason"].as_str()), (Some("INVENTORY_INVALID"), Some("DUPLICATE_SCENARIOS")), "{preview_body}");
-    assert!(preview_body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(step)) != serde_json::json!(["status", "--json"]))), "{preview_body}");
-    assert!(!ledger_has_scenarios(two.path()), "a preview writes nothing");
+    assert_eq!(
+        (
+            preview_body["error"]["code"].as_str(),
+            preview_body["error"]["reason"].as_str()
+        ),
+        (Some("INVENTORY_INVALID"), Some("DUPLICATE_SCENARIOS")),
+        "{preview_body}"
+    );
+    assert!(
+        preview_body["meta"]["next"]
+            .as_array()
+            .is_none_or(
+                |next| next.iter().all(|step| serde_json::json!(step::argv(step))
+                    != serde_json::json!(["status", "--json"]))
+            ),
+        "{preview_body}"
+    );
+    assert!(
+        !ledger_has_scenarios(two.path()),
+        "a preview writes nothing"
+    );
 }
 
 /// atip.incomplete.09 (the store): the record store failing while a later root is indexed (the debug seam `inventory-second-root`) is
 /// `INVENTORY_INCOMPLETE` with the reason `INVENTORY_FAILED` when an earlier root was indexed by this run, and `INVENTORY_FAILED` (exit 1) when
 /// nothing was indexed before the failure (the first root was indexed by a run before).
 #[test]
-fn atip_incomplete_09_a_store_failure_after_an_earlier_root_was_indexed_is_incomplete_and_one_before_any_is_inventory_failed() {
+fn atip_incomplete_09_a_store_failure_after_an_earlier_root_was_indexed_is_incomplete_and_one_before_any_is_inventory_failed(
+) {
     let dir = two_roots(&feature("two b", &["two.b.01"]));
     let repo = dir.path();
     let seam = [("CANON_TEST_STOP_AT", "inventory-second-root")];
     let out = canon_env(repo, &["inventory", "sync", "--json"], None, &seam);
     let body = document(&out);
     assert_eq!(out.status.code(), Some(1), "{body}");
-    assert_eq!((body["error"]["code"].as_str(), body["error"]["reason"].as_str(), body["error"]["retryable"].as_bool()), (Some("INVENTORY_INCOMPLETE"), Some("INVENTORY_FAILED"), Some(false)), "{body}");
-    assert_eq!(serde_json::json!(step::argv(&body["meta"]["next"][0])), serde_json::json!(["status", "--json"]), "{body}");
-    assert!(ledger_has_scenarios(repo), "the earlier root's records stay");
+    assert_eq!(
+        (
+            body["error"]["code"].as_str(),
+            body["error"]["reason"].as_str(),
+            body["error"]["retryable"].as_bool()
+        ),
+        (
+            Some("INVENTORY_INCOMPLETE"),
+            Some("INVENTORY_FAILED"),
+            Some(false)
+        ),
+        "{body}"
+    );
+    assert_eq!(
+        serde_json::json!(step::argv(&body["meta"]["next"][0])),
+        serde_json::json!(["status", "--json"]),
+        "{body}"
+    );
+    assert!(
+        ledger_has_scenarios(repo),
+        "the earlier root's records stay"
+    );
 
     // The first root is indexed by the run before: the same failure indexed nothing in this run.
     let again = canon_env(repo, &["inventory", "sync", "--json"], None, &seam);
     let again_body = document(&again);
     assert_eq!(again.status.code(), Some(1), "{again_body}");
-    assert_eq!(again_body["error"]["code"], "INVENTORY_FAILED", "{again_body}");
+    assert_eq!(
+        again_body["error"]["code"], "INVENTORY_FAILED",
+        "{again_body}"
+    );
     assert!(again_body["error"].get("reason").is_none(), "{again_body}");
 
     // Without the seam the sync finishes.

@@ -11,7 +11,7 @@
     },
     "packages/cli": {
       "name": "@journeykit/canon",
-      "version": "0.52.1",
+      "version": "0.53.0",
       "bin": {
         "canon": "./bin.js",
       },
@@ -28,23 +28,23 @@
     },
     "packages/core-darwin-arm64": {
       "name": "@journeykit/canon-core-darwin-arm64",
-      "version": "0.52.1",
+      "version": "0.53.0",
     },
     "packages/core-linux-arm64": {
       "name": "@journeykit/canon-core-linux-arm64",
-      "version": "0.52.1",
+      "version": "0.53.0",
     },
     "packages/core-linux-x64": {
       "name": "@journeykit/canon-core-linux-x64",
-      "version": "0.52.1",
+      "version": "0.53.0",
     },
     "packages/core-win32-x64": {
       "name": "@journeykit/canon-core-win32-x64",
-      "version": "0.52.1",
+      "version": "0.53.0",
     },
     "packages/dashboard": {
       "name": "@canon-dev/dashboard",
-      "version": "0.52.1",
+      "version": "0.53.0",
       "dependencies": {
         "@duckdb/duckdb-wasm": "1.32.0",
         "apache-arrow": "17.0.0",
@@ -58,7 +58,7 @@
     },
     "packages/website": {
       "name": "@canon/website",
-      "version": "0.52.1",
+      "version": "0.53.0",
       "dependencies": {
         "@astrojs/starlight": "^0.43.2",
         "@fontsource-variable/geist-mono": "^5.3.0",
@@ -70,6 +70,7 @@
     },
   },
   "overrides": {
+    "css-what": "^8.1.0",
     "nanoid": "^3.3.18",
     "postcss": "^8.5.23",
     "source-map-js": "^1.2.2",
@@ -611,7 +612,7 @@
 
     "css-tree": ["css-tree@3.2.1", "", { "dependencies": { "mdn-data": "2.27.1", "source-map-js": "^1.2.1" } }, "sha512-X7sjQzceUhu1u7Y/ylrRZFU2FS6LRiFVp6rKLPg23y3x3c3DOKAwuXGDp+PAGjh6CSnCjYeAul8pcT8bAl+lSA=="],
 
-    "css-what": ["css-what@7.0.0", "", {}, "sha512-wD5oz5xibMOPHzy13CyGmogB3phdvcDaB5t0W/Nr5Z2O/agcB8YwOz6e2Lsp10pNDzBoDO9nVa3RGs/2BttpHQ=="],
+    "css-what": ["css-what@8.1.0", "", {}, "sha512-P7VMq265N8+Qgb8o6dPpyGgq4oPa8kLaLKOadQva5Tk+JwPALXRh9TIqN3U4moxXJIUFrMFbgqg9D54FuWpGgQ=="],
 
     "csso": ["csso@5.0.5", "", { "dependencies": { "css-tree": "~2.2.0" } }, "sha512-0LrrStPOdJj+SPCCrGhzryycLjwcgUSHBtxNA8aIDxf0GLsRh1cKYhB00Gd1lDOS4yGH69+SNn13+TWbVHETFQ=="],
 

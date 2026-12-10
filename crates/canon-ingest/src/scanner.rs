@@ -92,8 +92,13 @@ mod tests {
         std::fs::create_dir(&sub).unwrap();
         std::fs::write(sub.join("d.jsonl"), "").unwrap();
 
-        let found = scan_dir(dir.path(), |p| p.extension().is_some_and(|ext| ext == "jsonl"));
-        let names: Vec<_> = found.iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect();
+        let found = scan_dir(dir.path(), |p| {
+            p.extension().is_some_and(|ext| ext == "jsonl")
+        });
+        let names: Vec<_> = found
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
+            .collect();
         assert_eq!(names, vec!["a.jsonl", "b.jsonl", "d.jsonl"]);
     }
 

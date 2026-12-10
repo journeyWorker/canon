@@ -26,7 +26,10 @@ fn safe_segment(segment: &str) -> Result<&str, LearnError> {
 
 /// `<store_root>/<role>/<repo>/<area>/<hash>` — the directory every row
 /// for this exact `regime_key` lives under.
-pub(crate) fn namespace_dir(store_root: &Path, regime_key: &RegimeKey) -> Result<PathBuf, LearnError> {
+pub(crate) fn namespace_dir(
+    store_root: &Path,
+    regime_key: &RegimeKey,
+) -> Result<PathBuf, LearnError> {
     let mut dir = store_root.to_path_buf();
     dir.push(safe_segment(regime_key.role())?);
     dir.push(safe_segment(regime_key.repo())?);
@@ -40,7 +43,10 @@ mod tests {
     use super::*;
 
     fn regime() -> RegimeKey {
-        RegimeKey::parse(canon_model::ids::regime_key("dev", "repo", "auth", "abc123")).unwrap()
+        RegimeKey::parse(canon_model::ids::regime_key(
+            "dev", "repo", "auth", "abc123",
+        ))
+        .unwrap()
     }
 
     #[test]

@@ -8,35 +8,103 @@ use crate::cli_error::CliErrorExt as _;
 
 pub fn run(cmd: BriefCommand) -> ExitCode {
     ExitCode::from(match cmd {
-        BriefCommand::Show(BriefShowArgs { change_id, body, repo, json }) if body => crate::brief_check::run_body(&repo, change_id.as_ref(), json),
-        BriefCommand::Show(BriefShowArgs { change_id, repo, json, .. }) => crate::brief_check::run_next(&repo, change_id.as_ref(), json),
-        BriefCommand::Check(BriefCheckArgs { change_id, repo, json }) => crate::brief_check::run_check(&repo, change_id.as_ref(), json),
-        BriefCommand::Approve(BriefApproveArgs { approver, note, relayed_via, relay_ref, actor, digests, delegated, change_ids, repo, json, .. }) => {
+        BriefCommand::Show(BriefShowArgs {
+            change_id,
+            body,
+            repo,
+            json,
+        }) if body => crate::brief_check::run_body(&repo, change_id.as_ref(), json),
+        BriefCommand::Show(BriefShowArgs {
+            change_id,
+            repo,
+            json,
+            ..
+        }) => crate::brief_check::run_next(&repo, change_id.as_ref(), json),
+        BriefCommand::Check(BriefCheckArgs {
+            change_id,
+            repo,
+            json,
+        }) => crate::brief_check::run_check(&repo, change_id.as_ref(), json),
+        BriefCommand::Approve(BriefApproveArgs {
+            approver,
+            note,
+            relayed_via,
+            relay_ref,
+            actor,
+            digests,
+            delegated,
+            change_ids,
+            repo,
+            json,
+            ..
+        }) => {
             let root = crate::context::resolve_repo_root(&repo);
             if delegated {
                 // The role and the actor were checked by `validators::check` before this ran.
-                let role = crate::role::Role::current(None).expect("`validators::check` refuses --delegated with no declared role");
+                let role = crate::role::Role::current(None)
+                    .expect("`validators::check` refuses --delegated with no declared role");
                 let actor = actor.unwrap_or_default();
-                let call = match crate::brief_approve::DelegatedCall::load(&root, role, actor.trim()) {
-                    Ok(call) => call,
-                    Err(e) => return ExitCode::from(e.emit("canon briefs approve", json)),
+                let call =
+                    match crate::brief_approve::DelegatedCall::load(&root, role, actor.trim()) {
+                        Ok(call) => call,
+                        Err(e) => return ExitCode::from(e.emit("canon briefs approve", json)),
+                    };
+                let opts = crate::brief_approve::Opts {
+                    delegated: Some(&call),
+                    ..Default::default()
                 };
-                let opts = crate::brief_approve::Opts { delegated: Some(&call), ..Default::default() };
-                return ExitCode::from(crate::brief_approve::run_approve(&repo, &change_ids, "", "", opts, json));
+                return ExitCode::from(crate::brief_approve::run_approve(
+                    &repo,
+                    &change_ids,
+                    "",
+                    "",
+                    opts,
+                    json,
+                ));
             }
             let (approver, note) = (approver.unwrap_or_default(), note.unwrap_or_default());
-            let ids = change_ids.iter().map(|c| format!(" {c}")).collect::<String>();
-            let call = format!("canon briefs approve{ids} --approver <their name> --note \"<their own words>\"");
-            let shown = change_ids.iter().map(|c| format!(" --digest {c}=<its shown digest>")).collect::<String>();
+            let ids = change_ids
+                .iter()
+                .map(|c| format!(" {c}"))
+                .collect::<String>();
+            let call = format!(
+                "canon briefs approve{ids} --approver <their name> --note \"<their own words>\""
+            );
+            let shown = change_ids
+                .iter()
+                .map(|c| format!(" --digest {c}=<its shown digest>"))
+                .collect::<String>();
             let relay_call = format!("canon briefs approve{ids} --approver <their name> --note \"<their own words>\" --relayed-via <the question tool> --actor <your actor id>{shown}");
-            let call_args = crate::relay::Call { via: relayed_via.as_deref(), actor: actor.as_deref(), approver: Some(&approver), note: Some(&note) };
-            let relay = match crate::relay::authorize("canon briefs approve", &call, &relay_call, &root, call_args) {
+            let call_args = crate::relay::Call {
+                via: relayed_via.as_deref(),
+                actor: actor.as_deref(),
+                approver: Some(&approver),
+                note: Some(&note),
+            };
+            let relay = match crate::relay::authorize(
+                "canon briefs approve",
+                &call,
+                &relay_call,
+                &root,
+                call_args,
+            ) {
                 Ok(relay) => relay,
-                Err(e) => return ExitCode::from(denied_with_delegation(e, &root, &ids).emit("canon briefs approve", json)),
+                Err(e) => {
+                    return ExitCode::from(
+                        denied_with_delegation(e, &root, &change_ids)
+                            .emit("canon briefs approve", json),
+                    )
+                }
             };
             // The entries were checked by `validators::check` before this ran.
-            let shown_digests: BTreeMap<String, String> = crate::brief_approve::shown_digests(&digests).unwrap_or_default();
-            let opts = crate::brief_approve::Opts { relay: relay.as_ref(), relay_ref: relay_ref.as_deref(), shown: relay.as_ref().map(|_| &shown_digests), delegated: None };
+            let shown_digests: BTreeMap<String, String> =
+                crate::brief_approve::shown_digests(&digests).unwrap_or_default();
+            let opts = crate::brief_approve::Opts {
+                relay: relay.as_ref(),
+                relay_ref: relay_ref.as_deref(),
+                shown: relay.as_ref().map(|_| &shown_digests),
+                delegated: None,
+            };
             crate::brief_approve::run_approve(&repo, &change_ids, &approver, &note, opts, json)
         }
     })
@@ -44,10 +112,26 @@ pub fn run(cmd: BriefCommand) -> ExitCode {
 
 /// The refusal `canon briefs approve` makes for an agent role without the relay option (`ACTOR_DENIED`), naming the delegated call first when the
 /// policy delegates the approval to the declared role (0.46): the code, the exit and the field are the refusal's own.
-fn denied_with_delegation(error: crate::cli_error::CliError, root: &std::path::Path, ids: &str) -> crate::cli_error::CliError {
-    let call = crate::role::Role::current(None).and_then(|role| crate::delegation::denied_call(root, role, ids));
-    match (error.code() == "ACTOR_DENIED", call, crate::cli_error::hint_text(&error).map(str::to_string)) {
-        (true, Some(call), Some(hint)) => {
+fn denied_with_delegation(
+    error: crate::cli_error::CliError,
+    root: &std::path::Path,
+    changes: &[canon_model::ChangeId],
+) -> crate::cli_error::CliError {
+    if error.code() != "ACTOR_DENIED" {
+        return error;
+    }
+    let Some(role) = crate::role::Role::current(None) else {
+        return error;
+    };
+    let call = match crate::delegation::denied_call(root, role, changes) {
+        Ok(call) => call,
+        Err(unreadable) => return unreadable,
+    };
+    match (
+        call,
+        crate::cli_error::hint_text(&error).map(str::to_string),
+    ) {
+        (Some(call), Some(hint)) => {
             let hint = format!("the owner delegated this approval to your role in .canon/policy.yaml (delegation): run `{call}`, which needs no human's answer once an independent plan review of the brief is clean (`canon briefs get <change>` says where it stands); otherwise, {hint}");
             error.hint(atip::Hint::text(hint))
         }

@@ -73,7 +73,8 @@ impl schemars::JsonSchema for Preview {
     }
 
     fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        schemars::Schema::try_from(contract::preview_schema()).expect("the crate's preview schema is an object")
+        schemars::Schema::try_from(contract::preview_schema())
+            .expect("the crate's preview schema is an object")
     }
 }
 
@@ -115,11 +116,19 @@ pub fn path_digest(repo: &Path, path: &Path) -> String {
         Err(_) => return "unreadable".to_string(),
     };
     if meta.file_type().is_symlink() {
-        return fs::read_link(path).map_or_else(|_| "unreadable".to_string(), |target| format!("link:{}", digest_of(target.to_string_lossy().as_bytes())));
+        return fs::read_link(path).map_or_else(
+            |_| "unreadable".to_string(),
+            |target| format!("link:{}", digest_of(target.to_string_lossy().as_bytes())),
+        );
     }
     if meta.is_dir() {
-        let Ok(entries) = fs::read_dir(path) else { return "unreadable".to_string() };
-        let mut names: Vec<_> = entries.filter_map(Result::ok).map(|entry| entry.file_name()).collect();
+        let Ok(entries) = fs::read_dir(path) else {
+            return "unreadable".to_string();
+        };
+        let mut names: Vec<_> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name())
+            .collect();
         names.sort();
         let mut hasher = Sha256::new();
         for name in names {
@@ -134,7 +143,9 @@ pub fn path_digest(repo: &Path, path: &Path) -> String {
         }
         return format!("dir:{DIGEST_PREFIX}{}", hex(&hasher.finalize()));
     }
-    let Ok(mut file) = fs::File::open(path) else { return "unreadable".to_string() };
+    let Ok(mut file) = fs::File::open(path) else {
+        return "unreadable".to_string();
+    };
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; 64 * 1024];
     loop {
@@ -150,8 +161,18 @@ pub fn path_digest(repo: &Path, path: &Path) -> String {
 /// Paths a plan does not read: the three lock files, which a commit creates by holding them, and what `canon migrate` backs up
 /// into, which is its output.
 fn untracked(repo: &Path, path: &Path) -> bool {
-    use canon_model::paths::{ARTIFACT_STORE_LOCK_FILE, MIGRATE_BACKUP_DIR, REPO_WRITE_LOCK_FILE, SCENARIO_INDEX_LOCK_FILE};
-    [ARTIFACT_STORE_LOCK_FILE, MIGRATE_BACKUP_DIR, REPO_WRITE_LOCK_FILE, SCENARIO_INDEX_LOCK_FILE].iter().any(|relative| path == repo.join(relative.trim_end_matches('/')))
+    use canon_model::paths::{
+        ARTIFACT_STORE_LOCK_FILE, MIGRATE_BACKUP_DIR, REPO_WRITE_LOCK_FILE,
+        SCENARIO_INDEX_LOCK_FILE,
+    };
+    [
+        ARTIFACT_STORE_LOCK_FILE,
+        MIGRATE_BACKUP_DIR,
+        REPO_WRITE_LOCK_FILE,
+        SCENARIO_INDEX_LOCK_FILE,
+    ]
+    .iter()
+    .any(|relative| path == repo.join(relative.trim_end_matches('/')))
 }
 
 /// What a plan read: the `inputs.reads` of its digest. Each entry is a name and a digest of the state or file content read.
@@ -166,7 +187,8 @@ impl Reads {
     /// `name` read as `digest` (a [`digest_of`] or [`path_digest`] text).
     #[must_use]
     pub fn digest(mut self, name: &str, digest: impl Into<String>) -> Self {
-        self.0.insert(name.to_string(), Value::String(digest.into()));
+        self.0
+            .insert(name.to_string(), Value::String(digest.into()));
         self
     }
 
@@ -183,7 +205,10 @@ impl Reads {
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
-        let sorted: BTreeSet<String> = lines.into_iter().map(|line| line.as_ref().to_string()).collect();
+        let sorted: BTreeSet<String> = lines
+            .into_iter()
+            .map(|line| line.as_ref().to_string())
+            .collect();
         let mut text = String::new();
         for line in &sorted {
             text.push_str(line);
@@ -202,7 +227,11 @@ impl Reads {
     /// Every path the `effects` name, read as [`path_digest`] says: the files a plan moves, rewrites and removes are what it read.
     #[must_use]
     pub fn effect_paths(mut self, repo: &Path, effects: &[Effect]) -> Self {
-        let paths: BTreeSet<&str> = effects.iter().filter_map(|effect| effect.path.as_deref()).filter(|path| !untracked(repo, &repo.join(path.trim_end_matches('/')))).collect();
+        let paths: BTreeSet<&str> = effects
+            .iter()
+            .filter_map(|effect| effect.path.as_deref())
+            .filter(|path| !untracked(repo, &repo.join(path.trim_end_matches('/'))))
+            .collect();
         for path in paths {
             self = self.path(repo, path);
         }
@@ -244,7 +273,9 @@ pub fn preview_command(leaf: &str) -> String {
 fn arguments_of(operation: &str, arguments: &Map<String, Value>) -> Map<String, Value> {
     arguments
         .iter()
-        .filter(|(name, _)| !atip::step::is_control(name) && !matches!(name.as_str(), "repo" | "as"))
+        .filter(|(name, _)| {
+            !atip::step::is_control(name) && !matches!(name.as_str(), "repo" | "as")
+        })
         .filter(|(name, _)| !(operation == "migrate" && RELAY_ARGUMENTS.contains(&name.as_str())))
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect()
@@ -266,11 +297,25 @@ impl Plan {
     pub fn new(leaf: &str, effects: Vec<Effect>, reads: Reads) -> Result<Self, CliError> {
         let (operation, arguments) = call_of(leaf);
         let mut inputs = Map::new();
-        inputs.insert("arguments".to_string(), Value::Object(arguments_of(&operation, &arguments)));
+        inputs.insert(
+            "arguments".to_string(),
+            Value::Object(arguments_of(&operation, &arguments)),
+        );
         inputs.insert("reads".to_string(), Value::Object(reads.into_map()));
         let plan = contract::Plan::new(effects, inputs);
-        let digest = plan.digest().map_err(|error| crate::cli_error::failed("INTERNAL", format!("canon could not compute the digest of the plan: {error}")).hint(atip::Hint::text("report it with the command line you ran")))?;
-        Ok(Self { plan, digest, arguments: step_arguments(&operation, arguments), operation })
+        let digest = plan.digest().map_err(|error| {
+            crate::cli_error::failed(
+                "INTERNAL",
+                format!("canon could not compute the digest of the plan: {error}"),
+            )
+            .hint(atip::Hint::text("report it with the command line you ran"))
+        })?;
+        Ok(Self {
+            plan,
+            digest,
+            arguments: step_arguments(&operation, arguments),
+            operation,
+        })
     }
 
     pub fn digest(&self) -> &str {
@@ -283,7 +328,11 @@ impl Plan {
 
     /// The report of the plan as a preview (`committed: false`).
     pub fn preview(&self) -> Preview {
-        Preview(contract::Preview { plan_digest: self.digest().to_string(), effects: self.plan.effects.clone(), committed: false })
+        Preview(contract::Preview {
+            plan_digest: self.digest().to_string(),
+            effects: self.plan.effects.clone(),
+            committed: false,
+        })
     }
 
     /// The same report, marked as acted on.
@@ -303,7 +352,12 @@ impl Plan {
 
     /// `step` as a `next` step of the orchestrator's, with `why`.
     fn next_of(step: &Step, why: &str) -> NextStep {
-        NextStep { command: crate::next::command_line(step), why: why.to_string(), actor: StepActor::Agent, role: Some(Role::Orchestrator) }
+        NextStep {
+            command: crate::next::command_line(step),
+            why: why.to_string(),
+            actor: StepActor::Agent,
+            role: Some(Role::Orchestrator),
+        }
     }
 
     /// Whether the run acts: `Ok(false)` for a preview, `Ok(true)` when `mode` commits this very plan, `PLAN_STALE` (exit 2,
@@ -321,7 +375,10 @@ impl Plan {
         })?;
         #[cfg(debug_assertions)]
         if commit {
-            if let Some(millis) = std::env::var("CANON_TEST_PAUSE_AFTER_GATE_MS").ok().and_then(|text| text.parse::<u64>().ok()) {
+            if let Some(millis) = std::env::var("CANON_TEST_PAUSE_AFTER_GATE_MS")
+                .ok()
+                .and_then(|text| text.parse::<u64>().ok())
+            {
                 std::thread::sleep(std::time::Duration::from_millis(millis));
             }
         }
@@ -341,9 +398,16 @@ impl Plan {
     /// The human lines of a preview: each effect, then the commit command.
     pub fn preview_lines(&self) -> Vec<String> {
         let effects = &self.plan.effects;
-        let mut lines: Vec<String> = effects.iter().take(PREVIEW_LINES).map(effect_line).collect();
+        let mut lines: Vec<String> = effects
+            .iter()
+            .take(PREVIEW_LINES)
+            .map(effect_line)
+            .collect();
         if effects.len() > PREVIEW_LINES {
-            lines.push(format!("  ... and {} more (`--json` lists every effect)", effects.len() - PREVIEW_LINES));
+            lines.push(format!(
+                "  ... and {} more (`--json` lists every effect)",
+                effects.len() - PREVIEW_LINES
+            ));
         }
         lines.push(self.commit_hint());
         lines
@@ -351,7 +415,11 @@ impl Plan {
 
     /// The closing line of a human preview: the digest and the commit command.
     pub fn commit_hint(&self) -> String {
-        format!("planDigest {}; nothing written. To act: {}", self.digest(), self.commit_command())
+        format!(
+            "planDigest {}; nothing written. To act: {}",
+            self.digest(),
+            self.commit_command()
+        )
     }
 
     /// A preview's output: the report with the commit step as `meta.next[0]` (JSON), or the effects and that command as lines
@@ -370,16 +438,29 @@ impl Plan {
 impl Plan {
     /// [`Plan::finish_preview`] for a plan a commit would refuse (something it needs is not usable): the same report, but the step after it
     /// is the preview again with what to set (`blocked`), never the commit; the human closing line says the same.
-    pub fn finish_blocked_preview<R: Report>(&self, command: &str, blocked: &str, json: bool, report: &R) {
+    pub fn finish_blocked_preview<R: Report>(
+        &self,
+        command: &str,
+        blocked: &str,
+        json: bool,
+        report: &R,
+    ) {
         if json {
-            crate::json_out::data_with_next(command, report, &After::fixed(vec![Self::next_of(&self.preview_step(), blocked)]));
+            crate::json_out::data_with_next(
+                command,
+                report,
+                &After::fixed(vec![Self::next_of(&self.preview_step(), blocked)]),
+            );
         } else {
             let effects = &self.plan.effects;
             for effect in effects.iter().take(PREVIEW_LINES) {
                 println!("{}", effect_line(effect));
             }
             if effects.len() > PREVIEW_LINES {
-                println!("  ... and {} more (`--json` lists every effect)", effects.len() - PREVIEW_LINES);
+                println!(
+                    "  ... and {} more (`--json` lists every effect)",
+                    effects.len() - PREVIEW_LINES
+                );
             }
             println!("nothing written. Not committable yet: {blocked}");
         }
@@ -388,10 +469,18 @@ impl Plan {
 
 /// One effect as a human line.
 pub fn effect_line(effect: &Effect) -> String {
-    let target = effect.path.as_deref().or(effect.record.as_deref()).unwrap_or("");
+    let target = effect
+        .path
+        .as_deref()
+        .or(effect.record.as_deref())
+        .unwrap_or("");
     match &effect.detail {
         Some(Value::String(detail)) => format!("  {} {target} ({detail})", effect.action),
-        Some(detail) => format!("  {} {target} ({})", effect.action, atip::jcs::to_string(detail).unwrap_or_else(|_| detail.to_string())),
+        Some(detail) => format!(
+            "  {} {target} ({})",
+            effect.action,
+            atip::jcs::to_string(detail).unwrap_or_else(|_| detail.to_string())
+        ),
         None => format!("  {} {target}", effect.action),
     }
 }
@@ -410,12 +499,34 @@ mod tests {
         let a = vec![Effect::path("delete", "a"), Effect::record("delete", "b")];
         let b = vec![Effect::record("delete", "b"), Effect::path("delete", "a")];
         let digest = plan(a.clone(), Reads::new()).digest().to_string();
-        assert!(digest.strip_prefix("sha256:").is_some_and(|hex| hex.len() == 64 && hex.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))), "{digest}");
+        assert!(
+            digest
+                .strip_prefix("sha256:")
+                .is_some_and(|hex| hex.len() == 64
+                    && hex.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))),
+            "{digest}"
+        );
         assert_eq!(digest, plan(a.clone(), Reads::new()).digest());
-        assert_ne!(digest, plan(b, Reads::new()).digest(), "the order of the effects");
-        assert_ne!(digest, plan(a[..1].to_vec(), Reads::new()).digest(), "the effects");
-        assert_ne!(digest, plan(a.clone(), Reads::new().bytes("canon.yaml", b"routing: {}")).digest(), "what the plan read");
-        assert_ne!(plan(a.clone(), Reads::new().bytes("x", b"1")).digest(), plan(a, Reads::new().bytes("x", b"2")).digest(), "what the plan read, changed");
+        assert_ne!(
+            digest,
+            plan(b, Reads::new()).digest(),
+            "the order of the effects"
+        );
+        assert_ne!(
+            digest,
+            plan(a[..1].to_vec(), Reads::new()).digest(),
+            "the effects"
+        );
+        assert_ne!(
+            digest,
+            plan(a.clone(), Reads::new().bytes("canon.yaml", b"routing: {}")).digest(),
+            "what the plan read"
+        );
+        assert_ne!(
+            plan(a.clone(), Reads::new().bytes("x", b"1")).digest(),
+            plan(a, Reads::new().bytes("x", b"2")).digest(),
+            "what the plan read, changed"
+        );
     }
 
     #[test]
@@ -426,7 +537,11 @@ mod tests {
         let error = plan.gate(&Mode::Commit("0".into())).unwrap_err();
         assert_eq!((error.code(), error.exit()), ("PLAN_STALE", 2));
         let unprefixed = plan.digest().trim_start_matches("sha256:").to_string();
-        assert_eq!(plan.gate(&Mode::Commit(unprefixed)).unwrap_err().code(), "PLAN_STALE", "the 0.34 form is another digest");
+        assert_eq!(
+            plan.gate(&Mode::Commit(unprefixed)).unwrap_err().code(),
+            "PLAN_STALE",
+            "the 0.34 form is another digest"
+        );
     }
 
     #[test]
@@ -441,12 +556,20 @@ mod tests {
         assert!(before.starts_with("dir:sha256:"), "{before}");
         assert_eq!(before, path_digest(repo, &repo.join("tree")));
         fs::write(repo.join("tree/sub/b"), "3").unwrap();
-        assert_ne!(before, path_digest(repo, &repo.join("tree")), "a file edited in place");
+        assert_ne!(
+            before,
+            path_digest(repo, &repo.join("tree")),
+            "a file edited in place"
+        );
         fs::create_dir_all(repo.join(".canon")).unwrap();
         let canon = path_digest(repo, &repo.join(".canon"));
         fs::write(repo.join(canon_model::paths::REPO_WRITE_LOCK_FILE), "").unwrap();
         fs::write(repo.join(canon_model::paths::SCENARIO_INDEX_LOCK_FILE), "").unwrap();
-        assert_eq!(canon, path_digest(repo, &repo.join(".canon")), "the lock files are not state a plan reads");
+        assert_eq!(
+            canon,
+            path_digest(repo, &repo.join(".canon")),
+            "the lock files are not state a plan reads"
+        );
     }
 
     #[test]
@@ -460,8 +583,14 @@ mod tests {
             ("actor".to_string(), Value::from("me")),
         ]);
         let purge = arguments_of("purge", &carried);
-        assert_eq!(serde_json::Value::Object(purge), serde_json::json!({"actor": "me", "before": "2020-01-01", "kind": "run"}));
+        assert_eq!(
+            serde_json::Value::Object(purge),
+            serde_json::json!({"actor": "me", "before": "2020-01-01", "kind": "run"})
+        );
         let migrate = arguments_of("migrate", &carried);
-        assert!(!migrate.contains_key("actor"), "a relay argument is not part of the plan of `migrate`");
+        assert!(
+            !migrate.contains_key("actor"),
+            "a relay argument is not part of the plan of `migrate`"
+        );
     }
 }

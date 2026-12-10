@@ -65,11 +65,18 @@ impl<'a> TextIndex<'a> {
         let slice = &self.text[line_start..byte];
         let byte_col = to_u32(byte - line_start);
         let utf16_col = slice.chars().map(|c| to_u32(c.len_utf16())).sum();
-        Position { line: to_u32(line_ix) + 1, column: byte_col + 1, utf16_col }
+        Position {
+            line: to_u32(line_ix) + 1,
+            column: byte_col + 1,
+            utf16_col,
+        }
     }
 
     fn utf16_offset(&self, byte: usize) -> u32 {
-        self.text[..byte].chars().map(|c| to_u32(c.len_utf16())).sum()
+        self.text[..byte]
+            .chars()
+            .map(|c| to_u32(c.len_utf16()))
+            .sum()
     }
 }
 
@@ -85,7 +92,13 @@ pub struct Span {
 impl Span {
     pub fn from_bytes(idx: &TextIndex, start: usize, end: usize) -> Self {
         let p = idx.position(start);
-        Span { byte_start: start, byte_end: end, line: p.line, column: p.column, utf16_range: (idx.utf16_offset(start), idx.utf16_offset(end)) }
+        Span {
+            byte_start: start,
+            byte_end: end,
+            line: p.line,
+            column: p.column,
+            utf16_range: (idx.utf16_offset(start), idx.utf16_offset(end)),
+        }
     }
 }
 

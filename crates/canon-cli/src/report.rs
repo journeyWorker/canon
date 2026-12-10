@@ -73,16 +73,23 @@ fn resolve_roots(repo: &Path) -> Result<Roots, ReportConfigError> {
         crate::stores::read_storage(&canon_yaml)?;
     }
     // The report reads the progress database: its pre-0.51 name is refused before anything is read.
-    canon_store::storage::require_current_progress_db(repo).map_err(ReportConfigError::ProgressDb)?;
+    canon_store::storage::require_current_progress_db(repo)
+        .map_err(ReportConfigError::ProgressDb)?;
     let git_root = GateCtx::from_repo(repo).ledger_root;
 
     let learn_config = match std::fs::read_to_string(&canon_yaml) {
-        Ok(text) => LearnConfig::from_manifest(&text).map_err(|source| ReportConfigError::Learn { path: canon_yaml, source })?,
+        Ok(text) => {
+            LearnConfig::from_manifest(&text).map_err(|source| ReportConfigError::Learn {
+                path: canon_yaml,
+                source,
+            })?
+        }
         Err(_) => LearnConfig::default(),
     };
     let learn_root = repo.join(learn_config.root);
 
-    Ok(Roots::new(git_root, learn_root).with_progress_db(Some(repo.join(canon_store::storage::PROGRESS_DB))))
+    Ok(Roots::new(git_root, learn_root)
+        .with_progress_db(Some(repo.join(canon_store::storage::PROGRESS_DB))))
 }
 
 /// Resolves `--repo` (design D7 ancestor walk) and builds the
@@ -113,7 +120,9 @@ pub fn build(inputs: &ReportInputs, report_path: &Path) -> Result<String, BuildE
         return Ok(content);
     }
     // The report is about to be written: a target that cannot take it is refused before the write.
-    crate::write_mode::check_writable(report_path).map_err(|cause| BuildError::Unavailable(crate::write_mode::unwritable(report_path, &cause)))?;
+    crate::write_mode::check_writable(report_path).map_err(|cause| {
+        BuildError::Unavailable(crate::write_mode::unwritable(report_path, &cause))
+    })?;
     let write = || -> std::io::Result<()> {
         if let Some(parent) = report_path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -139,21 +148,40 @@ pub enum BuildError {
 /// snapshot whose tables and source are what the directory already holds keeps
 /// its manifest (and so its `generated_at`) byte for byte and is marked
 /// unchanged ([`crate::json_out::mark_unchanged`]).
-pub fn snapshot(inputs: &ReportInputs, dir: &Path) -> Result<canon_report::Manifest, canon_report::ReportError> {
+pub fn snapshot(
+    inputs: &ReportInputs,
+    dir: &Path,
+) -> Result<canon_report::Manifest, canon_report::ReportError> {
     let manifest_path = dir.join("manifest.json");
     let held_manifest = std::fs::read(&manifest_path).ok();
-    let held_tables: Vec<(PathBuf, Option<Vec<u8>>)> = canon_report::snapshot::SNAPSHOT_TABLES.iter().map(|view| dir.join(format!("{view}.parquet"))).map(|path| { let bytes = std::fs::read(&path).ok(); (path, bytes) }).collect();
+    let held_tables: Vec<(PathBuf, Option<Vec<u8>>)> = canon_report::snapshot::SNAPSHOT_TABLES
+        .iter()
+        .map(|view| dir.join(format!("{view}.parquet")))
+        .map(|path| {
+            let bytes = std::fs::read(&path).ok();
+            (path, bytes)
+        })
+        .collect();
     let manifest = canon_report::snapshot(inputs, dir)?;
-    let Some(held_manifest) = held_manifest else { return Ok(manifest) };
+    let Some(held_manifest) = held_manifest else {
+        return Ok(manifest);
+    };
     let without_time = |value: &mut serde_json::Value| {
         if let Some(object) = value.as_object_mut() {
             object.remove("generated_at");
         }
     };
-    let (Ok(mut held), Ok(mut fresh)) = (serde_json::from_slice::<serde_json::Value>(&held_manifest), serde_json::to_value(&manifest)) else { return Ok(manifest) };
+    let (Ok(mut held), Ok(mut fresh)) = (
+        serde_json::from_slice::<serde_json::Value>(&held_manifest),
+        serde_json::to_value(&manifest),
+    ) else {
+        return Ok(manifest);
+    };
     without_time(&mut held);
     without_time(&mut fresh);
-    let same_tables = held_tables.iter().all(|(path, held)| held.is_some() && std::fs::read(path).ok() == *held);
+    let same_tables = held_tables
+        .iter()
+        .all(|(path, held)| held.is_some() && std::fs::read(path).ok() == *held);
     if held == fresh && same_tables {
         std::fs::write(&manifest_path, held_manifest)?;
         crate::json_out::mark_unchanged();
@@ -211,13 +239,20 @@ mod tests {
         let roots = resolve_roots(dir.path()).unwrap();
         assert_eq!(roots.git_root, dir.path().join(".canon/ledger"));
         assert_eq!(roots.learn_root, dir.path().join(".canon/learn"));
-        assert_eq!(roots.progress_db, Some(dir.path().join(".canon/progress.db")));
+        assert_eq!(
+            roots.progress_db,
+            Some(dir.path().join(".canon/progress.db"))
+        );
     }
 
     #[test]
     fn resolve_roots_honors_canon_yaml_learn_root_override() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("canon.yaml"), "learn:\n  root: custom/learn\n").unwrap();
+        std::fs::write(
+            dir.path().join("canon.yaml"),
+            "learn:\n  root: custom/learn\n",
+        )
+        .unwrap();
         let roots = resolve_roots(dir.path()).unwrap();
         assert_eq!(roots.learn_root, dir.path().join("custom/learn"));
     }
@@ -227,7 +262,11 @@ mod tests {
     #[test]
     fn resolve_roots_refuses_a_removed_placement_key() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n").unwrap();
+        std::fs::write(
+            dir.path().join("canon.yaml"),
+            "tiers:\n  local: { backend: git, root: .canon/ledger }\n",
+        )
+        .unwrap();
         let err = resolve_roots(dir.path()).unwrap_err();
         assert!(matches!(err, ReportConfigError::Storage(_)), "{err:?}");
     }
@@ -246,6 +285,9 @@ mod tests {
     #[test]
     fn default_report_path_is_canon_report_md_under_the_repo_root() {
         let repo = PathBuf::from("/some/repo");
-        assert_eq!(default_report_path(&repo), PathBuf::from("/some/repo/.canon/REPORT.md"));
+        assert_eq!(
+            default_report_path(&repo),
+            PathBuf::from("/some/repo/.canon/REPORT.md")
+        );
     }
 }

@@ -27,8 +27,8 @@ use canon_model::{EvidenceVerdict, ProjectId, Scenario, ScenarioId, SessionId};
 use chrono::{DateTime, Utc};
 
 use crate::context::GateContext;
-use crate::ledger::{latest_verdicts, verdicts_of};
 use crate::freshness::{current_checks, evidence_current};
+use crate::ledger::{latest_verdicts, verdicts_of};
 use crate::spec_coverage::latest_scenarios;
 
 /// The text a divergent-verdict violation carries after its class and
@@ -58,8 +58,15 @@ impl Acceptance {
             Some(expiry) => format!("expires {}", expiry.format("%Y-%m-%d")),
             None => "no expiry".to_string(),
         };
-        let relayed = self.relay.as_ref().map_or_default(|r| format!(" (relayed by {} {} via {})", r.role, r.actor, r.tool));
-        format!("accepted-divergence {} — {} ({expires}){relayed}", self.scenario_id.as_str(), self.tracking)
+        let relayed = self
+            .relay
+            .as_ref()
+            .map_or_default(|r| format!(" (relayed by {} {} via {})", r.role, r.actor, r.tool));
+        format!(
+            "accepted-divergence {} — {} ({expires}){relayed}",
+            self.scenario_id.as_str(),
+            self.tracking
+        )
     }
 }
 
@@ -74,7 +81,16 @@ pub enum Held {
 }
 
 fn acceptance_of(record: &Divergence) -> Option<Acceptance> {
-    let DivergenceStatus::Accepted { reason, tracking, expiry, relay, .. } = &record.status else { return None };
+    let DivergenceStatus::Accepted {
+        reason,
+        tracking,
+        expiry,
+        relay,
+        ..
+    } = &record.status
+    else {
+        return None;
+    };
     Some(Acceptance {
         project_id: record.project_id.clone(),
         scenario_id: record.scenario_id.clone(),
@@ -89,8 +105,13 @@ fn acceptance_of(record: &Divergence) -> Option<Acceptance> {
 /// The latest acceptance of `scenario` and whether it holds now. `None`
 /// when the scenario was never accepted.
 pub fn held(ctx: &GateContext, scenario: &Scenario) -> Option<Held> {
-    let latest = ctx.acceptance_fold().get(&(scenario.project_id.clone(), scenario.scenario_id.clone())).map(|&i| &ctx.divergences[i])?;
-    let DivergenceStatus::Accepted { checks, .. } = &latest.status else { return None };
+    let latest = ctx
+        .acceptance_fold()
+        .get(&(scenario.project_id.clone(), scenario.scenario_id.clone()))
+        .map(|&i| &ctx.divergences[i])?;
+    let DivergenceStatus::Accepted { checks, .. } = &latest.status else {
+        return None;
+    };
     let acceptance = acceptance_of(latest)?;
     if !evidence_current(checks.as_deref(), &current_checks(ctx, scenario)) {
         return Some(Held::Stale(acceptance));
@@ -121,8 +142,18 @@ pub fn divergent_detail(ctx: &GateContext, scenario: &Scenario, by: &str) -> Str
 /// The hint every divergent-verdict refusal carries: fix and re-attest, or
 /// accept the known gap. `cells` are `(project_id, scenario_id)` pairs.
 pub fn hint(cells: &[(String, String)]) -> String {
-    let (project, scenario) = cells.first().cloned().unwrap_or_else(|| ("<project-id>".to_string(), "<scenario-id>".to_string()));
-    let more = if cells.len() > 1 { format!(" (name the other {} scenario ids as further operands)", cells.len() - 1) } else { String::new() };
+    let (project, scenario) = cells
+        .first()
+        .cloned()
+        .unwrap_or_else(|| ("<project-id>".to_string(), "<scenario-id>".to_string()));
+    let more = if cells.len() > 1 {
+        format!(
+            " (name the other {} scenario ids as further operands)",
+            cells.len() - 1
+        )
+    } else {
+        String::new()
+    };
     format!(
         "fix the behavior and re-attest (`canon evidence add --scenario {scenario} --project {project} … --verdict faithful`), or record a known gap a reviewer accepts: `canon divergences accept {scenario} --project {project} --reason <text> --tracking <issue-url-or-ref> [--expiry YYYY-MM-DD] --actor <id> --role reviewer`{more}; acceptance is a reviewer step from a session other than the evidence's, and a changed verdict or check, or its expiry, ends it"
     )
@@ -135,7 +166,10 @@ pub fn accepted_divergences(ctx: &GateContext) -> Vec<Acceptance> {
     let verdicts = latest_verdicts(ctx);
     let mut out: Vec<Acceptance> = latest_scenarios(ctx)
         .into_iter()
-        .filter(|s| verdicts_of(verdicts, s.scenario_id.as_str()).any(|(_, entry)| entry.verdict == EvidenceVerdict::Divergent))
+        .filter(|s| {
+            verdicts_of(verdicts, s.scenario_id.as_str())
+                .any(|(_, entry)| entry.verdict == EvidenceVerdict::Divergent)
+        })
         .filter_map(|s| match held(ctx, s)? {
             Held::Holds(acceptance) => Some(acceptance),
             Held::Stale(_) | Held::Expired(_) => None,
@@ -166,11 +200,17 @@ pub enum RefusalKind {
 
 impl Refusal {
     fn not_divergent(message: String) -> Self {
-        Self { kind: RefusalKind::NotDivergent, message }
+        Self {
+            kind: RefusalKind::NotDivergent,
+            message,
+        }
     }
 
     fn self_attested(message: String) -> Self {
-        Self { kind: RefusalKind::SelfAttested, message }
+        Self {
+            kind: RefusalKind::SelfAttested,
+            message,
+        }
     }
 }
 
@@ -179,25 +219,59 @@ impl Refusal {
 /// scenario's latest evidence (for some role) to be divergent, and no
 /// evidence record of the scenario by the same actor or from the same
 /// session: the reviewer must be independent of whoever attested it.
-pub fn refusal(ctx: &GateContext, scenario: &Scenario, reviewer: &str, actor_id: &str, session: Option<&SessionId>) -> Option<Refusal> {
+pub fn refusal(
+    ctx: &GateContext,
+    scenario: &Scenario,
+    reviewer: &str,
+    actor_id: &str,
+    session: Option<&SessionId>,
+) -> Option<Refusal> {
     let id = scenario.scenario_id.as_str();
     let verdicts = latest_verdicts(ctx);
     let latest: Vec<_> = verdicts_of(verdicts, id).map(|(_, entry)| entry).collect();
     if latest.is_empty() {
-        return Some(Refusal::not_divergent(format!("{id} has no evidence: only a divergent verdict can be accepted as a known gap")));
+        return Some(Refusal::not_divergent(format!(
+            "{id} has no evidence: only a divergent verdict can be accepted as a known gap"
+        )));
     }
-    if !latest.iter().any(|e| e.verdict == EvidenceVerdict::Divergent) {
-        let seen = latest.iter().map(|e| serde_json::to_value(e.verdict).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", ");
-        return Some(Refusal::not_divergent(format!("{id}'s latest evidence is not divergent ({seen}): there is no gap to accept")));
+    if !latest
+        .iter()
+        .any(|e| e.verdict == EvidenceVerdict::Divergent)
+    {
+        let seen = latest
+            .iter()
+            .map(|e| {
+                serde_json::to_value(e.verdict)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default()
+            })
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Some(Refusal::not_divergent(format!(
+            "{id}'s latest evidence is not divergent ({seen}): there is no gap to accept"
+        )));
     }
     // Independence holds against EVERY attestation, superseded ones
     // included: the archive is read explicitly (`crate::history`).
     let evidence = crate::history::scenario_history(ctx, scenario);
-    let actors: BTreeSet<&str> = evidence.iter().map(|e| e.envelope.actor.agent_id.as_str()).collect();
-    if let Some(same) = [reviewer, actor_id].into_iter().find(|who| actors.contains(who)) {
+    let actors: BTreeSet<&str> = evidence
+        .iter()
+        .map(|e| e.envelope.actor.agent_id.as_str())
+        .collect();
+    if let Some(same) = [reviewer, actor_id]
+        .into_iter()
+        .find(|who| actors.contains(who))
+    {
         return Some(Refusal::self_attested(format!("`{same}` attested {id}'s evidence; acceptance is an independent reviewer's step, by an actor other than the evidence's")));
     }
-    let sessions: BTreeSet<&str> = evidence.iter().filter_map(|e| e.envelope.actor.session_id.as_ref()).map(SessionId::as_str).collect();
+    let sessions: BTreeSet<&str> = evidence
+        .iter()
+        .filter_map(|e| e.envelope.actor.session_id.as_ref())
+        .map(SessionId::as_str)
+        .collect();
     if let Some(same) = session.filter(|s| sessions.contains(s.as_str())) {
         return Some(Refusal::self_attested(format!("session `{}` attested {id}'s evidence; acceptance is an independent reviewer's step, from a session other than the evidence's", same.as_str())));
     }

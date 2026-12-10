@@ -86,7 +86,11 @@ pub struct Warning {
 
 impl Warning {
     pub fn new(code: &str, message: impl Into<String>) -> Self {
-        Self { code: code.to_string(), message: message.into(), field: None }
+        Self {
+            code: code.to_string(),
+            message: message.into(),
+            field: None,
+        }
     }
 }
 
@@ -163,7 +167,8 @@ impl Report for NoData {
 /// `None` (never set, or [`set_repo_unused`]): the command names no repo, so `meta.context` is absent.
 static REPO: OnceLock<Option<Option<PathBuf>>> = OnceLock::new();
 static WARNINGS: std::sync::Mutex<Vec<Warning>> = std::sync::Mutex::new(Vec::new());
-static FIRST_NEXT: std::sync::Mutex<Vec<crate::status::NextStep>> = std::sync::Mutex::new(Vec::new());
+static FIRST_NEXT: std::sync::Mutex<Vec<crate::status::NextStep>> =
+    std::sync::Mutex::new(Vec::new());
 
 /// `command` (`canon findings list`, `findings list`) as its operation id (`findings.list`), or a collection's name
 /// (`briefs`); none when no word resolved.
@@ -193,9 +198,16 @@ pub fn warn(code: &'static str, message: String) {
 
 /// [`warn`] naming the argument or field the warning is about.
 pub fn warn_at(code: &'static str, field: Option<&str>, message: String) {
-    debug_assert!(crate::cli_error::warning_info(code).is_some(), "warning code {code} is not in cli_error::all_warnings()");
+    debug_assert!(
+        crate::cli_error::warning_info(code).is_some(),
+        "warning code {code} is not in cli_error::all_warnings()"
+    );
     if atip::json_mode() {
-        let warning = Warning { code: code.to_string(), message, field: field.map(str::to_string) };
+        let warning = Warning {
+            code: code.to_string(),
+            message,
+            field: field.map(str::to_string),
+        };
         let mut warnings = WARNINGS.lock().expect("the warnings list is not poisoned");
         if !warnings.contains(&warning) {
             warnings.push(warning);
@@ -210,7 +222,10 @@ pub fn warn_at(code: &'static str, field: Option<&str>, message: String) {
 /// An envelope without `next` gets one; one with the limit reached drops its last step into
 /// `data.nextOmitted`. A plain `canon migrate` step already in the list is replaced by this one.
 pub fn prepend_next(step: crate::status::NextStep) {
-    FIRST_NEXT.lock().expect("the first-step list is not poisoned").push(step);
+    FIRST_NEXT
+        .lock()
+        .expect("the first-step list is not poisoned")
+        .push(step);
 }
 
 /// Remembers what the parse resolved about where the command works, so
@@ -232,7 +247,10 @@ pub fn command_id(command: &str) -> String {
     if words.peek() == Some(&"canon") {
         words.next();
     }
-    words.take_while(|word| !word.starts_with('-')).collect::<Vec<_>>().join(" ")
+    words
+        .take_while(|word| !word.starts_with('-'))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// `path` relative to the current directory, with `..` steps where it lies outside it; `.` for the directory itself.
@@ -240,7 +258,11 @@ pub fn relative_to_cwd(path: &Path) -> String {
     let cwd = std::env::current_dir().unwrap_or_default();
     // The path's own components, absolute, with `.` and `..` folded away.
     let parts = |p: &Path| -> Vec<std::ffi::OsString> {
-        let absolute = if p.is_absolute() { p.to_path_buf() } else { cwd.join(p) };
+        let absolute = if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            cwd.join(p)
+        };
         let mut parts: Vec<std::ffi::OsString> = Vec::new();
         for component in absolute.components() {
             match component {
@@ -283,7 +305,9 @@ pub fn context_map() -> Map<String, Value> {
 
 /// Whether `command` (a canonical path) writes, per [`crate::schema::META`].
 fn writes(command: &str) -> bool {
-    crate::schema::META.iter().any(|row| row.path == command && row.effect != crate::schema::Effect::Read)
+    crate::schema::META
+        .iter()
+        .any(|row| row.path == command && row.effect != crate::schema::Effect::Read)
 }
 
 /// Whether the reports of `command` carry `unchanged`, `waitingOn` and `nextOmitted`
@@ -379,20 +403,39 @@ struct Extra {
 }
 
 fn split_extra(extra: Value) -> Extra {
-    let mut out = Extra { warnings: Vec::new(), coverage: None, page: None, x_canon: Map::new() };
-    let Value::Object(map) = extra else { return out };
+    let mut out = Extra {
+        warnings: Vec::new(),
+        coverage: None,
+        page: None,
+        x_canon: Map::new(),
+    };
+    let Value::Object(map) = extra else {
+        return out;
+    };
     for (key, value) in map {
         match key.as_str() {
-            "warnings" => out.warnings = serde_json::from_value(value).expect("`warnings` holds `{code, message}` objects"),
+            "warnings" => {
+                out.warnings = serde_json::from_value(value)
+                    .expect("`warnings` holds `{code, message}` objects");
+            }
             "coverage" => out.coverage = Some(value),
-            "page" => out.page = Some(atip::envelope::Page { returned: value["returned"].as_u64().unwrap_or(0), next_cursor: value["nextCursor"].as_str().map(str::to_string), total: value["total"].as_u64() }),
+            "page" => {
+                out.page = Some(atip::envelope::Page {
+                    returned: value["returned"].as_u64().unwrap_or(0),
+                    next_cursor: value["nextCursor"].as_str().map(str::to_string),
+                    total: value["total"].as_u64(),
+                });
+            }
             "x-canon" => {
                 if let Value::Object(object) = value {
                     out.x_canon.extend(object);
                 }
             }
             other => {
-                debug_assert!(false, "`{other}` is not a meta member: use `x-canon` or put it in `data`");
+                debug_assert!(
+                    false,
+                    "`{other}` is not a meta member: use `x-canon` or put it in `data`"
+                );
                 out.x_canon.insert(other.to_string(), value);
             }
         }
@@ -403,15 +446,33 @@ fn split_extra(extra: Value) -> Extra {
 /// A warning as `meta.warnings` lists it (ATIP-0003 1.1): its `field` a pointer into the input document; a warning about a
 /// setting (a key of `canon.yaml`, a variable) names it in its message and has no `field`.
 fn contract_warning(warning: Warning) -> atip::envelope::Warning {
-    let field = warning.field.filter(|field| field.starts_with('/') || field.starts_with("--")).map(|field| crate::input::field_for_body(&field).into_owned());
-    atip::envelope::Warning { code: warning.code, message: warning.message, field }
+    let field = warning
+        .field
+        .filter(|field| field.starts_with('/') || field.starts_with("--"))
+        .map(|field| crate::input::field_for_body(&field).into_owned());
+    atip::envelope::Warning {
+        code: warning.code,
+        message: warning.message,
+        field,
+    }
 }
 
 /// The `meta` for `command`: its steps, then `extra`'s members. `extra`'s
 /// `warnings` and every warning said so far become `meta.warnings`. The second
 /// value counts the steps a lead step ([`prepend_next`]) pushed past the limit.
-fn build_meta(command: &str, schema_version: String, output: Option<String>, after: Option<&After>, extra: Value) -> (Meta, usize) {
-    let Extra { mut warnings, coverage, page, x_canon } = split_extra(extra);
+fn build_meta(
+    command: &str,
+    schema_version: String,
+    output: Option<String>,
+    after: Option<&After>,
+    extra: Value,
+) -> (Meta, usize) {
+    let Extra {
+        mut warnings,
+        coverage,
+        page,
+        x_canon,
+    } = split_extra(extra);
     for said in std::mem::take(&mut *WARNINGS.lock().expect("the warnings list is not poisoned")) {
         if !warnings.contains(&said) {
             warnings.push(said);
@@ -419,19 +480,32 @@ fn build_meta(command: &str, schema_version: String, output: Option<String>, aft
     }
     let mut next: Vec<atip::Step> = after.map_or_default(After::entries);
     let mut pushed_out = 0;
-    let first = std::mem::take(&mut *FIRST_NEXT.lock().expect("the first-step list is not poisoned"));
+    let first = std::mem::take(
+        &mut *FIRST_NEXT
+            .lock()
+            .expect("the first-step list is not poisoned"),
+    );
     if !first.is_empty() {
         let mut steps: Vec<atip::Step> = first.iter().filter_map(crate::next::step_of).collect();
         let lead = steps.len();
-        steps.extend(next.drain(..).filter(|step| !(step.operation == "migrate" && step.arguments.is_empty())));
+        steps.extend(
+            next.drain(..)
+                .filter(|step| !(step.operation == "migrate" && step.arguments.is_empty())),
+        );
         let kept = crate::status::NEXT_LIMIT.max(lead);
         pushed_out = steps.len().saturating_sub(kept);
         steps.truncate(kept);
         next = steps;
     }
-    if let Some(step) = page.as_ref().and_then(|page| page.next_cursor.as_deref()).and_then(crate::paging::next_page_step) {
+    if let Some(step) = page
+        .as_ref()
+        .and_then(|page| page.next_cursor.as_deref())
+        .and_then(crate::paging::next_page_step)
+    {
         // The commit step of a destructive preview leads `meta.next` (ATIP-0041 1.1): the next page follows it.
-        let behind_commit = next.first().is_some_and(|lead| lead.arguments.get("commit") == Some(&Value::Bool(true)));
+        let behind_commit = next
+            .first()
+            .is_some_and(|lead| lead.arguments.get("commit") == Some(&Value::Bool(true)));
         next.insert(usize::from(behind_commit), step);
     }
     let mut meta = Meta::new(TOOL, env!("CARGO_PKG_VERSION"), schema_version);
@@ -444,7 +518,8 @@ fn build_meta(command: &str, schema_version: String, output: Option<String>, aft
     meta.coverage = coverage;
     meta.page = page;
     if !x_canon.is_empty() {
-        meta.extensions.insert("x-canon".to_string(), Value::Object(x_canon));
+        meta.extensions
+            .insert("x-canon".to_string(), Value::Object(x_canon));
     }
     (meta, pushed_out)
 }
@@ -455,7 +530,9 @@ fn with_x_canon(extra: Value, name: &str, value: Value) -> Value {
         Value::Object(map) => map,
         _ => Map::new(),
     };
-    let x_canon = extra.entry("x-canon").or_insert_with(|| Value::Object(Map::new()));
+    let x_canon = extra
+        .entry("x-canon")
+        .or_insert_with(|| Value::Object(Map::new()));
     if let Value::Object(object) = x_canon {
         object.insert(name.to_string(), value);
     }
@@ -472,11 +549,17 @@ fn success_text<R: Report>(command: &str, data: &R, after: Option<&After>, extra
     let id = command_id(command);
     let mut state = State::of(after);
     let output = output_of::<R>(&id);
-    let (mut meta, pushed_out) = build_meta(command, schema_version_of::<R>(&id), output, after, extra);
+    let (mut meta, pushed_out) =
+        build_meta(command, schema_version_of::<R>(&id), output, after, extra);
     state.next_omitted += pushed_out;
     let in_data = R::STATE_IN_DATA && carries_state(&id);
     let wrapped = if in_data && !state.is_empty() {
-        Some(WithState { report: data, unchanged: state.unchanged.then_some(true), waiting_on: state.waiting_on.as_ref(), next_omitted: (state.next_omitted > 0).then_some(state.next_omitted) })
+        Some(WithState {
+            report: data,
+            unchanged: state.unchanged.then_some(true),
+            waiting_on: state.waiting_on.as_ref(),
+            next_omitted: (state.next_omitted > 0).then_some(state.next_omitted),
+        })
     } else {
         if !state.is_empty() {
             let mut x_canon = match meta.extensions.remove("x-canon") {
@@ -484,7 +567,8 @@ fn success_text<R: Report>(command: &str, data: &R, after: Option<&After>, extra
                 _ => Map::new(),
             };
             state.into_x_canon(&mut x_canon);
-            meta.extensions.insert("x-canon".to_string(), Value::Object(x_canon));
+            meta.extensions
+                .insert("x-canon".to_string(), Value::Object(x_canon));
         }
         None
     };
@@ -498,11 +582,23 @@ fn success_text<R: Report>(command: &str, data: &R, after: Option<&After>, extra
             .expect("a report serializes");
             active.projection.apply(&mut projected);
             meta.fields = active.projection.meta_fields().unwrap_or_default();
-            atip::line(&Success { ok: true, data: &projected, meta })
+            atip::line(&Success {
+                ok: true,
+                data: &projected,
+                meta,
+            })
         }
         None => match &wrapped {
-            Some(wrapped) => atip::line(&Success { ok: true, data: wrapped, meta }),
-            None => atip::line(&Success { ok: true, data, meta }),
+            Some(wrapped) => atip::line(&Success {
+                ok: true,
+                data: wrapped,
+                meta,
+            }),
+            None => atip::line(&Success {
+                ok: true,
+                data,
+                meta,
+            }),
         },
     };
     #[cfg(debug_assertions)]
@@ -531,7 +627,12 @@ pub fn data_with_next<R: Report>(command: &str, data: &R, after: &After) {
 }
 
 /// [`data_with_next`] with extra `meta` members (a page, `coverage`, …).
-pub fn data_with_next_and_meta<R: Report>(command: &str, data: &R, after: &After, extra_meta: Value) {
+pub fn data_with_next_and_meta<R: Report>(
+    command: &str,
+    data: &R,
+    after: &After,
+    extra_meta: Value,
+) {
     atip::print_line(&success_text(command, data, Some(after), extra_meta));
 }
 
@@ -543,25 +644,54 @@ pub fn data_with_meta<R: Report>(command: &str, data: &R, extra_meta: Value) {
 /// The success envelope [`data`] prints, as a value: for a caller that answers
 /// over a socket instead of stdout.
 pub fn envelope<R: Report>(command: &str, data: &R) -> Value {
-    serde_json::from_str(&success_text(command, data, None, Value::Null)).expect("the envelope is JSON")
+    serde_json::from_str(&success_text(command, data, None, Value::Null))
+        .expect("the envelope is JSON")
 }
 
 /// The write envelope [`data_with_next_and_meta`] prints, as a value.
-pub fn envelope_with_next<R: Report>(command: &str, data: &R, after: &After, extra_meta: Value) -> Value {
-    serde_json::from_str(&success_text(command, data, Some(after), extra_meta)).expect("the envelope is JSON")
+pub fn envelope_with_next<R: Report>(
+    command: &str,
+    data: &R,
+    after: &After,
+    extra_meta: Value,
+) -> Value {
+    serde_json::from_str(&success_text(command, data, Some(after), extra_meta))
+        .expect("the envelope is JSON")
 }
 
-fn failure_text<R: Report>(command: &str, error: &CliError, data: Option<&R>, extra_meta: Value) -> String {
+fn failure_text<R: Report>(
+    command: &str,
+    error: &CliError,
+    data: Option<&R>,
+    extra_meta: Value,
+) -> String {
     let id = command_id(command);
     let (schema_version, output) = match data {
         Some(_) => (schema_version_of::<R>(&id), output_of::<R>(&id)),
-        None => (crate::reports::declared_version(&id, BATCH_INPUT.load(std::sync::atomic::Ordering::Relaxed)).unwrap_or_else(|| DEFAULT_SCHEMA_VERSION.to_string()), None),
+        None => (
+            crate::reports::declared_version(
+                &id,
+                BATCH_INPUT.load(std::sync::atomic::Ordering::Relaxed),
+            )
+            .unwrap_or_else(|| DEFAULT_SCHEMA_VERSION.to_string()),
+            None,
+        ),
     };
     let mut meta = build_meta(command, schema_version, output, None, extra_meta).0;
-    if error.code() != "OPERATION_REQUIRED" && meta.operation.as_ref().is_some_and(|id| crate::spec::structure().is_collection(id)) {
+    if error.code() != "OPERATION_REQUIRED"
+        && meta
+            .operation
+            .as_ref()
+            .is_some_and(|id| crate::spec::structure().is_collection(id))
+    {
         meta.operation = None;
     }
-    let document = Failure { ok: false, error: crate::cli_error::with_usage_hint(error, command).body(), data, meta };
+    let document = Failure {
+        ok: false,
+        error: crate::cli_error::with_usage_hint(error, command).body(),
+        data,
+        meta,
+    };
     let text = atip::line(&document);
     #[cfg(debug_assertions)]
     validate::<R>(&id, &text);
@@ -575,13 +705,19 @@ pub fn print_failure<R: Report>(command: &str, error: &CliError, data: Option<&R
 }
 
 /// [`print_failure`] with extra `meta` members beside `command` (`coverage`, …).
-pub fn print_failure_with_meta<R: Report>(command: &str, error: &CliError, data: Option<&R>, extra_meta: Value) {
+pub fn print_failure_with_meta<R: Report>(
+    command: &str,
+    error: &CliError,
+    data: Option<&R>,
+    extra_meta: Value,
+) {
     atip::print_line(&failure_text(command, error, data, extra_meta));
 }
 
 /// The failure envelope as a value.
 pub fn failure_value<R: Report>(command: &str, error: &CliError, data: Option<&R>) -> Value {
-    serde_json::from_str(&failure_text(command, error, data, Value::Null)).expect("the envelope is JSON")
+    serde_json::from_str(&failure_text(command, error, data, Value::Null))
+        .expect("the envelope is JSON")
 }
 
 /// The `meta` member a command's warnings travel in: `{ "warnings":
@@ -599,7 +735,10 @@ pub fn warnings_meta(warnings: &[Warning]) -> Value {
 /// `page`) into `(data, meta)`, so the page state lands in `meta` beside
 /// `command` instead of inside `data`.
 pub fn split_meta(mut payload: Value) -> (Value, Value) {
-    let meta = payload.as_object_mut().and_then(|object| object.remove("meta")).unwrap_or(Value::Null);
+    let meta = payload
+        .as_object_mut()
+        .and_then(|object| object.remove("meta"))
+        .unwrap_or(Value::Null);
     (payload, meta)
 }
 
@@ -612,31 +751,62 @@ fn validate<R: Report>(command: &str, text: &str) {
 
     use jsonschema::Validator;
 
-    type ReportValidators = Mutex<HashMap<(String, &'static str), Option<std::sync::Arc<Validator>>>>;
+    type ReportValidators =
+        Mutex<HashMap<(String, &'static str), Option<std::sync::Arc<Validator>>>>;
     static REPORTS: LazyLock<ReportValidators> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
     let document: Value = serde_json::from_str(text).expect("a document is JSON");
     witness::<R>(&document);
     let problems = atip::schema::problems(atip::schema::Shape::Envelope, &document);
-    assert!(problems.is_empty(), "the document breaks the atip/2 envelope schema: {problems:?}\n{text}");
+    assert!(
+        problems.is_empty(),
+        "the document breaks the atip/2 envelope schema: {problems:?}\n{text}"
+    );
     let ok = document["ok"].as_bool().unwrap_or(false);
     if !ok {
         let code = document["error"]["code"].as_str().unwrap_or_default();
         let info = crate::cli_error::code_info(code);
-        assert!(info.is_some(), "error code {code} is not in cli_error::all_codes()");
+        assert!(
+            info.is_some(),
+            "error code {code} is not in cli_error::all_codes()"
+        );
         if let Some(reason) = document["error"]["reason"].as_str() {
-            assert!(info.is_some_and(|info| info.find_reason(reason).is_some()), "reason {reason} is not registered under {code} in cli_error::all_codes()");
+            assert!(
+                info.is_some_and(|info| info.find_reason(reason).is_some()),
+                "reason {reason} is not registered under {code} in cli_error::all_codes()"
+            );
         }
-        for detail in document["error"]["details"].as_array().into_iter().flatten() {
-            let (code, reason) = (detail["code"].as_str().unwrap_or_default(), detail["reason"].as_str());
-            assert!(crate::cli_error::code_info(code).is_some_and(|info| reason.is_none_or(|reason| info.find_reason(reason).is_some())), "details item {code}/{reason:?} is not registered");
+        for detail in document["error"]["details"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let (code, reason) = (
+                detail["code"].as_str().unwrap_or_default(),
+                detail["reason"].as_str(),
+            );
+            assert!(
+                crate::cli_error::code_info(code).is_some_and(
+                    |info| reason.is_none_or(|reason| info.find_reason(reason).is_some())
+                ),
+                "details item {code}/{reason:?} is not registered"
+            );
         }
     }
-    for warning in document["meta"]["warnings"].as_array().into_iter().flatten() {
+    for warning in document["meta"]["warnings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
         let code = warning["code"].as_str().unwrap_or_default();
-        assert!(crate::cli_error::warning_info(code).is_some(), "warning code {code} is not in cli_error::all_warnings()");
+        assert!(
+            crate::cli_error::warning_info(code).is_some(),
+            "warning code {code} is not in cli_error::all_warnings()"
+        );
     }
-    let Some(data) = document.get("data") else { return };
+    let Some(data) = document.get("data") else {
+        return;
+    };
     if crate::fields::active().is_some() && document["meta"].get("fields").is_some() {
         // A projected answer keeps a part of each record: the envelope schema above holds it, the report's own schema does not.
         return;
@@ -650,12 +820,31 @@ fn validate<R: Report>(command: &str, text: &str) {
             if R::STATE_IN_DATA && carries_state(command) {
                 schema = with_state_properties(schema);
             }
-            (schema != Value::Bool(true)).then(|| std::sync::Arc::new(jsonschema::options().with_registry(&atip::schema::contract_registry()).build(&schema).unwrap_or_else(|e| panic!("the schema of {} does not compile: {e}", std::any::type_name::<R>()))))
+            (schema != Value::Bool(true)).then(|| {
+                std::sync::Arc::new(
+                    jsonschema::options()
+                        .with_registry(&atip::schema::contract_registry())
+                        .build(&schema)
+                        .unwrap_or_else(|e| {
+                            panic!(
+                                "the schema of {} does not compile: {e}",
+                                std::any::type_name::<R>()
+                            )
+                        }),
+                )
+            })
         })
         .clone();
     if let Some(validator) = validator {
-        let problems: Vec<String> = validator.iter_errors(data).map(|e| format!("{} at {}", e, e.instance_path())).collect();
-        assert!(problems.is_empty(), "`data` breaks the schema of {}: {problems:?}\n{text}", std::any::type_name::<R>());
+        let problems: Vec<String> = validator
+            .iter_errors(data)
+            .map(|e| format!("{} at {}", e, e.instance_path()))
+            .collect();
+        assert!(
+            problems.is_empty(),
+            "`data` breaks the schema of {}: {problems:?}\n{text}",
+            std::any::type_name::<R>()
+        );
     }
 }
 
@@ -667,12 +856,25 @@ fn validate<R: Report>(command: &str, text: &str) {
 fn witness<R: Report>(document: &Value) {
     use std::io::Write;
 
-    let Some(dir) = std::env::var_os("CANON_WITNESS_DIR") else { return };
-    let command = document["meta"]["operation"].as_str().map(crate::spec::path_of);
-    let line = json!({ "command": command, "ok": document["ok"], "type": std::any::type_name::<R>() });
+    let Some(dir) = std::env::var_os("CANON_WITNESS_DIR") else {
+        return;
+    };
+    let command = document["meta"]["operation"]
+        .as_str()
+        .map(crate::spec::path_of);
+    let line =
+        json!({ "command": command, "ok": document["ok"], "type": std::any::type_name::<R>() });
     let path = Path::new(&dir).join(format!("{}.ndjson", std::process::id()));
-    let written = std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut file| writeln!(file, "{line}"));
-    assert!(written.is_ok(), "CANON_WITNESS_DIR is set and {} cannot be written", path.display());
+    let written = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .and_then(|mut file| writeln!(file, "{line}"));
+    assert!(
+        written.is_ok(),
+        "CANON_WITNESS_DIR is set and {} cannot be written",
+        path.display()
+    );
 }
 
 /// A command's narration: each line is said (stdout in human mode) and kept,
@@ -685,7 +887,10 @@ pub struct Log {
 
 impl Log {
     pub fn new(json: bool) -> Self {
-        Self { json, lines: Vec::new() }
+        Self {
+            json,
+            lines: Vec::new(),
+        }
     }
 
     pub fn line(&mut self, line: impl Into<String>) {

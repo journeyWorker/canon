@@ -283,9 +283,11 @@
 //! grading a code nothing can produce would be a claim about a check
 //! that does not exist.
 
-use std::path::Path;
 use canon_ingest::task_rows::first_row_line_break;
-use canon_model::{Actor, ChangeId, Envelope, Finding, FindingDisposition, FindingSeverity, RawRecord, RecordKind, ReviewId, RoleId, ScenarioId, SessionId, Sha};
+use canon_model::{
+    Actor, ChangeId, Envelope, Finding, FindingDisposition, FindingSeverity, RawRecord, RecordKind,
+    ReviewId, RoleId, ScenarioId, SessionId, Sha,
+};
 use canon_store::fold::fold_latest_by_key;
 use canon_store::git_tier::GitTier;
 use canon_store::partition::{content_digest, resolve_partition};
@@ -293,6 +295,7 @@ use canon_store::tier::{RawWrite, Tier, TierQuery};
 use chrono::Utc;
 use schemars::JsonSchema;
 use serde::Serialize;
+use std::path::Path;
 
 use crate::cli_error::{CliError, CliErrorExt as _};
 use crate::context::resolve_repo_root;
@@ -320,7 +323,8 @@ pub fn disposition_parser() -> impl clap::builder::TypedValueParser<Value = Find
 pub const CLOSE_DISPOSITION_VALUES: [&str; 3] = ["fixed", "rejected", "deferred"];
 
 /// `canon findings close`'s `--disposition` for clap, with the accepted values known to it.
-pub fn close_disposition_parser() -> impl clap::builder::TypedValueParser<Value = FindingDisposition> {
+pub fn close_disposition_parser() -> impl clap::builder::TypedValueParser<Value = FindingDisposition>
+{
     crate::cli_error::closed_set(CLOSE_DISPOSITION_VALUES, parse_disposition)
 }
 
@@ -383,13 +387,26 @@ pub struct FindingKey {
 
 /// The clap parser of a finding key: the change, then the round and the seq, each a whole number from 1, joined by `_`.
 pub fn parse_finding_key(s: &str) -> Result<FindingKey, String> {
-    let shape = || format!("`{s}` is not a finding key `<change>_<round>_<seq>` (e.g. add-login_1_2)");
+    let shape =
+        || format!("`{s}` is not a finding key `<change>_<round>_<seq>` (e.g. add-login_1_2)");
     let mut parts = s.rsplitn(3, '_');
-    let (Some(seq), Some(round), Some(change)) = (parts.next(), parts.next(), parts.next()) else { return Err(shape()) };
-    let number = |text: &str| text.parse::<u32>().ok().filter(|n| *n >= 1 && text.bytes().all(|b| b.is_ascii_digit()));
-    let (Some(round), Some(seq)) = (number(round), number(seq)) else { return Err(shape()) };
+    let (Some(seq), Some(round), Some(change)) = (parts.next(), parts.next(), parts.next()) else {
+        return Err(shape());
+    };
+    let number = |text: &str| {
+        text.parse::<u32>()
+            .ok()
+            .filter(|n| *n >= 1 && text.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let (Some(round), Some(seq)) = (number(round), number(seq)) else {
+        return Err(shape());
+    };
     let change_id = ChangeId::parse(change).map_err(|error| format!("{}: {error}", shape()))?;
-    Ok(FindingKey { change_id, round, seq })
+    Ok(FindingKey {
+        change_id,
+        round,
+        seq,
+    })
 }
 
 /// `--introduced-rev`'s value parser: any revision, except that `self` (the
@@ -607,9 +624,22 @@ pub(crate) fn check_add(args: &crate::cli::finding::FindingAddArgs) -> Result<()
             args.round, args.seq
         )).hint(atip::Hint::text("--round and --seq start at 1; pass --round 1 --seq 1 for the first finding")).field(if args.round == 0 { "--round" } else { "--seq" }));
     }
-    for (flag, value) in [("--actor", args.actor_id.as_str()), ("--summary", args.summary.as_str())] {
+    for (flag, value) in [
+        ("--actor", args.actor_id.as_str()),
+        ("--summary", args.summary.as_str()),
+    ] {
         if value.trim().is_empty() {
-            return Err(crate::cli_error::refused("FINDING_ARGUMENT_INVALID", format!("{flag} must be non-empty; a finding with no {} is a row that records nothing", &flag[2..])).hint(atip::Hint::text("`canon schema findings.create` lists the accepted arguments and their forms")).field(flag));
+            return Err(crate::cli_error::refused(
+                "FINDING_ARGUMENT_INVALID",
+                format!(
+                    "{flag} must be non-empty; a finding with no {} is a row that records nothing",
+                    &flag[2..]
+                ),
+            )
+            .hint(atip::Hint::text(
+                "`canon schema findings.create` lists the accepted arguments and their forms",
+            ))
+            .field(flag));
         }
     }
     // The free-text fields: a line separator would append a second row to the one the finding is rendered as. Checked through the row grammar's OWN separator set.
@@ -618,7 +648,9 @@ pub(crate) fn check_add(args: &crate::cli::finding::FindingAddArgs) -> Result<()
         ("--actor", Some(args.actor_id.as_str())),
         ("--file-ref", args.file_ref.as_deref()),
     ] {
-        let Some((offset, separator)) = value.and_then(first_row_line_break) else { continue };
+        let Some((offset, separator)) = value.and_then(first_row_line_break) else {
+            continue;
+        };
         return Err(crate::cli_error::refused("FINDING_ARGUMENT_INVALID", format!("{flag} carries the line separator {separator:?} at byte offset {offset}; a finding is rendered as ONE row, so a separator there appends a second row that no finding record backs")).hint(atip::Hint::text("`canon schema findings.create` lists the accepted arguments and their forms")).field(flag));
     }
     // The coherence pair: `fixed` takes `--resolution-rev` or its default `HEAD`, so only the other direction can be wrong.
@@ -634,7 +666,13 @@ pub(crate) fn check_add(args: &crate::cli::finding::FindingAddArgs) -> Result<()
         return Err(crate::cli_error::refused("FINDING_ARGUMENT_INVALID", "--introduced-rev and --introduced-unknown are exclusive: a finding names the commit that introduced the defect or says it is not known, never both").hint(atip::Hint::text("drop --introduced-rev, or drop --introduced-unknown"))
             .field("--introduced-rev"));
     }
-    if args.introduced_rev.is_none() && !args.introduced_unknown && matches!(args.severity, FindingSeverity::Blocker | FindingSeverity::ShouldFix) {
+    if args.introduced_rev.is_none()
+        && !args.introduced_unknown
+        && matches!(
+            args.severity,
+            FindingSeverity::Blocker | FindingSeverity::ShouldFix
+        )
+    {
         return Err(crate::cli_error::refused("FINDING_INTRODUCED_REQUIRED", format!("a new {} finding needs --introduced-rev <rev> (the commit that introduced the defect) or --introduced-unknown (it is not known); a note needs neither", severity_slug(args.severity))).hint(atip::Hint::text("pass --introduced-rev <rev> when the introducing commit was established, else --introduced-unknown; never guess a commit"))
             .field("--severity"));
     }
@@ -659,7 +697,8 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
     let promote = match crate::write_mode::should_promote(&repo, args.promote) {
         Ok(promote) => promote,
         Err(error) => {
-            return crate::read_cause::config_error(error.to_string()).emit("canon findings create", args.json);
+            return crate::read_cause::config_error(error.to_string())
+                .emit("canon findings create", args.json);
         }
     };
 
@@ -680,7 +719,11 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
     // unconstructible: `fixed_by` is the ONLY path to `Fixed` and takes
     // the sha by value, `rejected`/`deferred` clear it.
     let mut finding = Finding::new(
-        Envelope::current(RecordKind::Finding, Utc::now(), authoring_actor(&args.actor_id, &args.role, args.session_id.as_ref())),
+        Envelope::current(
+            RecordKind::Finding,
+            Utc::now(),
+            authoring_actor(&args.actor_id, &args.role, args.session_id.as_ref()),
+        ),
         args.change_id.clone(),
         args.round,
         args.seq,
@@ -689,16 +732,22 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
         args.summary.as_str(),
     );
     finding = match (args.disposition, commits.resolution) {
-        (FindingDisposition::Fixed, Some(resolution)) => finding.fixed_by(resolution.sha).with_resolution_code(&resolution.code_tree, resolution.worktree_dirty),
+        (FindingDisposition::Fixed, Some(resolution)) => finding
+            .fixed_by(resolution.sha)
+            .with_resolution_code(&resolution.code_tree, resolution.worktree_dirty),
         (FindingDisposition::Rejected, _) => finding.rejected(),
         (FindingDisposition::Deferred, _) => finding.deferred(),
         // `Open` is what `Finding::new` already produced.
         (FindingDisposition::Open, _) => finding,
         // Unreachable: `resolve_commits` binds `HEAD` for a `fixed` finding
         // with no `--resolution-rev`. Handled rather than assumed away.
-        (FindingDisposition::Fixed, None) => unreachable!("a fixed finding always resolves a commit"),
+        (FindingDisposition::Fixed, None) => {
+            unreachable!("a fixed finding always resolves a commit")
+        }
     };
-    finding = finding.reviewing_sha(commits.reviewed.sha).with_code(&commits.reviewed.code_tree, commits.reviewed.worktree_dirty);
+    finding = finding
+        .reviewing_sha(commits.reviewed.sha)
+        .with_code(&commits.reviewed.code_tree, commits.reviewed.worktree_dirty);
     if let Some(sha) = commits.introduced {
         finding = finding.with_introduced_by(sha);
     }
@@ -722,7 +771,11 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
     let natural_key = match resolve_partition(RecordKind::Finding, &body) {
         Ok(key) => key.natural_key,
         Err(violation) => {
-            return crate::cli_error::refused("FINDING_ARGUMENT_INVALID", violation.detail.clone()).hint(atip::Hint::text("`canon schema findings.create` lists the accepted arguments and their forms")).emit("canon findings create", args.json);
+            return crate::cli_error::refused("FINDING_ARGUMENT_INVALID", violation.detail.clone())
+                .hint(atip::Hint::text(
+                    "`canon schema findings.create` lists the accepted arguments and their forms",
+                ))
+                .emit("canon findings create", args.json);
         }
     };
 
@@ -739,7 +792,8 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
                     .emit("canon findings create", args.json);
             }
             Err(e) => {
-                return crate::read_cause::repo_error(e.to_string()).emit("canon findings create", args.json);
+                return crate::read_cause::repo_error(e.to_string())
+                    .emit("canon findings create", args.json);
             }
         }
     }
@@ -747,8 +801,18 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
     let committed = GitTier::new(&ledger_root);
     // An identical add repeated (same key, same content, whoever the clock
     // says) is a repeat: nothing is staged and the existing record is reported.
-    let same_finding = |stored: &serde_json::Value| resolve_partition(RecordKind::Finding, stored).is_ok_and(|key| key.natural_key == natural_key);
-    if let Some(existing) = crate::retry::repeats_latest(&ledger_root, Some(&evidence_staging_dir(&ledger_root)), RecordKind::Finding.as_str(), &body, same_finding, None) {
+    let same_finding = |stored: &serde_json::Value| {
+        resolve_partition(RecordKind::Finding, stored)
+            .is_ok_and(|key| key.natural_key == natural_key)
+    };
+    if let Some(existing) = crate::retry::repeats_latest(
+        &ledger_root,
+        Some(&evidence_staging_dir(&ledger_root)),
+        RecordKind::Finding.as_str(),
+        &body,
+        same_finding,
+        None,
+    ) {
         crate::say!(args.json, "canon findings create: unchanged — an identical finding (`{}`, round {}, seq {}) is already {}; nothing written", args.change_id, args.round, args.seq, existing.describe());
         crate::json_out::mark_unchanged();
         let record = FindingAddReport {
@@ -763,7 +827,14 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
             introduced_unknown: args.introduced_unknown,
             review_id: args.review_id.map(|id| id.to_string()),
         };
-        crate::next::finish(&repo, "findings create", &crate::next::Scope::Change(args.change_id.as_str().to_string()), false, args.json, &record);
+        crate::next::finish(
+            &repo,
+            "findings create",
+            &crate::next::Scope::Change(args.change_id.as_str().to_string()),
+            false,
+            args.json,
+            &record,
+        );
         return 0;
     }
     match occupied_by(&natural_key, &staging, &committed) {
@@ -774,18 +845,32 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
         }
         Ok(None) => {}
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon findings create", args.json);
+            return crate::read_cause::repo_error(e.to_string())
+                .emit("canon findings create", args.json);
         }
     }
 
     let (staging_dir, ledger_dir) = (evidence_staging_dir(&ledger_root), ledger_root.as_path());
-    let targets: Vec<&Path> = if promote { vec![staging_dir.as_path(), ledger_dir] } else { vec![staging_dir.as_path()] };
-    if let Some(code) = crate::write_mode::refuse_unwritable(&targets, "canon findings create", args.json) {
+    let targets: Vec<&Path> = if promote {
+        vec![staging_dir.as_path(), ledger_dir]
+    } else {
+        vec![staging_dir.as_path()]
+    };
+    if let Some(code) =
+        crate::write_mode::refuse_unwritable(&targets, "canon findings create", args.json)
+    {
         return code;
     }
     match staging.write(&RawWrite(RawRecord(body))) {
         Ok(receipt) => {
-            let settled = crate::gate::promote_after_stage("canon findings create", "FINDING_INCOMPLETE", &ledger_root, &receipt.location, promote, args.json);
+            let settled = crate::gate::promote_after_stage(
+                "canon findings create",
+                "FINDING_INCOMPLETE",
+                &ledger_root,
+                &receipt.location,
+                promote,
+                args.json,
+            );
             crate::say!(
                 args.json,
                 "canon findings create: {} — {} round {} seq {} ({}, {}) — {}",
@@ -826,13 +911,22 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
                     introduced_unknown: args.introduced_unknown,
                     review_id: args.review_id.map(|id| id.to_string()),
                 };
-                crate::next::finish(&repo, "findings create", &crate::next::Scope::Change(args.change_id.as_str().to_string()), matches!(settled, crate::gate::StagedOutcome::Staged), args.json, &record);
+                crate::next::finish(
+                    &repo,
+                    "findings create",
+                    &crate::next::Scope::Change(args.change_id.as_str().to_string()),
+                    matches!(settled, crate::gate::StagedOutcome::Staged),
+                    args.json,
+                    &record,
+                );
             }
             settled.exit_code()
         }
-        Err(e) => {
-            crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon findings create", args.json)
-        }
+        Err(e) => crate::cli_error::refused("WRITE_FAILED", e.to_string())
+            .hint(atip::Hint::text(
+                "check that the path is writable and the disk has room, then run the command again",
+            ))
+            .emit("canon findings create", args.json),
     }
 }
 
@@ -875,7 +969,10 @@ pub struct FindingCloseArgs {
 /// The role a close is recorded under (0.38): the declared role (`--as`, else `CANON_ROLE`); `--role` only when it names that same role,
 /// or when nothing is declared; none when neither is given. A role is never invented. `declared` is the caller's, which [`run_close`] reads
 /// and a unit test gives, so no test depends on the role of whoever runs it.
-fn closing_role(declared: Option<crate::role::Role>, role_flag: Option<&RoleId>) -> Result<Option<RoleId>, CliError> {
+fn closing_role(
+    declared: Option<crate::role::Role>,
+    role_flag: Option<&RoleId>,
+) -> Result<Option<RoleId>, CliError> {
     match (declared, role_flag) {
         (Some(declared), Some(flag)) if flag.as_str() != declared.as_str() => Err(crate::cli_error::refused(
             "FINDING_ARGUMENT_INVALID",
@@ -948,13 +1045,26 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
     let promote = match crate::write_mode::should_promote(&repo, args.promote) {
         Ok(promote) => promote,
         Err(error) => {
-            return crate::read_cause::config_error(error.to_string()).emit("canon findings close", args.json);
+            return crate::read_cause::config_error(error.to_string())
+                .emit("canon findings close", args.json);
         }
     };
 
     if args.round == 0 || args.seq == 0 {
-        return crate::cli_error::refused("FINDING_ARGUMENT_INVALID", format!("finding id `{}_{}_{}` has a zero round or sequence; both parts start at 1", args.change_id.as_str(), args.round, args.seq))
-            .hint(atip::Hint::text("use `<change>_<round>_<seq>`, starting both numbers at 1")).field("/id").emit("canon findings close", args.json);
+        return crate::cli_error::refused(
+            "FINDING_ARGUMENT_INVALID",
+            format!(
+                "finding id `{}_{}_{}` has a zero round or sequence; both parts start at 1",
+                args.change_id.as_str(),
+                args.round,
+                args.seq
+            ),
+        )
+        .hint(atip::Hint::text(
+            "use `<change>_<round>_<seq>`, starting both numbers at 1",
+        ))
+        .field("/id")
+        .emit("canon findings close", args.json);
     }
 
     // The role the record will carry, and who may close what (0.38): refused before anything is read or written.
@@ -963,7 +1073,12 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
         Err(refusal) => return refusal.emit("canon findings close", args.json),
     };
     if let Some(role) = &closer {
-        if role.as_str() != "reviewer" && matches!(args.disposition, FindingDisposition::Rejected | FindingDisposition::Deferred) {
+        if role.as_str() != "reviewer"
+            && matches!(
+                args.disposition,
+                FindingDisposition::Rejected | FindingDisposition::Deferred
+            )
+        {
             return closer_not_reviewer(args, role).emit("canon findings close", args.json);
         }
     }
@@ -982,13 +1097,22 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
 
     // `--reason`, refused before any lookup or write: owed by `rejected`
     // and `deferred`, never blank, always one line.
-    let owed = matches!(args.disposition, FindingDisposition::Rejected | FindingDisposition::Deferred);
+    let owed = matches!(
+        args.disposition,
+        FindingDisposition::Rejected | FindingDisposition::Deferred
+    );
     match args.reason.as_deref() {
         None if owed => {
             return crate::cli_error::refused("FINDING_REASON_REQUIRED", format!("--disposition {0} requires --reason; a {0} finding with no recorded why leaves the next reader nothing to go on", args.disposition.as_str())).hint(atip::Hint::text(format!("run `{}`", reason_shape(args)))).field("--reason").emit("canon findings close", args.json);
         }
         Some(reason) if reason.trim().is_empty() => {
-            return crate::cli_error::refused("FINDING_REASON_REQUIRED", "--reason must be non-empty text; a blank reason records no why").hint(atip::Hint::text(format!("run `{}`", reason_shape(args)))).field("--reason").emit("canon findings close", args.json);
+            return crate::cli_error::refused(
+                "FINDING_REASON_REQUIRED",
+                "--reason must be non-empty text; a blank reason records no why",
+            )
+            .hint(atip::Hint::text(format!("run `{}`", reason_shape(args))))
+            .field("--reason")
+            .emit("canon findings close", args.json);
         }
         Some(reason) => {
             if let Some((offset, separator)) = first_row_line_break(reason) {
@@ -999,10 +1123,12 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
     }
 
     let resolution = match (args.disposition, args.resolution_rev.as_deref()) {
-        (FindingDisposition::Fixed, rev) => match crate::git_rev::bind(&repo, rev.unwrap_or(crate::git_rev::DEFAULT_REV)) {
-            Ok(bound) => Some(bound),
-            Err(refusal) => return refusal.emit("canon findings close", args.json),
-        },
+        (FindingDisposition::Fixed, rev) => {
+            match crate::git_rev::bind(&repo, rev.unwrap_or(crate::git_rev::DEFAULT_REV)) {
+                Ok(bound) => Some(bound),
+                Err(refusal) => return refusal.emit("canon findings close", args.json),
+            }
+        }
         _ => None,
     };
 
@@ -1029,7 +1155,8 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
         }
         Ok(None) => {}
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon findings close", args.json);
+            return crate::read_cause::repo_error(e.to_string())
+                .emit("canon findings close", args.json);
         }
     }
 
@@ -1041,7 +1168,8 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
             )).hint(atip::Hint::text("`canon findings list` shows the committed findings; author a new one with `canon findings create`")).emit("canon findings close", args.json);
         }
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon findings close", args.json);
+            return crate::read_cause::repo_error(e.to_string())
+                .emit("canon findings close", args.json);
         }
     };
 
@@ -1060,8 +1188,22 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
             args.disposition.as_str()
         );
         crate::json_out::mark_unchanged();
-        let noop = FindingCloseReport { landing: None, change_id: args.change_id.as_str(), round: args.round, seq: args.seq, from: None, disposition: args.disposition.as_str() };
-        crate::next::finish(&repo, "findings close", &crate::next::Scope::Change(args.change_id.as_str().to_string()), false, args.json, &noop);
+        let noop = FindingCloseReport {
+            landing: None,
+            change_id: args.change_id.as_str(),
+            round: args.round,
+            seq: args.seq,
+            from: None,
+            disposition: args.disposition.as_str(),
+        };
+        crate::next::finish(
+            &repo,
+            "findings close",
+            &crate::next::Scope::Change(args.change_id.as_str().to_string()),
+            false,
+            args.json,
+            &noop,
+        );
         return 0;
     }
 
@@ -1071,7 +1213,11 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
     // this, and stamping the original author's `at` would lose exactly
     // the fact that makes the pair a history.
     let mut transitioned = Finding::new(
-        Envelope::current(RecordKind::Finding, Utc::now(), closing_actor(&args.actor_id, closer.as_ref(), args.session_id.as_ref())),
+        Envelope::current(
+            RecordKind::Finding,
+            Utc::now(),
+            closing_actor(&args.actor_id, closer.as_ref(), args.session_id.as_ref()),
+        ),
         existing.change_id.clone(),
         existing.round,
         existing.seq,
@@ -1080,11 +1226,15 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
         existing.summary.as_str(),
     );
     transitioned = match (args.disposition, resolution) {
-        (FindingDisposition::Fixed, Some(resolution)) => transitioned.fixed_by(resolution.sha).with_resolution_code(&resolution.code_tree, resolution.worktree_dirty),
+        (FindingDisposition::Fixed, Some(resolution)) => transitioned
+            .fixed_by(resolution.sha)
+            .with_resolution_code(&resolution.code_tree, resolution.worktree_dirty),
         (FindingDisposition::Rejected, _) => transitioned.rejected(),
         (FindingDisposition::Deferred, _) => transitioned.deferred(),
         // Unreachable: the parser takes only the three dispositions that close a finding (`CLOSE_DISPOSITION_VALUES`).
-        (FindingDisposition::Open, _) => unreachable!("`--disposition open` is refused by the parser: a finding is not reopened"),
+        (FindingDisposition::Open, _) => {
+            unreachable!("`--disposition open` is refused by the parser: a finding is not reopened")
+        }
         // Unreachable: a `fixed` close always binds a commit above.
         (FindingDisposition::Fixed, None) => unreachable!("a fixed close always resolves a commit"),
     };
@@ -1124,13 +1274,26 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
 
     let body = serde_json::to_value(&transitioned).expect("a Finding always serializes");
     let (staging_dir, ledger_dir) = (evidence_staging_dir(&ledger_root), ledger_root.as_path());
-    let targets: Vec<&Path> = if promote { vec![staging_dir.as_path(), ledger_dir] } else { vec![staging_dir.as_path()] };
-    if let Some(code) = crate::write_mode::refuse_unwritable(&targets, "canon findings close", args.json) {
+    let targets: Vec<&Path> = if promote {
+        vec![staging_dir.as_path(), ledger_dir]
+    } else {
+        vec![staging_dir.as_path()]
+    };
+    if let Some(code) =
+        crate::write_mode::refuse_unwritable(&targets, "canon findings close", args.json)
+    {
         return code;
     }
     match staging.write(&RawWrite(RawRecord(body))) {
         Ok(receipt) => {
-            let settled = crate::gate::promote_after_stage("canon findings close", "FINDING_INCOMPLETE", &ledger_root, &receipt.location, promote, args.json);
+            let settled = crate::gate::promote_after_stage(
+                "canon findings close",
+                "FINDING_INCOMPLETE",
+                &ledger_root,
+                &receipt.location,
+                promote,
+                args.json,
+            );
             crate::say!(
                 args.json,
                 "canon findings close: {} — {} round {} seq {} ({} → {}) — {}",
@@ -1151,13 +1314,22 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
                     from: Some(existing.disposition().as_str()),
                     disposition: args.disposition.as_str(),
                 };
-                crate::next::finish(&repo, "findings close", &crate::next::Scope::Change(args.change_id.as_str().to_string()), matches!(settled, crate::gate::StagedOutcome::Staged), args.json, &record);
+                crate::next::finish(
+                    &repo,
+                    "findings close",
+                    &crate::next::Scope::Change(args.change_id.as_str().to_string()),
+                    matches!(settled, crate::gate::StagedOutcome::Staged),
+                    args.json,
+                    &record,
+                );
             }
             settled.exit_code()
         }
-        Err(e) => {
-            crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon findings close", args.json)
-        }
+        Err(e) => crate::cli_error::refused("WRITE_FAILED", e.to_string())
+            .hint(atip::Hint::text(
+                "check that the path is writable and the disk has room, then run the command again",
+            ))
+            .emit("canon findings close", args.json),
     }
 }
 
@@ -1178,7 +1350,10 @@ pub struct FindingListArgs {
 /// [`fold_latest_by_key`], the rule [`find_finding`] and the report use,
 /// so a closed finding lists with its closing disposition, never the
 /// one it was raised with.
-fn current_findings(tier: &GitTier, change_id: &ChangeId) -> Result<Vec<Finding>, canon_store::tier::StoreError> {
+fn current_findings(
+    tier: &GitTier,
+    change_id: &ChangeId,
+) -> Result<Vec<Finding>, canon_store::tier::StoreError> {
     let versions: Vec<(Finding, String)> = tier
         .read(&TierQuery::kind(RecordKind::Finding))?
         .records
@@ -1188,11 +1363,16 @@ fn current_findings(tier: &GitTier, change_id: &ChangeId) -> Result<Vec<Finding>
             (&finding.change_id == change_id).then(|| (finding, content_digest(&raw.0)))
         })
         .collect();
-    let mut current: Vec<Finding> =
-        fold_latest_by_key(versions, |(f, _)| (f.round, f.seq), |(f, _)| f.envelope.at, |(f, _)| f.envelope.schema, |(_, digest)| digest.as_str())
-            .into_values()
-            .map(|(finding, _)| finding)
-            .collect();
+    let mut current: Vec<Finding> = fold_latest_by_key(
+        versions,
+        |(f, _)| (f.round, f.seq),
+        |(f, _)| f.envelope.at,
+        |(f, _)| f.envelope.schema,
+        |(_, digest)| digest.as_str(),
+    )
+    .into_values()
+    .map(|(finding, _)| finding)
+    .collect();
     current.sort_by_key(|f| (f.round, f.seq));
     Ok(current)
 }
@@ -1212,12 +1392,22 @@ pub fn run_list(repo: &Path, args: &FindingListArgs) -> u8 {
         Ok(ctx) => ctx.ledger_root,
         Err(e) => return e.emit("canon findings list", args.json),
     };
-    let read = current_findings(&GitTier::new(&ledger_root), &args.change_id)
-        .and_then(|committed| Ok((committed, current_findings(&GitTier::new(evidence_staging_dir(&ledger_root)), &args.change_id)?.len())));
+    let read =
+        current_findings(&GitTier::new(&ledger_root), &args.change_id).and_then(|committed| {
+            Ok((
+                committed,
+                current_findings(
+                    &GitTier::new(evidence_staging_dir(&ledger_root)),
+                    &args.change_id,
+                )?
+                .len(),
+            ))
+        });
     let (mut findings, staged) = match read {
         Ok(read) => read,
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon findings list", args.json);
+            return crate::read_cause::repo_error(e.to_string())
+                .emit("canon findings list", args.json);
         }
     };
     if args.open {
@@ -1226,7 +1416,12 @@ pub fn run_list(repo: &Path, args: &FindingListArgs) -> u8 {
     if let Err(e) = crate::fields::select("findings list", args.fields.as_deref(), None) {
         return e.emit("canon findings list", args.json);
     }
-    let (findings, meta) = match crate::paging::paginate("findings list", findings, |f| format!("{}-{}", f.round, f.seq), &args.page) {
+    let (findings, meta) = match crate::paging::paginate(
+        "findings list",
+        findings,
+        |f| format!("{}-{}", f.round, f.seq),
+        &args.page,
+    ) {
         Ok(paged) => paged,
         Err(e) => return e.emit("canon findings list", args.json),
     };
@@ -1244,12 +1439,28 @@ pub fn run_list(repo: &Path, args: &FindingListArgs) -> u8 {
             file_ref: f.file_ref.as_deref(),
             reason: f.reason.as_deref(),
             closed_by: closer_of(f).map(|actor| actor.agent_id.as_str()),
-            closed_role: closer_of(f).and_then(|actor| actor.role.as_ref()).map(RoleId::as_str),
+            closed_role: closer_of(f)
+                .and_then(|actor| actor.role.as_ref())
+                .map(RoleId::as_str),
         });
-        crate::json_out::data_with_meta("findings list", &FindingListReport { change_id: args.change_id.as_str(), items: rows.collect() }, meta.to_json());
+        crate::json_out::data_with_meta(
+            "findings list",
+            &FindingListReport {
+                change_id: args.change_id.as_str(),
+                items: rows.collect(),
+            },
+            meta.to_json(),
+        );
     } else if findings.is_empty() {
-        let which = if args.open { "open findings" } else { "findings" };
-        println!("canon findings list: no committed {which} on change `{}`", args.change_id);
+        let which = if args.open {
+            "open findings"
+        } else {
+            "findings"
+        };
+        println!(
+            "canon findings list: no committed {which} on change `{}`",
+            args.change_id
+        );
     } else {
         print!("{}", render_finding_table(&findings));
         if let Some(line) = meta.human_line() {
@@ -1272,7 +1483,15 @@ fn closer_of(finding: &Finding) -> Option<&Actor> {
 /// closing reason, when there is one, as a trailing `[reason: …]`.
 fn render_finding_table(findings: &[Finding]) -> String {
     const LIST_COLUMNS: usize = 7;
-    let header: [&str; LIST_COLUMNS] = ["round", "seq", "severity", "disposition", "reviewer", "closed by", "summary"];
+    let header: [&str; LIST_COLUMNS] = [
+        "round",
+        "seq",
+        "severity",
+        "disposition",
+        "reviewer",
+        "closed by",
+        "summary",
+    ];
     let rows: Vec<[String; LIST_COLUMNS]> = findings
         .iter()
         .map(|f| {
@@ -1317,7 +1536,9 @@ fn render_finding_table(findings: &[Finding]) -> String {
     };
     let mut out = line(header);
     for row in &rows {
-        out.push_str(&line([&row[0], &row[1], &row[2], &row[3], &row[4], &row[5], &row[6]]));
+        out.push_str(&line([
+            &row[0], &row[1], &row[2], &row[3], &row[4], &row[5], &row[6],
+        ]));
     }
     out
 }
@@ -1349,21 +1570,32 @@ fn render_finding_table(findings: &[Finding]) -> String {
 /// [`occupied_by`]'s stated reason: it carries no readable body, every
 /// consumer of the corpus already skips it, and `canon gate promote`
 /// refuses it on its own.
-fn find_finding(args: &FindingCloseArgs, tier: &GitTier) -> Result<Option<Finding>, canon_store::tier::StoreError> {
+fn find_finding(
+    args: &FindingCloseArgs,
+    tier: &GitTier,
+) -> Result<Option<Finding>, canon_store::tier::StoreError> {
     let versions: Vec<(Finding, String)> = tier
         .read(&TierQuery::kind(RecordKind::Finding))?
         .records
         .into_iter()
         .filter_map(|raw| {
             let finding = Finding::from_body(&raw.0).ok()?;
-            (finding.change_id == args.change_id && finding.round == args.round && finding.seq == args.seq)
+            (finding.change_id == args.change_id
+                && finding.round == args.round
+                && finding.seq == args.seq)
                 .then(|| (finding, content_digest(&raw.0)))
         })
         .collect();
-    Ok(fold_latest_by_key(versions, |_| (), |(f, _)| f.envelope.at, |(f, _)| f.envelope.schema, |(_, digest)| digest.as_str())
-        .into_values()
-        .map(|(finding, _)| finding)
-        .next())
+    Ok(fold_latest_by_key(
+        versions,
+        |_| (),
+        |(f, _)| f.envelope.at,
+        |(f, _)| f.envelope.schema,
+        |(_, digest)| digest.as_str(),
+    )
+    .into_values()
+    .map(|(finding, _)| finding)
+    .next())
 }
 
 /// Whether a review in the ledger or the archive carries `review_id` in its
@@ -1372,10 +1604,15 @@ fn find_finding(args: &FindingCloseArgs, tier: &GitTier) -> Result<Option<Findin
 /// the earlier one there, and its id still names the review a finding came
 /// out of. A review the tiers report as a violation carries no body to read
 /// an id from and is not matched.
-fn review_exists(ledger_root: &Path, review_id: ReviewId) -> Result<bool, canon_store::tier::StoreError> {
+fn review_exists(
+    ledger_root: &Path,
+    review_id: ReviewId,
+) -> Result<bool, canon_store::tier::StoreError> {
     let wanted = review_id.to_string();
     let history = GitTier::new(ledger_root).read_history(RecordKind::Review)?;
-    Ok(history.records.iter().any(|raw| raw.0.get("review_id").and_then(serde_json::Value::as_str) == Some(wanted.as_str())))
+    Ok(history.records.iter().any(|raw| {
+        raw.0.get("review_id").and_then(serde_json::Value::as_str) == Some(wanted.as_str())
+    }))
 }
 
 /// Which tier, if either, already carries a readable finding at
@@ -1395,10 +1632,16 @@ fn review_exists(ledger_root: &Path, review_id: ReviewId) -> Result<bool, canon_
 /// refuses it on its own. The key is derived with
 /// `canon_store::partition::resolve_partition`, the same function the
 /// layout itself uses, never a second `format!` of the composite.
-fn occupied_by(natural_key: &str, staging: &GitTier, committed: &GitTier) -> Result<Option<&'static str>, canon_store::tier::StoreError> {
+fn occupied_by(
+    natural_key: &str,
+    staging: &GitTier,
+    committed: &GitTier,
+) -> Result<Option<&'static str>, canon_store::tier::StoreError> {
     for (label, tier) in [("staged", staging), ("committed", committed)] {
         for raw in tier.read(&TierQuery::kind(RecordKind::Finding))?.records {
-            if resolve_partition(RecordKind::Finding, &raw.0).is_ok_and(|key| key.natural_key == natural_key) {
+            if resolve_partition(RecordKind::Finding, &raw.0)
+                .is_ok_and(|key| key.natural_key == natural_key)
+            {
                 return Ok(Some(label));
             }
         }
@@ -1410,13 +1653,17 @@ fn occupied_by(natural_key: &str, staging: &GitTier, committed: &GitTier) -> Res
 /// so a finding never scopes a re-verification to a scenario that cannot
 /// be evidenced. Matched by id across spec roots, as the finding keys it.
 fn check_scenarios_exist(repo: &Path, ids: &[ScenarioId]) -> Result<(), CliError> {
-    let unreadable = |e: String| {
-        crate::read_cause::config_error(e)
-    };
+    let unreadable = |e: String| crate::read_cause::config_error(e);
     let ctx = crate::gate::checked_ctx(repo)?;
-    let context = canon_gate::GateContext::load(ctx, &canon_policy::SchemaRegistry::load(), Utc::now()).map_err(|e| unreadable(e.to_string()))?;
+    let context =
+        canon_gate::GateContext::load(ctx, &canon_policy::SchemaRegistry::load(), Utc::now())
+            .map_err(|e| unreadable(e.to_string()))?;
     let indexed = canon_gate::spec_coverage::all_scenarios(&context);
-    let missing: Vec<String> = ids.iter().filter(|id| !indexed.iter().any(|s| &s.scenario_id == *id)).map(|id| format!("`{}`", id.as_str())).collect();
+    let missing: Vec<String> = ids
+        .iter()
+        .filter(|id| !indexed.iter().any(|s| &s.scenario_id == *id))
+        .map(|id| format!("`{}`", id.as_str()))
+        .collect();
     if missing.is_empty() {
         return Ok(());
     }
@@ -1443,17 +1690,28 @@ struct ResolvedCommits {
 fn resolve_commits(repo: &Path, args: &FindingArgs) -> Result<ResolvedCommits, CliError> {
     let reviewed = crate::git_rev::bind(repo, &args.rev)?;
     let resolution = match (args.disposition, args.resolution_rev.as_deref()) {
-        (FindingDisposition::Fixed, rev) => Some(crate::git_rev::bind(repo, rev.unwrap_or(crate::git_rev::DEFAULT_REV))?),
+        (FindingDisposition::Fixed, rev) => Some(crate::git_rev::bind(
+            repo,
+            rev.unwrap_or(crate::git_rev::DEFAULT_REV),
+        )?),
         _ => None,
     };
     let introduced = match args.introduced_rev.as_deref() {
         Some(rev) => {
             let sha = crate::git_rev::resolve_rev(repo, rev)?;
-            Some(Sha::parse(&sha).map_err(|e| crate::git_rev::no_commit(format!("`{rev}` resolves to `{sha}`, which is not a 40-digit sha: {e}")))?)
+            Some(Sha::parse(&sha).map_err(|e| {
+                crate::git_rev::no_commit(format!(
+                    "`{rev}` resolves to `{sha}`, which is not a 40-digit sha: {e}"
+                ))
+            })?)
         }
         None => None,
     };
-    Ok(ResolvedCommits { reviewed, resolution, introduced })
+    Ok(ResolvedCommits {
+        reviewed,
+        resolution,
+        introduced,
+    })
 }
 
 /// A [`FindingSeverity`]'s operator-facing spelling, matching
@@ -1474,9 +1732,9 @@ fn severity_slug(severity: FindingSeverity) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use canon_gate::GateCtx;
     use canon_store::git::GitCall;
-    use super::*;
 
     /// A close by a caller who declared no role, whoever runs the tests: the role of the environment is never read here.
     fn run_close(repo: &Path, args: &FindingCloseArgs) -> u8 {
@@ -1522,13 +1780,20 @@ mod tests {
 
     fn files() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("a temp dir");
-        std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n").expect("writing canon.yaml");
+        std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n")
+            .expect("writing canon.yaml");
         dir
     }
 
     fn staged_bodies(repo: &Path) -> Vec<serde_json::Value> {
         let staging = GitTier::new(evidence_staging_dir(&GateCtx::from_repo(repo).ledger_root));
-        staging.read(&TierQuery::kind(RecordKind::Finding)).expect("reading staging").records.into_iter().map(|raw| raw.0).collect()
+        staging
+            .read(&TierQuery::kind(RecordKind::Finding))
+            .expect("reading staging")
+            .records
+            .into_iter()
+            .map(|raw| raw.0)
+            .collect()
     }
 
     /// The fixture files committed as one git commit, which every
@@ -1536,14 +1801,20 @@ mod tests {
     fn git_repo() -> (tempfile::TempDir, Sha) {
         let dir = files();
         let git = |args: &[&str]| {
-            GitCall::new(dir.path()).args(args).run().unwrap_or_else(|error| panic!("{error}"));
+            GitCall::new(dir.path())
+                .args(args)
+                .run()
+                .unwrap_or_else(|error| panic!("{error}"));
         };
         git(&["init", "-q", "-b", "main"]);
         git(&["config", "user.email", "test@canon.invalid"]);
         git(&["config", "user.name", "canon test"]);
         git(&["add", "canon.yaml"]);
         git(&["commit", "-q", "-m", "initial"]);
-        let out = GitCall::new(dir.path()).args(["rev-parse", "HEAD"]).run().expect("git rev-parse");
+        let out = GitCall::new(dir.path())
+            .args(["rev-parse", "HEAD"])
+            .run()
+            .expect("git rev-parse");
         let head = Sha::parse(out.stdout_trimmed()).expect("HEAD is a 40-hex sha");
         (dir, head)
     }
@@ -1553,8 +1824,12 @@ mod tests {
     /// coherence refusal fires first and the revision check never runs.
     fn rev_flags() -> [(&'static str, FlagMutation); 3] {
         [
-            ("--rev", |a: &mut FindingArgs, r: &str| a.rev = r.to_string()),
-            ("--introduced-rev", |a: &mut FindingArgs, r: &str| a.introduced_rev = Some(r.to_string())),
+            ("--rev", |a: &mut FindingArgs, r: &str| {
+                a.rev = r.to_string();
+            }),
+            ("--introduced-rev", |a: &mut FindingArgs, r: &str| {
+                a.introduced_rev = Some(r.to_string());
+            }),
             ("--resolution-rev", |a: &mut FindingArgs, r: &str| {
                 a.disposition = FindingDisposition::Fixed;
                 a.resolution_rev = Some(r.to_string());
@@ -1573,8 +1848,15 @@ mod tests {
                 let (dir, _head) = git_repo();
                 let mut fabricating = args("s43-findings-are-records", 2, 10);
                 apply(&mut fabricating, &revision);
-                assert_eq!(run_add(dir.path(), &fabricating), 2, "{label} accepted `{revision}`");
-                assert!(staged_bodies(dir.path()).is_empty(), "{label}: a refused add must stage nothing");
+                assert_eq!(
+                    run_add(dir.path(), &fabricating),
+                    2,
+                    "{label} accepted `{revision}`"
+                );
+                assert!(
+                    staged_bodies(dir.path()).is_empty(),
+                    "{label}: a refused add must stage nothing"
+                );
             }
         }
     }
@@ -1583,8 +1865,14 @@ mod tests {
     #[test]
     fn outside_a_git_checkout_the_add_is_refused() {
         let dir = files();
-        assert!(!dir.path().join(".git").exists(), "the premise: this fixture is not a checkout");
-        assert_eq!(run_add(dir.path(), &args("s43-findings-are-records", 2, 12)), 2);
+        assert!(
+            !dir.path().join(".git").exists(),
+            "the premise: this fixture is not a checkout"
+        );
+        assert_eq!(
+            run_add(dir.path(), &args("s43-findings-are-records", 2, 12)),
+            2
+        );
         assert!(staged_bodies(dir.path()).is_empty());
     }
 
@@ -1623,17 +1911,29 @@ mod tests {
                 a.disposition = FindingDisposition::Fixed;
                 a.resolution_rev = Some("HEAD".to_string());
             }),
-            (3, |a: &mut FindingArgs| a.disposition = FindingDisposition::Rejected),
-            (4, |a: &mut FindingArgs| a.disposition = FindingDisposition::Deferred),
+            (3, |a: &mut FindingArgs| {
+                a.disposition = FindingDisposition::Rejected;
+            }),
+            (4, |a: &mut FindingArgs| {
+                a.disposition = FindingDisposition::Deferred;
+            }),
         ] {
             let mut authored = args("s43-findings-are-records", 9, seq);
             apply(&mut authored);
             assert_eq!(run_add(dir.path(), &authored), 0, "seq {seq}");
         }
 
-        let staging = GitTier::new(evidence_staging_dir(&GateCtx::from_repo(dir.path()).ledger_root));
-        let read_back = staging.read(&TierQuery::kind(RecordKind::Finding)).expect("reading staging");
-        assert!(read_back.violations.is_empty(), "canon wrote records canon cannot read: {:?}", read_back.violations);
+        let staging = GitTier::new(evidence_staging_dir(
+            &GateCtx::from_repo(dir.path()).ledger_root,
+        ));
+        let read_back = staging
+            .read(&TierQuery::kind(RecordKind::Finding))
+            .expect("reading staging");
+        assert!(
+            read_back.violations.is_empty(),
+            "canon wrote records canon cannot read: {:?}",
+            read_back.violations
+        );
         assert_eq!(read_back.records.len(), 4);
     }
 
@@ -1644,7 +1944,10 @@ mod tests {
     #[test]
     fn a_second_add_at_an_occupied_natural_key_is_refused_naming_the_key() {
         let dir = repo();
-        assert_eq!(run_add(dir.path(), &args("s43-findings-are-records", 1, 1)), 0);
+        assert_eq!(
+            run_add(dir.path(), &args("s43-findings-are-records", 1, 1)),
+            0
+        );
 
         let mut clashing = args("s43-findings-are-records", 1, 1);
         // A DIFFERENT body at the SAME key — the case `GitTier::write`'s
@@ -1653,7 +1956,11 @@ mod tests {
         clashing.summary = "a completely different finding".to_string();
         assert_eq!(run_add(dir.path(), &clashing), 2);
 
-        assert_eq!(staged_bodies(dir.path()).len(), 1, "the clashing add must stage nothing");
+        assert_eq!(
+            staged_bodies(dir.path()).len(),
+            1,
+            "the clashing add must stage nothing"
+        );
     }
 
     /// A different `seq` in the same round is a different finding and
@@ -1662,8 +1969,14 @@ mod tests {
     #[test]
     fn a_different_seq_in_the_same_round_stages_normally() {
         let dir = repo();
-        assert_eq!(run_add(dir.path(), &args("s43-findings-are-records", 1, 1)), 0);
-        assert_eq!(run_add(dir.path(), &args("s43-findings-are-records", 1, 2)), 0);
+        assert_eq!(
+            run_add(dir.path(), &args("s43-findings-are-records", 1, 1)),
+            0
+        );
+        assert_eq!(
+            run_add(dir.path(), &args("s43-findings-are-records", 1, 2)),
+            0
+        );
         assert_eq!(staged_bodies(dir.path()).len(), 2);
     }
 
@@ -1671,7 +1984,10 @@ mod tests {
     #[test]
     fn an_add_without_rev_records_head_and_its_code_tree() {
         let (dir, head) = git_repo();
-        assert_eq!(run_add(dir.path(), &args("s43-findings-are-records", 8, 1)), 0);
+        assert_eq!(
+            run_add(dir.path(), &args("s43-findings-are-records", 8, 1)),
+            0
+        );
 
         let body = &staged_bodies(dir.path())[0];
         assert_eq!(body["reviewed_sha"].as_str(), Some(head.as_str()), "{body}");
@@ -1710,32 +2026,64 @@ mod tests {
         let mut fixed = args("s43-findings-are-records", 3, 1);
         fixed.disposition = FindingDisposition::Fixed;
         assert_eq!(run_add(dir.path(), &fixed), 0);
-        assert_eq!(staged_bodies(dir.path())[0]["resolution_sha"].as_str(), Some(head.as_str()));
+        assert_eq!(
+            staged_bodies(dir.path())[0]["resolution_sha"].as_str(),
+            Some(head.as_str())
+        );
     }
 
     #[test]
     fn severity_slug_round_trips_through_parse_severity() {
-        for severity in [FindingSeverity::Blocker, FindingSeverity::ShouldFix, FindingSeverity::Note] {
-            assert_eq!(parse_severity(severity_slug(severity)), Ok(severity), "{severity:?}");
+        for severity in [
+            FindingSeverity::Blocker,
+            FindingSeverity::ShouldFix,
+            FindingSeverity::Note,
+        ] {
+            assert_eq!(
+                parse_severity(severity_slug(severity)),
+                Ok(severity),
+                "{severity:?}"
+            );
         }
     }
 
     #[test]
     fn parse_disposition_accepts_exactly_the_models_own_wire_spellings() {
-        for disposition in [FindingDisposition::Open, FindingDisposition::Fixed, FindingDisposition::Rejected, FindingDisposition::Deferred] {
-            assert_eq!(parse_disposition(disposition.as_str()), Ok(disposition), "{disposition:?}");
+        for disposition in [
+            FindingDisposition::Open,
+            FindingDisposition::Fixed,
+            FindingDisposition::Rejected,
+            FindingDisposition::Deferred,
+        ] {
+            assert_eq!(
+                parse_disposition(disposition.as_str()),
+                Ok(disposition),
+                "{disposition:?}"
+            );
         }
-        assert!(parse_disposition("fix-of-fix").is_err(), "fix-of-fix is DERIVED and must never be an authorable disposition");
+        assert!(
+            parse_disposition("fix-of-fix").is_err(),
+            "fix-of-fix is DERIVED and must never be an authorable disposition"
+        );
     }
 
-    fn close_args(change_id: &str, round: u32, seq: u32, disposition: FindingDisposition) -> FindingCloseArgs {
+    fn close_args(
+        change_id: &str,
+        round: u32,
+        seq: u32,
+        disposition: FindingDisposition,
+    ) -> FindingCloseArgs {
         FindingCloseArgs {
             change_id: ChangeId::parse(change_id).unwrap(),
             round,
             seq,
             disposition,
             resolution_rev: None,
-            reason: matches!(disposition, FindingDisposition::Rejected | FindingDisposition::Deferred).then(|| "by design".to_string()),
+            reason: matches!(
+                disposition,
+                FindingDisposition::Rejected | FindingDisposition::Deferred
+            )
+            .then(|| "by design".to_string()),
             actor_id: "canon".to_string(),
             role: Some(RoleId::parse("reviewer").unwrap()),
             session_id: None,
@@ -1746,7 +2094,13 @@ mod tests {
 
     fn committed_bodies(repo: &Path) -> Vec<serde_json::Value> {
         let committed = GitTier::new(GateCtx::from_repo(repo).ledger_root);
-        committed.read(&TierQuery::kind(RecordKind::Finding)).expect("reading ledger").records.into_iter().map(|raw| raw.0).collect()
+        committed
+            .read(&TierQuery::kind(RecordKind::Finding))
+            .expect("reading ledger")
+            .records
+            .into_iter()
+            .map(|raw| raw.0)
+            .collect()
     }
 
     /// Commit whatever is staged, the way `canon gate promote` would,
@@ -1757,8 +2111,14 @@ mod tests {
         let ledger_root = GateCtx::from_repo(repo).ledger_root;
         let staging = GitTier::new(evidence_staging_dir(&ledger_root));
         let committed = GitTier::new(&ledger_root);
-        for raw in staging.read(&TierQuery::kind(RecordKind::Finding)).expect("reading staging").records {
-            committed.write(&RawWrite(raw)).expect("committing the staged finding");
+        for raw in staging
+            .read(&TierQuery::kind(RecordKind::Finding))
+            .expect("reading staging")
+            .records
+        {
+            committed
+                .write(&RawWrite(raw))
+                .expect("committing the staged finding");
         }
         std::fs::remove_dir_all(evidence_staging_dir(&ledger_root)).expect("draining staging");
     }
@@ -1794,11 +2154,23 @@ mod tests {
             ("summary", "the release count was typed from memory"),
             ("file_ref", "crates/canon-cli/src/finding.rs:1-2"),
         ] {
-            assert_eq!(body[field].as_str(), Some(expected), "`{field}` is READ from the committed record, never re-typed");
+            assert_eq!(
+                body[field].as_str(),
+                Some(expected),
+                "`{field}` is READ from the committed record, never re-typed"
+            );
         }
-        assert_eq!(body["introduced_by"].as_str(), Some(head.as_str()), "the sourced introducing commit survives the transition");
+        assert_eq!(
+            body["introduced_by"].as_str(),
+            Some(head.as_str()),
+            "the sourced introducing commit survives the transition"
+        );
         assert_eq!(body["reviewed_sha"].as_str(), Some(head.as_str()));
-        assert_eq!(body["actor"]["agent_id"].as_str(), Some("someone-who-fixed-it"), "the TRANSITION's author is recorded, not the original finding's");
+        assert_eq!(
+            body["actor"]["agent_id"].as_str(),
+            Some("someone-who-fixed-it"),
+            "the TRANSITION's author is recorded, not the original finding's"
+        );
     }
 
     /// The committed record is untouched: the ledger is append-only and
@@ -1806,14 +2178,21 @@ mod tests {
     #[test]
     fn close_never_edits_the_record_it_supersedes() {
         let (dir, head) = git_repo();
-        assert_eq!(run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)), 0);
+        assert_eq!(
+            run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)),
+            0
+        );
         promote_staged(dir.path());
         let before = committed_bodies(dir.path());
 
         let mut close = close_args("s44-spec-derived-worklist", 1, 1, FindingDisposition::Fixed);
         close.resolution_rev = Some(head.to_string());
         assert_eq!(run_close(dir.path(), &close), 0);
-        assert_eq!(committed_bodies(dir.path()), before, "close appends; it must never rewrite the committed corpus");
+        assert_eq!(
+            committed_bodies(dir.path()),
+            before,
+            "close appends; it must never rewrite the committed corpus"
+        );
     }
 
     /// Re-running a close is how a caller recovers from a half-finished
@@ -1823,7 +2202,10 @@ mod tests {
     #[test]
     fn closing_to_the_current_disposition_is_a_no_op_that_stages_nothing() {
         let (dir, head) = git_repo();
-        assert_eq!(run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)), 0);
+        assert_eq!(
+            run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)),
+            0
+        );
         promote_staged(dir.path());
 
         let mut close = close_args("s44-spec-derived-worklist", 1, 1, FindingDisposition::Fixed);
@@ -1831,8 +2213,15 @@ mod tests {
         assert_eq!(run_close(dir.path(), &close), 0);
         promote_staged(dir.path());
 
-        assert_eq!(run_close(dir.path(), &close), 0, "a repeated close is recovery, not an error");
-        assert!(staged_bodies(dir.path()).is_empty(), "the current disposition is already `fixed`, so there is nothing to append");
+        assert_eq!(
+            run_close(dir.path(), &close),
+            0,
+            "a repeated close is recovery, not an error"
+        );
+        assert!(
+            staged_bodies(dir.path()).is_empty(),
+            "the current disposition is already `fixed`, so there is nothing to append"
+        );
     }
 
     /// The no-op is judged against the CURRENT version. Reading the
@@ -1842,17 +2231,43 @@ mod tests {
     #[test]
     fn the_current_disposition_is_the_latest_version_not_the_first_read() {
         let (dir, head) = git_repo();
-        assert_eq!(run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)), 0);
+        assert_eq!(
+            run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)),
+            0
+        );
         promote_staged(dir.path());
         let mut close = close_args("s44-spec-derived-worklist", 1, 1, FindingDisposition::Fixed);
         close.resolution_rev = Some(head.to_string());
         assert_eq!(run_close(dir.path(), &close), 0);
         promote_staged(dir.path());
-        assert_eq!(committed_bodies(dir.path()).len(), 1, "the ledger holds the key's current version: the fixed one");
+        assert_eq!(
+            committed_bodies(dir.path()).len(),
+            1,
+            "the ledger holds the key's current version: the fixed one"
+        );
         let ledger_root = GateCtx::from_repo(dir.path()).ledger_root;
-        assert_eq!(GitTier::new(ledger_root).read_history(RecordKind::Finding).unwrap().records.len(), 2, "the open version it replaced is in the archive");
+        assert_eq!(
+            GitTier::new(ledger_root)
+                .read_history(RecordKind::Finding)
+                .unwrap()
+                .records
+                .len(),
+            2,
+            "the open version it replaced is in the archive"
+        );
 
-        assert_eq!(run_close(dir.path(), &close_args("s44-spec-derived-worklist", 1, 1, FindingDisposition::Rejected)), 0);
+        assert_eq!(
+            run_close(
+                dir.path(),
+                &close_args(
+                    "s44-spec-derived-worklist",
+                    1,
+                    1,
+                    FindingDisposition::Rejected
+                )
+            ),
+            0
+        );
         let staged = staged_bodies(dir.path());
         assert_eq!(staged.len(), 1);
         assert_eq!(staged[0]["disposition"].as_str(), Some("rejected"));
@@ -1865,7 +2280,18 @@ mod tests {
     #[test]
     fn close_refuses_a_key_no_committed_finding_holds() {
         let (dir, _) = git_repo();
-        assert_eq!(run_close(dir.path(), &close_args("s44-spec-derived-worklist", 9, 9, FindingDisposition::Rejected)), 2);
+        assert_eq!(
+            run_close(
+                dir.path(),
+                &close_args(
+                    "s44-spec-derived-worklist",
+                    9,
+                    9,
+                    FindingDisposition::Rejected
+                )
+            ),
+            2
+        );
         assert!(staged_bodies(dir.path()).is_empty());
     }
 
@@ -1876,12 +2302,19 @@ mod tests {
     #[test]
     fn close_refuses_a_finding_that_was_never_committed() {
         let (dir, head) = git_repo();
-        assert_eq!(run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)), 0);
+        assert_eq!(
+            run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)),
+            0
+        );
 
         let mut close = close_args("s44-spec-derived-worklist", 1, 1, FindingDisposition::Fixed);
         close.resolution_rev = Some(head.to_string());
         assert_eq!(run_close(dir.path(), &close), 2);
-        assert_eq!(staged_bodies(dir.path()).len(), 1, "the staged original is left exactly as it was");
+        assert_eq!(
+            staged_bodies(dir.path()).len(),
+            1,
+            "the staged original is left exactly as it was"
+        );
     }
 
     /// `close --disposition fixed` with no `--resolution-rev` resolves
@@ -1889,23 +2322,50 @@ mod tests {
     #[test]
     fn close_defaults_fixed_to_head_and_refuses_a_rev_on_other_dispositions() {
         let (dir, head) = git_repo();
-        assert_eq!(run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)), 0);
+        assert_eq!(
+            run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)),
+            0
+        );
         promote_staged(dir.path());
 
-        let mut with_rev = close_args("s44-spec-derived-worklist", 1, 1, FindingDisposition::Rejected);
+        let mut with_rev = close_args(
+            "s44-spec-derived-worklist",
+            1,
+            1,
+            FindingDisposition::Rejected,
+        );
         with_rev.resolution_rev = Some(head.to_string());
-        assert_eq!(run_close(dir.path(), &with_rev), 2, "only a `fixed` finding was closed by a commit");
-        assert!(staged_bodies(dir.path()).is_empty(), "the refusal stages nothing");
+        assert_eq!(
+            run_close(dir.path(), &with_rev),
+            2,
+            "only a `fixed` finding was closed by a commit"
+        );
+        assert!(
+            staged_bodies(dir.path()).is_empty(),
+            "the refusal stages nothing"
+        );
 
-        assert_eq!(run_close(dir.path(), &close_args("s44-spec-derived-worklist", 1, 1, FindingDisposition::Fixed)), 0);
-        assert_eq!(staged_bodies(dir.path())[0]["resolution_sha"].as_str(), Some(head.as_str()));
+        assert_eq!(
+            run_close(
+                dir.path(),
+                &close_args("s44-spec-derived-worklist", 1, 1, FindingDisposition::Fixed)
+            ),
+            0
+        );
+        assert_eq!(
+            staged_bodies(dir.path())[0]["resolution_sha"].as_str(),
+            Some(head.as_str())
+        );
     }
 
     /// A resolution sha nobody can check out closes nothing.
     #[test]
     fn close_refuses_a_resolution_sha_this_repo_does_not_hold() {
         let (dir, _) = git_repo();
-        assert_eq!(run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)), 0);
+        assert_eq!(
+            run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)),
+            0
+        );
         promote_staged(dir.path());
 
         let mut close = close_args("s44-spec-derived-worklist", 1, 1, FindingDisposition::Fixed);
@@ -1918,13 +2378,27 @@ mod tests {
     #[test]
     fn a_declared_implementer_does_not_close_rejected_and_a_declared_reviewer_does() {
         let (dir, _) = git_repo();
-        assert_eq!(run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)), 0);
+        assert_eq!(
+            run_add(dir.path(), &args("s44-spec-derived-worklist", 1, 1)),
+            0
+        );
         promote_staged(dir.path());
-        let mut close = close_args("s44-spec-derived-worklist", 1, 1, FindingDisposition::Rejected);
+        let mut close = close_args(
+            "s44-spec-derived-worklist",
+            1,
+            1,
+            FindingDisposition::Rejected,
+        );
         close.role = None;
-        assert_eq!(run_close_as(dir.path(), &close, Some(crate::role::Role::Implementer)), 2);
+        assert_eq!(
+            run_close_as(dir.path(), &close, Some(crate::role::Role::Implementer)),
+            2
+        );
         assert!(staged_bodies(dir.path()).is_empty());
-        assert_eq!(run_close_as(dir.path(), &close, Some(crate::role::Role::Reviewer)), 0);
+        assert_eq!(
+            run_close_as(dir.path(), &close, Some(crate::role::Role::Reviewer)),
+            0
+        );
     }
 
     /// A finding is never reopened: `findings close` takes the three dispositions that close one, and a defect that came back is a new finding.
@@ -1934,9 +2408,19 @@ mod tests {
         let command = clap::Command::new("close");
         let parser = close_disposition_parser();
         for word in ["fixed", "rejected", "deferred"] {
-            assert!(parser.parse_ref(&command, None, std::ffi::OsStr::new(word)).is_ok(), "{word}");
+            assert!(
+                parser
+                    .parse_ref(&command, None, std::ffi::OsStr::new(word))
+                    .is_ok(),
+                "{word}"
+            );
         }
-        assert!(parser.parse_ref(&command, None, std::ffi::OsStr::new("open")).is_err(), "`open` closes nothing");
+        assert!(
+            parser
+                .parse_ref(&command, None, std::ffi::OsStr::new("open"))
+                .is_err(),
+            "`open` closes nothing"
+        );
         assert_eq!(CLOSE_DISPOSITION_VALUES, ["fixed", "rejected", "deferred"]);
     }
 
@@ -1944,7 +2428,29 @@ mod tests {
     #[test]
     fn close_refuses_a_zero_round_or_seq() {
         let (dir, _) = git_repo();
-        assert_eq!(run_close(dir.path(), &close_args("s44-spec-derived-worklist", 0, 1, FindingDisposition::Rejected)), 2);
-        assert_eq!(run_close(dir.path(), &close_args("s44-spec-derived-worklist", 1, 0, FindingDisposition::Rejected)), 2);
+        assert_eq!(
+            run_close(
+                dir.path(),
+                &close_args(
+                    "s44-spec-derived-worklist",
+                    0,
+                    1,
+                    FindingDisposition::Rejected
+                )
+            ),
+            2
+        );
+        assert_eq!(
+            run_close(
+                dir.path(),
+                &close_args(
+                    "s44-spec-derived-worklist",
+                    1,
+                    0,
+                    FindingDisposition::Rejected
+                )
+            ),
+            2
+        );
     }
 }

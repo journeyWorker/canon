@@ -46,27 +46,62 @@ impl MartSpec {
 
 fn fetch(roots: &Roots, spec: &MartSpec) -> Result<MartResult, ReportError> {
     let rows = query::run_query(roots, &spec.sql())?;
-    Ok(MartResult { columns: spec.columns, rows })
+    Ok(MartResult {
+        columns: spec.columns,
+        rows,
+    })
 }
 
-pub const TRUST_MATRIX_COLUMNS: &[&str] = &["change_id", "task_id", "title", "task_status", "covered", "green", "who", "evidence_count"];
+pub const TRUST_MATRIX_COLUMNS: &[&str] = &[
+    "change_id",
+    "task_id",
+    "title",
+    "task_status",
+    "covered",
+    "green",
+    "who",
+    "evidence_count",
+];
 
-pub const TRUST_MATRIX: MartSpec = MartSpec { view: "mart_trust_matrix", order_by: "change_id, task_id", columns: TRUST_MATRIX_COLUMNS };
+pub const TRUST_MATRIX: MartSpec = MartSpec {
+    view: "mart_trust_matrix",
+    order_by: "change_id, task_id",
+    columns: TRUST_MATRIX_COLUMNS,
+};
 
 pub fn fetch_trust_matrix(roots: &Roots) -> Result<MartResult, ReportError> {
     fetch(roots, &TRUST_MATRIX)
 }
 
 pub const RUN_OBSERVABILITY_COLUMNS: &[&str] = &[
-    "run_id", "session_id", "project_key", "task_id", "parent_run_id", "status",
-    "started_at", "ended_at", "latency_ms", "child_run_count", "guidance_count",
-    "provider", "model", "session_id_unknown", "project_key_unknown",
-    "task_id_unknown", "parent_run_id_unknown", "ended_at_unknown", "provider_unknown",
-    "model_unknown", "guidance_unknown",
+    "run_id",
+    "session_id",
+    "project_key",
+    "task_id",
+    "parent_run_id",
+    "status",
+    "started_at",
+    "ended_at",
+    "latency_ms",
+    "child_run_count",
+    "guidance_count",
+    "provider",
+    "model",
+    "session_id_unknown",
+    "project_key_unknown",
+    "task_id_unknown",
+    "parent_run_id_unknown",
+    "ended_at_unknown",
+    "provider_unknown",
+    "model_unknown",
+    "guidance_unknown",
 ];
 
-pub const RUN_OBSERVABILITY: MartSpec =
-    MartSpec { view: "mart_run_observability", order_by: "run_id", columns: RUN_OBSERVABILITY_COLUMNS };
+pub const RUN_OBSERVABILITY: MartSpec = MartSpec {
+    view: "mart_run_observability",
+    order_by: "run_id",
+    columns: RUN_OBSERVABILITY_COLUMNS,
+};
 
 pub fn fetch_run_observability(roots: &Roots) -> Result<MartResult, ReportError> {
     fetch(roots, &RUN_OBSERVABILITY)
@@ -74,19 +109,42 @@ pub fn fetch_run_observability(roots: &Roots) -> Result<MartResult, ReportError>
 
 /// Run observability is appended after the established nine panels so
 /// existing consumers retain their table order.
-pub const ROLE_MEMORY_COLUMNS: &[&str] =
-    &["role", "regime_key", "strategy_count", "active_count", "demoted_count", "hit_rate", "avg_source_trajectories", "latest_recorded_at"];
+pub const ROLE_MEMORY_COLUMNS: &[&str] = &[
+    "role",
+    "regime_key",
+    "strategy_count",
+    "active_count",
+    "demoted_count",
+    "hit_rate",
+    "avg_source_trajectories",
+    "latest_recorded_at",
+];
 
-pub const ROLE_MEMORY: MartSpec = MartSpec { view: "mart_role_memory", order_by: "role, regime_key", columns: ROLE_MEMORY_COLUMNS };
+pub const ROLE_MEMORY: MartSpec = MartSpec {
+    view: "mart_role_memory",
+    order_by: "role, regime_key",
+    columns: ROLE_MEMORY_COLUMNS,
+};
 
 pub fn fetch_role_memory(roots: &Roots) -> Result<MartResult, ReportError> {
     fetch(roots, &ROLE_MEMORY)
 }
 
-pub const FLYWHEEL_FUNNEL_COLUMNS: &[&str] =
-    &["role", "verdicts", "distilled", "retrieved", "applied", "applied_attributed", "applied_proxy"];
+pub const FLYWHEEL_FUNNEL_COLUMNS: &[&str] = &[
+    "role",
+    "verdicts",
+    "distilled",
+    "retrieved",
+    "applied",
+    "applied_attributed",
+    "applied_proxy",
+];
 
-pub const FLYWHEEL_FUNNEL: MartSpec = MartSpec { view: "mart_flywheel_funnel", order_by: "role", columns: FLYWHEEL_FUNNEL_COLUMNS };
+pub const FLYWHEEL_FUNNEL: MartSpec = MartSpec {
+    view: "mart_flywheel_funnel",
+    order_by: "role",
+    columns: FLYWHEEL_FUNNEL_COLUMNS,
+};
 
 /// `mart_flywheel_funnel`: one row per role, `verdicts → distilled →
 /// retrieved → applied`, with `applied` broken out by the RULE that
@@ -158,10 +216,21 @@ pub fn fetch_flywheel_funnel(roots: &Roots) -> Result<MartResult, ReportError> {
     fetch(roots, &FLYWHEEL_FUNNEL)
 }
 
-pub const REVIEW_BURNDOWN_COLUMNS: &[&str] =
-    &["day", "evidence_faithful", "evidence_divergent", "evidence_not_applicable", "divergence_opened", "divergence_resolved", "divergence_open_running_total"];
+pub const REVIEW_BURNDOWN_COLUMNS: &[&str] = &[
+    "day",
+    "evidence_faithful",
+    "evidence_divergent",
+    "evidence_not_applicable",
+    "divergence_opened",
+    "divergence_resolved",
+    "divergence_open_running_total",
+];
 
-pub const REVIEW_BURNDOWN: MartSpec = MartSpec { view: "mart_review_burndown", order_by: "day", columns: REVIEW_BURNDOWN_COLUMNS };
+pub const REVIEW_BURNDOWN: MartSpec = MartSpec {
+    view: "mart_review_burndown",
+    order_by: "day",
+    columns: REVIEW_BURNDOWN_COLUMNS,
+};
 
 pub fn fetch_review_burndown(roots: &Roots) -> Result<MartResult, ReportError> {
     fetch(roots, &REVIEW_BURNDOWN)
@@ -181,7 +250,11 @@ pub const SCOPE_STATUS_COLUMNS: &[&str] = &[
     "spec_covered",
 ];
 
-pub const SCOPE_STATUS: MartSpec = MartSpec { view: "mart_scope_status", order_by: "project_id, scenario_id", columns: SCOPE_STATUS_COLUMNS };
+pub const SCOPE_STATUS: MartSpec = MartSpec {
+    view: "mart_scope_status",
+    order_by: "project_id, scenario_id",
+    columns: SCOPE_STATUS_COLUMNS,
+};
 
 /// `mart_scope_status` (s20 `task-scenario-join`, surfaced by s24,
 /// re-driven by s45 `report-scenario-driver`): one row per
@@ -214,9 +287,20 @@ pub fn fetch_scope_status(roots: &Roots) -> Result<MartResult, ReportError> {
     fetch(roots, &SCOPE_STATUS)
 }
 
-pub const SUBJECTS_COLUMNS: &[&str] = &["domain", "subject_id", "title", "status", "scenario_count", "covered_scenarios"];
+pub const SUBJECTS_COLUMNS: &[&str] = &[
+    "domain",
+    "subject_id",
+    "title",
+    "status",
+    "scenario_count",
+    "covered_scenarios",
+];
 
-pub const SUBJECTS: MartSpec = MartSpec { view: "mart_subjects", order_by: "domain, subject_id", columns: SUBJECTS_COLUMNS };
+pub const SUBJECTS: MartSpec = MartSpec {
+    view: "mart_subjects",
+    order_by: "domain, subject_id",
+    columns: SUBJECTS_COLUMNS,
+};
 
 /// `mart_subjects` (s36 `subject-domain-loop`): the per-domain subject
 /// rollup — one row per `subject` record (the reviewed 13th kind),
@@ -248,7 +332,11 @@ pub const REVIEW_ROUNDS_COLUMNS: &[&str] = &[
     "introduced_by_unsourced",
 ];
 
-pub const REVIEW_ROUNDS: MartSpec = MartSpec { view: "mart_review_rounds", order_by: "change_id, \"round\"", columns: REVIEW_ROUNDS_COLUMNS };
+pub const REVIEW_ROUNDS: MartSpec = MartSpec {
+    view: "mart_review_rounds",
+    order_by: "change_id, \"round\"",
+    columns: REVIEW_ROUNDS_COLUMNS,
+};
 
 /// `mart_review_rounds` (s43 `findings-are-records`): one row per
 /// `(change_id, round)` over the fourteenth kind,
@@ -326,7 +414,11 @@ pub const REVIEW_TOTALS_COLUMNS: &[&str] = &[
     "introduced_by_unsourced",
 ];
 
-pub const REVIEW_TOTALS: MartSpec = MartSpec { view: "mart_review_totals", order_by: "change_id", columns: REVIEW_TOTALS_COLUMNS };
+pub const REVIEW_TOTALS: MartSpec = MartSpec {
+    view: "mart_review_totals",
+    order_by: "change_id",
+    columns: REVIEW_TOTALS_COLUMNS,
+};
 
 /// `mart_review_totals` (s43 `findings-are-records`, round 5): one row
 /// per `change_id` — the per-change total of everything
@@ -398,8 +490,17 @@ pub fn fetch_review_totals(roots: &Roots) -> Result<MartResult, ReportError> {
 /// — the SINGLE declaration of that order, which
 /// [`crate::snapshot::SNAPSHOT_TABLES`] and [`crate::render::render`]
 /// both follow (pinned by `report_marts_are_the_snapshot_tables` below).
-pub const REPORT_MARTS: [MartSpec; 9] =
-    [TRUST_MATRIX, ROLE_MEMORY, FLYWHEEL_FUNNEL, REVIEW_BURNDOWN, SCOPE_STATUS, SUBJECTS, REVIEW_ROUNDS, REVIEW_TOTALS, RUN_OBSERVABILITY];
+pub const REPORT_MARTS: [MartSpec; 9] = [
+    TRUST_MATRIX,
+    ROLE_MEMORY,
+    FLYWHEEL_FUNNEL,
+    REVIEW_BURNDOWN,
+    SCOPE_STATUS,
+    SUBJECTS,
+    REVIEW_ROUNDS,
+    REVIEW_TOTALS,
+    RUN_OBSERVABILITY,
+];
 
 /// The nine panels one report renders, fetched together.
 ///
@@ -451,8 +552,18 @@ pub fn fetch_all(roots: &Roots) -> Result<ReportMarts, ReportError> {
     // `run_pinned_queries` already rejected any other length, so the
     // zip is total and the binding order below is exactly
     // `REPORT_MARTS`' declaration order.
-    let mut results = REPORT_MARTS.iter().zip(sets).map(|(spec, rows)| MartResult { columns: spec.columns, rows });
-    let mut next = || results.next().expect("one MartResult per REPORT_MARTS entry");
+    let mut results = REPORT_MARTS
+        .iter()
+        .zip(sets)
+        .map(|(spec, rows)| MartResult {
+            columns: spec.columns,
+            rows,
+        });
+    let mut next = || {
+        results
+            .next()
+            .expect("one MartResult per REPORT_MARTS entry")
+    };
     Ok(ReportMarts {
         trust_matrix: next(),
         role_memory: next(),
@@ -476,7 +587,11 @@ mod tests {
     #[test]
     fn report_marts_are_the_snapshot_tables() {
         let views: Vec<&str> = REPORT_MARTS.iter().map(|spec| spec.view).collect();
-        assert_eq!(views, crate::snapshot::SNAPSHOT_TABLES, "the fetch order and the snapshot order are one order");
+        assert_eq!(
+            views,
+            crate::snapshot::SNAPSHOT_TABLES,
+            "the fetch order and the snapshot order are one order"
+        );
     }
 
     /// The batch is parsed positionally, so a spec whose `columns` do
@@ -485,10 +600,23 @@ mod tests {
     #[test]
     fn every_spec_names_its_own_columns() {
         for spec in &REPORT_MARTS {
-            let expected_prefix = spec.view.strip_prefix("mart_").expect("every mart view is `mart_`-prefixed");
-            assert!(spec.sql().contains(spec.view), "{}: sql must select from its own view", spec.view);
-            assert!(!spec.columns.is_empty(), "{expected_prefix}: a panel with no declared columns renders an empty table");
-            assert!(!spec.order_by.is_empty(), "{expected_prefix}: a panel with no ORDER BY has no stable row order");
+            let expected_prefix = spec
+                .view
+                .strip_prefix("mart_")
+                .expect("every mart view is `mart_`-prefixed");
+            assert!(
+                spec.sql().contains(spec.view),
+                "{}: sql must select from its own view",
+                spec.view
+            );
+            assert!(
+                !spec.columns.is_empty(),
+                "{expected_prefix}: a panel with no declared columns renders an empty table"
+            );
+            assert!(
+                !spec.order_by.is_empty(),
+                "{expected_prefix}: a panel with no ORDER BY has no stable row order"
+            );
         }
     }
 }

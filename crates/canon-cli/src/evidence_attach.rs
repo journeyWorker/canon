@@ -138,17 +138,35 @@ impl BindKind {
 
 impl BindError {
     fn usage(message: impl Into<String>, hint: impl Into<String>) -> Self {
-        BindError::Usage { message: message.into(), hint: hint.into(), field: None, kind: BindKind::Invalid, source: None }
+        BindError::Usage {
+            message: message.into(),
+            hint: hint.into(),
+            field: None,
+            kind: BindKind::Invalid,
+            source: None,
+        }
     }
 
     /// A refusal whose condition is what the failed file operation `error` says.
     fn io(message: impl Into<String>, hint: impl Into<String>, error: &std::io::Error) -> Self {
-        BindError::Usage { message: message.into(), hint: hint.into(), field: None, kind: BindKind::of_io(error), source: None }
+        BindError::Usage {
+            message: message.into(),
+            hint: hint.into(),
+            field: None,
+            kind: BindKind::of_io(error),
+            source: None,
+        }
     }
 
     /// A file canon may not bind because it lies outside the repository.
     fn denied(message: impl Into<String>, hint: impl Into<String>) -> Self {
-        BindError::Usage { message: message.into(), hint: hint.into(), field: None, kind: BindKind::Denied, source: None }
+        BindError::Usage {
+            message: message.into(),
+            hint: hint.into(),
+            field: None,
+            kind: BindKind::Denied,
+            source: None,
+        }
     }
 
     pub fn kind(&self) -> BindKind {
@@ -161,7 +179,19 @@ impl BindError {
     /// Records the failure behind a usage refusal.
     fn caused_by(self, cause: impl std::error::Error + Send + Sync + 'static) -> Self {
         match self {
-            BindError::Usage { message, hint, field, kind, .. } => BindError::Usage { message, hint, field, kind, source: Some(Box::new(cause)) },
+            BindError::Usage {
+                message,
+                hint,
+                field,
+                kind,
+                ..
+            } => BindError::Usage {
+                message,
+                hint,
+                field,
+                kind,
+                source: Some(Box::new(cause)),
+            },
             other => other,
         }
     }
@@ -169,7 +199,19 @@ impl BindError {
     /// Names the flag the refused file was given with.
     fn on(self, flag: &'static str) -> Self {
         match self {
-            BindError::Usage { message, hint, kind, source, .. } => BindError::Usage { message, hint, field: Some(flag), kind, source },
+            BindError::Usage {
+                message,
+                hint,
+                kind,
+                source,
+                ..
+            } => BindError::Usage {
+                message,
+                hint,
+                field: Some(flag),
+                kind,
+                source,
+            },
             other @ BindError::Contradiction(_) => other,
         }
     }
@@ -306,7 +348,11 @@ pub struct BoundFile {
 
 impl BoundFile {
     fn on_disk(resolved: PathBuf, sha256: String) -> Self {
-        BoundFile { resolved, sha256, embedded: None }
+        BoundFile {
+            resolved,
+            sha256,
+            embedded: None,
+        }
     }
 
     /// The bytes behind the digest.
@@ -343,7 +389,10 @@ fn add_unique_file(files: &mut Vec<BoundFile>, file: BoundFile) {
 
 /// Add an opaque attachment unless the record already binds those bytes.
 fn push_unique(attachments: &mut Vec<EvidenceAttachment>, attachment: EvidenceAttachment) {
-    if !attachments.iter().any(|a| a.format.is_none() && a.sha256 == attachment.sha256) {
+    if !attachments
+        .iter()
+        .any(|a| a.format.is_none() && a.sha256 == attachment.sha256)
+    {
         attachments.push(attachment);
     }
 }
@@ -353,19 +402,43 @@ fn push_unique(attachments: &mut Vec<EvidenceAttachment>, attachment: EvidenceAt
 /// path and the file behind it. Writes nothing. `canon reviews scenario
 /// --artifact` (0.16 D5) binds through this, so a review's files meet
 /// exactly the checks an evidence record's do.
-pub fn bind_artifacts(repo: &Path, artifacts: &[PathBuf], max_bytes: u64) -> Result<Vec<(String, BoundFile)>, BindError> {
+pub fn bind_artifacts(
+    repo: &Path,
+    artifacts: &[PathBuf],
+    max_bytes: u64,
+) -> Result<Vec<(String, BoundFile)>, BindError> {
     let repo = canonical_repo(repo)?;
-    artifacts.iter().map(|path| hash_artifact(&repo, path, max_bytes)).collect()
+    artifacts
+        .iter()
+        .map(|path| hash_artifact(&repo, path, max_bytes))
+        .collect()
 }
 
 fn canonical_repo(repo: &Path) -> Result<PathBuf, BindError> {
-    repo.canonicalize().map_err(|e| BindError::io(format!("resolve repository root: {e}"), "run canon from inside the repository, or pass --repo <root>", &e))
+    repo.canonicalize().map_err(|e| {
+        BindError::io(
+            format!("resolve repository root: {e}"),
+            "run canon from inside the repository, or pass --repo <root>",
+            &e,
+        )
+    })
 }
 
-fn hash_artifact(repo: &Path, path: &Path, max_bytes: u64) -> Result<(String, BoundFile), BindError> {
-    let (relative, resolved, file) = open_in_repo(repo, path, max_bytes).map_err(|e| e.on("--artifact"))?;
-    let sha256 = canon_gate::artifact_store::sha256_reader(file)
-        .map_err(|e| BindError::io(format!("read {}: {e}", path.display()), "check the file is readable by this user", &e).on("--artifact"))?;
+fn hash_artifact(
+    repo: &Path,
+    path: &Path,
+    max_bytes: u64,
+) -> Result<(String, BoundFile), BindError> {
+    let (relative, resolved, file) =
+        open_in_repo(repo, path, max_bytes).map_err(|e| e.on("--artifact"))?;
+    let sha256 = canon_gate::artifact_store::sha256_reader(file).map_err(|e| {
+        BindError::io(
+            format!("read {}: {e}", path.display()),
+            "check the file is readable by this user",
+            &e,
+        )
+        .on("--artifact")
+    })?;
     Ok((relative, BoundFile::on_disk(resolved, sha256)))
 }
 
@@ -386,7 +459,16 @@ fn hash_artifact(repo: &Path, path: &Path, max_bytes: u64) -> Result<(String, Bo
 /// With `attachments: lfs` nothing is written until git-lfs is known to be
 /// there ([`canon_gate::artifact_store::require_lfs`]), and the filter file
 /// is in place before the first blob ([`canon_gate::artifact_store::ensure_lfs_attributes`]).
-pub fn store_files<'f>(repo: &Path, attached: Attached<'f>) -> Result<usize, (&'f BoundFile, canon_gate::artifact_store::ArtifactStoreError)> {
+pub fn store_files<'f>(
+    repo: &Path,
+    attached: Attached<'f>,
+) -> Result<
+    usize,
+    (
+        &'f BoundFile,
+        canon_gate::artifact_store::ArtifactStoreError,
+    ),
+> {
     store_files_held(repo, attached).map(|held| held.stored())
 }
 
@@ -398,9 +480,20 @@ pub struct Attached<'f> {
 }
 
 /// The refusal [`store_files_held`] gives for a missing git-lfs, made before the caller prepares any directory: a refused write leaves the tree as it was.
-pub fn require_store<'f>(repo: &Path, attached: Attached<'f>) -> Result<(), (&'f BoundFile, canon_gate::artifact_store::ArtifactStoreError)> {
+pub fn require_store<'f>(
+    repo: &Path,
+    attached: Attached<'f>,
+) -> Result<
+    (),
+    (
+        &'f BoundFile,
+        canon_gate::artifact_store::ArtifactStoreError,
+    ),
+> {
     match attached.files.first() {
-        Some(first) if attached.attachments == Attachments::Lfs => canon_gate::artifact_store::require_lfs(repo).map_err(|e| (first, e)),
+        Some(first) if attached.attachments == Attachments::Lfs => {
+            canon_gate::artifact_store::require_lfs(repo).map_err(|e| (first, e))
+        }
         _ => Ok(()),
     }
 }
@@ -409,12 +502,26 @@ pub fn require_store<'f>(repo: &Path, attached: Attached<'f>) -> Result<(), (&'f
 /// several records naming these blobs (0.18): if one of those writes
 /// fails, [`HeldStore::rollback`] removes exactly the blobs this call
 /// published, while no other writer could have published them meanwhile.
-pub fn store_files_held<'f>(repo: &Path, attached: Attached<'f>) -> Result<HeldStore, (&'f BoundFile, canon_gate::artifact_store::ArtifactStoreError)> {
-    use canon_gate::artifact_store::{ensure_lfs_attributes, require_lfs, ArtifactStoreError, StoreLock};
+pub fn store_files_held<'f>(
+    repo: &Path,
+    attached: Attached<'f>,
+) -> Result<
+    HeldStore,
+    (
+        &'f BoundFile,
+        canon_gate::artifact_store::ArtifactStoreError,
+    ),
+> {
+    use canon_gate::artifact_store::{
+        ensure_lfs_attributes, require_lfs, ArtifactStoreError, StoreLock,
+    };
 
     let Attached { files, attachments } = attached;
     let Some(first) = files.first() else {
-        return Ok(HeldStore { lock: None, published: Vec::new() });
+        return Ok(HeldStore {
+            lock: None,
+            published: Vec::new(),
+        });
     };
     // Before the lock file, a blob or the filter file: git-lfs missing refuses a write that would put plain bytes into git.
     if attachments == Attachments::Lfs {
@@ -437,8 +544,13 @@ pub fn store_files_held<'f>(repo: &Path, attached: Attached<'f>) -> Result<HeldS
             sources.push(file);
         }
     }
-    let published = lock.publish_paths(staged).map_err(|(index, e)| (sources[index], e))?;
-    Ok(HeldStore { lock: Some(lock), published })
+    let published = lock
+        .publish_paths(staged)
+        .map_err(|(index, e)| (sources[index], e))?;
+    Ok(HeldStore {
+        lock: Some(lock),
+        published,
+    })
 }
 
 /// The blobs one [`store_files_held`] call stored, with the store
@@ -487,8 +599,20 @@ struct ParsedReport {
 impl ParsedReport {
     /// What the report held, case by case, whether or not a scenario owns the case (0.40).
     fn count(&self) -> CiReport {
-        let of = |outcome: ReportOutcome| self.cases.iter().filter(|case| case.outcome == outcome).count() as u64;
-        CiReport { path: self.relative.clone(), sha256: self.sha256.clone(), format: self.format, passed: of(ReportOutcome::Passed), failed: of(ReportOutcome::Failed), skipped: of(ReportOutcome::Skipped) }
+        let of = |outcome: ReportOutcome| {
+            self.cases
+                .iter()
+                .filter(|case| case.outcome == outcome)
+                .count() as u64
+        };
+        CiReport {
+            path: self.relative.clone(),
+            sha256: self.sha256.clone(),
+            format: self.format,
+            passed: of(ReportOutcome::Passed),
+            failed: of(ReportOutcome::Failed),
+            skipped: of(ReportOutcome::Skipped),
+        }
     }
 
     fn attachment(&self, case: &ReportCase) -> EvidenceAttachment {
@@ -504,7 +628,12 @@ impl ParsedReport {
     /// The files `case` names as its own (module doc), each read inside
     /// the repository and the size limit. Any that cannot be refuses,
     /// naming the case and the path.
-    fn case_files(&self, repo: &Path, case: &ReportCase, max_bytes: u64) -> Result<Vec<(EvidenceAttachment, BoundFile)>, BindError> {
+    fn case_files(
+        &self,
+        repo: &Path,
+        case: &ReportCase,
+        max_bytes: u64,
+    ) -> Result<Vec<(EvidenceAttachment, BoundFile)>, BindError> {
         let refusal = |written: &str, why: String| {
             BindError::usage(
                 format!("case `{}` in {} names the attachment `{written}`, which cannot be bound: {why}", case.name, self.given.display()),
@@ -520,21 +649,49 @@ impl ParsedReport {
             let (path, bound) = match file {
                 CaseFile::Path(written) => {
                     let given = Path::new(written);
-                    let candidate = if given.is_absolute() { given.to_path_buf() } else { self.resolved.parent().unwrap_or(Path::new("")).join(given) };
-                    let (relative, resolved, opened) = open_in_repo(repo, &candidate, max_bytes).map_err(|e| refusal(written, e.message().to_string()))?;
-                    let sha256 = canon_gate::artifact_store::sha256_reader(opened).map_err(|e| refusal(written, format!("read it: {e}")))?;
+                    let candidate = if given.is_absolute() {
+                        given.to_path_buf()
+                    } else {
+                        self.resolved.parent().unwrap_or(Path::new("")).join(given)
+                    };
+                    let (relative, resolved, opened) = open_in_repo(repo, &candidate, max_bytes)
+                        .map_err(|e| refusal(written, e.message().to_string()))?;
+                    let sha256 = canon_gate::artifact_store::sha256_reader(opened)
+                        .map_err(|e| refusal(written, format!("read it: {e}")))?;
                     (relative, BoundFile::on_disk(resolved, sha256))
                 }
                 CaseFile::Embedded { mime, bytes } => {
-                    let name = format!("{}.attachments/{}/{}.{}", self.relative, slug(&case.name), index + 1, mime_extension(mime));
+                    let name = format!(
+                        "{}.attachments/{}/{}.{}",
+                        self.relative,
+                        slug(&case.name),
+                        index + 1,
+                        mime_extension(mime)
+                    );
                     if bytes.len() as u64 > max_bytes {
                         return Err(refusal(&name, format!("it is {} bytes, over the artifact store's limit of {max_bytes} bytes", bytes.len())));
                     }
                     let sha256 = format!("{:x}", Sha256::digest(bytes));
-                    (name.clone(), BoundFile { resolved: PathBuf::from(&name), sha256, embedded: Some(Arc::clone(bytes)) })
+                    (
+                        name.clone(),
+                        BoundFile {
+                            resolved: PathBuf::from(&name),
+                            sha256,
+                            embedded: Some(Arc::clone(bytes)),
+                        },
+                    )
                 }
             };
-            out.push((EvidenceAttachment { path, sha256: bound.sha256.clone(), format: None, case: None, outcome: None }, bound));
+            out.push((
+                EvidenceAttachment {
+                    path,
+                    sha256: bound.sha256.clone(),
+                    format: None,
+                    case: None,
+                    outcome: None,
+                },
+                bound,
+            ));
         }
         Ok(out)
     }
@@ -547,13 +704,25 @@ impl ParsedReport {
             .filter(|c| c.outcome != ReportOutcome::Passed)
             .map(|c| format!("`{}` as {}", c.name, outcome_name(c.outcome)))
             .collect();
-        (!contradicting.is_empty()).then(|| format!("{} records case {}", self.given.display(), contradicting.join(", ")))
+        (!contradicting.is_empty()).then(|| {
+            format!(
+                "{} records case {}",
+                self.given.display(),
+                contradicting.join(", ")
+            )
+        })
     }
 }
 
 /// Bind the files of `cases` into `attachments` (once per digest) and
 /// return the files behind the new ones.
-fn bind_case_files(report: &ParsedReport, repo: &Path, cases: &[&ReportCase], max_bytes: u64, attachments: &mut Vec<EvidenceAttachment>) -> Result<Vec<BoundFile>, BindError> {
+fn bind_case_files(
+    report: &ParsedReport,
+    repo: &Path,
+    cases: &[&ReportCase],
+    max_bytes: u64,
+    attachments: &mut Vec<EvidenceAttachment>,
+) -> Result<Vec<BoundFile>, BindError> {
     let mut files = Vec::new();
     for case in cases {
         for (attachment, file) in report.case_files(repo, case, max_bytes)? {
@@ -566,13 +735,33 @@ fn bind_case_files(report: &ParsedReport, repo: &Path, cases: &[&ReportCase], ma
 
 /// A case name as one path segment.
 fn slug(name: &str) -> String {
-    let slug: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '-' }).collect();
+    let slug: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
     let slug = slug.trim_matches('-');
-    if slug.is_empty() { "case".to_string() } else { slug.chars().take(80).collect() }
+    if slug.is_empty() {
+        "case".to_string()
+    } else {
+        slug.chars().take(80).collect()
+    }
 }
 
 fn mime_extension(mime: &str) -> &'static str {
-    match mime.split(';').next().unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+    match mime
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "image/png" => "png",
         "image/jpeg" | "image/jpg" => "jpg",
         "image/gif" => "gif",
@@ -591,11 +780,21 @@ fn mime_extension(mime: &str) -> &'static str {
 
 const FAITHFUL_NEEDS_PASSES: &str = "a faithful verdict needs every bound case to pass (attest the verdict the report shows, or fix the test)";
 
-fn read_report(repo: &Path, format: ReportFormat, path: &Path, max_bytes: u64) -> Result<ParsedReport, BindError> {
+fn read_report(
+    repo: &Path,
+    format: ReportFormat,
+    path: &Path,
+    max_bytes: u64,
+) -> Result<ParsedReport, BindError> {
     read_report_file(repo, format, path, max_bytes).map_err(|e| e.on("--report"))
 }
 
-fn read_report_file(repo: &Path, format: ReportFormat, path: &Path, max_bytes: u64) -> Result<ParsedReport, BindError> {
+fn read_report_file(
+    repo: &Path,
+    format: ReportFormat,
+    path: &Path,
+    max_bytes: u64,
+) -> Result<ParsedReport, BindError> {
     let (relative, resolved, file) = open_in_repo(repo, path, max_bytes)?;
     let mut bytes = Vec::new();
     file.take(MAX_REPORT_BYTES + 1)
@@ -603,7 +802,10 @@ fn read_report_file(repo: &Path, format: ReportFormat, path: &Path, max_bytes: u
         .map_err(|e| BindError::io(format!("read {}: {e}", path.display()), "check the file is readable by this user and not being written by the test run still", &e))?;
     if bytes.len() as u64 > MAX_REPORT_BYTES {
         return Err(BindError::usage(
-            format!("{} is larger than {MAX_REPORT_BYTES} bytes; bind it with --artifact instead", path.display()),
+            format!(
+                "{} is larger than {MAX_REPORT_BYTES} bytes; bind it with --artifact instead",
+                path.display()
+            ),
             "bind the file as an opaque --artifact, or split the report per suite",
         ));
     }
@@ -623,19 +825,39 @@ fn read_report_file(repo: &Path, format: ReportFormat, path: &Path, max_bytes: u
         .caused_by(cause)
     })?;
     let sha256 = format!("{:x}", Sha256::digest(&bytes));
-    Ok(ParsedReport { format, given: path.to_path_buf(), relative, resolved, sha256, cases })
+    Ok(ParsedReport {
+        format,
+        given: path.to_path_buf(),
+        relative,
+        resolved,
+        sha256,
+        cases,
+    })
 }
 
 /// Read, hash, and (for reports) match every requested file. Writes
 /// nothing (module doc).
 pub fn bind(request: &BindRequest<'_>) -> Result<Bound, BindError> {
     let repo = canonical_repo(request.repo)?;
-    let mut bound = Bound { attachments: Vec::new(), files: Vec::new(), verdict: EvidenceVerdict::Faithful };
+    let mut bound = Bound {
+        attachments: Vec::new(),
+        files: Vec::new(),
+        verdict: EvidenceVerdict::Faithful,
+    };
     let mut outcomes: Vec<ReportOutcome> = Vec::new();
 
     for path in request.artifacts {
         let (relative, file) = hash_artifact(&repo, path, request.max_bytes)?;
-        push_unique(&mut bound.attachments, EvidenceAttachment { path: relative, sha256: file.sha256.clone(), format: None, case: None, outcome: None });
+        push_unique(
+            &mut bound.attachments,
+            EvidenceAttachment {
+                path: relative,
+                sha256: file.sha256.clone(),
+                format: None,
+                case: None,
+                outcome: None,
+            },
+        );
         bound.add_file(file);
     }
 
@@ -654,13 +876,26 @@ pub fn bind(request: &BindRequest<'_>) -> Result<Bound, BindError> {
         named_unmatched.retain(|name| !matched.iter().any(|c| names_case(c, name)));
         if request.verdict == Some(EvidenceVerdict::Faithful) {
             if let Some(contradiction) = report.contradiction(&matched) {
-                return Err(BindError::Contradiction(format!("{contradiction}; {FAITHFUL_NEEDS_PASSES}")));
+                return Err(BindError::Contradiction(format!(
+                    "{contradiction}; {FAITHFUL_NEEDS_PASSES}"
+                )));
             }
         }
         outcomes.extend(matched.iter().map(|case| case.outcome));
-        bound.add_file(BoundFile::on_disk(report.resolved.clone(), report.sha256.clone()));
-        bound.attachments.extend(matched.iter().map(|case| report.attachment(case)));
-        for file in bind_case_files(&report, &repo, &matched, request.max_bytes, &mut bound.attachments)? {
+        bound.add_file(BoundFile::on_disk(
+            report.resolved.clone(),
+            report.sha256.clone(),
+        ));
+        bound
+            .attachments
+            .extend(matched.iter().map(|case| report.attachment(case)));
+        for file in bind_case_files(
+            &report,
+            &repo,
+            &matched,
+            request.max_bytes,
+            &mut bound.attachments,
+        )? {
             bound.add_file(file);
         }
     }
@@ -748,7 +983,13 @@ pub fn bind_all_scenarios(request: &BatchRequest<'_>) -> Result<BatchBound, Bind
     let mut scoped = Vec::new();
     for (id, path) in request.scoped_artifacts {
         let (relative, file) = hash_artifact(&repo, path, request.max_bytes)?;
-        let attachment = EvidenceAttachment { path: relative, sha256: file.sha256.clone(), format: None, case: None, outcome: None };
+        let attachment = EvidenceAttachment {
+            path: relative,
+            sha256: file.sha256.clone(),
+            format: None,
+            case: None,
+            outcome: None,
+        };
         scoped.push((id.as_str(), attachment, file));
     }
     // The same report file named twice is one report: its cases and counts are those of the file, so a run
@@ -763,7 +1004,11 @@ pub fn bind_all_scenarios(request: &BatchRequest<'_>) -> Result<BatchBound, Bind
 
     let mut unindexed: BTreeMap<String, String> = BTreeMap::new();
     for report in &reports {
-        for case in report.cases.iter().filter(|c| !request.indexed.iter().any(|id| owns_scenario(c, id))) {
+        for case in report
+            .cases
+            .iter()
+            .filter(|c| !request.indexed.iter().any(|id| owns_scenario(c, id)))
+        {
             match case_scenario_token(case) {
                 Some(id) => {
                     unindexed.entry(id).or_insert_with(|| case.name.clone());
@@ -782,7 +1027,11 @@ pub fn bind_all_scenarios(request: &BatchRequest<'_>) -> Result<BatchBound, Bind
         }
         let mut outcomes = Vec::new();
         for report in &reports {
-            let matched: Vec<&ReportCase> = report.cases.iter().filter(|c| owns_scenario(c, id)).collect();
+            let matched: Vec<&ReportCase> = report
+                .cases
+                .iter()
+                .filter(|c| owns_scenario(c, id))
+                .collect();
             if request.verdict == Some(EvidenceVerdict::Faithful) {
                 if let Some(contradiction) = report.contradiction(&matched) {
                     contradictions.push(format!("{id}: {contradiction}"));
@@ -790,7 +1039,9 @@ pub fn bind_all_scenarios(request: &BatchRequest<'_>) -> Result<BatchBound, Bind
             }
             outcomes.extend(matched.iter().map(|c| c.outcome));
             attachments.extend(matched.iter().map(|case| report.attachment(case)));
-            for file in bind_case_files(report, &repo, &matched, request.max_bytes, &mut attachments)? {
+            for file in
+                bind_case_files(report, &repo, &matched, request.max_bytes, &mut attachments)?
+            {
                 add_unique_file(&mut batch.files, file);
             }
         }
@@ -798,7 +1049,11 @@ pub fn bind_all_scenarios(request: &BatchRequest<'_>) -> Result<BatchBound, Bind
             continue;
         }
         let verdict = request.verdict.unwrap_or_else(|| derived_verdict(outcomes));
-        batch.scenarios.push(ScenarioBinding { scenario_id: id.to_string(), verdict, attachments });
+        batch.scenarios.push(ScenarioBinding {
+            scenario_id: id.to_string(),
+            verdict,
+            attachments,
+        });
     }
     if !contradictions.is_empty() {
         return Err(BindError::Contradiction(format!(
@@ -811,7 +1066,15 @@ pub fn bind_all_scenarios(request: &BatchRequest<'_>) -> Result<BatchBound, Bind
         let named = if batch.unindexed.is_empty() {
             String::new()
         } else {
-            format!(" (not indexed: {})", batch.unindexed.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>().join(", "))
+            format!(
+                " (not indexed: {})",
+                batch
+                    .unindexed
+                    .iter()
+                    .map(|(id, _)| id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
         };
         return Err(BindError::usage(
             format!("no case among the report's {cases} case(s) belongs to an indexed scenario{named}; start each test name with its scenario id or tag it, and index the scenarios (`canon inventory sync`)"),
@@ -832,7 +1095,10 @@ pub fn bind_all_scenarios(request: &BatchRequest<'_>) -> Result<BatchBound, Bind
         add_unique_file(&mut batch.files, file);
     }
     for report in &reports {
-        add_unique_file(&mut batch.files, BoundFile::on_disk(report.resolved.clone(), report.sha256.clone()));
+        add_unique_file(
+            &mut batch.files,
+            BoundFile::on_disk(report.resolved.clone(), report.sha256.clone()),
+        );
     }
     batch.reports = reports.iter().map(ParsedReport::count).collect();
     Ok(batch)
@@ -842,18 +1108,37 @@ pub fn bind_all_scenarios(request: &BatchRequest<'_>) -> Result<BatchBound, Bind
 /// shaped like one, else the leading id of its classname, then its name.
 /// `None` when it carries none.
 fn case_scenario_token(case: &ReportCase) -> Option<String> {
-    if let Some(tag) = case.tags.iter().find(|t| leading_id_end(t) == Some(t.len()) && t.split('.').count() == 3) {
+    if let Some(tag) = case
+        .tags
+        .iter()
+        .find(|t| leading_id_end(t) == Some(t.len()) && t.split('.').count() == 3)
+    {
         return Some(tag.clone());
     }
-    let text = if leading_id_end(&case.group).is_some() { &case.group } else { &case.name };
+    let text = if leading_id_end(&case.group).is_some() {
+        &case.group
+    } else {
+        &case.name
+    };
     let end = leading_id_end(text)?;
     let bytes = text.as_bytes();
     // `leading_id_end` guarantees `<area><sep><surface><sep><digits>`.
-    let digits = bytes[..end].iter().rev().take_while(|b| b.is_ascii_digit()).count();
+    let digits = bytes[..end]
+        .iter()
+        .rev()
+        .take_while(|b| b.is_ascii_digit())
+        .count();
     let separator_at = end - digits - 1;
     let separator = bytes[separator_at];
-    let segment = |b: &&u8| b.is_ascii_lowercase() || b.is_ascii_digit() || (separator == b'.' && **b == b'-');
-    let surface_start = separator_at - bytes[..separator_at].iter().rev().take_while(segment).count();
+    let segment = |b: &&u8| {
+        b.is_ascii_lowercase() || b.is_ascii_digit() || (separator == b'.' && **b == b'-')
+    };
+    let surface_start = separator_at
+        - bytes[..separator_at]
+            .iter()
+            .rev()
+            .take_while(segment)
+            .count();
     let area_end = surface_start - 1;
     let start = area_end - bytes[..area_end].iter().rev().take_while(segment).count();
     Some(text[start..end].to_string())
@@ -880,7 +1165,11 @@ fn outcome_name(outcome: ReportOutcome) -> &'static str {
 /// store's size limit, returning its repository-relative, `/`-separated
 /// path and its resolved location. A path outside the repo would record
 /// a machine-local location no reviewer can find.
-fn open_in_repo(repo: &Path, path: &Path, max_bytes: u64) -> Result<(String, PathBuf, std::fs::File), BindError> {
+fn open_in_repo(
+    repo: &Path,
+    path: &Path,
+    max_bytes: u64,
+) -> Result<(String, PathBuf, std::fs::File), BindError> {
     let resolved = path.canonicalize().map_err(|e| {
         BindError::io(format!("{}: {e}", path.display()), "check the path exists and is readable from the directory canon runs in; a relative path is resolved against it", &e)
     })?;
@@ -906,7 +1195,13 @@ fn open_in_repo(repo: &Path, path: &Path, max_bytes: u64) -> Result<(String, Pat
         .map_err(|e| BindError::io(format!("open {}: {e}", path.display()), "check the file is readable by this user (permissions) and not locked by another process", &e))?;
     let size = file
         .metadata()
-        .map_err(|e| BindError::io(format!("stat {}: {e}", path.display()), "check the file is readable by this user (permissions) and still exists", &e))?
+        .map_err(|e| {
+            BindError::io(
+                format!("stat {}: {e}", path.display()),
+                "check the file is readable by this user (permissions) and still exists",
+                &e,
+            )
+        })?
         .len();
     if size > max_bytes {
         return Err(BindError::usage(
@@ -950,7 +1245,10 @@ pub fn match_cases<'c>(
     }
     let matched: Vec<&ReportCase> = cases
         .iter()
-        .filter(|c| scenario_id.is_some_and(|id| owns_scenario(c, id)) || explicit.iter().any(|name| names_case(c, name)))
+        .filter(|c| {
+            scenario_id.is_some_and(|id| owns_scenario(c, id))
+                || explicit.iter().any(|name| names_case(c, name))
+        })
         .collect();
     if matched.is_empty() {
         let mut wanted = Vec::new();
@@ -958,7 +1256,10 @@ pub fn match_cases<'c>(
             wanted.push(format!("for scenario `{id}`"));
         }
         wanted.extend(explicit.iter().map(|n| format!("named `{n}`")));
-        return Err(CaseMatchError::NoMatch { wanted: wanted.join(" or "), total: cases.len() });
+        return Err(CaseMatchError::NoMatch {
+            wanted: wanted.join(" or "),
+            total: cases.len(),
+        });
     }
     Ok(matched)
 }
@@ -974,11 +1275,20 @@ fn owns_scenario(case: &ReportCase, id: &str) -> bool {
         return true;
     }
     let underscored = id.replace(['.', '-'], "_");
-    let text = if leading_id_end(&case.group).is_some() { &case.group } else { &case.name };
+    let text = if leading_id_end(&case.group).is_some() {
+        &case.group
+    } else {
+        &case.name
+    };
     leading_id_end(text).is_some_and(|end| {
         let lead = &text[..end];
         [id, underscored.as_str()].iter().any(|form| {
-            lead.strip_suffix(form).is_some_and(|before| !before.chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric()))
+            lead.strip_suffix(form).is_some_and(|before| {
+                !before
+                    .chars()
+                    .next_back()
+                    .is_some_and(|c| c.is_ascii_alphanumeric())
+            })
         })
     })
 }
@@ -1003,7 +1313,11 @@ fn leading_id_end(text: &str) -> Option<usize> {
             i += 1;
         }
         let bounded = i == bytes.len() || !bytes[i].is_ascii_alphanumeric();
-        if bounded && i - start >= 2 && start > 0 && ends_with_two_segments(&bytes[..start - 1], bytes[start - 1]) {
+        if bounded
+            && i - start >= 2
+            && start > 0
+            && ends_with_two_segments(&bytes[..start - 1], bytes[start - 1])
+        {
             return Some(i);
         }
     }
@@ -1013,13 +1327,16 @@ fn leading_id_end(text: &str) -> Option<usize> {
 /// Whether `before` ends with two `separator`-joined, non-empty
 /// segments (`.`: `[a-z0-9-]+`; `_`: `[a-z0-9]+`).
 fn ends_with_two_segments(before: &[u8], separator: u8) -> bool {
-    let segment = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || (separator == b'.' && b == b'-');
+    let segment =
+        |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || (separator == b'.' && b == b'-');
     if separator != b'.' && separator != b'_' {
         return false;
     }
     let surface = before.iter().rev().take_while(|b| segment(**b)).count();
     let rest = &before[..before.len() - surface];
-    surface > 0 && rest.last() == Some(&separator) && rest[..rest.len() - 1].last().is_some_and(|b| segment(*b))
+    surface > 0
+        && rest.last() == Some(&separator)
+        && rest[..rest.len() - 1].last().is_some_and(|b| segment(*b))
 }
 
 /// Why a test report could not be read into cases.
@@ -1096,7 +1413,9 @@ pub fn parse_junit(text: &str) -> Result<Vec<ReportCase>, ReportParseError> {
         match reader.read_event()? {
             Event::Start(e) if e.local_name().as_ref() == "testcase" => open = Some(testcase(&e)?),
             Event::Empty(e) if e.local_name().as_ref() == "testcase" => cases.push(testcase(&e)?),
-            Event::Start(e) if e.local_name().as_ref() == "system-out" && open.is_some() => system_out = Some(String::new()),
+            Event::Start(e) if e.local_name().as_ref() == "system-out" && open.is_some() => {
+                system_out = Some(String::new());
+            }
             Event::Text(t) => {
                 if let Some(buffer) = system_out.as_mut() {
                     buffer.push_str(&t);
@@ -1160,7 +1479,11 @@ pub fn parse_junit(text: &str) -> Result<Vec<ReportCase>, ReportParseError> {
 /// The `[[ATTACHMENT|<path>]]` lines of one `<system-out>`.
 fn attachment_lines(text: &str) -> Vec<CaseFile> {
     text.lines()
-        .filter_map(|line| line.trim().strip_prefix("[[ATTACHMENT|")?.strip_suffix("]]"))
+        .filter_map(|line| {
+            line.trim()
+                .strip_prefix("[[ATTACHMENT|")?
+                .strip_suffix("]]")
+        })
         .filter(|path| !path.is_empty())
         .map(|path| CaseFile::Path(path.to_string()))
         .collect()
@@ -1169,7 +1492,9 @@ fn attachment_lines(text: &str) -> Vec<CaseFile> {
 fn testcase(e: &BytesStart<'_>) -> Result<ReportCase, ReportParseError> {
     let attr = |name: &str| -> Result<String, ReportParseError> {
         match e.try_get_attribute(name)? {
-            Some(a) => Ok(a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map(std::borrow::Cow::into_owned)?),
+            Some(a) => Ok(a
+                .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                .map(std::borrow::Cow::into_owned)?),
             None => Ok(String::new()),
         }
     };
@@ -1258,10 +1583,23 @@ fn element_embeddings(element: &serde_json::Value) -> Result<Vec<CaseFile>, Repo
 
     let mut files = Vec::new();
     for key in ["before", "steps", "after"] {
-        for item in element.get(key).and_then(|v| v.as_array()).into_iter().flatten() {
+        for item in element
+            .get(key)
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+        {
             for list in ["embeddings", "attachments"] {
-                for embedding in item.get(list).and_then(|v| v.as_array()).into_iter().flatten() {
-                    let text = ["data", "body"].iter().find_map(|k| embedding.get(*k).and_then(|v| v.as_str())).unwrap_or_default();
+                for embedding in item
+                    .get(list)
+                    .and_then(|v| v.as_array())
+                    .into_iter()
+                    .flatten()
+                {
+                    let text = ["data", "body"]
+                        .iter()
+                        .find_map(|k| embedding.get(*k).and_then(|v| v.as_str()))
+                        .unwrap_or_default();
                     if text.is_empty() {
                         continue;
                     }
@@ -1271,14 +1609,22 @@ fn element_embeddings(element: &serde_json::Value) -> Result<Vec<CaseFile>, Repo
                         .or_else(|| embedding.pointer("/media/type").and_then(|v| v.as_str()))
                         .unwrap_or_default()
                         .to_string();
-                    let identity = ["contentEncoding", "content_encoding"].iter().find_map(|k| embedding.get(*k).and_then(|v| v.as_str())).is_some_and(|e| e.eq_ignore_ascii_case("identity"));
+                    let identity = ["contentEncoding", "content_encoding"]
+                        .iter()
+                        .find_map(|k| embedding.get(*k).and_then(|v| v.as_str()))
+                        .is_some_and(|e| e.eq_ignore_ascii_case("identity"));
                     let bytes = if identity {
                         text.as_bytes().to_vec()
                     } else {
                         let compact: String = text.split_whitespace().collect();
-                        base64::engine::general_purpose::STANDARD.decode(compact).map_err(|source| ReportParseError::Base64 { key, source })?
+                        base64::engine::general_purpose::STANDARD
+                            .decode(compact)
+                            .map_err(|source| ReportParseError::Base64 { key, source })?
                     };
-                    files.push(CaseFile::Embedded { mime, bytes: bytes.into() });
+                    files.push(CaseFile::Embedded {
+                        mime,
+                        bytes: bytes.into(),
+                    });
                 }
             }
         }
@@ -1352,7 +1698,9 @@ pub fn parse_swift_testing(text: &str) -> Result<Vec<ReportCase>, ReportParseErr
         /// Its `testEnded` reported a failure.
         ended_failed: bool,
     }
-    let field = |value: &serde_json::Value, key: &str| value.get(key).and_then(|v| v.as_str()).map(str::to_string);
+    let field = |value: &serde_json::Value, key: &str| {
+        value.get(key).and_then(|v| v.as_str()).map(str::to_string)
+    };
     let mut functions: Vec<(String, String)> = Vec::new();
     let mut suites: Vec<String> = Vec::new();
     let mut seen: HashMap<String, Seen> = HashMap::new();
@@ -1362,8 +1710,11 @@ pub fn parse_swift_testing(text: &str) -> Result<Vec<ReportCase>, ReportParseErr
             continue;
         }
         let at = index + 1;
-        let record: serde_json::Value = serde_json::from_str(line).map_err(|source| ReportParseError::JsonLine { line: at, source })?;
-        let payload = record.get("payload").ok_or(ReportParseError::NoPayload { line: at })?;
+        let record: serde_json::Value = serde_json::from_str(line)
+            .map_err(|source| ReportParseError::JsonLine { line: at, source })?;
+        let payload = record
+            .get("payload")
+            .ok_or(ReportParseError::NoPayload { line: at })?;
         match record.get("kind").and_then(|v| v.as_str()) {
             Some("test") => {
                 let id = field(payload, "id").ok_or(ReportParseError::NoTestId { line: at })?;
@@ -1374,22 +1725,34 @@ pub fn parse_swift_testing(text: &str) -> Result<Vec<ReportCase>, ReportParseErr
                 let name = field(payload, "displayName")
                     .or_else(|| field(payload, "name"))
                     .filter(|n| !n.is_empty())
-                    .ok_or_else(|| ReportParseError::NoTestName { line: at, id: id.clone() })?;
+                    .ok_or_else(|| ReportParseError::NoTestName {
+                        line: at,
+                        id: id.clone(),
+                    })?;
                 functions.push((id, name));
             }
             Some("event") => {
-                let Some(test_id) = field(payload, "testID") else { continue };
+                let Some(test_id) = field(payload, "testID") else {
+                    continue;
+                };
                 let entry = seen.entry(test_id).or_default();
                 match field(payload, "kind").as_deref() {
                     Some("testStarted") => entry.started = true,
                     Some("testEnded") => {
                         entry.ended = true;
-                        entry.ended_failed |= payload.get("messages").and_then(|m| m.as_array()).is_some_and(|messages| {
-                            messages.iter().any(|m| m.get("symbol").and_then(|s| s.as_str()) == Some("fail"))
-                        });
+                        entry.ended_failed |= payload
+                            .get("messages")
+                            .and_then(|m| m.as_array())
+                            .is_some_and(|messages| {
+                                messages.iter().any(|m| {
+                                    m.get("symbol").and_then(|s| s.as_str()) == Some("fail")
+                                })
+                            });
                     }
                     Some("testSkipped") => entry.skipped = true,
-                    Some("issueRecorded") => entry.failed |= payload.get("issue").is_some_and(issue_is_failure),
+                    Some("issueRecorded") => {
+                        entry.failed |= payload.get("issue").is_some_and(issue_is_failure);
+                    }
                     _ => {}
                 }
             }
@@ -1399,14 +1762,27 @@ pub fn parse_swift_testing(text: &str) -> Result<Vec<ReportCase>, ReportParseErr
     if functions.is_empty() {
         return Err(ReportParseError::NoFunction);
     }
-    let inside = |id: &str, suite: &str| id.strip_prefix(suite).is_some_and(|rest| rest.starts_with('/'));
-    let own_failure = |id: &str, function: bool| seen.get(id).is_some_and(|s| s.failed || (function && s.ended_failed));
+    let inside = |id: &str, suite: &str| {
+        id.strip_prefix(suite)
+            .is_some_and(|rest| rest.starts_with('/'))
+    };
+    let own_failure = |id: &str, function: bool| {
+        seen.get(id)
+            .is_some_and(|s| s.failed || (function && s.ended_failed))
+    };
     let failed_suites: Vec<&String> = suites
         .iter()
         .filter(|suite| {
-            let Some(state) = seen.get(*suite) else { return false };
+            let Some(state) = seen.get(*suite) else {
+                return false;
+            };
             let explained = || {
-                functions.iter().any(|(id, _)| inside(id, suite) && own_failure(id, true)) || suites.iter().any(|other| inside(other, suite) && own_failure(other, false))
+                functions
+                    .iter()
+                    .any(|(id, _)| inside(id, suite) && own_failure(id, true))
+                    || suites
+                        .iter()
+                        .any(|other| inside(other, suite) && own_failure(other, false))
             };
             state.failed || (state.ended_failed && !explained())
         })
@@ -1416,7 +1792,11 @@ pub fn parse_swift_testing(text: &str) -> Result<Vec<ReportCase>, ReportParseErr
         .filter_map(|(id, name)| {
             let seen = seen.get(id)?;
             let in_failed_suite = failed_suites.iter().any(|suite| inside(id, suite));
-            let outcome = if seen.failed || seen.ended_failed || in_failed_suite || (seen.started && !seen.ended && !seen.skipped) {
+            let outcome = if seen.failed
+                || seen.ended_failed
+                || in_failed_suite
+                || (seen.started && !seen.ended && !seen.skipped)
+            {
                 ReportOutcome::Failed
             } else if seen.skipped {
                 ReportOutcome::Skipped
@@ -1425,7 +1805,13 @@ pub fn parse_swift_testing(text: &str) -> Result<Vec<ReportCase>, ReportParseErr
             } else {
                 return None;
             };
-            Some(ReportCase { name: name.clone(), group: String::new(), tags: Vec::new(), outcome, attachments: Vec::new() })
+            Some(ReportCase {
+                name: name.clone(),
+                group: String::new(),
+                tags: Vec::new(),
+                outcome,
+                attachments: Vec::new(),
+            })
         })
         .collect();
     if cases.is_empty() {
@@ -1441,7 +1827,10 @@ fn issue_is_failure(issue: &serde_json::Value) -> bool {
     if let Some(failure) = issue.get("isFailure").and_then(serde_json::Value::as_bool) {
         return failure;
     }
-    let known = issue.get("isKnown").and_then(serde_json::Value::as_bool).unwrap_or(false);
+    let known = issue
+        .get("isKnown")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
     let warning = issue.get("severity").and_then(|v| v.as_str()) == Some("warning");
     !known && !warning
 }
@@ -1457,11 +1846,26 @@ mod tests {
     fn atip_codestored_11_a_binding_the_system_fails_to_read_is_unavailable() {
         let eio = std::io::Error::from_raw_os_error(5);
         assert_eq!(BindKind::of_io(&eio), BindKind::Unavailable);
-        assert_eq!(BindKind::of_io(&std::io::Error::from(std::io::ErrorKind::TimedOut)), BindKind::Unavailable);
-        assert_eq!(BindKind::of_io(&std::io::Error::from_raw_os_error(13)), BindKind::Denied);
-        assert_eq!(BindKind::of_io(&std::io::Error::from(std::io::ErrorKind::NotFound)), BindKind::NotFound);
-        assert_eq!(BindKind::of_io(&std::io::Error::from(std::io::ErrorKind::IsADirectory)), BindKind::Invalid);
-        assert_eq!(BindError::io("read x", "wait", &eio).kind(), BindKind::Unavailable);
+        assert_eq!(
+            BindKind::of_io(&std::io::Error::from(std::io::ErrorKind::TimedOut)),
+            BindKind::Unavailable
+        );
+        assert_eq!(
+            BindKind::of_io(&std::io::Error::from_raw_os_error(13)),
+            BindKind::Denied
+        );
+        assert_eq!(
+            BindKind::of_io(&std::io::Error::from(std::io::ErrorKind::NotFound)),
+            BindKind::NotFound
+        );
+        assert_eq!(
+            BindKind::of_io(&std::io::Error::from(std::io::ErrorKind::IsADirectory)),
+            BindKind::Invalid
+        );
+        assert_eq!(
+            BindError::io("read x", "wait", &eio).kind(),
+            BindKind::Unavailable
+        );
     }
 
     #[test]
@@ -1488,7 +1892,8 @@ mod tests {
         parse_swift_testing(r#"{"kind":"test","payload":{}}"#).unwrap_err();
         parse_swift_testing(r#"{"kind":"test","payload":{"id":"t"}}"#).unwrap_err();
         parse_swift_testing("").unwrap_err();
-        parse_swift_testing(r#"{"kind":"test","payload":{"id":"t","displayName":"n"}}"#).unwrap_err();
+        parse_swift_testing(r#"{"kind":"test","payload":{"id":"t","displayName":"n"}}"#)
+            .unwrap_err();
     }
 
     const JUNIT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -1528,7 +1933,10 @@ mod tests {
     }
 
     fn names(matched: &[&ReportCase]) -> Vec<(String, ReportOutcome)> {
-        matched.iter().map(|c| (c.name.clone(), c.outcome)).collect()
+        matched
+            .iter()
+            .map(|c| (c.name.clone(), c.outcome))
+            .collect()
     }
 
     /// The id must match as a whole token (`cart.add.01` is not
@@ -1538,7 +1946,10 @@ mod tests {
         let cases = parse_junit(JUNIT).unwrap();
         assert_eq!(
             names(&match_cases(&cases, &[], Some("cart.add.01")).unwrap()),
-            vec![("cart.add.01 adds & counts".to_string(), ReportOutcome::Passed)]
+            vec![(
+                "cart.add.01 adds & counts".to_string(),
+                ReportOutcome::Passed
+            )]
         );
         assert_eq!(
             names(&match_cases(&cases, &[], Some("cart.add.04")).unwrap())[0].1,
@@ -1549,7 +1960,15 @@ mod tests {
             .to_string()
             .contains("5 case(s)"));
         assert_eq!(
-            names(&match_cases(&cases, &["cart_add_04_refuses_out_of_stock".to_string()], None).unwrap())[0].0,
+            names(
+                &match_cases(
+                    &cases,
+                    &["cart_add_04_refuses_out_of_stock".to_string()],
+                    None
+                )
+                .unwrap()
+            )[0]
+            .0,
             "spec_coverage::tests::cart_add_04_refuses_out_of_stock",
             "--report-case names a Rust test by its function"
         );
@@ -1571,15 +1990,46 @@ mod tests {
             <testcase classname="session" name="build v1.2.10 then game.session.07"/>
         </testsuite>"#;
         let cases = parse_junit(report).unwrap();
-        let bound = |id: &str| names(&match_cases(&cases, &[], Some(id)).unwrap()).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
+        let bound = |id: &str| {
+            names(&match_cases(&cases, &[], Some(id)).unwrap())
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect::<Vec<_>>()
+        };
 
-        assert_eq!(bound("game.session.01"), ["game.session.01: a new run starts at wave one"], "the mentions in .04, .05 and .06 bind nothing to .01");
-        assert_eq!(bound("game.session.04"), ["game.session.04: restarting resets the run as in game.session.01"]);
-        assert_eq!(bound("game.session.05"), ["tests::game_session_05_restart_mirrors_game_session_01"], "underscored leading id");
-        assert_eq!(bound("game.session.06"), ["freezes the clock, unlike game.session.01"], "the describe path's id leads the name's mention");
-        assert!(match_cases(&cases, &[], Some("game.session.07")).is_err(), "an earlier id-shaped token (v1.2.10) leads, so the case is not .07's own");
         assert_eq!(
-            names(&match_cases(&cases, &["build v1.2.10 then game.session.07".to_string()], Some("game.session.07")).unwrap())[0].0,
+            bound("game.session.01"),
+            ["game.session.01: a new run starts at wave one"],
+            "the mentions in .04, .05 and .06 bind nothing to .01"
+        );
+        assert_eq!(
+            bound("game.session.04"),
+            ["game.session.04: restarting resets the run as in game.session.01"]
+        );
+        assert_eq!(
+            bound("game.session.05"),
+            ["tests::game_session_05_restart_mirrors_game_session_01"],
+            "underscored leading id"
+        );
+        assert_eq!(
+            bound("game.session.06"),
+            ["freezes the clock, unlike game.session.01"],
+            "the describe path's id leads the name's mention"
+        );
+        assert!(
+            match_cases(&cases, &[], Some("game.session.07")).is_err(),
+            "an earlier id-shaped token (v1.2.10) leads, so the case is not .07's own"
+        );
+        assert_eq!(
+            names(
+                &match_cases(
+                    &cases,
+                    &["build v1.2.10 then game.session.07".to_string()],
+                    Some("game.session.07")
+                )
+                .unwrap()
+            )[0]
+            .0,
             "build v1.2.10 then game.session.07",
             "--report-case still binds a case by name"
         );
@@ -1591,11 +2041,17 @@ mod tests {
     #[test]
     fn named_cases_add_to_the_id_carrying_cases_and_never_replace_them() {
         let cases = parse_junit(JUNIT).unwrap();
-        let explicit = vec!["cart.add.02 flaky".to_string(), "cart.add.03 broken".to_string()];
+        let explicit = vec![
+            "cart.add.02 flaky".to_string(),
+            "cart.add.03 broken".to_string(),
+        ];
         assert_eq!(
             names(&match_cases(&cases, &explicit, Some("cart.add.01")).unwrap()),
             vec![
-                ("cart.add.01 adds & counts".to_string(), ReportOutcome::Passed),
+                (
+                    "cart.add.01 adds & counts".to_string(),
+                    ReportOutcome::Passed
+                ),
                 ("cart.add.02 flaky".to_string(), ReportOutcome::Skipped),
                 ("cart.add.03 broken".to_string(), ReportOutcome::Failed),
             ]
@@ -1634,7 +2090,10 @@ mod tests {
         );
         assert_eq!(
             names(&match_cases(&cases, &[], Some("cart.add.04")).unwrap()),
-            vec![("Outline".to_string(), ReportOutcome::Passed), ("Outline".to_string(), ReportOutcome::Failed)]
+            vec![
+                ("Outline".to_string(), ReportOutcome::Passed),
+                ("Outline".to_string(), ReportOutcome::Failed)
+            ]
         );
         parse_cucumber("{}").unwrap_err();
     }
@@ -1665,44 +2124,111 @@ mod tests {
 
         let artifacts = vec![repo.path().join("trace.zip")];
         let reports = vec![(ReportFormat::Junit, repo.path().join("junit.xml"))];
-        let bound = bind(&request(repo.path(), &artifacts, &reports, EvidenceVerdict::Faithful)).unwrap();
+        let bound = bind(&request(
+            repo.path(),
+            &artifacts,
+            &reports,
+            EvidenceVerdict::Faithful,
+        ))
+        .unwrap();
         let attached = &bound.attachments;
         assert_eq!(attached[0].path, "trace.zip");
-        assert_eq!(attached[0].sha256, format!("{:x}", Sha256::digest(b"trace-bytes")));
+        assert_eq!(
+            attached[0].sha256,
+            format!("{:x}", Sha256::digest(b"trace-bytes"))
+        );
         assert_eq!(attached[1].outcome, Some(ReportOutcome::Passed));
         assert_eq!(
-            (attached[1].path.as_str(), attached[1].format, attached[1].case.as_deref()),
-            ("junit.xml", Some(ReportFormat::Junit), Some("cart.add.01 adds & counts"))
+            (
+                attached[1].path.as_str(),
+                attached[1].format,
+                attached[1].case.as_deref()
+            ),
+            (
+                "junit.xml",
+                Some(ReportFormat::Junit),
+                Some("cart.add.01 adds & counts")
+            )
         );
-        assert_eq!(attached[1].sha256, format!("{:x}", Sha256::digest(JUNIT.as_bytes())));
         assert_eq!(
-            bound.files.iter().map(|f| f.sha256.as_str()).collect::<Vec<_>>(),
+            attached[1].sha256,
+            format!("{:x}", Sha256::digest(JUNIT.as_bytes()))
+        );
+        assert_eq!(
+            bound
+                .files
+                .iter()
+                .map(|f| f.sha256.as_str())
+                .collect::<Vec<_>>(),
             vec![attached[0].sha256.as_str(), attached[1].sha256.as_str()],
             "every bound file is handed back for the store, once per digest"
         );
-        assert!(!repo.path().join(".canon").exists(), "bind only reads; storing is the caller's step");
+        assert!(
+            !repo.path().join(".canon").exists(),
+            "bind only reads; storing is the caller's step"
+        );
 
-        let failing = BindRequest { scenario_id: Some("cart.add.03"), ..request(repo.path(), &[], &reports, EvidenceVerdict::Faithful) };
-        assert!(matches!(bind(&failing), Err(BindError::Contradiction(_))), "a faithful claim over a failed case is refused");
+        let failing = BindRequest {
+            scenario_id: Some("cart.add.03"),
+            ..request(repo.path(), &[], &reports, EvidenceVerdict::Faithful)
+        };
+        assert!(
+            matches!(bind(&failing), Err(BindError::Contradiction(_))),
+            "a faithful claim over a failed case is refused"
+        );
         let explicit = vec!["cart.add.03 broken".to_string()];
-        let hidden = BindRequest { report_cases: &explicit, ..request(repo.path(), &[], &reports, EvidenceVerdict::Faithful) };
+        let hidden = BindRequest {
+            report_cases: &explicit,
+            ..request(repo.path(), &[], &reports, EvidenceVerdict::Faithful)
+        };
         assert!(
             matches!(bind(&hidden), Err(BindError::Contradiction(m)) if m.contains("cart.add.03 broken")),
             "a failed case named alongside a passing one refuses faithful"
         );
-        let honest = BindRequest { scenario_id: Some("cart.add.03"), ..request(repo.path(), &[], &reports, EvidenceVerdict::Divergent) };
-        assert_eq!(bind(&honest).unwrap().attachments[0].outcome, Some(ReportOutcome::Failed), "a divergent verdict may cite the failing case");
+        let honest = BindRequest {
+            scenario_id: Some("cart.add.03"),
+            ..request(repo.path(), &[], &reports, EvidenceVerdict::Divergent)
+        };
+        assert_eq!(
+            bind(&honest).unwrap().attachments[0].outcome,
+            Some(ReportOutcome::Failed),
+            "a divergent verdict may cite the failing case"
+        );
         let unknown = vec!["no_such_test".to_string()];
-        let nameless = BindRequest { report_cases: &unknown, ..request(repo.path(), &[], &reports, EvidenceVerdict::Faithful) };
-        assert!(matches!(bind(&nameless), Err(BindError::Usage { message: m, .. }) if m.contains("no_such_test")), "a --report-case that names nothing refuses");
+        let nameless = BindRequest {
+            report_cases: &unknown,
+            ..request(repo.path(), &[], &reports, EvidenceVerdict::Faithful)
+        };
+        assert!(
+            matches!(bind(&nameless), Err(BindError::Usage { message: m, .. }) if m.contains("no_such_test")),
+            "a --report-case that names nothing refuses"
+        );
 
         let outside = TempDir::new().unwrap();
         std::fs::write(outside.path().join("x.log"), b"x").unwrap();
         let elsewhere = vec![outside.path().join("x.log")];
-        let err = bind(&request(repo.path(), &elsewhere, &[], EvidenceVerdict::Faithful)).unwrap_err();
-        assert!(matches!(&err, BindError::Usage { field: Some("--artifact"), .. }), "{err:?}");
+        let err = bind(&request(
+            repo.path(),
+            &elsewhere,
+            &[],
+            EvidenceVerdict::Faithful,
+        ))
+        .unwrap_err();
+        assert!(
+            matches!(
+                &err,
+                BindError::Usage {
+                    field: Some("--artifact"),
+                    ..
+                }
+            ),
+            "{err:?}"
+        );
 
-        let oversized = BindRequest { max_bytes: 4, ..request(repo.path(), &artifacts, &[], EvidenceVerdict::Faithful) };
+        let oversized = BindRequest {
+            max_bytes: 4,
+            ..request(repo.path(), &artifacts, &[], EvidenceVerdict::Faithful)
+        };
         assert!(
             matches!(bind(&oversized), Err(BindError::Usage { message: m, .. }) if m.contains("--max-artifact-mib")),
             "a file over the size limit refuses, naming the override flag"
@@ -1718,18 +2244,63 @@ mod tests {
         std::fs::write(repo.path().join("a.png"), b"first").unwrap();
         std::fs::write(repo.path().join("b.png"), b"second").unwrap();
         let paths = vec![repo.path().join("a.png"), repo.path().join("b.png")];
-        let files: Vec<BoundFile> = bind_artifacts(repo.path(), &paths, 1024).unwrap().into_iter().map(|(_, f)| f).collect();
+        let files: Vec<BoundFile> = bind_artifacts(repo.path(), &paths, 1024)
+            .unwrap()
+            .into_iter()
+            .map(|(_, f)| f)
+            .collect();
         std::fs::write(repo.path().join("b.png"), b"rewritten").unwrap();
 
-        let (failed, error) = store_files(repo.path(), Attached { files: &files, attachments: Attachments::Git }).unwrap_err();
-        assert_eq!(failed.sha256, files[1].sha256, "the error names the file that changed");
-        assert!(matches!(error, canon_gate::artifact_store::ArtifactStoreError::Changed { .. }), "{error}");
+        let (failed, error) = store_files(
+            repo.path(),
+            Attached {
+                files: &files,
+                attachments: Attachments::Git,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(
+            failed.sha256, files[1].sha256,
+            "the error names the file that changed"
+        );
+        assert!(
+            matches!(
+                error,
+                canon_gate::artifact_store::ArtifactStoreError::Changed { .. }
+            ),
+            "{error}"
+        );
         let store = canon_gate::artifact_store::store_dir(repo.path());
-        assert_eq!(std::fs::read_dir(&store).unwrap().count(), 0, "nothing published and no temp file left");
+        assert_eq!(
+            std::fs::read_dir(&store).unwrap().count(),
+            0,
+            "nothing published and no temp file left"
+        );
 
         std::fs::write(repo.path().join("b.png"), b"second").unwrap();
-        assert_eq!(store_files(repo.path(), Attached { files: &files, attachments: Attachments::Git }).unwrap(), 2);
-        assert_eq!(store_files(repo.path(), Attached { files: &files, attachments: Attachments::Git }).unwrap(), 0, "already stored intact");
+        assert_eq!(
+            store_files(
+                repo.path(),
+                Attached {
+                    files: &files,
+                    attachments: Attachments::Git
+                }
+            )
+            .unwrap(),
+            2
+        );
+        assert_eq!(
+            store_files(
+                repo.path(),
+                Attached {
+                    files: &files,
+                    attachments: Attachments::Git
+                }
+            )
+            .unwrap(),
+            0,
+            "already stored intact"
+        );
         assert_eq!(std::fs::read_dir(&store).unwrap().count(), 2);
     }
 
@@ -1737,14 +2308,20 @@ mod tests {
     fn report_spec_parses_format_and_path() {
         assert_eq!(
             parse_report_spec("junit:target/nextest/junit.xml").unwrap(),
-            (ReportFormat::Junit, PathBuf::from("target/nextest/junit.xml"))
+            (
+                ReportFormat::Junit,
+                PathBuf::from("target/nextest/junit.xml")
+            )
         );
         parse_report_spec("tap:out.tap").unwrap_err();
         parse_report_spec("junit:").unwrap_err();
         parse_report_spec("junit.xml").unwrap_err();
         assert_eq!(
             parse_report_spec("swift-testing:.build/events.jsonl").unwrap(),
-            (ReportFormat::SwiftTesting, PathBuf::from(".build/events.jsonl"))
+            (
+                ReportFormat::SwiftTesting,
+                PathBuf::from(".build/events.jsonl")
+            )
         );
     }
 
@@ -1757,26 +2334,61 @@ mod tests {
     /// a parameterized test is one case; suites are not cases.
     #[test]
     fn evidence_add_85_swift_testing_stream_parses_names_and_outcomes() {
-        let mut cases: Vec<(String, ReportOutcome)> = parse_swift_testing(SWIFT_EVENTS).unwrap().into_iter().map(|c| (c.name, c.outcome)).collect();
+        let mut cases: Vec<(String, ReportOutcome)> = parse_swift_testing(SWIFT_EVENTS)
+            .unwrap()
+            .into_iter()
+            .map(|c| (c.name, c.outcome))
+            .collect();
         cases.sort_by(|a, b| a.0.cmp(&b.0));
         assert_eq!(
             cases,
             vec![
-                ("shop.cart.01 adding an item counts it".to_string(), ReportOutcome::Passed),
-                ("shop.cart.02 an empty cart counts zero".to_string(), ReportOutcome::Passed),
-                ("shop.cart.03 adding twice keeps both".to_string(), ReportOutcome::Passed),
-                ("shop.cart.05 a deliberately failing expectation".to_string(), ReportOutcome::Failed),
-                ("shop.cart.06 not run yet".to_string(), ReportOutcome::Skipped),
-                ("shop_cart_04_count_never_negative()".to_string(), ReportOutcome::Passed),
+                (
+                    "shop.cart.01 adding an item counts it".to_string(),
+                    ReportOutcome::Passed
+                ),
+                (
+                    "shop.cart.02 an empty cart counts zero".to_string(),
+                    ReportOutcome::Passed
+                ),
+                (
+                    "shop.cart.03 adding twice keeps both".to_string(),
+                    ReportOutcome::Passed
+                ),
+                (
+                    "shop.cart.05 a deliberately failing expectation".to_string(),
+                    ReportOutcome::Failed
+                ),
+                (
+                    "shop.cart.06 not run yet".to_string(),
+                    ReportOutcome::Skipped
+                ),
+                (
+                    "shop_cart_04_count_never_negative()".to_string(),
+                    ReportOutcome::Passed
+                ),
             ]
         );
         let parsed = parse_swift_testing(SWIFT_EVENTS).unwrap();
-        assert_eq!(names(&match_cases(&parsed, &[], Some("shop.cart.04")).unwrap())[0].0, "shop_cart_04_count_never_negative()", "the function name carries the id");
+        assert_eq!(
+            names(&match_cases(&parsed, &[], Some("shop.cart.04")).unwrap())[0].0,
+            "shop_cart_04_count_never_negative()",
+            "the function name carries the id"
+        );
 
-        let test = |id: &str| format!(r#"{{"kind":"test","payload":{{"id":"M.S/{id}()","kind":"function","name":"{id}()"}},"version":0}}"#);
-        let event = |id: &str, kind: &str, extra: &str| format!(r#"{{"kind":"event","payload":{{"kind":"{kind}","testID":"M.S/{id}()"{extra}}},"version":0}}"#);
+        let test = |id: &str| {
+            format!(
+                r#"{{"kind":"test","payload":{{"id":"M.S/{id}()","kind":"function","name":"{id}()"}},"version":0}}"#
+            )
+        };
+        let event = |id: &str, kind: &str, extra: &str| {
+            format!(
+                r#"{{"kind":"event","payload":{{"kind":"{kind}","testID":"M.S/{id}()"{extra}}},"version":0}}"#
+            )
+        };
         let stream = [
-            r#"{"kind":"test","payload":{"id":"M.S","kind":"suite","name":"S"},"version":0}"#.to_string(),
+            r#"{"kind":"test","payload":{"id":"M.S","kind":"suite","name":"S"},"version":0}"#
+                .to_string(),
             test("a_b_01"),
             test("a_b_02"),
             test("a_b_03"),
@@ -1790,7 +2402,11 @@ mod tests {
             event("a_b_03", "testStarted", ""),
         ]
         .join("\n");
-        let outcomes: Vec<(String, ReportOutcome)> = parse_swift_testing(&stream).unwrap().into_iter().map(|c| (c.name, c.outcome)).collect();
+        let outcomes: Vec<(String, ReportOutcome)> = parse_swift_testing(&stream)
+            .unwrap()
+            .into_iter()
+            .map(|c| (c.name, c.outcome))
+            .collect();
         assert_eq!(
             outcomes,
             vec![
@@ -1800,11 +2416,21 @@ mod tests {
             ],
             "a known issue passes (a stream without isFailure), an unknown one fails, a test that never ended fails, a test that never ran is no case"
         );
-        let suite_issue = format!("{stream}\n{}", r#"{"kind":"event","payload":{"kind":"issueRecorded","testID":"M.S","issue":{"isFailure":true}},"version":0}"#);
-        assert!(parse_swift_testing(&suite_issue).unwrap().iter().all(|c| c.outcome == ReportOutcome::Failed), "a suite's failing issue fails every test in it");
+        let suite_issue = format!(
+            "{stream}\n{}",
+            r#"{"kind":"event","payload":{"kind":"issueRecorded","testID":"M.S","issue":{"isFailure":true}},"version":0}"#
+        );
+        assert!(
+            parse_swift_testing(&suite_issue)
+                .unwrap()
+                .iter()
+                .all(|c| c.outcome == ReportOutcome::Failed),
+            "a suite's failing issue fails every test in it"
+        );
         let suite_end_fail = r#"{"kind":"event","payload":{"kind":"testEnded","testID":"M.S","messages":[{"symbol":"fail","text":"Suite \"S\" failed after 0.001 seconds with 1 issue."}]},"version":0}"#;
         let unexplained = [
-            r#"{"kind":"test","payload":{"id":"M.S","kind":"suite","name":"S"},"version":0}"#.to_string(),
+            r#"{"kind":"test","payload":{"id":"M.S","kind":"suite","name":"S"},"version":0}"#
+                .to_string(),
             test("a_b_01"),
             event("a_b_01", "testStarted", ""),
             event("a_b_01", "testEnded", ""),
@@ -1822,8 +2448,21 @@ mod tests {
             ReportCase { name: "a_b_01()".to_string(), group: String::new(), tags: Vec::new(), outcome: ReportOutcome::Passed, attachments: Vec::new() },
             "a suite's end that reports a failing test inside it leaves that test's siblings as they ended"
         );
-        let ended_failed = [test("a_b_01"), event("a_b_01", "testStarted", ""), event("a_b_01", "testEnded", r#","messages":[{"symbol":"fail","text":"failed"}]"#)].join("\n");
-        assert_eq!(parse_swift_testing(&ended_failed).unwrap()[0].outcome, ReportOutcome::Failed, "a test whose own end reports a failure failed");
+        let ended_failed = [
+            test("a_b_01"),
+            event("a_b_01", "testStarted", ""),
+            event(
+                "a_b_01",
+                "testEnded",
+                r#","messages":[{"symbol":"fail","text":"failed"}]"#,
+            ),
+        ]
+        .join("\n");
+        assert_eq!(
+            parse_swift_testing(&ended_failed).unwrap()[0].outcome,
+            ReportOutcome::Failed,
+            "a test whose own end reports a failure failed"
+        );
 
         parse_swift_testing("<testsuite/>").unwrap_err();
         parse_swift_testing(&test("a_b_01")).unwrap_err();
@@ -1852,7 +2491,12 @@ mod tests {
             repo: repo.path(),
             scoped_artifacts: &artifacts,
             reports: &reports,
-            indexed: &["shop.cart.01", "shop.cart.02", "shop.cart.03", "shop.cart.04"],
+            indexed: &[
+                "shop.cart.01",
+                "shop.cart.02",
+                "shop.cart.03",
+                "shop.cart.04",
+            ],
             verdict: None,
             max_bytes: 1024 * 1024,
         };
@@ -1860,29 +2504,76 @@ mod tests {
         let summary: Vec<(&str, EvidenceVerdict, Vec<Option<&str>>)> = batch
             .scenarios
             .iter()
-            .map(|s| (s.scenario_id.as_str(), s.verdict, s.attachments.iter().map(|a| a.case.as_deref()).collect()))
+            .map(|s| {
+                (
+                    s.scenario_id.as_str(),
+                    s.verdict,
+                    s.attachments.iter().map(|a| a.case.as_deref()).collect(),
+                )
+            })
             .collect();
         assert_eq!(
             summary,
             vec![
-                ("shop.cart.01", EvidenceVerdict::Faithful, vec![None, Some("shop.cart.01 adds")]),
-                ("shop.cart.02", EvidenceVerdict::Divergent, vec![Some("shop.cart.02 refuses"), Some("shop.cart.02 counts")]),
-                ("shop.cart.03", EvidenceVerdict::NotApplicable, vec![Some("tests::shop_cart_03_skips")]),
+                (
+                    "shop.cart.01",
+                    EvidenceVerdict::Faithful,
+                    vec![None, Some("shop.cart.01 adds")]
+                ),
+                (
+                    "shop.cart.02",
+                    EvidenceVerdict::Divergent,
+                    vec![Some("shop.cart.02 refuses"), Some("shop.cart.02 counts")]
+                ),
+                (
+                    "shop.cart.03",
+                    EvidenceVerdict::NotApplicable,
+                    vec![Some("tests::shop_cart_03_skips")]
+                ),
             ],
             "shop.cart.04 owns no case and gets no record"
         );
-        assert_eq!(batch.files.len(), 2, "the artifact and the report, once each");
-        assert_eq!(batch.unindexed.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["shop.cart.09"]);
+        assert_eq!(
+            batch.files.len(),
+            2,
+            "the artifact and the report, once each"
+        );
+        assert_eq!(
+            batch
+                .unindexed
+                .iter()
+                .map(|(id, _)| id.as_str())
+                .collect::<Vec<_>>(),
+            ["shop.cart.09"]
+        );
         assert_eq!(batch.without_id, 1);
 
-        let faithful = bind_all_scenarios(&BatchRequest { verdict: Some(EvidenceVerdict::Faithful), ..request }).unwrap_err();
+        let faithful = bind_all_scenarios(&BatchRequest {
+            verdict: Some(EvidenceVerdict::Faithful),
+            ..request
+        })
+        .unwrap_err();
         assert!(
             matches!(&faithful, BindError::Contradiction(m) if m.contains("shop.cart.02") && m.contains("`shop.cart.02 refuses`") && m.contains("shop.cart.03")),
             "{faithful:?}"
         );
-        let nobody = bind_all_scenarios(&BatchRequest { indexed: &["shop.cart.05"], ..request }).unwrap_err();
-        assert!(matches!(&nobody, BindError::Usage { message: m, .. } if ["shop.cart.01", "shop.cart.02", "shop.cart.09", "shop_cart_03"].iter().all(|id| m.contains(id))), "{nobody:?}");
-        assert_eq!(derived_verdict([ReportOutcome::Passed, ReportOutcome::Skipped, ReportOutcome::Failed]), EvidenceVerdict::Divergent);
+        let nobody = bind_all_scenarios(&BatchRequest {
+            indexed: &["shop.cart.05"],
+            ..request
+        })
+        .unwrap_err();
+        assert!(
+            matches!(&nobody, BindError::Usage { message: m, .. } if ["shop.cart.01", "shop.cart.02", "shop.cart.09", "shop_cart_03"].iter().all(|id| m.contains(id))),
+            "{nobody:?}"
+        );
+        assert_eq!(
+            derived_verdict([
+                ReportOutcome::Passed,
+                ReportOutcome::Skipped,
+                ReportOutcome::Failed
+            ]),
+            EvidenceVerdict::Divergent
+        );
     }
 
     /// evidence.add.84: with `all_cases` every case is bound, so one
@@ -1892,10 +2583,20 @@ mod tests {
         let repo = TempDir::new().unwrap();
         std::fs::write(repo.path().join("junit.xml"), JUNIT).unwrap();
         let reports = vec![(ReportFormat::Junit, repo.path().join("junit.xml"))];
-        let all = BindRequest { scenario_id: None, all_cases: true, ..request(repo.path(), &[], &reports, EvidenceVerdict::Divergent) };
+        let all = BindRequest {
+            scenario_id: None,
+            all_cases: true,
+            ..request(repo.path(), &[], &reports, EvidenceVerdict::Divergent)
+        };
         assert_eq!(bind(&all).unwrap().attachments.len(), 5);
-        let faithful = BindRequest { scenario_id: None, all_cases: true, ..request(repo.path(), &[], &reports, EvidenceVerdict::Faithful) };
-        assert!(matches!(bind(&faithful), Err(BindError::Contradiction(m)) if m.contains("cart.add.010 later")));
+        let faithful = BindRequest {
+            scenario_id: None,
+            all_cases: true,
+            ..request(repo.path(), &[], &reports, EvidenceVerdict::Faithful)
+        };
+        assert!(
+            matches!(bind(&faithful), Err(BindError::Contradiction(m)) if m.contains("cart.add.010 later"))
+        );
     }
 
     /// A testcase's attachments are the `[[ATTACHMENT|..]]` lines of ITS
@@ -1910,7 +2611,15 @@ mod tests {
              <testcase name=\"a.b.03\"/></testsuite>",
         )
         .unwrap();
-        let paths = |case: &ReportCase| -> Vec<String> { case.attachments.iter().map(|f| match f { CaseFile::Path(p) => p.clone(), CaseFile::Embedded { .. } => unreachable!() }).collect() };
+        let paths = |case: &ReportCase| -> Vec<String> {
+            case.attachments
+                .iter()
+                .map(|f| match f {
+                    CaseFile::Path(p) => p.clone(),
+                    CaseFile::Embedded { .. } => unreachable!(),
+                })
+                .collect()
+        };
         assert_eq!(paths(&cases[0]), ["x/1.png", "x/2.png"]);
         assert_eq!(paths(&cases[1]), ["a&b.png"]);
         assert!(cases[2].attachments.is_empty());
@@ -1920,16 +2629,17 @@ mod tests {
     /// `<system-out>` text, CDATA that stays literal, a literal line break in an attribute, and `[[ATTACHMENT|..]]` text outside a
     /// case's own `<system-out>`. The names, groups, outcomes and attachments come out decoded exactly once.
     #[test]
-    fn junit_entities_cdata_attributes_and_namespaces_decode_once() {
+    fn evidence_release053_10_junit_entities_cdata_attributes_and_namespaces_decode_once() {
         let report = r##"<?xml version="1.0" encoding="UTF-8"?>
 <j:testsuites xmlns:j="urn:junit:report">
-  <j:testsuite name="cart &amp; checkout" tests="5" failures="2" skipped="1">
+  <j:testsuite name="cart &amp; checkout" tests="6" failures="2" skipped="1">
     <j:system-out>[[ATTACHMENT|suite-level.png]]</j:system-out>
     <j:testcase classname="cart &gt; totals" name="cart.add.01 adds &quot;a&quot; &amp; &apos;b&apos; &#x41;&#66;" time="0.012"/>
     <j:testcase classname="cart" name="cart.add.02 two&#10;lines, one
 literal break">
       <j:system-out>stock &lt;low&gt; &amp; &#35;ok
 [[ATTACHMENT|shots/a&amp;b.png]]
+[[ATTACHMENT|shots/x&amp;lt;y.png]]
 <![CDATA[
 [[ATTACHMENT|shots/<raw>&amp;.png]]
 not an attachment: &amp;
@@ -1943,26 +2653,54 @@ at cart.rs:10 <1> != <2> && more
     </j:testcase>
     <j:testcase classname="cart" name="cart.add.04 skipped"><j:skipped message="not on &amp;ios"/></j:testcase>
     <j:testcase name="cart.add.05 error &amp; skip"><j:skipped/><j:error message="x &#38; y"/></j:testcase>
+    <j:testcase classname="cart" name="a &amp;lt;b&amp;gt;"/>
   </j:testsuite>
 </j:testsuites>"##;
         let cases = parse_junit(report).unwrap();
 
-        let rows: Vec<(&str, &str, ReportOutcome)> = cases.iter().map(|c| (c.name.as_str(), c.group.as_str(), c.outcome)).collect();
+        let rows: Vec<(&str, &str, ReportOutcome)> = cases
+            .iter()
+            .map(|c| (c.name.as_str(), c.group.as_str(), c.outcome))
+            .collect();
         assert_eq!(
             rows,
             vec![
-                ("cart.add.01 adds \"a\" & 'b' AB", "cart > totals", ReportOutcome::Passed),
-                ("cart.add.02 two\nlines, one literal break", "cart", ReportOutcome::Passed),
+                (
+                    "cart.add.01 adds \"a\" & 'b' AB",
+                    "cart > totals",
+                    ReportOutcome::Passed
+                ),
+                (
+                    "cart.add.02 two\nlines, one literal break",
+                    "cart",
+                    ReportOutcome::Passed
+                ),
                 ("cart.add.03 fails <1>", "cart", ReportOutcome::Failed),
                 ("cart.add.04 skipped", "cart", ReportOutcome::Skipped),
                 ("cart.add.05 error & skip", "", ReportOutcome::Failed),
+                ("a &lt;b&gt;", "cart", ReportOutcome::Passed),
             ]
         );
         let count = |outcome: ReportOutcome| cases.iter().filter(|c| c.outcome == outcome).count();
-        assert_eq!((count(ReportOutcome::Passed), count(ReportOutcome::Failed), count(ReportOutcome::Skipped)), (2, 2, 1));
+        assert_eq!(
+            (
+                count(ReportOutcome::Passed),
+                count(ReportOutcome::Failed),
+                count(ReportOutcome::Skipped)
+            ),
+            (3, 2, 1)
+        );
 
-        let paths = |case: &ReportCase| -> Vec<String> { case.attachments.iter().map(|f| match f { CaseFile::Path(p) => p.clone(), CaseFile::Embedded { .. } => unreachable!() }).collect() };
-        assert_eq!(paths(&cases[1]), ["shots/a&b.png", "shots/<raw>&amp;.png", "shots/c/d.png"], "text and references decode, CDATA stays literal");
+        let paths = |case: &ReportCase| -> Vec<String> {
+            case.attachments
+                .iter()
+                .map(|f| match f {
+                    CaseFile::Path(p) => p.clone(),
+                    CaseFile::Embedded { .. } => unreachable!(),
+                })
+                .collect()
+        };
+        assert_eq!(paths(&cases[1]), ["shots/a&b.png", "shots/x&lt;y.png", "shots/<raw>&amp;.png", "shots/c/d.png"], "text and references decode, CDATA stays literal, and `&amp;lt;` is decoded once, to `&lt;`");
         for (i, case) in cases.iter().enumerate().filter(|(i, _)| *i != 1) {
             assert!(case.attachments.is_empty(), "case {i} owns no attachment: the suite's and a failure body's lines are not its own");
         }
@@ -1971,8 +2709,20 @@ at cart.rs:10 <1> != <2> && more
     /// `<id>=<path>` scopes only when the prefix is shaped like a scenario id.
     #[test]
     fn artifact_scope_needs_an_id_shaped_prefix() {
-        assert_eq!(parse_artifact(Path::new("cart.add.01=shots/a.png")), (Some("cart.add.01".to_string()), PathBuf::from("shots/a.png")));
-        assert_eq!(parse_artifact(Path::new("shots/a=b.png")), (None, PathBuf::from("shots/a=b.png")));
-        assert_eq!(parse_artifact(Path::new("./cart.add.01=a.png")), (None, PathBuf::from("./cart.add.01=a.png")));
+        assert_eq!(
+            parse_artifact(Path::new("cart.add.01=shots/a.png")),
+            (
+                Some("cart.add.01".to_string()),
+                PathBuf::from("shots/a.png")
+            )
+        );
+        assert_eq!(
+            parse_artifact(Path::new("shots/a=b.png")),
+            (None, PathBuf::from("shots/a=b.png"))
+        );
+        assert_eq!(
+            parse_artifact(Path::new("./cart.add.01=a.png")),
+            (None, PathBuf::from("./cart.add.01=a.png"))
+        );
     }
 }

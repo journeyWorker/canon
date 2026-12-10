@@ -15,12 +15,18 @@ use std::path::Path;
 use std::process::Output;
 
 use canon_cli::retrieve::derive_candidates;
-use canon_learn::{ParquetStrategyStore, StrategyId, StrategyItem, StrategyItemFields, StrategyStore, TrajectoryId};
-use canon_model::ids::{RegimeKey, RoleId, SubjectId, regime_key};
+use canon_learn::{
+    ParquetStrategyStore, StrategyId, StrategyItem, StrategyItemFields, StrategyStore, TrajectoryId,
+};
+use canon_model::ids::{regime_key, RegimeKey, RoleId, SubjectId};
 use chrono::Utc;
 
 fn run_canon(args: &[&str], cwd: &Path) -> Output {
-    hermetic::canon().args(args).current_dir(cwd).output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .current_dir(cwd)
+        .output()
+        .expect("spawn canon binary")
 }
 
 fn stdout(output: &Output) -> String {
@@ -37,8 +43,16 @@ fn stderr(output: &Output) -> String {
 /// when `--repo` carries no `canon.yaml` `learn:` override.
 fn seed_strategy(repo: &Path, regime_key: &RegimeKey, role: &RoleId, title: &str) {
     let store = ParquetStrategyStore::open(repo.join(".canon").join("learn").join("strategies"));
-    let item =
-        StrategyItem::new(StrategyItemFields { id: StrategyId::new(), regime_key: regime_key.clone(), role: role.clone(), title: title.into(), description: "description".into(), content: "content".into(), source_trajectory_ids: vec![TrajectoryId::new()], recorded_at: Utc::now() });
+    let item = StrategyItem::new(StrategyItemFields {
+        id: StrategyId::new(),
+        regime_key: regime_key.clone(),
+        role: role.clone(),
+        title: title.into(),
+        description: "description".into(),
+        content: "content".into(),
+        source_trajectory_ids: vec![TrajectoryId::new()],
+        recorded_at: Utc::now(),
+    });
     store.append(&item).expect("seed strategy");
 }
 
@@ -50,16 +64,53 @@ fn dev_regime() -> RegimeKey {
 fn retrieve_over_a_seeded_store_returns_the_role_and_regime_snapshot() {
     let dir = tempfile::tempdir().unwrap();
     let regime = dev_regime();
-    seed_strategy(dir.path(), &regime, &RoleId::parse("dev").unwrap(), "a validated strategy");
+    seed_strategy(
+        dir.path(),
+        &regime,
+        &RoleId::parse("dev").unwrap(),
+        "a validated strategy",
+    );
 
-    let output = run_canon(&["retrieve", "--for-role", "dev", "--regime", regime.as_str(), "--repo", "."], dir.path());
-    assert!(output.status.success(), "canon retrieve must exit 0; stderr: {}", stderr(&output));
+    let output = run_canon(
+        &[
+            "retrieve",
+            "--for-role",
+            "dev",
+            "--regime",
+            regime.as_str(),
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
+    assert!(
+        output.status.success(),
+        "canon retrieve must exit 0; stderr: {}",
+        stderr(&output)
+    );
     let text = stdout(&output);
     assert!(text.contains("a validated strategy"), "{text}");
 
-    let json_output = run_canon(&["retrieve", "--for-role", "dev", "--regime", regime.as_str(), "--repo", ".", "--json"], dir.path());
+    let json_output = run_canon(
+        &[
+            "retrieve",
+            "--for-role",
+            "dev",
+            "--regime",
+            regime.as_str(),
+            "--repo",
+            ".",
+            "--json",
+        ],
+        dir.path(),
+    );
     assert!(json_output.status.success());
-    let guidance: Vec<serde_json::Value> = serde_json::from_slice::<serde_json::Value>(&json_output.stdout).expect("--json output must parse as one document")["data"].as_array().expect("data is the guidance array").clone();
+    let guidance: Vec<serde_json::Value> =
+        serde_json::from_slice::<serde_json::Value>(&json_output.stdout)
+            .expect("--json output must parse as one document")["data"]
+            .as_array()
+            .expect("data is the guidance array")
+            .clone();
     assert_eq!(guidance.len(), 1);
     assert_eq!(guidance[0]["title"], "a validated strategy");
 }
@@ -72,10 +123,44 @@ fn retrieve_against_a_nonexistent_store_prints_empty_and_exits_zero() {
     let dir = tempfile::tempdir().unwrap();
     let regime = dev_regime();
 
-    let output = run_canon(&["retrieve", "--for-role", "dev", "--regime", regime.as_str(), "--repo", "."], dir.path());
-    assert!(output.status.success(), "an empty/nonexistent store must still exit 0; stderr: {}", stderr(&output));
-    let json_output = run_canon(&["retrieve", "--for-role", "dev", "--regime", regime.as_str(), "--repo", ".", "--json"], dir.path());
-    assert!(serde_json::from_slice::<serde_json::Value>(&json_output.stdout).unwrap()["data"].as_array().unwrap().is_empty(), "{}", stdout(&json_output));
+    let output = run_canon(
+        &[
+            "retrieve",
+            "--for-role",
+            "dev",
+            "--regime",
+            regime.as_str(),
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
+    assert!(
+        output.status.success(),
+        "an empty/nonexistent store must still exit 0; stderr: {}",
+        stderr(&output)
+    );
+    let json_output = run_canon(
+        &[
+            "retrieve",
+            "--for-role",
+            "dev",
+            "--regime",
+            regime.as_str(),
+            "--repo",
+            ".",
+            "--json",
+        ],
+        dir.path(),
+    );
+    assert!(
+        serde_json::from_slice::<serde_json::Value>(&json_output.stdout).unwrap()["data"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "{}",
+        stdout(&json_output)
+    );
 }
 
 /// `--k` caps the printed result even against a real spawned process.
@@ -84,12 +169,35 @@ fn retrieve_respects_a_k_cap_over_the_real_binary() {
     let dir = tempfile::tempdir().unwrap();
     let regime = dev_regime();
     for i in 0..3 {
-        seed_strategy(dir.path(), &regime, &RoleId::parse("dev").unwrap(), &format!("strategy {i}"));
+        seed_strategy(
+            dir.path(),
+            &regime,
+            &RoleId::parse("dev").unwrap(),
+            &format!("strategy {i}"),
+        );
     }
 
-    let output = run_canon(&["retrieve", "--for-role", "dev", "--regime", regime.as_str(), "--repo", ".", "--top", "2", "--json"], dir.path());
+    let output = run_canon(
+        &[
+            "retrieve",
+            "--for-role",
+            "dev",
+            "--regime",
+            regime.as_str(),
+            "--repo",
+            ".",
+            "--top",
+            "2",
+            "--json",
+        ],
+        dir.path(),
+    );
     assert!(output.status.success());
-    let guidance: Vec<serde_json::Value> = serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()["data"].as_array().unwrap().clone();
+    let guidance: Vec<serde_json::Value> =
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()["data"]
+            .as_array()
+            .unwrap()
+            .clone();
     assert_eq!(guidance.len(), 2);
 }
 
@@ -99,10 +207,28 @@ fn retrieve_respects_a_k_cap_over_the_real_binary() {
 #[test]
 fn retrieve_rejects_a_role_regime_mismatch_with_exit_code_two() {
     let dir = tempfile::tempdir().unwrap();
-    let regime = RegimeKey::parse(regime_key("content", "canon", "join-spine", "9c93d024b1a2")).unwrap();
+    let regime =
+        RegimeKey::parse(regime_key("content", "canon", "join-spine", "9c93d024b1a2")).unwrap();
 
-    let output = run_canon(&["retrieve", "--for-role", "dev", "--regime", regime.as_str(), "--repo", "."], dir.path());
-    assert_eq!(output.status.code(), Some(2), "stdout: {} stderr: {}", stdout(&output), stderr(&output));
+    let output = run_canon(
+        &[
+            "retrieve",
+            "--for-role",
+            "dev",
+            "--regime",
+            regime.as_str(),
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "stdout: {} stderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
 }
 
 /// An unparseable `--regime` (not the `<role>/<repo>/<area>/<hash>`
@@ -111,7 +237,16 @@ fn retrieve_rejects_a_role_regime_mismatch_with_exit_code_two() {
 #[test]
 fn retrieve_rejects_a_malformed_regime_value_via_clap() {
     let dir = tempfile::tempdir().unwrap();
-    let output = run_canon(&["retrieve", "--for-role", "dev", "--regime", "not-a-regime-key"], dir.path());
+    let output = run_canon(
+        &[
+            "retrieve",
+            "--for-role",
+            "dev",
+            "--regime",
+            "not-a-regime-key",
+        ],
+        dir.path(),
+    );
     assert!(!output.status.success());
     assert!(stderr(&output).contains("regime"), "{}", stderr(&output));
 }
@@ -136,13 +271,35 @@ fn retrieve_domain_subject_serves_the_subject_scoped_hit() {
     seed_strategy(dir.path(), &candidates[1], &role, "domain-scoped");
 
     let repo = dir.path().to_str().unwrap();
-    let output =
-        run_canon(&["retrieve", "--for-role", "planning", "--domain", "planning", "--subject", "my-subject", "--repo", repo, "--json"], dir.path());
+    let output = run_canon(
+        &[
+            "retrieve",
+            "--for-role",
+            "planning",
+            "--domain",
+            "planning",
+            "--subject",
+            "my-subject",
+            "--repo",
+            repo,
+            "--json",
+        ],
+        dir.path(),
+    );
     assert!(output.status.success(), "stderr: {}", stderr(&output));
-    let guidance: Vec<serde_json::Value> = serde_json::from_slice::<serde_json::Value>(&output.stdout).expect("--json output must parse as one document")["data"].as_array().expect("data is the guidance array").clone();
+    let guidance: Vec<serde_json::Value> =
+        serde_json::from_slice::<serde_json::Value>(&output.stdout)
+            .expect("--json output must parse as one document")["data"]
+            .as_array()
+            .expect("data is the guidance array")
+            .clone();
     assert_eq!(guidance.len(), 1);
     assert_eq!(guidance[0]["title"], "subject-scoped");
-    assert!(stderr(&output).is_empty(), "no fallback ⇒ no serving note; stderr: {}", stderr(&output));
+    assert!(
+        stderr(&output).is_empty(),
+        "no fallback ⇒ no serving note; stderr: {}",
+        stderr(&output)
+    );
 }
 
 /// s36 derived-candidates fallback over the real binary: an EMPTY
@@ -159,19 +316,55 @@ fn retrieve_domain_subject_falls_back_to_domain_when_subject_is_empty() {
     seed_strategy(dir.path(), &candidates[1], &role, "domain-scoped");
 
     let repo = dir.path().to_str().unwrap();
-    let output =
-        run_canon(&["retrieve", "--for-role", "planning", "--domain", "planning", "--subject", "my-subject", "--repo", repo, "--json"], dir.path());
+    let output = run_canon(
+        &[
+            "retrieve",
+            "--for-role",
+            "planning",
+            "--domain",
+            "planning",
+            "--subject",
+            "my-subject",
+            "--repo",
+            repo,
+            "--json",
+        ],
+        dir.path(),
+    );
     assert!(output.status.success(), "stderr: {}", stderr(&output));
-    let doc: serde_json::Value = serde_json::from_slice(&output.stdout).expect("--json stdout is one document on fallback");
-    let guidance = doc["data"].as_array().expect("data is the guidance array").clone();
+    let doc: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("--json stdout is one document on fallback");
+    let guidance = doc["data"]
+        .as_array()
+        .expect("data is the guidance array")
+        .clone();
     assert_eq!(guidance.len(), 1);
     assert_eq!(guidance[0]["title"], "domain-scoped");
-    assert!(!doc["meta"]["warnings"].as_array().unwrap().is_empty(), "fallback must note the serving regime in meta.warnings: {doc}");
-    assert!(stderr(&output).is_empty(), "--json writes nothing to stderr: {}", stderr(&output));
+    assert!(
+        !doc["meta"]["warnings"].as_array().unwrap().is_empty(),
+        "fallback must note the serving regime in meta.warnings: {doc}"
+    );
+    assert!(
+        stderr(&output).is_empty(),
+        "--json writes nothing to stderr: {}",
+        stderr(&output)
+    );
 
     // Human mode surfaces the fallback line on stdout.
-    let human =
-        run_canon(&["retrieve", "--for-role", "planning", "--domain", "planning", "--subject", "my-subject", "--repo", repo], dir.path());
+    let human = run_canon(
+        &[
+            "retrieve",
+            "--for-role",
+            "planning",
+            "--domain",
+            "planning",
+            "--subject",
+            "my-subject",
+            "--repo",
+            repo,
+        ],
+        dir.path(),
+    );
     assert!(human.status.success(), "stderr: {}", stderr(&human));
 }
 
@@ -181,8 +374,29 @@ fn retrieve_domain_subject_falls_back_to_domain_when_subject_is_empty() {
 fn retrieve_rejects_regime_and_domain_together_with_exit_two() {
     let dir = tempfile::tempdir().unwrap();
     let regime = dev_regime();
-    let output = run_canon(&["retrieve", "--for-role", "dev", "--regime", regime.as_str(), "--domain", "planning", "--repo", "."], dir.path());
-    assert_eq!(output.status.code(), Some(2), "a scope conflict must exit 2; stderr: {}", stderr(&output));
-    assert!(stderr(&output).contains("INPUT_INVALID") && stderr(&output).contains("field: /domain"), "stderr names the conflict: {}", stderr(&output));
+    let output = run_canon(
+        &[
+            "retrieve",
+            "--for-role",
+            "dev",
+            "--regime",
+            regime.as_str(),
+            "--domain",
+            "planning",
+            "--repo",
+            ".",
+        ],
+        dir.path(),
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "a scope conflict must exit 2; stderr: {}",
+        stderr(&output)
+    );
+    assert!(
+        stderr(&output).contains("INPUT_INVALID") && stderr(&output).contains("field: /domain"),
+        "stderr names the conflict: {}",
+        stderr(&output)
+    );
 }
-

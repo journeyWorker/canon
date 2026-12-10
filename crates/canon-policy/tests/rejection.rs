@@ -11,5 +11,9 @@
 #[test]
 fn every_rejection_class_is_caught_at_write_time_with_the_expected_diagnostic() {
     let result = canon_policy::selftest();
-    assert!(result.is_ok(), "canon-policy selftest failures: {:#?}", result.err());
+    assert!(
+        result.is_ok(),
+        "canon-policy selftest failures: {:#?}",
+        result.err()
+    );
 }

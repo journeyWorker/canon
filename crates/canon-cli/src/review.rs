@@ -70,7 +70,10 @@ use std::path::{Path, PathBuf};
 use canon_gate::freshness::current_pins;
 use canon_gate::{GateContext, GateCtx};
 use canon_model::ids::JoinKeyError;
-use canon_model::{Actor, ChangeId, Envelope, PinnedSpec, ProjectId, ProvenanceRef, RecordKind, Review, ReviewArtifact, ReviewId, ReviewPins, ReviewOutcome, RoleId, ScenarioId, SessionId};
+use canon_model::{
+    Actor, ChangeId, Envelope, PinnedSpec, ProjectId, ProvenanceRef, RecordKind, Review,
+    ReviewArtifact, ReviewId, ReviewOutcome, ReviewPins, RoleId, ScenarioId, SessionId,
+};
 use canon_policy::SchemaRegistry;
 use canon_store::git_tier::GitTier;
 use canon_store::tier::Tier;
@@ -101,7 +104,13 @@ pub fn parse_session_id(s: &str) -> Result<SessionId, JoinKeyError> {
 
 /// `--review-outcome`'s `clap` value parser: one of the three outcomes, so the spec lists them as `possibleValues`.
 pub fn outcome_parser() -> impl clap::builder::TypedValueParser<Value = ReviewOutcome> {
-    crate::cli_error::closed_set(ReviewOutcome::ALL.iter().map(|o| o.as_str()).collect::<Vec<_>>(), ReviewOutcome::parse)
+    crate::cli_error::closed_set(
+        ReviewOutcome::ALL
+            .iter()
+            .map(|o| o.as_str())
+            .collect::<Vec<_>>(),
+        ReviewOutcome::parse,
+    )
 }
 
 /// `--reviewer-provider|model|harness` was not a clean label.
@@ -168,7 +177,11 @@ pub struct ReviewAddArgs {
 impl ReviewAddArgs {
     /// The leaf this invocation is, for `meta.command` and next steps.
     fn command(&self) -> &'static str {
-        if self.change.is_some() { "reviews change" } else { "reviews scenario" }
+        if self.change.is_some() {
+            "reviews change"
+        } else {
+            "reviews scenario"
+        }
     }
 
     /// [`Self::command`] as the human lines name it.
@@ -240,7 +253,11 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
             return crate::cli_error::refused("REVIEW_ARGUMENT_INVALID", "--upstream-ref and --original-spec-ref are mutually exclusive; exactly one provenance ref is required").hint(atip::Hint::text("pass exactly one of --upstream-ref <ref> or --original-spec-ref <ref>")).emit(&args.full(), args.json);
         }
     };
-    let scenario_ids = if args.change.is_some() { Vec::new() } else { requested_scenarios(args) };
+    let scenario_ids = if args.change.is_some() {
+        Vec::new()
+    } else {
+        requested_scenarios(args)
+    };
 
     let repo = resolve_repo_root(repo);
     let attachments = match crate::artifacts::storage_of(&repo) {
@@ -254,7 +271,11 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
     if let Err(error) = crate::inventory::require_spec_root(&repo, &args.project_id) {
         return error.emit(&args.full(), args.json);
     }
-    let gate_context = match GateContext::load(GateCtx::from_repo(&repo), &SchemaRegistry::load(), Utc::now()) {
+    let gate_context = match GateContext::load(
+        GateCtx::from_repo(&repo),
+        &SchemaRegistry::load(),
+        Utc::now(),
+    ) {
         Ok(mut ctx) => {
             // The index a refresh would write, in memory: a refusal below must leave the files as they were (spec 8.2).
             crate::inventory::overlay_stale_index(&mut ctx);
@@ -264,7 +285,11 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
             return crate::read_cause::repo_error(e.to_string()).emit(&args.full(), args.json);
         }
     };
-    if let Some(error) = args.change.as_ref().and_then(|change| crate::old_briefs::refusal_among(&repo, std::slice::from_ref(change))) {
+    if let Some(error) = args
+        .change
+        .as_ref()
+        .and_then(|change| crate::old_briefs::refusal_among(&repo, std::slice::from_ref(change)))
+    {
         return error.emit(&cmd, args.json);
     }
     let brief_digest = match &args.change {
@@ -277,19 +302,45 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
         None => None,
     };
     let indexed = canon_gate::spec_coverage::all_scenarios(&gate_context);
-    let (found, missing): (Vec<_>, Vec<_>) =
-        scenario_ids.iter().map(|id| (id, indexed.iter().find(|s| s.project_id == args.project_id && &s.scenario_id == id))).partition(|(_, s)| s.is_some());
+    let (found, missing): (Vec<_>, Vec<_>) = scenario_ids
+        .iter()
+        .map(|id| {
+            (
+                id,
+                indexed
+                    .iter()
+                    .find(|s| s.project_id == args.project_id && &s.scenario_id == id),
+            )
+        })
+        .partition(|(_, s)| s.is_some());
     if !missing.is_empty() {
-        let ids = missing.iter().map(|(id, _)| format!("`{}`", id.as_str())).collect::<Vec<_>>().join(", ");
-        let nothing = if scenario_ids.len() > 1 { " (nothing is written for any of the scenarios)" } else { "" };
+        let ids = missing
+            .iter()
+            .map(|(id, _)| format!("`{}`", id.as_str()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let nothing = if scenario_ids.len() > 1 {
+            " (nothing is written for any of the scenarios)"
+        } else {
+            ""
+        };
         return crate::cli_error::refused("SCENARIO_INDEX_REQUIRED", format!("no scenario record for {ids} in spec root `{}`; a review pins the scenario it saw, so index it first (`canon inventory sync`){nothing}",
             args.project_id.as_str()
         )).hint(atip::Hint::text(format!("run `canon inventory sync`, then run `{cmd}` again"))).emit(&cmd, args.json);
     }
-    let bound = match crate::evidence_attach::bind_artifacts(&repo, &args.artifacts, args.max_artifact_mib.saturating_mul(canon_gate::artifact_store::MIB)) {
+    let bound = match crate::evidence_attach::bind_artifacts(
+        &repo,
+        &args.artifacts,
+        args.max_artifact_mib
+            .saturating_mul(canon_gate::artifact_store::MIB),
+    ) {
         Ok(bound) => bound,
         Err(e) => {
-            let refusal = crate::cli_error::refused(artifact_code(e.kind()), e.message().to_string()).hint(atip::Hint::text("`canon schema reviews.scenario` lists the artifact options and their limits"));
+            let refusal =
+                crate::cli_error::refused(artifact_code(e.kind()), e.message().to_string())
+                    .hint(atip::Hint::text(
+                    "`canon schema reviews.scenario` lists the artifact options and their limits",
+                ));
             let refusal = match e.hint() {
                 Some(hint) => refusal.hint(atip::Hint::text(hint)),
                 None => refusal,
@@ -304,8 +355,14 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
     let mut artifacts: Vec<ReviewArtifact> = Vec::new();
     let mut files: Vec<crate::evidence_attach::BoundFile> = Vec::new();
     for (path, file) in bound {
-        if !artifacts.iter().any(|a| a.path == path && a.sha256 == file.sha256) {
-            artifacts.push(ReviewArtifact { path, sha256: file.sha256.clone() });
+        if !artifacts
+            .iter()
+            .any(|a| a.path == path && a.sha256 == file.sha256)
+        {
+            artifacts.push(ReviewArtifact {
+                path,
+                sha256: file.sha256.clone(),
+            });
         }
         if !files.iter().any(|f| f.sha256 == file.sha256) {
             files.push(file);
@@ -319,16 +376,28 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
     let review_id = ReviewId::new();
     let mut reviews: Vec<(Review, String)> = Vec::new();
     if let (Some(change), Some(digest)) = (&args.change, brief_digest) {
-        let mut review = Review::for_change(Envelope::current(RecordKind::Review, at, actor.clone()), args.project_id.clone(), change.clone(), &args.reviewer, commit.sha.as_str(), provenance_ref.clone())
-            .with_code(&commit.code_tree, commit.worktree_dirty)
-            .with_review_id(review_id);
+        let mut review = Review::for_change(
+            Envelope::current(RecordKind::Review, at, actor.clone()),
+            args.project_id.clone(),
+            change.clone(),
+            &args.reviewer,
+            commit.sha.as_str(),
+            provenance_ref.clone(),
+        )
+        .with_code(&commit.code_tree, commit.worktree_dirty)
+        .with_review_id(review_id);
         review.outcome = args.outcome;
         review.reviewer_provider = args.reviewer_provider.clone();
         review.reviewer_model = args.reviewer_model.clone();
         review.reviewer_harness = args.reviewer_harness.clone();
         review.artifacts = artifacts.clone();
         let pinned = format!("{cmd}: pinned change {} at brief digest {}; the review counts only while the brief is unchanged", change.as_str(), &digest.as_str()[..12]);
-        review.pins = Some(ReviewPins { scenario_digest: digest, scenario_digest_scope: PinnedSpec::Brief, checks: Some(Vec::new()), evidence: Vec::new() });
+        review.pins = Some(ReviewPins {
+            scenario_digest: digest,
+            scenario_digest_scope: PinnedSpec::Brief,
+            checks: Some(Vec::new()),
+            evidence: Vec::new(),
+        });
         reviews.push((review, pinned));
     }
     reviews.extend(found.into_iter().filter_map(|(_, scenario)| scenario.copied()).map(|scenario| {
@@ -370,27 +439,68 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
         .iter()
         .map(|(review, _)| {
             let body = serde_json::to_value(review).expect("a Review always serializes");
-            crate::retry::repeats_latest(ledger_root, None, RecordKind::Review.as_str(), &body, |stored| {
-                ["project_id", "scenario_id", "change_id", "reviewer"].iter().all(|key| stored.get(key) == body.get(key)) && same_review_kind(stored, &body)
-            }, None)
+            crate::retry::repeats_latest(
+                ledger_root,
+                None,
+                RecordKind::Review.as_str(),
+                &body,
+                |stored| {
+                    ["project_id", "scenario_id", "change_id", "reviewer"]
+                        .iter()
+                        .all(|key| stored.get(key) == body.get(key))
+                        && same_review_kind(stored, &body)
+                },
+                None,
+            )
         })
         .collect();
     // The id a skipped review keeps is the stored review's (module doc).
     let unchanged: Vec<(String, Option<String>, crate::retry::Existing)> = reviews
         .iter()
         .zip(&repeats)
-        .filter_map(|((review, _), repeat)| repeat.clone().map(|existing| (review.target().to_string(), stored_review_id(ledger_root, &existing), existing)))
+        .filter_map(|((review, _), repeat)| {
+            repeat.clone().map(|existing| {
+                (
+                    review.target().to_string(),
+                    stored_review_id(ledger_root, &existing),
+                    existing,
+                )
+            })
+        })
         .collect();
     for (scenario, stored_id, existing) in &unchanged {
-        let id = stored_id.as_deref().map_or_else(String::new, |id| format!(" (review id {id})"));
+        let id = stored_id
+            .as_deref()
+            .map_or_else(String::new, |id| format!(" (review id {id})"));
         crate::say!(args.json, "{cmd}: unchanged — an identical review of {scenario} is already {}{id}; nothing written", existing.describe());
     }
-    let reviews: Vec<(Review, String)> = reviews.into_iter().zip(&repeats).filter(|(_, repeat)| repeat.is_none()).map(|(review, _)| review).collect();
+    let reviews: Vec<(Review, String)> = reviews
+        .into_iter()
+        .zip(&repeats)
+        .filter(|(_, repeat)| repeat.is_none())
+        .map(|(review, _)| review)
+        .collect();
     if reviews.is_empty() {
         if args.json {
-            let wrote: Vec<ReviewEntry> = unchanged.iter().map(|(scenario, stored_id, existing)| ReviewEntry { location: existing.committed.clone(), deduped: None, scenario_id: Some(scenario.clone()), review_id: stored_id.clone(), unchanged: Some(true) }).collect();
+            let wrote: Vec<ReviewEntry> = unchanged
+                .iter()
+                .map(|(scenario, stored_id, existing)| ReviewEntry {
+                    location: existing.committed.clone(),
+                    deduped: None,
+                    scenario_id: Some(scenario.clone()),
+                    review_id: stored_id.clone(),
+                    unchanged: Some(true),
+                })
+                .collect();
             crate::json_out::mark_unchanged();
-            crate::json_out::data(args.command(), &ReviewReport { outcome: args.outcome.as_str(), reviews: wrote, blobs_stored: 0 });
+            crate::json_out::data(
+                args.command(),
+                &ReviewReport {
+                    outcome: args.outcome.as_str(),
+                    reviews: wrote,
+                    blobs_stored: 0,
+                },
+            );
         }
         return 0;
     }
@@ -400,10 +510,24 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
     // store lacks. All or nothing (0.18 D1): a failed write removes what
     // this call wrote and stored.
     let only_reviews: Vec<Review> = reviews.iter().map(|(review, _)| review.clone()).collect();
-    let (stored, written) = match write_reviews(&repo, &cmd, &gate_context.ctx.ledger_root, crate::evidence_attach::Attached { files: &files, attachments }, &only_reviews, &mut |tier, review| tier.write(review)) {
+    let (stored, written) = match write_reviews(
+        &repo,
+        &cmd,
+        &gate_context.ctx.ledger_root,
+        crate::evidence_attach::Attached {
+            files: &files,
+            attachments,
+        },
+        &only_reviews,
+        &mut |tier, review| tier.write(review),
+    ) {
         Ok(landed) => landed,
         Err(error) => {
-            let error = if reviews.len() > 1 && error.code() == "WRITE_FAILED" { error.hint(atip::Hint::text("no review is written: every review and blob this run wrote or stored was removed")) } else { error };
+            let error = if reviews.len() > 1 && error.code() == "WRITE_FAILED" {
+                error.hint(atip::Hint::text("no review is written: every review and blob this run wrote or stored was removed"))
+            } else {
+                error
+            };
             return error.emit(&args.full(), args.json);
         }
     };
@@ -411,25 +535,71 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
         crate::say!(args.json, "{pinned}");
     }
     if !files.is_empty() {
-        crate::say!(args.json, "{}", crate::evidence_attach::stored_line(&args.full(), files.len(), stored));
+        crate::say!(
+            args.json,
+            "{}",
+            crate::evidence_attach::stored_line(&args.full(), files.len(), stored)
+        );
     }
     if !args.outcome.is_signed() {
-        crate::say!(args.json, "{cmd}: outcome `{}` is recorded as a review gap, never as an approval", args.outcome.as_str());
+        crate::say!(
+            args.json,
+            "{cmd}: outcome `{}` is recorded as a review gap, never as an approval",
+            args.outcome.as_str()
+        );
     }
     for ((location, deduped), (review, _)) in written.iter().zip(&reviews) {
-        crate::say!(args.json, "{cmd}: wrote {location} ({}) — {}; review id {review_id} of {}", if *deduped { "deduped" } else { "new" }, crate::write_mode::DIRECT, review.target());
+        crate::say!(
+            args.json,
+            "{cmd}: wrote {location} ({}) — {}; review id {review_id} of {}",
+            if *deduped { "deduped" } else { "new" },
+            crate::write_mode::DIRECT,
+            review.target()
+        );
     }
     let mut wrote: Vec<ReviewEntry> = written
         .iter()
         .zip(&reviews)
-        .map(|((location, deduped), (review, _))| ReviewEntry { location: Some(location.clone()), deduped: Some(*deduped), scenario_id: Some(review.target().to_string()), review_id: Some(review_id.to_string()), unchanged: None })
+        .map(|((location, deduped), (review, _))| ReviewEntry {
+            location: Some(location.clone()),
+            deduped: Some(*deduped),
+            scenario_id: Some(review.target().to_string()),
+            review_id: Some(review_id.to_string()),
+            unchanged: None,
+        })
         .collect();
-    wrote.extend(unchanged.iter().map(|(scenario, stored_id, existing)| ReviewEntry { location: existing.committed.clone(), deduped: None, scenario_id: Some(scenario.clone()), review_id: stored_id.clone(), unchanged: Some(true) }));
+    wrote.extend(
+        unchanged
+            .iter()
+            .map(|(scenario, stored_id, existing)| ReviewEntry {
+                location: existing.committed.clone(),
+                deduped: None,
+                scenario_id: Some(scenario.clone()),
+                review_id: stored_id.clone(),
+                unchanged: Some(true),
+            }),
+    );
     let scope = match &args.change {
         Some(change) => crate::next::Scope::Change(change.as_str().to_string()),
-        None => crate::next::Scope::Scenarios(scenario_ids.iter().map(|id| id.as_str().to_string()).collect()),
+        None => crate::next::Scope::Scenarios(
+            scenario_ids
+                .iter()
+                .map(|id| id.as_str().to_string())
+                .collect(),
+        ),
     };
-    crate::next::finish(&repo, args.command(), &scope, false, args.json, &ReviewReport { outcome: args.outcome.as_str(), reviews: wrote, blobs_stored: stored });
+    crate::next::finish(
+        &repo,
+        args.command(),
+        &scope,
+        false,
+        args.json,
+        &ReviewReport {
+            outcome: args.outcome.as_str(),
+            reviews: wrote,
+            blobs_stored: stored,
+        },
+    );
     0
 }
 
@@ -437,12 +607,21 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
 fn stored_review_id(ledger_root: &Path, existing: &crate::retry::Existing) -> Option<String> {
     let bytes = std::fs::read(ledger_root.join(existing.committed.as_deref()?)).ok()?;
     let body: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-    body.get("review_id").and_then(serde_json::Value::as_str).map(str::to_string)
+    body.get("review_id")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
 }
 
 /// `--verdict`'s `clap` value parser on `reviews brief`: one of the two plan verdicts, so the spec lists them as `possibleValues`.
-pub fn plan_verdict_parser() -> impl clap::builder::TypedValueParser<Value = canon_model::PlanVerdict> {
-    crate::cli_error::closed_set(canon_model::PlanVerdict::ALL.iter().map(|v| v.as_str()).collect::<Vec<_>>(), canon_model::PlanVerdict::parse)
+pub fn plan_verdict_parser(
+) -> impl clap::builder::TypedValueParser<Value = canon_model::PlanVerdict> {
+    crate::cli_error::closed_set(
+        canon_model::PlanVerdict::ALL
+            .iter()
+            .map(|v| v.as_str())
+            .collect::<Vec<_>>(),
+        canon_model::PlanVerdict::parse,
+    )
 }
 
 /// Whether a stored review record is the kind `body` is: a plan review (0.46, `plan`) or not. A reviewer's plan review and chore sign-off of one
@@ -453,12 +632,22 @@ fn same_review_kind(stored: &serde_json::Value, body: &serde_json::Value) -> boo
 
 /// The ledger's review directory can be written: made if absent, and not read-only. Refused with nothing written otherwise.
 fn ensure_review_dir(ledger_root: &Path) -> Result<(), CliError> {
-    let unwritable = |code: &'static str, message: String| crate::cli_error::refused(code, message).hint(atip::Hint::text("make the review directory writable, then run the command again; nothing was written"));
+    let unwritable = |code: &'static str, message: String| {
+        crate::cli_error::refused(code, message).hint(atip::Hint::text(
+            "make the review directory writable, then run the command again; nothing was written",
+        ))
+    };
     let dir = ledger_root.join(format!("kind={}", RecordKind::Review.as_str()));
     match std::fs::create_dir_all(&dir).and_then(|()| std::fs::metadata(&dir)) {
-        Ok(meta) if meta.permissions().readonly() => Err(unwritable("WRITE_DENIED", format!("{} is read-only", dir.display()))),
+        Ok(meta) if meta.permissions().readonly() => Err(unwritable(
+            "WRITE_DENIED",
+            format!("{} is read-only", dir.display()),
+        )),
         Ok(_) => Ok(()),
-        Err(e) => Err(unwritable(crate::read_cause::write_code_of_text(&e.to_string()), format!("cannot prepare {}: {e}", dir.display()))),
+        Err(e) => Err(unwritable(
+            crate::read_cause::write_code_of_text(&e.to_string()),
+            format!("cannot prepare {}: {e}", dir.display()),
+        )),
     }
 }
 
@@ -500,9 +689,20 @@ impl crate::reports::Report for ReviewBriefReport {}
 /// The digest `--digest` names for `change`: `<change>=sha256:<digest>`, the change the operand's. Whether the digest is the brief's now is the next check's
 /// (`RELAY_DIGEST_STALE`), as for a relayed approval.
 pub(crate) fn plan_digest_of(change: &ChangeId, given: &str) -> Result<String, CliError> {
-    let digest = given.split_once('=').filter(|(named, digest)| *named == change.as_str() && digest.starts_with("sha256:")).map(|(_, digest)| digest.to_string());
+    let digest = given
+        .split_once('=')
+        .filter(|(named, digest)| *named == change.as_str() && digest.starts_with("sha256:"))
+        .map(|(_, digest)| digest.to_string());
     digest.ok_or_else(|| {
-        crate::cli_error::refused("INPUT_INVALID", "--digest takes `<change>=sha256:<digest>`, the change being the one reviewed").reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text("copy the `digest:` line `canon briefs get <change> --body` printed, after `<change>=`"))
+        crate::cli_error::refused(
+            "INPUT_INVALID",
+            "--digest takes `<change>=sha256:<digest>`, the change being the one reviewed",
+        )
+        .reason("INVALID_VALUE")
+        .field("--digest")
+        .hint(atip::Hint::text(
+            "copy the `digest:` line `canon briefs get <change> --body` printed, after `<change>=`",
+        ))
     })
 }
 
@@ -530,7 +730,13 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
     let path = repo.join(&checked.brief);
     let text = match canon_store::eio::read_to_string(&path) {
         Ok(text) => text,
-        Err(e) => return crate::read_cause::brief_unreadable(crate::cli_error::failed(crate::read_cause::brief_code(&e), format!("cannot read `{}`: {e}", checked.brief))).emit(COMMAND, args.json),
+        Err(e) => {
+            return crate::read_cause::brief_unreadable(crate::cli_error::failed(
+                crate::read_cause::brief_code(&e),
+                format!("cannot read `{}`: {e}", checked.brief),
+            ))
+            .emit(COMMAND, args.json)
+        }
     };
     let now = crate::brief_approve::approval_digest(&text);
     if !digest.eq_ignore_ascii_case(&now) {
@@ -541,16 +747,34 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
     // What is stored, reported and compared later is the digest as the brief hashes now, never the caller's spelling of it.
     let digest = now;
     let gate_ctx = GateCtx::from_repo(&repo);
-    let project_id = match crate::inventory::resolve_project_id(&repo, args.project_id.as_ref(), "REVIEW_ARGUMENT_INVALID", COMMAND, args.json) {
+    let project_id = match crate::inventory::resolve_project_id(
+        &repo,
+        args.project_id.as_ref(),
+        "REVIEW_ARGUMENT_INVALID",
+        COMMAND,
+        args.json,
+    ) {
         Ok(id) => id,
         Err(code) => return code,
     };
-    let pin = match crate::git_rev::resolve_rev(&repo, crate::git_rev::DEFAULT_REV).and_then(|sha| canon_model::Sha::parse(&sha).map_err(|e| crate::cli_error::refused("COMMIT_REQUIRED", format!("HEAD resolves to `{sha}`, which is not a 40-digit sha: {e}")))) {
-        Ok(sha) => sha,
-        Err(error) => return error.emit(COMMAND, args.json),
-    };
+    let pin =
+        match crate::git_rev::resolve_rev(&repo, crate::git_rev::DEFAULT_REV).and_then(|sha| {
+            canon_model::Sha::parse(&sha).map_err(|e| {
+                crate::cli_error::refused(
+                    "COMMIT_REQUIRED",
+                    format!("HEAD resolves to `{sha}`, which is not a 40-digit sha: {e}"),
+                )
+            })
+        }) {
+            Ok(sha) => sha,
+            Err(error) => return error.emit(COMMAND, args.json),
+        };
     let reviewer_role = RoleId::parse("reviewer").expect("`reviewer` is a role id");
-    let actor = crate::role::attributed(&args.actor_id, Some(&reviewer_role), args.session_id.as_ref());
+    let actor = crate::role::attributed(
+        &args.actor_id,
+        Some(&reviewer_role),
+        args.session_id.as_ref(),
+    );
     let mut review = Review::for_plan(
         Envelope::current(RecordKind::Review, Utc::now(), actor),
         project_id,
@@ -558,7 +782,11 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
         &args.actor_id,
         pin.as_str(),
         ProvenanceRef::OriginalSpecRef(checked.brief.clone()),
-        canon_model::PlanReview { round: args.round, verdict: args.verdict, digest: digest.clone() },
+        canon_model::PlanReview {
+            round: args.round,
+            verdict: args.verdict,
+            digest: digest.clone(),
+        },
     )
     .with_review_id(ReviewId::new());
     review.reviewer_provider = args.reviewer_provider.clone();
@@ -567,12 +795,26 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
 
     let ledger_root = &gate_ctx.ledger_root;
     let body = serde_json::to_value(&review).expect("a Review always serializes");
-    let repeat = crate::retry::repeats_latest(ledger_root, None, RecordKind::Review.as_str(), &body, |stored| {
-        ["project_id", "scenario_id", "change_id", "reviewer"].iter().all(|key| stored.get(key) == body.get(key)) && same_review_kind(stored, &body)
-    }, None);
+    let repeat = crate::retry::repeats_latest(
+        ledger_root,
+        None,
+        RecordKind::Review.as_str(),
+        &body,
+        |stored| {
+            ["project_id", "scenario_id", "change_id", "reviewer"]
+                .iter()
+                .all(|key| stored.get(key) == body.get(key))
+                && same_review_kind(stored, &body)
+        },
+        None,
+    );
     let scope = crate::next::Scope::Change(checked.change.as_str().to_string());
     let report = |entry: ReviewEntry, review_id: Option<String>| ReviewBriefReport {
-        report: ReviewReport { outcome: "signed", reviews: vec![entry], blobs_stored: 0 },
+        report: ReviewReport {
+            outcome: "signed",
+            reviews: vec![entry],
+            blobs_stored: 0,
+        },
         review_id,
         round: args.round,
         verdict: args.verdict.as_str(),
@@ -580,10 +822,28 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
     };
     if let Some(existing) = repeat {
         let stored_id = stored_review_id(ledger_root, &existing);
-        crate::say!(args.json, "{COMMAND}: unchanged — an identical plan review of {} is already {}; nothing written", checked.change.as_str(), existing.describe());
-        let entry = ReviewEntry { location: existing.committed.clone(), deduped: None, scenario_id: Some(checked.change.as_str().to_string()), review_id: stored_id.clone(), unchanged: Some(true) };
+        crate::say!(
+            args.json,
+            "{COMMAND}: unchanged — an identical plan review of {} is already {}; nothing written",
+            checked.change.as_str(),
+            existing.describe()
+        );
+        let entry = ReviewEntry {
+            location: existing.committed.clone(),
+            deduped: None,
+            scenario_id: Some(checked.change.as_str().to_string()),
+            review_id: stored_id.clone(),
+            unchanged: Some(true),
+        };
         crate::json_out::mark_unchanged();
-        crate::next::finish(&repo, "reviews brief", &scope, false, args.json, &report(entry, stored_id));
+        crate::next::finish(
+            &repo,
+            "reviews brief",
+            &scope,
+            false,
+            args.json,
+            &report(entry, stored_id),
+        );
         return 0;
     }
     if let Err(error) = ensure_review_dir(ledger_root) {
@@ -591,12 +851,39 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
     }
     let receipt = match GitTier::new(ledger_root).write(&review) {
         Ok(receipt) => receipt,
-        Err(e) => return crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(COMMAND, args.json),
+        Err(e) => return crate::cli_error::refused("WRITE_FAILED", e.to_string())
+            .hint(atip::Hint::text(
+                "check that the path is writable and the disk has room, then run the command again",
+            ))
+            .emit(COMMAND, args.json),
     };
     let review_id = review.review_id.map(|id| id.to_string());
-    crate::say!(args.json, "{COMMAND}: wrote {} ({}) — {}; plan review round {} {} of {} at {digest}; review id {}", receipt.location, if receipt.deduped { "deduped" } else { "new" }, crate::write_mode::DIRECT, args.round, args.verdict.as_str(), checked.change.as_str(), review_id.as_deref().unwrap_or_default());
-    let entry = ReviewEntry { location: Some(receipt.location), deduped: Some(receipt.deduped), scenario_id: Some(checked.change.as_str().to_string()), review_id: review_id.clone(), unchanged: None };
-    crate::next::finish(&repo, "reviews brief", &scope, false, args.json, &report(entry, review_id));
+    crate::say!(
+        args.json,
+        "{COMMAND}: wrote {} ({}) — {}; plan review round {} {} of {} at {digest}; review id {}",
+        receipt.location,
+        if receipt.deduped { "deduped" } else { "new" },
+        crate::write_mode::DIRECT,
+        args.round,
+        args.verdict.as_str(),
+        checked.change.as_str(),
+        review_id.as_deref().unwrap_or_default()
+    );
+    let entry = ReviewEntry {
+        location: Some(receipt.location),
+        deduped: Some(receipt.deduped),
+        scenario_id: Some(checked.change.as_str().to_string()),
+        review_id: review_id.clone(),
+        unchanged: None,
+    };
+    crate::next::finish(
+        &repo,
+        "reviews brief",
+        &scope,
+        false,
+        args.json,
+        &report(entry, review_id),
+    );
     0
 }
 
@@ -604,8 +891,19 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
 /// the gate reads it now. A change with no brief in the repository, or a
 /// brief that is not a chore's, is refused with the reason.
 fn chore_brief_digest(repo: &Path, change: &ChangeId) -> Result<canon_model::SpecDigest, String> {
-    let path = crate::brief::canon_brief(repo, change).ok_or_else(|| format!("change `{}` has no brief in the repository", change.as_str()))?;
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read the brief of change `{}` ({}): {e}", change.as_str(), path.display()))?;
+    let path = crate::brief::canon_brief(repo, change).ok_or_else(|| {
+        format!(
+            "change `{}` has no brief in the repository",
+            change.as_str()
+        )
+    })?;
+    let text = std::fs::read_to_string(&path).map_err(|e| {
+        format!(
+            "cannot read the brief of change `{}` ({}): {e}",
+            change.as_str(),
+            path.display()
+        )
+    })?;
     if !crate::brief_check::is_chore(&text) {
         return Err(format!("change `{}` is not a chore: its brief does not mark it one, and a feature is reviewed per scenario", change.as_str()));
     }
@@ -625,11 +923,23 @@ fn write_reviews(
     ledger_root: &Path,
     attached: crate::evidence_attach::Attached<'_>,
     reviews: &[Review],
-    write: &mut dyn FnMut(&GitTier, &Review) -> Result<canon_store::tier::WriteReceipt, canon_store::tier::StoreError>,
+    write: &mut dyn FnMut(
+        &GitTier,
+        &Review,
+    )
+        -> Result<canon_store::tier::WriteReceipt, canon_store::tier::StoreError>,
 ) -> Result<(usize, Vec<(String, bool)>), CliError> {
-    const WRITE_HINT: &str = "check that the path is writable and the disk has room, then run the command again";
-    let refused = |(file, e): (&crate::evidence_attach::BoundFile, canon_gate::artifact_store::ArtifactStoreError)| {
-        let message = format!("could not store {} in the artifact store: {e} ({})", file.resolved.display(), e.hint());
+    const WRITE_HINT: &str =
+        "check that the path is writable and the disk has room, then run the command again";
+    let refused = |(file, e): (
+        &crate::evidence_attach::BoundFile,
+        canon_gate::artifact_store::ArtifactStoreError,
+    )| {
+        let message = format!(
+            "could not store {} in the artifact store: {e} ({})",
+            file.resolved.display(),
+            e.hint()
+        );
         store_refusal(&e, message)
     };
     crate::evidence_attach::require_store(repo, attached).map_err(refused)?;
@@ -653,9 +963,18 @@ fn write_reviews(
                 }
                 held.rollback();
                 if reviews.len() == 1 {
-                    return Err(crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text(WRITE_HINT)));
+                    return Err(crate::cli_error::refused("WRITE_FAILED", e.to_string())
+                        .hint(atip::Hint::text(WRITE_HINT)));
                 }
-                return Err(crate::cli_error::refused("WRITE_FAILED", format!("writing review {} of {} failed: {e}", written.len() + 1, reviews.len())).hint(atip::Hint::text(WRITE_HINT)));
+                return Err(crate::cli_error::refused(
+                    "WRITE_FAILED",
+                    format!(
+                        "writing review {} of {} failed: {e}",
+                        written.len() + 1,
+                        reviews.len()
+                    ),
+                )
+                .hint(atip::Hint::text(WRITE_HINT)));
             }
         }
     }
@@ -666,9 +985,13 @@ fn write_reviews(
 /// the artifact store (exit 2) when the store could not be used before anything was written, `ARTIFACTS_STORE_FAILED` (exit 1) when a write to it failed.
 fn store_refusal(e: &canon_gate::artifact_store::ArtifactStoreError, message: String) -> CliError {
     match e {
-        canon_gate::artifact_store::ArtifactStoreError::Changed { .. } => crate::cli_error::refused("REVIEW_ARTIFACT_STALE", message).hint(atip::Hint::text(e.hint())),
+        canon_gate::artifact_store::ArtifactStoreError::Changed { .. } => {
+            crate::cli_error::refused("REVIEW_ARTIFACT_STALE", message)
+                .hint(atip::Hint::text(e.hint()))
+        }
         _ if crate::artifacts::before_first_write(e) => crate::artifacts::store_refusal(e, message),
-        _ => crate::cli_error::refused("ARTIFACTS_STORE_FAILED", message).hint(atip::Hint::text(e.hint())),
+        _ => crate::cli_error::refused("ARTIFACTS_STORE_FAILED", message)
+            .hint(atip::Hint::text(e.hint())),
     }
 }
 
@@ -687,13 +1010,28 @@ mod tests {
     #[test]
     fn atip_codesplit_02_a_bound_file_that_changed_is_review_artifact_stale() {
         use canon_gate::artifact_store::ArtifactStoreError;
-        let changed = ArtifactStoreError::Changed { expected: "sha256:a".to_string(), actual: "sha256:b".to_string() };
+        let changed = ArtifactStoreError::Changed {
+            expected: "sha256:a".to_string(),
+            actual: "sha256:b".to_string(),
+        };
         let stale = store_refusal(&changed, "m".to_string());
-        assert_eq!((stale.code(), stale.exit(), stale.retryable()), ("REVIEW_ARTIFACT_STALE", 2, false));
+        assert_eq!(
+            (stale.code(), stale.exit(), stale.retryable()),
+            ("REVIEW_ARTIFACT_STALE", 2, false)
+        );
         let unsafe_dir = store_refusal(&ArtifactStoreError::UnsafeStoreDir, "m".to_string());
-        assert_eq!((unsafe_dir.code(), unsafe_dir.exit()), ("ARTIFACTS_STORE_INVALID", 2));
-        let failed = store_refusal(&ArtifactStoreError::Io(std::io::Error::from_raw_os_error(28)), "m".to_string());
-        assert_eq!((failed.code(), failed.exit()), ("ARTIFACTS_STORE_FAILED", 1));
+        assert_eq!(
+            (unsafe_dir.code(), unsafe_dir.exit()),
+            ("ARTIFACTS_STORE_INVALID", 2)
+        );
+        let failed = store_refusal(
+            &ArtifactStoreError::Io(std::io::Error::from_raw_os_error(28)),
+            "m".to_string(),
+        );
+        assert_eq!(
+            (failed.code(), failed.exit()),
+            ("ARTIFACTS_STORE_FAILED", 1)
+        );
     }
 
     /// atip.codestored.11: a review artifact whose read the system failed for a repeat to pass is `REVIEW_ARTIFACT_UNAVAILABLE` (retryable).
@@ -702,7 +1040,10 @@ mod tests {
         use crate::cli_error::CliErrorExt as _;
         let code = artifact_code(crate::evidence_attach::BindKind::Unavailable);
         let refused = crate::cli_error::refused(code, "x");
-        assert_eq!((code, refused.exit(), refused.retryable()), ("REVIEW_ARTIFACT_UNAVAILABLE", 2, true));
+        assert_eq!(
+            (code, refused.exit(), refused.retryable()),
+            ("REVIEW_ARTIFACT_UNAVAILABLE", 2, true)
+        );
     }
 
     #[test]
@@ -717,9 +1058,22 @@ mod tests {
     /// project id these tests write under (`--project` must name one).
     fn repo_dir() -> TempDir {
         let dir = TempDir::new().unwrap();
-        std::fs::write(dir.path().join("canon.yaml"), "specs:\n  roots:\n    - id: app-a\n      root: specs\n").unwrap();
-        for git_args in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "t"], &["config", "user.email", "t@example.com"], &["add", "-A"], &["commit", "-q", "-m", "x"]] {
-            canon_store::git::GitCall::new(dir.path()).args(git_args).run().unwrap_or_else(|error| panic!("{error}"));
+        std::fs::write(
+            dir.path().join("canon.yaml"),
+            "specs:\n  roots:\n    - id: app-a\n      root: specs\n",
+        )
+        .unwrap();
+        for git_args in [
+            &["init", "-q", "-b", "main"][..],
+            &["config", "user.name", "t"],
+            &["config", "user.email", "t@example.com"],
+            &["add", "-A"],
+            &["commit", "-q", "-m", "x"],
+        ] {
+            canon_store::git::GitCall::new(dir.path())
+                .args(git_args)
+                .run()
+                .unwrap_or_else(|error| panic!("{error}"));
         }
         dir
     }
@@ -755,39 +1109,76 @@ mod tests {
     fn repo_with_scenario() -> TempDir {
         let dir = repo_dir();
         let provenance = r#"  # canon: {"schema":1,"at":"2026-07-10T00:00:00Z","actor":{"agent_id":"canon-fmt"}}"#;
-        let feature = dir.path().join("specs/kind=feature/area=world/firstbuy-hotdeal.feature");
+        let feature = dir
+            .path()
+            .join("specs/kind=feature/area=world/firstbuy-hotdeal.feature");
         std::fs::create_dir_all(feature.parent().unwrap()).unwrap();
         std::fs::write(&feature, format!("Feature: world firstbuy-hotdeal\n{provenance}\n\n  @world.firstbuy-hotdeal.26\n  Scenario: Opening\n{provenance}\n    Given a precondition\n")).unwrap();
         let outcome = crate::inventory::run_sync(dir.path(), None).expect("the fixture indexes");
-        assert!(outcome.roots.iter().all(crate::inventory::RootSyncOutcome::is_clean), "the fixture's feature file is clean");
+        assert!(
+            outcome
+                .roots
+                .iter()
+                .all(crate::inventory::RootSyncOutcome::is_clean),
+            "the fixture's feature file is clean"
+        );
         dir
     }
 
     /// The scenario digest the index holds for `args()`'s scenario: what a review pins.
     fn indexed_digest(dir: &TempDir) -> SpecDigest {
-        let record = ledger(dir).read(&TierQuery::kind(RecordKind::Scenario)).unwrap().records.into_iter().next().expect("one scenario record");
+        let record = ledger(dir)
+            .read(&TierQuery::kind(RecordKind::Scenario))
+            .unwrap()
+            .records
+            .into_iter()
+            .next()
+            .expect("one scenario record");
         let scenario: Scenario = serde_json::from_value(record.0).unwrap();
         scenario.scenario_digest.unwrap_or(scenario.source_digest)
     }
 
     fn reviews(dir: &TempDir) -> Vec<Review> {
-        ledger(dir).read(&TierQuery::kind(RecordKind::Review)).unwrap().records.into_iter().map(|r| serde_json::from_value(r.0).unwrap()).collect()
+        ledger(dir)
+            .read(&TierQuery::kind(RecordKind::Review))
+            .unwrap()
+            .records
+            .into_iter()
+            .map(|r| serde_json::from_value(r.0).unwrap())
+            .collect()
     }
 
     #[test]
     fn writes_an_attributed_review_with_a_valid_upstream_ref() {
         let dir = repo_with_scenario();
         let session = SessionId::parse("review-session-1").unwrap();
-        let code = run_add(dir.path(), &ReviewAddArgs { session_id: Some(session.clone()), ..args() });
+        let code = run_add(
+            dir.path(),
+            &ReviewAddArgs {
+                session_id: Some(session.clone()),
+                ..args()
+            },
+        );
         assert_eq!(code, 0);
 
         let reviews = reviews(&dir);
         assert_eq!(reviews.len(), 1);
         let review = &reviews[0];
         assert_eq!(review.envelope.actor.agent_id, "agent-x");
-        assert_eq!(review.envelope.actor.role.as_ref().map(canon_model::RoleId::as_str), Some("reviewer"));
+        assert_eq!(
+            review
+                .envelope
+                .actor
+                .role
+                .as_ref()
+                .map(canon_model::RoleId::as_str),
+            Some("reviewer")
+        );
         assert_eq!(review.envelope.actor.session_id.as_ref(), Some(&session));
-        assert_eq!(review.provenance_ref, ProvenanceRef::UpstreamRef("routes/world.firstbuy-hotdeal.26#onReview".to_string()));
+        assert_eq!(
+            review.provenance_ref,
+            ProvenanceRef::UpstreamRef("routes/world.firstbuy-hotdeal.26#onReview".to_string())
+        );
         assert_eq!(review.outcome, ReviewOutcome::Signed);
     }
 
@@ -799,20 +1190,57 @@ mod tests {
     fn pins_the_scenario_digest_and_what_its_latest_evidence_says() {
         let dir = repo_with_scenario();
         assert_eq!(run_add(dir.path(), &args()), 0);
-        let pins = reviews(&dir)[0].pins.clone().expect("review add always pins");
+        let pins = reviews(&dir)[0]
+            .pins
+            .clone()
+            .expect("review add always pins");
         assert_eq!(pins.scenario_digest, indexed_digest(&dir));
-        assert_eq!(pins.checks, Some(Vec::new()), "no evidence yet: an empty list, still pinned");
-        assert!(pins.evidence.is_empty(), "a new review never pins evidence record ids");
+        assert_eq!(
+            pins.checks,
+            Some(Vec::new()),
+            "no evidence yet: an empty list, still pinned"
+        );
+        assert!(
+            pins.evidence.is_empty(),
+            "a new review never pins evidence record ids"
+        );
 
         let a = args();
-        let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("impl", RoleId::parse("implementer").unwrap()));
-        let record = EvidenceRecord::new(envelope, None, Some(a.scenario_ids[0].clone()), None, EvidenceVerdict::Faithful).with_project_id(a.project_id.clone());
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            Utc::now(),
+            Actor::new("impl", RoleId::parse("implementer").unwrap()),
+        );
+        let record = EvidenceRecord::new(
+            envelope,
+            None,
+            Some(a.scenario_ids[0].clone()),
+            None,
+            EvidenceVerdict::Faithful,
+        )
+        .with_project_id(a.project_id.clone());
         ledger(&dir).write(&record).unwrap();
-        assert_eq!(run_add(dir.path(), &ReviewAddArgs { reviewer: "reviewer-2".into(), ..args() }), 0);
-        let second = reviews(&dir).into_iter().find(|r| r.reviewer == "reviewer-2").unwrap();
+        assert_eq!(
+            run_add(
+                dir.path(),
+                &ReviewAddArgs {
+                    reviewer: "reviewer-2".into(),
+                    ..args()
+                }
+            ),
+            0
+        );
+        let second = reviews(&dir)
+            .into_iter()
+            .find(|r| r.reviewer == "reviewer-2")
+            .unwrap();
         let checks = second.pins.unwrap().checks.unwrap();
         assert_eq!(checks.len(), 1);
-        assert_eq!((checks[0].role.as_deref(), checks[0].verdict), (Some("implementer"), EvidenceVerdict::Faithful));
+        assert_eq!(
+            (checks[0].role.as_deref(), checks[0].verdict),
+            (Some("implementer"), EvidenceVerdict::Faithful)
+        );
     }
 
     /// review.add.26 (0.15 D4): the outcome and reviewer runtime land on the record.
@@ -833,10 +1261,18 @@ mod tests {
         let review = &reviews(&dir)[0];
         assert_eq!(review.outcome, ReviewOutcome::Indeterminate);
         assert_eq!(
-            (review.reviewer_provider.as_deref(), review.reviewer_model.as_deref(), review.reviewer_harness.as_deref()),
+            (
+                review.reviewer_provider.as_deref(),
+                review.reviewer_model.as_deref(),
+                review.reviewer_harness.as_deref()
+            ),
             (Some("openai"), Some("gpt-x"), Some("codex"))
         );
-        assert!(parse_runtime_label(" padded").is_err() && parse_runtime_label("").is_err() && parse_runtime_label("omp").is_ok());
+        assert!(
+            parse_runtime_label(" padded").is_err()
+                && parse_runtime_label("").is_err()
+                && parse_runtime_label("omp").is_ok()
+        );
     }
 
     /// review.add.21: no scenario record, nothing to pin — refused.
@@ -844,20 +1280,44 @@ mod tests {
     fn refuses_a_scenario_without_a_record_and_writes_nothing() {
         let dir = repo_dir();
         assert_eq!(run_add(dir.path(), &args()), 2);
-        assert!(reviews(&dir).is_empty(), "a refused review add must write nothing");
+        assert!(
+            reviews(&dir).is_empty(),
+            "a refused review add must write nothing"
+        );
     }
 
     #[test]
     fn refuses_a_missing_provenance_ref_and_writes_nothing() {
         let dir = repo_with_scenario();
-        assert_eq!(run_add(dir.path(), &ReviewAddArgs { upstream_ref: None, ..args() }), 2);
-        assert!(reviews(&dir).is_empty(), "a refused review add must write nothing");
+        assert_eq!(
+            run_add(
+                dir.path(),
+                &ReviewAddArgs {
+                    upstream_ref: None,
+                    ..args()
+                }
+            ),
+            2
+        );
+        assert!(
+            reviews(&dir).is_empty(),
+            "a refused review add must write nothing"
+        );
     }
 
     #[test]
     fn refuses_two_provenance_refs_at_once_and_writes_nothing() {
         let dir = repo_with_scenario();
-        assert_eq!(run_add(dir.path(), &ReviewAddArgs { original_spec_ref: Some("spec/x.md".into()), ..args() }), 2);
+        assert_eq!(
+            run_add(
+                dir.path(),
+                &ReviewAddArgs {
+                    original_spec_ref: Some("spec/x.md".into()),
+                    ..args()
+                }
+            ),
+            2
+        );
         assert!(reviews(&dir).is_empty());
     }
 
@@ -869,14 +1329,26 @@ mod tests {
         let dir = repo_with_scenario();
         let ledger_root = GateCtx::from_repo(dir.path()).ledger_root;
         std::fs::write(dir.path().join("shot.png"), b"png").unwrap();
-        let files: Vec<crate::evidence_attach::BoundFile> =
-            crate::evidence_attach::bind_artifacts(dir.path(), &[dir.path().join("shot.png")], 1024).unwrap().into_iter().map(|(_, file)| file).collect();
+        let files: Vec<crate::evidence_attach::BoundFile> = crate::evidence_attach::bind_artifacts(
+            dir.path(),
+            &[dir.path().join("shot.png")],
+            1024,
+        )
+        .unwrap()
+        .into_iter()
+        .map(|(_, file)| file)
+        .collect();
         let store = canon_gate::artifact_store::store_dir(dir.path());
         let blobs = || std::fs::read_dir(&store).map_or(0, std::iter::Iterator::count);
         let review = |scenario: &str| {
             let a = args();
             Review::new(
-                Envelope::new(1, RecordKind::Review, Utc::now(), Actor::new("agent-x", RoleId::parse("reviewer").unwrap())),
+                Envelope::new(
+                    1,
+                    RecordKind::Review,
+                    Utc::now(),
+                    Actor::new("agent-x", RoleId::parse("reviewer").unwrap()),
+                ),
                 a.project_id,
                 ScenarioId::parse(scenario).unwrap(),
                 "reviewer-1",
@@ -890,19 +1362,48 @@ mod tests {
         let mut failing_second = |tier: &GitTier, review: &Review| {
             calls += 1;
             if calls == 2 {
-                return Err(canon_store::tier::StoreError::Io(std::io::Error::other("disk full")));
+                return Err(canon_store::tier::StoreError::Io(std::io::Error::other(
+                    "disk full",
+                )));
             }
             tier.write(review)
         };
-        let error = write_reviews(dir.path(), "canon reviews scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut failing_second).unwrap_err();
-        assert_eq!((error.code(), error.exit()), ("WRITE_FAILED", 1), "{}", error.message());
+        let error = write_reviews(
+            dir.path(),
+            "canon reviews scenario",
+            &ledger_root,
+            crate::evidence_attach::Attached {
+                files: &files,
+                attachments: Attachments::Git,
+            },
+            &batch,
+            &mut failing_second,
+        )
+        .unwrap_err();
+        assert_eq!(
+            (error.code(), error.exit()),
+            ("WRITE_FAILED", 1),
+            "{}",
+            error.message()
+        );
         assert!(reviews(&dir).is_empty(), "the first review is removed");
         assert_eq!(blobs(), 0, "the blob this call stored is removed");
 
         // One scenario: the error is the write's own, as before 0.18,
         // so `run_add` prints `canon reviews scenario: <error>` unchanged.
         let disk_full = || canon_store::tier::StoreError::Io(std::io::Error::other("disk full"));
-        let single = write_reviews(dir.path(), "canon reviews scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch[..1], &mut |_, _| Err(disk_full())).unwrap_err();
+        let single = write_reviews(
+            dir.path(),
+            "canon reviews scenario",
+            &ledger_root,
+            crate::evidence_attach::Attached {
+                files: &files,
+                attachments: Attachments::Git,
+            },
+            &batch[..1],
+            &mut |_, _| Err(disk_full()),
+        )
+        .unwrap_err();
         assert_eq!((single.code(), single.exit()), ("WRITE_FAILED", 1));
         assert_eq!((reviews(&dir).len(), blobs()), (0, 0));
 
@@ -911,13 +1412,37 @@ mod tests {
         let mut readonly = original.clone();
         readonly.set_readonly(true);
         std::fs::set_permissions(&review_dir, readonly).unwrap();
-        let refused = write_reviews(dir.path(), "canon reviews scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut |tier, review| tier.write(review));
+        let refused = write_reviews(
+            dir.path(),
+            "canon reviews scenario",
+            &ledger_root,
+            crate::evidence_attach::Attached {
+                files: &files,
+                attachments: Attachments::Git,
+            },
+            &batch,
+            &mut |tier, review| tier.write(review),
+        );
         std::fs::set_permissions(&review_dir, original).unwrap();
         let refused = refused.unwrap_err();
         assert_eq!((refused.code(), refused.exit()), ("WRITE_DENIED", 2));
         assert_eq!(blobs(), 0);
 
-        let (stored, written) = write_reviews(dir.path(), "canon reviews scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut |tier, review| tier.write(review)).unwrap();
-        assert_eq!((stored, written.len(), reviews(&dir).len(), blobs()), (1, 2, 2, 1));
+        let (stored, written) = write_reviews(
+            dir.path(),
+            "canon reviews scenario",
+            &ledger_root,
+            crate::evidence_attach::Attached {
+                files: &files,
+                attachments: Attachments::Git,
+            },
+            &batch,
+            &mut |tier, review| tier.write(review),
+        )
+        .unwrap();
+        assert_eq!(
+            (stored, written.len(), reviews(&dir).len(), blobs()),
+            (1, 2, 2, 1)
+        );
     }
 }

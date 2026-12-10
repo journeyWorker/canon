@@ -25,7 +25,12 @@ static CALL: OnceLock<Call> = OnceLock::new();
 
 /// Records the request of this run. Called once by `main`, after `input::read`; a batch item runs in a process of its own.
 pub fn record(operation: &str, request: &atip::input::Request) {
-    let _ = CALL.set(Call { operation: operation.to_string(), arguments: request.arguments.clone(), carried: request.carried(), given: request.given.clone() });
+    let _ = CALL.set(Call {
+        operation: operation.to_string(),
+        arguments: request.arguments.clone(),
+        carried: request.carried(),
+        given: request.given.clone(),
+    });
 }
 
 /// The request [`record`] recorded; none before `main` recorded one (a test that runs a handler directly).

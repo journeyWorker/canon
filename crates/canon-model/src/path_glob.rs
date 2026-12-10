@@ -73,7 +73,10 @@ impl Glob {
             }
             i += 1;
         }
-        Self { tokens, by_name: !slashed && anchor == Anchor::Anywhere }
+        Self {
+            tokens,
+            by_name: !slashed && anchor == Anchor::Anywhere,
+        }
     }
 
     /// Whether the pattern matches `path`, or a directory above it.
@@ -120,7 +123,9 @@ impl Glob {
                 while bits != 0 {
                     let j = word * 64 + bits.trailing_zeros() as usize;
                     bits &= bits - 1;
-                    let Some(&token) = self.tokens.get(j) else { continue };
+                    let Some(&token) = self.tokens.get(j) else {
+                        continue;
+                    };
                     let to = match token {
                         Token::Byte(expected) => (byte == expected).then_some(j + 1),
                         Token::One => (byte != b'/').then_some(j + 1),
@@ -184,16 +189,24 @@ mod tests {
                     let rest = &rest[rest.iter().take_while(|&&c| c == b'*').count()..];
                     (0..=text.len()).any(|i| wild(rest, &text[i..]))
                 }
-                Some((b'*', rest)) => (0..=text.iter().position(|&c| c == b'/').unwrap_or(text.len())).any(|i| wild(rest, &text[i..])),
-                Some((b'?', rest)) => text.first().is_some_and(|&c| c != b'/') && wild(rest, &text[1..]),
+                Some((b'*', rest)) => {
+                    (0..=text.iter().position(|&c| c == b'/').unwrap_or(text.len()))
+                        .any(|i| wild(rest, &text[i..]))
+                }
+                Some((b'?', rest)) => {
+                    text.first().is_some_and(|&c| c != b'/') && wild(rest, &text[1..])
+                }
                 Some((c, rest)) => text.first() == Some(c) && wild(rest, &text[1..]),
             }
         }
         let glob = glob.trim_start_matches('/');
         if anchored {
-            path.match_indices('/').any(|(i, _)| wild(glob.as_bytes(), &path.as_bytes()[..i])) || wild(glob.as_bytes(), path.as_bytes())
+            path.match_indices('/')
+                .any(|(i, _)| wild(glob.as_bytes(), &path.as_bytes()[..i]))
+                || wild(glob.as_bytes(), path.as_bytes())
         } else {
-            path.split('/').any(|name| wild(glob.as_bytes(), name.as_bytes()))
+            path.split('/')
+                .any(|name| wild(glob.as_bytes(), name.as_bytes()))
         }
     }
 
@@ -201,7 +214,10 @@ mod tests {
         let mut all = vec![String::new()];
         let mut level = vec![String::new()];
         for _ in 0..longest {
-            level = level.iter().flat_map(|s| alphabet.iter().map(move |c| format!("{s}{c}"))).collect();
+            level = level
+                .iter()
+                .flat_map(|s| alphabet.iter().map(move |c| format!("{s}{c}")))
+                .collect();
             all.extend(level.iter().cloned());
         }
         all
@@ -209,15 +225,29 @@ mod tests {
 
     #[test]
     fn the_automaton_answers_what_the_recursion_answered_on_every_small_pattern_and_path() {
-        let patterns: Vec<String> = strings(&['a', 'b', '/', '*', '?'], 4).into_iter().filter(|p| !p.trim_matches('/').is_empty() && !p.ends_with('/')).collect();
-        let paths: Vec<String> = strings(&['a', 'b', '/'], 5).into_iter().filter(|p| !p.is_empty()).collect();
+        let patterns: Vec<String> = strings(&['a', 'b', '/', '*', '?'], 4)
+            .into_iter()
+            .filter(|p| !p.trim_matches('/').is_empty() && !p.ends_with('/'))
+            .collect();
+        let paths: Vec<String> = strings(&['a', 'b', '/'], 5)
+            .into_iter()
+            .filter(|p| !p.is_empty())
+            .collect();
         for pattern in &patterns {
             let anywhere = Glob::new(pattern, Anchor::Anywhere);
             let root = Glob::new(pattern, Anchor::Root);
             for path in &paths {
                 let anchored = pattern.contains('/');
-                assert_eq!(anywhere.matches(path), recursive(pattern, path, anchored), "{pattern:?} against {path:?}, anywhere");
-                assert_eq!(root.matches(path), recursive(pattern, path, true), "{pattern:?} against {path:?}, rooted");
+                assert_eq!(
+                    anywhere.matches(path),
+                    recursive(pattern, path, anchored),
+                    "{pattern:?} against {path:?}, anywhere"
+                );
+                assert_eq!(
+                    root.matches(path),
+                    recursive(pattern, path, true),
+                    "{pattern:?} against {path:?}, rooted"
+                );
             }
         }
     }
@@ -235,7 +265,11 @@ mod tests {
             ("a**c", "a/b/c", true),
             ("a*c", "a/c", false),
         ] {
-            assert_eq!(matches_rooted(pattern, path), expected, "{pattern} against {path}");
+            assert_eq!(
+                matches_rooted(pattern, path),
+                expected,
+                "{pattern} against {path}"
+            );
         }
     }
 
@@ -247,11 +281,15 @@ mod tests {
         }
         assert!(!matches_rooted("src", "srcs/a.rs"));
         assert!(!matches_rooted("src", "lib/src/a.rs"));
-        assert!(!matches_rooted("src/*", "src"), "the slash of the pattern needs one in the path");
+        assert!(
+            !matches_rooted("src/*", "src"),
+            "the slash of the pattern needs one in the path"
+        );
     }
 
     #[test]
-    fn a_pattern_without_a_slash_is_anchored_at_the_root_by_the_root_anchor_and_at_any_depth_by_the_other() {
+    fn a_pattern_without_a_slash_is_anchored_at_the_root_by_the_root_anchor_and_at_any_depth_by_the_other(
+    ) {
         assert!(matches_rooted("Cargo.toml", "Cargo.toml"));
         assert!(!matches_rooted("Cargo.toml", "crates/x/Cargo.toml"));
         assert!(!matches_rooted("*.md", "docs/a.md"));
@@ -259,7 +297,10 @@ mod tests {
         assert!(matches("Cargo.toml", "crates/x/Cargo.toml"));
         assert!(matches("*.md", "docs/a.md"));
         assert!(matches("docs", "docs/a.md"));
-        assert!(matches("a", "x/a/b.rs"), "a directory of that name above the file");
+        assert!(
+            matches("a", "x/a/b.rs"),
+            "a directory of that name above the file"
+        );
     }
 
     #[test]
@@ -267,7 +308,10 @@ mod tests {
         assert!(matches("docs/**", "docs/a.md"));
         assert!(!matches("docs/**", "x/docs/a.md"));
         assert!(matches("docs/", "docs/a.md"), "a trailing slash is dropped");
-        assert!(!matches("docs/", "x/docs/a.md"), "and the pattern stays anchored");
+        assert!(
+            !matches("docs/", "x/docs/a.md"),
+            "and the pattern stays anchored"
+        );
     }
 
     #[test]
@@ -292,8 +336,15 @@ mod tests {
         assert!(!matches(&pattern, &path));
         assert!(!matches_rooted(&pattern, &path));
         let deep = "**a".repeat(20) + "z";
-        assert!(!matches(&deep, &format!("{}/{}", "a".repeat(100), "a".repeat(99))));
-        assert!(started.elapsed() < std::time::Duration::from_secs(2), "took {:?}", started.elapsed());
+        assert!(!matches(
+            &deep,
+            &format!("{}/{}", "a".repeat(100), "a".repeat(99))
+        ));
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "took {:?}",
+            started.elapsed()
+        );
     }
 
     #[test]
@@ -301,6 +352,9 @@ mod tests {
         let long = "a".repeat(300);
         assert!(matches_rooted(&long, &format!("{long}/b")));
         assert!(!matches_rooted(&long, &"a".repeat(299)));
-        assert!(matches_rooted(&format!("{}**", "a".repeat(300)), &format!("{long}x/y")));
+        assert!(matches_rooted(
+            &format!("{}**", "a".repeat(300)),
+            &format!("{long}x/y")
+        ));
     }
 }

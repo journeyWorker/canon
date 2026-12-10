@@ -10,12 +10,32 @@ use std::process::{Command, Output};
 use serde_json::Value;
 
 fn canon(repo: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).current_dir(repo).env_remove("CANON_ROLE").env_remove("CANON_ACTOR").output().expect("spawn canon")
+    hermetic::canon()
+        .args(args)
+        .current_dir(repo)
+        .env_remove("CANON_ROLE")
+        .env_remove("CANON_ACTOR")
+        .output()
+        .expect("spawn canon")
 }
 
 fn git(repo: &Path, args: &[&str]) {
-    let out = Command::new("git").current_dir(repo).args(["-c", "user.name=canon", "-c", "user.email=canon@example.invalid"]).args(args).output().expect("spawn git");
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = Command::new("git")
+        .current_dir(repo)
+        .args([
+            "-c",
+            "user.name=canon",
+            "-c",
+            "user.email=canon@example.invalid",
+        ])
+        .args(args)
+        .output()
+        .expect("spawn git");
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 /// A repo with a commit and a policy that names the custom role `auditor`.
@@ -23,8 +43,21 @@ fn repo() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     git(root, &["init", "-q"]);
-    let init = canon(root, &["init", "--no-agents-md", "--policy", "light", "--no-harness"]);
-    assert!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
+    let init = canon(
+        root,
+        &[
+            "init",
+            "--no-agents-md",
+            "--policy",
+            "light",
+            "--no-harness",
+        ],
+    );
+    assert!(
+        init.status.success(),
+        "{}",
+        String::from_utf8_lossy(&init.stderr)
+    );
     let policy = root.join(".canon/policy.yaml");
     let text = std::fs::read_to_string(&policy).unwrap();
     std::fs::write(&policy, format!("{text}\nrisk_routing:\n  auditor: true\n")).unwrap();
@@ -35,23 +68,48 @@ fn repo() -> tempfile::TempDir {
 
 /// `finding add` as `role`, returning its envelope.
 fn add(repo: &Path, seq: &str, role: &str) -> Value {
-    let out = canon(repo, &["findings", "create", "--change", "c-role", "--round", "1", "--seq", seq, "--severity", "note", "--actor", "x", "--summary", "s", "--role", role, "--no-promote", "--json"]);
-    assert!(out.status.success(), "role {role}: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let out = canon(
+        repo,
+        &[
+            "findings",
+            "create",
+            "--change",
+            "c-role",
+            "--round",
+            "1",
+            "--seq",
+            seq,
+            "--severity",
+            "note",
+            "--actor",
+            "x",
+            "--summary",
+            "s",
+            "--role",
+            role,
+            "--no-promote",
+            "--json",
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "role {role}: {}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     serde_json::from_slice(&out.stdout).expect("one JSON document")
 }
 
 /// `meta.warnings` as `{code, message}` objects: the message of each, after checking its code.
 fn warnings(body: &Value) -> Vec<String> {
-    body["meta"]["warnings"]
-        .as_array()
-        .map_or_default(|list| {
-            list.iter()
-                .map(|w| {
-                    assert_eq!(w["code"], "ROLE_UNKNOWN_RECORDED", "{w}");
-                    w["message"].as_str().unwrap().to_string()
-                })
-                .collect()
-        })
+    body["meta"]["warnings"].as_array().map_or_default(|list| {
+        list.iter()
+            .map(|w| {
+                assert_eq!(w["code"], "ROLE_UNKNOWN_RECORDED", "{w}");
+                w["message"].as_str().unwrap().to_string()
+            })
+            .collect()
+    })
 }
 
 #[test]
@@ -60,7 +118,12 @@ fn a_misspelt_role_runs_and_warns_with_the_closest_known_role() {
     let body = add(dir.path(), "1", "reviwer");
     assert_eq!(body["ok"], true, "{body}");
     let found = warnings(&body);
-    assert!(found.iter().any(|w| w.contains("reviwer") && w.contains("reviewer")), "the warning names the closest role: {found:?}");
+    assert!(
+        found
+            .iter()
+            .any(|w| w.contains("reviwer") && w.contains("reviewer")),
+        "the warning names the closest role: {found:?}"
+    );
 }
 
 #[test]

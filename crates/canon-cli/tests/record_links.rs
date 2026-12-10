@@ -9,20 +9,44 @@ use std::process::{Command, Output};
 use serde_json::Value;
 
 fn canon(args: &[&str], cwd: &Path) -> Output {
-    hermetic::canon().args(args).current_dir(cwd).env_remove("CANON_ROLE").output().expect("spawn canon")
+    hermetic::canon()
+        .args(args)
+        .current_dir(cwd)
+        .env_remove("CANON_ROLE")
+        .output()
+        .expect("spawn canon")
 }
 
 fn json(output: &Output) -> Value {
-    serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("not JSON ({e}): {}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)))
+    serde_json::from_slice(&output.stdout).unwrap_or_else(|e| {
+        panic!(
+            "not JSON ({e}): {}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        )
+    })
 }
 
 fn text(output: &Output) -> String {
-    format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git").args(["-c", "user.name=t", "-c", "user.email=t@example.com"]).args(args).current_dir(dir).output().expect("git");
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("git");
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
@@ -42,7 +66,11 @@ fn feature_path(repo: &Path) -> PathBuf {
 fn fixture() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
-    std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
+    std::fs::write(
+        repo.join("canon.yaml"),
+        "storage:\n  mode: local\n  attachments: git\n",
+    )
+    .unwrap();
     std::fs::create_dir_all(feature_path(repo).parent().unwrap()).unwrap();
     std::fs::write(feature_path(repo), feature("Given one")).unwrap();
     std::fs::create_dir_all(repo.join(".canon/changes/kept")).unwrap();
@@ -57,19 +85,49 @@ fn fixture() -> tempfile::TempDir {
 fn review(repo: &Path, ids: &[&str]) -> Value {
     let mut args = vec!["reviews", "scenario"];
     args.extend_from_slice(ids);
-    args.extend(["--upstream-ref", "r", "--actor", "rev", "--role", "reviewer", "--json"]);
+    args.extend([
+        "--upstream-ref",
+        "r",
+        "--actor",
+        "rev",
+        "--role",
+        "reviewer",
+        "--json",
+    ]);
     let out = canon(&args, repo);
     assert!(out.status.success(), "{}", text(&out));
     json(&out)
 }
 
 fn review_ids(doc: &Value) -> Vec<(String, String)> {
-    doc["data"]["reviews"].as_array().unwrap().iter().map(|r| (r["scenarioId"].as_str().unwrap().to_string(), r["reviewId"].as_str().unwrap().to_string())).collect()
+    doc["data"]["reviews"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["scenarioId"].as_str().unwrap().to_string(),
+                r["reviewId"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
 }
 
 fn records(dir: PathBuf) -> Vec<(PathBuf, Value)> {
-    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
-    let mut all: Vec<(PathBuf, Value)> = entries.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).map(|p| (p.clone(), serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap())).collect();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut all: Vec<(PathBuf, Value)> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "json"))
+        .map(|p| {
+            (
+                p.clone(),
+                serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap(),
+            )
+        })
+        .collect();
     all.sort_by(|a, b| a.0.cmp(&b.0));
     all
 }
@@ -83,13 +141,33 @@ fn archive(repo: &Path, kind: &str) -> Vec<(PathBuf, Value)> {
 }
 
 fn add_finding(repo: &Path, change: &str, seq: &str, severity: &str, extra: &[&str]) -> Output {
-    let mut args = vec!["findings", "create", "--change", change, "--round", "1", "--seq", seq, "--severity", severity, "--actor", "rev", "--summary", "s", "--promote"];
+    let mut args = vec![
+        "findings",
+        "create",
+        "--change",
+        change,
+        "--round",
+        "1",
+        "--seq",
+        seq,
+        "--severity",
+        severity,
+        "--actor",
+        "rev",
+        "--summary",
+        "s",
+        "--promote",
+    ];
     args.extend_from_slice(extra);
     canon(&args, repo)
 }
 
 fn scenario_record(repo: &Path, id: &str) -> Value {
-    ledger(repo, "scenario").into_iter().map(|(_, v)| v).find(|v| v["scenario_id"] == id).expect("scenario record")
+    ledger(repo, "scenario")
+        .into_iter()
+        .map(|(_, v)| v)
+        .find(|v| v["scenario_id"] == id)
+        .expect("scenario record")
 }
 
 const ABSENT_ID: &str = "01J9ZXQ4M2K7V8R3T5W6Y0N1PA";
@@ -100,19 +178,44 @@ fn review_add_101_one_review_run_gives_every_scenario_it_writes_the_same_review_
     let doc = review(dir.path(), &["cart.add.01", "cart.add.02", "cart.add.03"]);
     let ids = review_ids(&doc);
     assert_eq!(ids.len(), 3);
-    assert!(ids.iter().all(|(_, id)| id == &ids[0].1 && id.len() == 26), "{ids:?}");
+    assert!(
+        ids.iter().all(|(_, id)| id == &ids[0].1 && id.len() == 26),
+        "{ids:?}"
+    );
     let stored = ledger(dir.path(), "review");
     assert_eq!(stored.len(), 3);
     for (path, body) in &stored {
         assert_eq!(body["review_id"], ids[0].1.as_str());
         assert_eq!(body["schema"], 2);
-        assert!(!path.file_name().unwrap().to_string_lossy().to_lowercase().contains(&ids[0].1.to_lowercase()), "the id is not in the name");
+        assert!(
+            !path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_lowercase()
+                .contains(&ids[0].1.to_lowercase()),
+            "the id is not in the name"
+        );
     }
 }
 
 /// Record evidence for `scenario`, promoted to the ledger; `extra` adds options (an `--artifact`).
 fn attest(repo: &Path, scenario: &str, extra: &[&str]) {
-    let mut args = vec!["evidence", "add", "--scenario", scenario, "--class", "test-run", "--ref", "cargo test", "--role", "implementer", "--actor", "impl", "--promote"];
+    let mut args = vec![
+        "evidence",
+        "add",
+        "--scenario",
+        scenario,
+        "--class",
+        "test-run",
+        "--ref",
+        "cargo test",
+        "--role",
+        "implementer",
+        "--actor",
+        "impl",
+        "--promote",
+    ];
     args.extend_from_slice(extra);
     let out = canon(&args, repo);
     assert!(out.status.success(), "{}", text(&out));
@@ -127,38 +230,101 @@ fn review_add_102_running_the_same_review_again_writes_nothing_and_shows_the_ear
     for scenario in ["cart.add.01", "cart.add.02", "cart.add.03"] {
         attest(repo, scenario, &[]);
     }
-    let first = review_ids(&review(repo, &["cart.add.01", "cart.add.02", "cart.add.03"]));
+    let first = review_ids(&review(
+        repo,
+        &["cart.add.01", "cart.add.02", "cart.add.03"],
+    ));
     let stored_first = ledger(repo, "review");
     assert_eq!(stored_first.len(), 3);
     let again = review(repo, &["cart.add.01", "cart.add.02", "cart.add.03"]);
-    assert_eq!(ledger(repo, "review"), stored_first, "the repeat writes no record");
+    assert_eq!(
+        ledger(repo, "review"),
+        stored_first,
+        "the repeat writes no record"
+    );
     let mut shown = review_ids(&again);
     shown.sort();
     let mut expected = first.clone();
     expected.sort();
     assert_eq!(shown, expected);
-    assert!(again["data"]["reviews"].as_array().unwrap().iter().all(|r| r["unchanged"] == true), "{again}");
+    assert!(
+        again["data"]["reviews"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["unchanged"] == true),
+        "{again}"
+    );
 
     // The evidence of one scenario changes (it now binds a log, so its checks differ): the run writes one record with a
     // new id and keeps the ids of the other two.
     attest(repo, "cart.add.01", &["--artifact", "run.log"]);
     let mixed_doc = review(repo, &["cart.add.01", "cart.add.02", "cart.add.03"]);
     let mixed = review_ids(&mixed_doc);
-    let id_of = |ids: &[(String, String)], scenario: &str| ids.iter().find(|(s, _)| s == scenario).unwrap().1.clone();
-    assert_ne!(id_of(&mixed, "cart.add.01"), id_of(&first, "cart.add.01"), "the scenario whose evidence changed is written with a new id");
-    assert_eq!((id_of(&mixed, "cart.add.02"), id_of(&mixed, "cart.add.03")), (id_of(&first, "cart.add.02"), id_of(&first, "cart.add.03")));
-    let unchanged: Vec<(String, bool)> = mixed_doc["data"]["reviews"].as_array().unwrap().iter().map(|r| (r["scenarioId"].as_str().unwrap().to_string(), r["unchanged"] == true)).collect();
-    assert_eq!(unchanged.iter().filter(|(_, same)| !same).map(|(s, _)| s.as_str()).collect::<Vec<_>>(), ["cart.add.01"], "{mixed_doc}");
-    let written: Vec<Value> = ledger(repo, "review").into_iter().map(|(_, body)| body).filter(|body| !stored_first.iter().any(|(_, old)| old == body)).collect();
+    let id_of = |ids: &[(String, String)], scenario: &str| {
+        ids.iter().find(|(s, _)| s == scenario).unwrap().1.clone()
+    };
+    assert_ne!(
+        id_of(&mixed, "cart.add.01"),
+        id_of(&first, "cart.add.01"),
+        "the scenario whose evidence changed is written with a new id"
+    );
+    assert_eq!(
+        (id_of(&mixed, "cart.add.02"), id_of(&mixed, "cart.add.03")),
+        (id_of(&first, "cart.add.02"), id_of(&first, "cart.add.03"))
+    );
+    let unchanged: Vec<(String, bool)> = mixed_doc["data"]["reviews"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["scenarioId"].as_str().unwrap().to_string(),
+                r["unchanged"] == true,
+            )
+        })
+        .collect();
+    assert_eq!(
+        unchanged
+            .iter()
+            .filter(|(_, same)| !same)
+            .map(|(s, _)| s.as_str())
+            .collect::<Vec<_>>(),
+        ["cart.add.01"],
+        "{mixed_doc}"
+    );
+    let written: Vec<Value> = ledger(repo, "review")
+        .into_iter()
+        .map(|(_, body)| body)
+        .filter(|body| !stored_first.iter().any(|(_, old)| old == body))
+        .collect();
     assert_eq!(written.len(), 1, "one new record: {written:?}");
-    assert_eq!((written[0]["scenario_id"].as_str(), written[0]["review_id"].as_str()), (Some("cart.add.01"), Some(id_of(&mixed, "cart.add.01").as_str())));
+    assert_eq!(
+        (
+            written[0]["scenario_id"].as_str(),
+            written[0]["review_id"].as_str()
+        ),
+        (
+            Some("cart.add.01"),
+            Some(id_of(&mixed, "cart.add.01").as_str())
+        )
+    );
 
     // A changed step does the same.
     std::fs::write(feature_path(repo), feature("Given a changed one")).unwrap();
     assert!(canon(&["inventory", "sync"], repo).status.success());
-    let stepped = review_ids(&review(repo, &["cart.add.01", "cart.add.02", "cart.add.03"]));
+    let stepped = review_ids(&review(
+        repo,
+        &["cart.add.01", "cart.add.02", "cart.add.03"],
+    ));
     assert_ne!(id_of(&stepped, "cart.add.01"), id_of(&mixed, "cart.add.01"));
-    assert_eq!((id_of(&stepped, "cart.add.02"), id_of(&stepped, "cart.add.03")), (id_of(&first, "cart.add.02"), id_of(&first, "cart.add.03")));
+    assert_eq!(
+        (
+            id_of(&stepped, "cart.add.02"),
+            id_of(&stepped, "cart.add.03")
+        ),
+        (id_of(&first, "cart.add.02"), id_of(&first, "cart.add.03"))
+    );
 }
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -181,11 +347,19 @@ fn ledger_migrate_16_a_review_keeps_its_review_id_through_canon_migrate() {
     const ID_02: &str = "01J9ZXQ4M2K7V8R3T5W6Y0N1PC";
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
-    copy_tree(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ledger-0.29"), repo);
+    copy_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ledger-0.29"),
+        repo,
+    );
     std::fs::rename(repo.join("gitignore"), repo.join(".gitignore")).unwrap();
     let area = repo.join(".canon/ledger/kind=review/area=auth");
     for (scenario, id) in [("auth.login.01", ID_01), ("auth.login.02", ID_02)] {
-        let file = std::fs::read_dir(&area).unwrap().flatten().map(|e| e.path()).find(|p| p.file_name().unwrap().to_string_lossy().contains(scenario)).unwrap();
+        let file = std::fs::read_dir(&area)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.file_name().unwrap().to_string_lossy().contains(scenario))
+            .unwrap();
         let mut body: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
         body["review_id"] = id.into();
         std::fs::write(&file, serde_json::to_vec_pretty(&body).unwrap()).unwrap();
@@ -195,20 +369,43 @@ fn ledger_migrate_16_a_review_keeps_its_review_id_through_canon_migrate() {
     git(repo, &["commit", "-q", "-m", "fixture"]);
 
     let preview = json(&canon(&["migrate", "--json"], repo));
-    let digest = preview["data"]["planDigest"].as_str().expect("a plan digest").to_string();
-    let done = canon(&["migrate", "--commit", "--plan-digest", &digest, "--json"], repo);
+    let digest = preview["data"]["planDigest"]
+        .as_str()
+        .expect("a plan digest")
+        .to_string();
+    let done = canon(
+        &["migrate", "--commit", "--plan-digest", &digest, "--json"],
+        repo,
+    );
     assert!(done.status.success(), "{}", text(&done));
 
-    let reviews: Vec<Value> = ledger(repo, "review").into_iter().chain(archive(repo, "review")).map(|(_, v)| v).collect();
-    let of = |scenario: &str| reviews.iter().find(|v| v["scenario_id"] == scenario).unwrap_or_else(|| panic!("review of {scenario}: {reviews:?}"));
+    let reviews: Vec<Value> = ledger(repo, "review")
+        .into_iter()
+        .chain(archive(repo, "review"))
+        .map(|(_, v)| v)
+        .collect();
+    let of = |scenario: &str| {
+        reviews
+            .iter()
+            .find(|v| v["scenario_id"] == scenario)
+            .unwrap_or_else(|| panic!("review of {scenario}: {reviews:?}"))
+    };
     assert_eq!(of("auth.login.01")["review_id"], ID_01);
     assert_eq!(of("auth.login.02")["review_id"], ID_02);
-    assert!(of("auth.login.02")["pins"]["checks"].is_array(), "review 02 was rewritten by the migrate: {}", of("auth.login.02"));
-    assert!(of("auth.login.04").get("review_id").is_none(), "the review written before 0.30 still has none");
+    assert!(
+        of("auth.login.02")["pins"]["checks"].is_array(),
+        "review 02 was rewritten by the migrate: {}",
+        of("auth.login.02")
+    );
+    assert!(
+        of("auth.login.04").get("review_id").is_none(),
+        "the review written before 0.30 still has none"
+    );
 }
 
 #[test]
-fn finding_add_38_a_finding_added_with_a_review_id_points_at_that_review_and_a_query_shows_the_id() {
+fn finding_add_38_a_finding_added_with_a_review_id_points_at_that_review_and_a_query_shows_the_id()
+{
     let dir = fixture();
     let repo = dir.path();
     let id = review_ids(&review(repo, &["cart.add.01"]))[0].1.clone();
@@ -234,7 +431,14 @@ fn finding_add_38_a_finding_added_with_a_review_id_points_at_that_review_and_a_q
         .iter()
         .any(|(_, v)| v["seq"] == 2 && v.get("review_id").is_none()));
     let doc = json(&canon(&["query", "--kind", "finding", "--json"], repo));
-    assert!(doc["data"]["records"].as_array().unwrap().iter().any(|r| r["review_id"] == id.as_str()), "{doc}");
+    assert!(
+        doc["data"]["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["review_id"] == id.as_str()),
+        "{doc}"
+    );
 }
 
 #[test]
@@ -244,8 +448,15 @@ fn finding_add_39_a_review_id_that_no_review_has_is_refused_and_the_ledger_is_un
     review(repo, &["cart.add.01"]);
     let out = add_finding(repo, "kept", "1", "note", &["--review", ABSENT_ID]);
     assert_eq!(out.status.code(), Some(2));
-    assert!(text(&out).contains("FINDING_REVIEW_NOT_FOUND") && text(&out).contains(ABSENT_ID), "{}", text(&out));
-    assert!(ledger(repo, "finding").is_empty() && !repo.join(".canon/ledger/_staging/kind=finding").exists());
+    assert!(
+        text(&out).contains("FINDING_REVIEW_NOT_FOUND") && text(&out).contains(ABSENT_ID),
+        "{}",
+        text(&out)
+    );
+    assert!(
+        ledger(repo, "finding").is_empty()
+            && !repo.join(".canon/ledger/_staging/kind=finding").exists()
+    );
     let bad = add_finding(repo, "kept", "1", "note", &["--review", "nope"]);
     assert_eq!(bad.status.code(), Some(2));
 }
@@ -288,12 +499,9 @@ fn finding_close_88_closing_a_finding_twice_copies_its_review_id_and_its_unknown
     let close = |disposition: &str| {
         canon(
             &[
-                "findings", "close",
+                "findings",
+                "close",
                 "kept_1_1",
-                
-                
-                
-                
                 "--disposition",
                 disposition,
                 "--reason",
@@ -305,9 +513,18 @@ fn finding_close_88_closing_a_finding_twice_copies_its_review_id_and_its_unknown
     };
     assert!(close("fixed").status.success());
     assert!(close("rejected").status.success());
-    let versions: Vec<Value> = ledger(repo, "finding").into_iter().chain(archive(repo, "finding")).map(|(_, v)| v).collect();
+    let versions: Vec<Value> = ledger(repo, "finding")
+        .into_iter()
+        .chain(archive(repo, "finding"))
+        .map(|(_, v)| v)
+        .collect();
     assert_eq!(versions.len(), 3, "{versions:?}");
-    assert!(versions.iter().all(|v| v["review_id"] == id.as_str() && v["introduced_unknown"] == true), "{versions:?}");
+    assert!(
+        versions
+            .iter()
+            .all(|v| v["review_id"] == id.as_str() && v["introduced_unknown"] == true),
+        "{versions:?}"
+    );
 }
 
 #[test]
@@ -319,9 +536,17 @@ fn finding_add_41_a_new_blocker_or_should_fix_with_no_introducing_commit_and_no_
         let out = add_finding(repo, "kept", seq, severity, &[]);
         assert_eq!(out.status.code(), Some(2));
         let message = text(&out);
-        assert!(message.contains("FINDING_INTRODUCED_REQUIRED") && message.contains("--introduced-rev") && message.contains("--introduced-unknown"), "{message}");
+        assert!(
+            message.contains("FINDING_INTRODUCED_REQUIRED")
+                && message.contains("--introduced-rev")
+                && message.contains("--introduced-unknown"),
+            "{message}"
+        );
     }
-    assert!(ledger(repo, "finding").is_empty() && !repo.join(".canon/ledger/_staging/kind=finding").exists());
+    assert!(
+        ledger(repo, "finding").is_empty()
+            && !repo.join(".canon/ledger/_staging/kind=finding").exists()
+    );
 }
 
 #[test]
@@ -329,10 +554,24 @@ fn finding_add_42_a_new_defect_finding_is_recorded_with_an_introducing_commit_or
 ) {
     let dir = fixture();
     let repo = dir.path();
-    assert!(add_finding(repo, "kept", "1", "blocker", &["--introduced-rev", "HEAD"]).status.success());
-    assert!(add_finding(repo, "kept", "2", "should-fix", &["--introduced-unknown"]).status.success());
+    assert!(
+        add_finding(repo, "kept", "1", "blocker", &["--introduced-rev", "HEAD"])
+            .status
+            .success()
+    );
+    assert!(
+        add_finding(repo, "kept", "2", "should-fix", &["--introduced-unknown"])
+            .status
+            .success()
+    );
     assert!(add_finding(repo, "kept", "3", "note", &[]).status.success());
-    let by_seq = |seq: u64| ledger(repo, "finding").into_iter().map(|(_, v)| v).find(|v| v["seq"] == seq).unwrap();
+    let by_seq = |seq: u64| {
+        ledger(repo, "finding")
+            .into_iter()
+            .map(|(_, v)| v)
+            .find(|v| v["seq"] == seq)
+            .unwrap()
+    };
     let (blocker, should_fix, note) = (by_seq(1), by_seq(2), by_seq(3));
     assert!(blocker["introduced_by"].is_string() && blocker.get("introduced_unknown").is_none());
     assert!(should_fix["introduced_unknown"] == true && should_fix.get("introduced_by").is_none());
@@ -342,9 +581,19 @@ fn finding_add_42_a_new_defect_finding_is_recorded_with_an_introducing_commit_or
 #[test]
 fn finding_add_43_an_introducing_commit_together_with_the_unknown_mark_is_refused() {
     let dir = fixture();
-    let out = add_finding(dir.path(), "kept", "1", "blocker", &["--introduced-rev", "HEAD", "--introduced-unknown"]);
+    let out = add_finding(
+        dir.path(),
+        "kept",
+        "1",
+        "blocker",
+        &["--introduced-rev", "HEAD", "--introduced-unknown"],
+    );
     assert_eq!(out.status.code(), Some(2));
-    assert!(text(&out).contains("FINDING_ARGUMENT_INVALID"), "{}", text(&out));
+    assert!(
+        text(&out).contains("FINDING_ARGUMENT_INVALID"),
+        "{}",
+        text(&out)
+    );
     assert!(ledger(dir.path(), "finding").is_empty());
 }
 
@@ -359,12 +608,30 @@ fn finding_close_89_a_blocker_written_before_0_30_with_neither_field_still_close
         "schema": 1, "kind": "finding", "at": "2026-07-01T00:00:00Z", "actor": {"agent_id": "old", "role": "reviewer"},
         "change_id": "kept", "round": 1, "seq": 1, "severity": "blocker", "disposition": "open", "reviewer": "old", "summary": "from 0.29"
     });
-    GitTier::new(repo.join(".canon/ledger")).write(&RawWrite(RawRecord(body))).unwrap();
+    GitTier::new(repo.join(".canon/ledger"))
+        .write(&RawWrite(RawRecord(body)))
+        .unwrap();
     for disposition in ["fixed", "rejected"] {
-        let out = canon(&["findings", "close", "kept_1_1", "--disposition", disposition, "--reason", "closed in the follow-up", "--promote"], repo);
+        let out = canon(
+            &[
+                "findings",
+                "close",
+                "kept_1_1",
+                "--disposition",
+                disposition,
+                "--reason",
+                "closed in the follow-up",
+                "--promote",
+            ],
+            repo,
+        );
         assert!(out.status.success(), "{}", text(&out));
     }
-    let versions: Vec<Value> = ledger(repo, "finding").into_iter().chain(archive(repo, "finding")).map(|(_, v)| v).collect();
+    let versions: Vec<Value> = ledger(repo, "finding")
+        .into_iter()
+        .chain(archive(repo, "finding"))
+        .map(|(_, v)| v)
+        .collect();
     assert_eq!(versions.len(), 3);
     assert!(versions
         .iter()
@@ -376,8 +643,20 @@ fn inventory_sync_53_a_scenario_index_record_holds_the_steps_in_source_order_wit
 ) {
     let dir = fixture();
     let steps = scenario_record(dir.path(), "cart.add.03")["steps"].clone();
-    let shown: Vec<(String, String, Option<String>)> = steps.as_array().unwrap().iter().map(|s| (s["keyword"].as_str().unwrap().into(), s["text"].as_str().unwrap().into(), s["inherited"].as_str().map(str::to_string))).collect();
-    let step = |k: &str, t: &str, i: Option<&str>| (k.to_string(), t.to_string(), i.map(str::to_string));
+    let shown: Vec<(String, String, Option<String>)> = steps
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["keyword"].as_str().unwrap().into(),
+                s["text"].as_str().unwrap().into(),
+                s["inherited"].as_str().map(str::to_string),
+            )
+        })
+        .collect();
+    let step =
+        |k: &str, t: &str, i: Option<&str>| (k.to_string(), t.to_string(), i.map(str::to_string));
     assert_eq!(
         shown,
         vec![
@@ -429,7 +708,9 @@ fn downgrade_index_to_0_29(repo: &Path) {
     for (path, mut body) in old {
         std::fs::remove_file(path).unwrap();
         body.as_object_mut().unwrap().remove("steps");
-        GitTier::new(repo.join(".canon/ledger")).write(&RawWrite(RawRecord(body))).unwrap();
+        GitTier::new(repo.join(".canon/ledger"))
+            .write(&RawWrite(RawRecord(body)))
+            .unwrap();
     }
 }
 
@@ -446,20 +727,47 @@ fn inventory_sync_54_a_0_29_index_record_without_steps_is_rewritten_with_them_on
     let legacy = ledger(repo, "scenario");
     assert_eq!(legacy.len(), 4);
     assert!(legacy.iter().all(|(_, v)| v.get("steps").is_none()));
-    let stepless = |records: &[(PathBuf, Value)]| records.iter().find(|(_, v)| v["scenario_id"] == "cart.empty.01").map(|(path, _)| (path.clone(), std::fs::read(path).unwrap())).expect("the step-free record");
+    let stepless = |records: &[(PathBuf, Value)]| {
+        records
+            .iter()
+            .find(|(_, v)| v["scenario_id"] == "cart.empty.01")
+            .map(|(path, _)| (path.clone(), std::fs::read(path).unwrap()))
+            .expect("the step-free record")
+    };
     let stepless_before = stepless(&legacy);
     let out = canon(&["inventory", "sync", "--json"], repo);
     assert!(out.status.success(), "{}", text(&out));
     let synced = ledger(repo, "scenario");
     assert_eq!(synced.len(), 4, "{synced:?}");
-    for (_, v) in synced.iter().filter(|(_, v)| v["scenario_id"] != "cart.empty.01") {
-        assert!(v["steps"].as_array().is_some_and(|s| !s.is_empty()), "every scenario with steps carries them now: {v}");
+    for (_, v) in synced
+        .iter()
+        .filter(|(_, v)| v["scenario_id"] != "cart.empty.01")
+    {
+        assert!(
+            v["steps"].as_array().is_some_and(|s| !s.is_empty()),
+            "every scenario with steps carries them now: {v}"
+        );
     }
-    assert_eq!(stepless(&synced), stepless_before, "the record of a scenario with no steps is not rewritten");
-    assert!(!archive(repo, "scenario").iter().any(|(_, v)| v["scenario_id"] == "cart.empty.01"), "nor archived");
+    assert_eq!(
+        stepless(&synced),
+        stepless_before,
+        "the record of a scenario with no steps is not rewritten"
+    );
+    assert!(
+        !archive(repo, "scenario")
+            .iter()
+            .any(|(_, v)| v["scenario_id"] == "cart.empty.01"),
+        "nor archived"
+    );
     let again = json(&canon(&["inventory", "sync", "--json"], repo));
-    assert_eq!(again["data"]["unchanged"], true, "a second sync writes nothing: {again}");
-    assert!(again["meta"].get("unchanged").is_none(), "`unchanged` is a report member, not a flat `meta` one: {again}");
+    assert_eq!(
+        again["data"]["unchanged"], true,
+        "a second sync writes nothing: {again}"
+    );
+    assert!(
+        again["meta"].get("unchanged").is_none(),
+        "`unchanged` is a report member, not a flat `meta` one: {again}"
+    );
 }
 
 #[test]
@@ -511,35 +819,86 @@ fn query_read_83_a_query_marks_a_reference_to_a_source_that_is_not_committed_and
 fn query_read_84_a_query_whose_references_all_resolve_marks_nothing_and_counts_zero() {
     let dir = fixture();
     let repo = dir.path();
-    std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
-    std::fs::write(repo.join(".canon/changes/kept/tasks.md"), "- [ ] 1 Keep the cart\n").unwrap();
+    std::fs::write(
+        repo.join("canon.yaml"),
+        "storage:\n  mode: local\n  attachments: git\n",
+    )
+    .unwrap();
+    std::fs::write(
+        repo.join(".canon/changes/kept/tasks.md"),
+        "- [ ] 1 Keep the cart\n",
+    )
+    .unwrap();
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "tasks"]);
     // finding.change_id and finding.review_id: a finding of the committed change `kept` citing a committed review.
     let review_id = review_ids(&review(repo, &["cart.add.01"]))[0].1.clone();
-    assert!(add_finding(repo, "kept", "1", "note", &["--review", &review_id]).status.success());
+    assert!(
+        add_finding(repo, "kept", "1", "note", &["--review", &review_id])
+            .status
+            .success()
+    );
     // evidence.task_id and evidence.scenario_id: the task `kept#1` its plan declares, and a scenario of the corpus.
-    let out = canon(&["evidence", "add", "--task", "kept#1", "--scenario", "cart.add.01", "--class", "test-run", "--ref", "x", "--role", "implementer", "--actor", "a", "--promote"], repo);
+    let out = canon(
+        &[
+            "evidence",
+            "add",
+            "--task",
+            "kept#1",
+            "--scenario",
+            "cart.add.01",
+            "--class",
+            "test-run",
+            "--ref",
+            "x",
+            "--role",
+            "implementer",
+            "--actor",
+            "a",
+            "--promote",
+        ],
+        repo,
+    );
     assert!(out.status.success(), "{}", text(&out));
     // subject.change_ids: a subject that adopted `kept`, imported from its plan.
-    for args in [&["ingest-plans"][..], &["subjects", "create", "--id", "demo", "--domain", "d", "--title", "T", "--actor", "a"], &["subjects", "adopt", "demo", "--change", "kept"]] {
+    for args in [
+        &["ingest-plans"][..],
+        &[
+            "subjects", "create", "--id", "demo", "--domain", "d", "--title", "T", "--actor", "a",
+        ],
+        &["subjects", "adopt", "demo", "--change", "kept"],
+    ] {
         let out = canon(args, repo);
         assert!(out.status.success(), "{args:?}: {}", text(&out));
     }
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "records"]);
 
-    for (kind, references) in [("finding", &["change_id", "review_id"][..]), ("evidence", &["task_id", "scenario_id"]), ("subject", &["change_ids"])] {
+    for (kind, references) in [
+        ("finding", &["change_id", "review_id"][..]),
+        ("evidence", &["task_id", "scenario_id"]),
+        ("subject", &["change_ids"]),
+    ] {
         let out = canon(&["query", "--kind", kind, "--json"], repo);
         assert!(out.status.success(), "{kind}: {}", text(&out));
         let doc = json(&out);
         let records = doc["data"]["records"].as_array().unwrap();
         // Each reference the check reads is there, so a zero count means it resolved, not that it was absent.
         for field in references {
-            assert!(records.iter().any(|r| r[*field].as_str().is_some_and(|v| !v.is_empty()) || r[*field].as_array().is_some_and(|v| !v.is_empty())), "{kind}.{field}: {doc}");
+            assert!(
+                records
+                    .iter()
+                    .any(|r| r[*field].as_str().is_some_and(|v| !v.is_empty())
+                        || r[*field].as_array().is_some_and(|v| !v.is_empty())),
+                "{kind}.{field}: {doc}"
+            );
         }
         assert_eq!(doc["data"]["dangling"]["count"], 0, "{kind}: {doc}");
-        assert_eq!(doc["data"]["dangling"]["references"], serde_json::json!([]), "no record is marked: {kind}: {doc}");
+        assert_eq!(
+            doc["data"]["dangling"]["references"],
+            serde_json::json!([]),
+            "no record is marked: {kind}: {doc}"
+        );
     }
 }
 
@@ -567,18 +926,18 @@ fn context_status_84_status_counts_references_to_missing_sources_per_kind_and_gi
 ) {
     let dir = fixture();
     let repo = dir.path();
-    std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
+    std::fs::write(
+        repo.join("canon.yaml"),
+        "storage:\n  mode: local\n  attachments: git\n",
+    )
+    .unwrap();
     // finding.change_id and finding.review_id: a finding of a change nobody committed, citing a review whose file is then gone.
     let review_id = review_ids(&review(repo, &["cart.add.01"]))[0].1.clone();
-    assert!(add_finding(
-        repo,
-        "gone-change",
-        "1",
-        "note",
-        &["--review", &review_id]
-    )
-    .status
-    .success());
+    assert!(
+        add_finding(repo, "gone-change", "1", "note", &["--review", &review_id])
+            .status
+            .success()
+    );
     assert!(add_finding(repo, "kept", "2", "note", &[]).status.success());
     rewrite_ledger(repo, "review", |body| {
         body["review_id"] = "01J9ZXQ4M2K7V8R3T5W6Y0N1PZ".into();
@@ -610,14 +969,7 @@ fn context_status_84_status_counts_references_to_missing_sources_per_kind_and_gi
     // subject.change_ids.
     let out = canon(
         &[
-            "subjects", "create",
-            "--id", "demo",
-            "--domain",
-            "d",
-            "--title",
-            "T",
-            "--actor",
-            "a",
+            "subjects", "create", "--id", "demo", "--domain", "d", "--title", "T", "--actor", "a",
         ],
         repo,
     );
@@ -640,9 +992,21 @@ fn context_status_84_status_counts_references_to_missing_sources_per_kind_and_gi
         assert_eq!(here["byReference"][reference], 1, "{reference}: {here}");
     }
     let clone = tempfile::tempdir().unwrap();
-    git(clone.path().parent().unwrap(), &["clone", "-q", repo.to_str().unwrap(), clone.path().to_str().unwrap()]);
+    git(
+        clone.path().parent().unwrap(),
+        &[
+            "clone",
+            "-q",
+            repo.to_str().unwrap(),
+            clone.path().to_str().unwrap(),
+        ],
+    );
     assert!(canon(&["inventory", "sync"], clone.path()).status.success());
-    assert_eq!(status_dangling(clone.path()), here, "a fresh checkout of the commit reports the same");
+    assert_eq!(
+        status_dangling(clone.path()),
+        here,
+        "a fresh checkout of the commit reports the same"
+    );
     let human = text(&canon(&["status"], repo));
     assert!(human.contains("dangling references: 5"), "{human}");
 }
@@ -705,27 +1069,59 @@ fn authoring_init_101_init_check_shows_where_the_progress_store_is() {
     let dir = init_repo(WITH_PROGRESS);
     let out = canon(&["init-check", "--json"], dir.path());
     let shown = text(&out);
-    assert!(shown.contains("progress-store: .canon/progress.db"), "{shown}");
+    assert!(
+        shown.contains("progress-store: .canon/progress.db"),
+        "{shown}"
+    );
     let doc = json(&out);
-    assert!(doc["data"]["sections"].as_array().unwrap().iter().any(|s| s["section"] == "progress-store" && s["detail"].as_str().unwrap().contains(".canon/progress.db")), "{doc}");
-    let storage = doc["data"]["sections"].as_array().unwrap().iter().find(|s| s["section"] == "storage").unwrap_or_else(|| panic!("a storage line: {doc}"));
+    assert!(
+        doc["data"]["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["section"] == "progress-store"
+                && s["detail"].as_str().unwrap().contains(".canon/progress.db")),
+        "{doc}"
+    );
+    let storage = doc["data"]["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["section"] == "storage")
+        .unwrap_or_else(|| panic!("a storage line: {doc}"));
     let detail = storage["detail"].as_str().unwrap_or_default();
-    assert!(detail.contains("local") && detail.contains("git"), "the storage line names the mode and the attachments: {doc}");
+    assert!(
+        detail.contains("local") && detail.contains("git"),
+        "the storage line names the mode and the attachments: {doc}"
+    );
     let human = text(&canon(&["init-check"], dir.path()));
-    assert!(human.lines().any(|line| line.contains("storage") && line.contains("local") && line.contains("git")), "{human}");
+    assert!(
+        human
+            .lines()
+            .any(|line| line.contains("storage") && line.contains("local") && line.contains("git")),
+        "{human}"
+    );
 }
 
 #[test]
 fn authoring_init_102_init_check_fails_a_progress_store_it_cannot_open() {
     let not_a_database = init_repo(WITH_PROGRESS);
     std::fs::create_dir_all(not_a_database.path().join(".canon")).unwrap();
-    std::fs::write(not_a_database.path().join(".canon/progress.db"), "this is not a database").unwrap();
+    std::fs::write(
+        not_a_database.path().join(".canon/progress.db"),
+        "this is not a database",
+    )
+    .unwrap();
     let a_directory = init_repo(WITH_PROGRESS);
     std::fs::create_dir_all(a_directory.path().join(".canon/progress.db")).unwrap();
     for broken in [&not_a_database, &a_directory] {
-        let out = canon(&["init-check", ], broken.path());
+        let out = canon(&["init-check"], broken.path());
         assert_eq!(out.status.code(), Some(1), "{}", text(&out));
-        assert!(text(&out).contains("[FAIL] progress-store"), "{}", text(&out));
+        assert!(
+            text(&out).contains("[FAIL] progress-store"),
+            "{}",
+            text(&out)
+        );
     }
 }
 
@@ -736,28 +1132,73 @@ fn ingest_plans_14_the_other_progress_writers_print_the_progress_store_location_
     fn change(repo: &Path, id: &str) {
         let dir = repo.join("openspec/changes").join(id);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("proposal.md"), "## Why\n\nA reason.\n\n## What Changes\n\n- does the thing\n").unwrap();
+        std::fs::write(
+            dir.join("proposal.md"),
+            "## Why\n\nA reason.\n\n## What Changes\n\n- does the thing\n",
+        )
+        .unwrap();
         std::fs::write(dir.join("tasks.md"), "## 1. Work\n\n- [ ] 1.1 do it\n").unwrap();
     }
     const LINE: &str = "progress store: .canon/progress.db";
     let dir = init_repo(WITH_PROGRESS);
     let repo = dir.path();
-    let plans = ["ingest-plans", "--dialect", "openspec", "--plan-source", "."];
+    let plans = [
+        "ingest-plans",
+        "--dialect",
+        "openspec",
+        "--plan-source",
+        ".",
+    ];
     change(repo, "add-widget");
     let shown = canon(&plans, repo);
-    assert!(shown.status.success() && text(&shown).contains(LINE), "{}", text(&shown));
-    assert!(repo.join(".canon/progress.db").is_file(), "the change's tasks are rows of the progress database");
+    assert!(
+        shown.status.success() && text(&shown).contains(LINE),
+        "{}",
+        text(&shown)
+    );
+    assert!(
+        repo.join(".canon/progress.db").is_file(),
+        "the change's tasks are rows of the progress database"
+    );
     change(repo, "add-gadget");
     let doc = json(&canon(&[&plans[..], &["--json"]].concat(), repo));
-    assert!(doc["data"]["changesPersisted"].as_u64().is_some_and(|n| n >= 1), "{doc}");
+    assert!(
+        doc["data"]["changesPersisted"]
+            .as_u64()
+            .is_some_and(|n| n >= 1),
+        "{doc}"
+    );
     assert_eq!(doc["data"]["progressStore"], ".canon/progress.db", "{doc}");
 
     let records = canon(&["ingest-records"], repo);
-    assert!(records.status.success() && text(&records).contains(LINE), "{}", text(&records));
-    let begin = canon(&["runs", "create", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a"], repo);
-    assert!(begin.status.success() && text(&begin).contains(LINE), "{}", text(&begin));
+    assert!(
+        records.status.success() && text(&records).contains(LINE),
+        "{}",
+        text(&records)
+    );
+    let begin = canon(
+        &[
+            "runs",
+            "create",
+            "--role",
+            "implementer",
+            "--regime",
+            "implementer/app/api/abcdef012345",
+            "--actor",
+            "a",
+        ],
+        repo,
+    );
+    assert!(
+        begin.status.success() && text(&begin).contains(LINE),
+        "{}",
+        text(&begin)
+    );
     let runs = json(&canon(&["query", "--kind", "run", "--json"], repo));
-    assert_eq!(runs["data"]["count"], 1, "the run is a row of the progress database: {runs}");
+    assert_eq!(
+        runs["data"]["count"], 1,
+        "the run is a row of the progress database: {runs}"
+    );
 }
 
 /// Every `canon findings create` command written by hand in the skill guides (the generated blocks are checked by `docs_generated`)
@@ -830,9 +1271,24 @@ fn ingest_plans_14_a_subject_write_goes_to_the_ledger_and_prints_no_progress_sto
     let dir = init_repo(WITH_PROGRESS);
     let repo = dir.path();
     git(repo, &["init", "-q", "-b", "main"]);
-    let new = canon(&["subjects", "create", "--id", "demo", "--domain", "d", "--title", "T", "--actor", "a"], repo);
+    let new = canon(
+        &[
+            "subjects", "create", "--id", "demo", "--domain", "d", "--title", "T", "--actor", "a",
+        ],
+        repo,
+    );
     assert!(new.status.success(), "{}", text(&new));
     assert!(!text(&new).contains("progress store:"), "{}", text(&new));
-    let new_json = json(&canon(&["subjects", "create", "--id", "other", "--domain", "d", "--title", "T", "--actor", "a", "--json"], repo));
-    assert!(new_json["meta"].get("progressStore").is_none() && new_json["meta"]["x-canon"].get("progressStore").is_none(), "{new_json}");
+    let new_json = json(&canon(
+        &[
+            "subjects", "create", "--id", "other", "--domain", "d", "--title", "T", "--actor", "a",
+            "--json",
+        ],
+        repo,
+    ));
+    assert!(
+        new_json["meta"].get("progressStore").is_none()
+            && new_json["meta"]["x-canon"].get("progressStore").is_none(),
+        "{new_json}"
+    );
 }

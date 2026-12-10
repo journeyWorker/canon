@@ -103,7 +103,11 @@ pub enum RetrieveCliError {
     #[error(
         "--for-role `{role}` does not match --regime `{regime_key}`'s own leading role segment `{regime_role}` — regime_key already embeds role as its first segment (design decision 1); pass the SAME role to both, or drop --regime and scope with --domain"
     )]
-    RoleRegimeMismatch { role: String, regime_key: String, regime_role: String },
+    RoleRegimeMismatch {
+        role: String,
+        regime_key: String,
+        regime_role: String,
+    },
 
     /// Both `--regime` and the derived `--domain`/`--subject` pair were
     /// given — the two scoping modes are mutually exclusive (s36:
@@ -135,8 +139,10 @@ pub enum RetrieveCliError {
 /// parquet tier under it (module doc's "Store resolution" section).
 fn open_strategy_store(repo: &Path) -> ParquetStrategyStore {
     let canon_yaml = repo.join("canon.yaml");
-    let learn_config =
-        std::fs::read_to_string(&canon_yaml).ok().and_then(|text| LearnConfig::from_manifest(&text).ok()).unwrap_or_default();
+    let learn_config = std::fs::read_to_string(&canon_yaml)
+        .ok()
+        .and_then(|text| LearnConfig::from_manifest(&text).ok())
+        .unwrap_or_default();
     ParquetStrategyStore::open(repo.join(learn_config.root).join("strategies"))
 }
 
@@ -157,7 +163,11 @@ fn open_strategy_store(repo: &Path) -> ParquetStrategyStore {
 /// segment canonicalizer — so hashing the raw `<area>` and the
 /// key-canonicalized `<area>` are the same bytes.
 fn area_hash(area: &str) -> String {
-    Sha256::digest(area.as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(area.as_bytes())
+        .iter()
+        .take(6)
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// The `<repo>` segment for a derived candidate: the resolved repo
@@ -167,7 +177,10 @@ fn area_hash(area: &str) -> String {
 /// [`RetrieveCliError::DerivationFailed`] downstream when the assembled
 /// key fails to parse).
 fn repo_segment(repo: &Path) -> String {
-    repo.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_string()
+    repo.file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// Build the ordered fallback candidates for a `--domain`/`--subject`
@@ -196,8 +209,15 @@ pub fn derive_candidates(
     areas
         .into_iter()
         .map(|area| {
-            RegimeKey::parse(regime_key(role.as_str(), &repo_seg, &area, &area_hash(&area)))
-                .map_err(|e| RetrieveCliError::DerivationFailed { segment_error: e.to_string() })
+            RegimeKey::parse(regime_key(
+                role.as_str(),
+                &repo_seg,
+                &area,
+                &area_hash(&area),
+            ))
+            .map_err(|e| RetrieveCliError::DerivationFailed {
+                segment_error: e.to_string(),
+            })
         })
         .collect()
 }
@@ -276,15 +296,28 @@ pub fn run_scoped(
             let store = open_strategy_store(&repo);
             let guidance = retrieve_guidance(&store, role, regime, k);
             let served_by = (!guidance.is_empty()).then_some(0);
-            Ok(ScopedRetrieval { candidates: vec![regime.clone()], served_by, guidance })
+            Ok(ScopedRetrieval {
+                candidates: vec![regime.clone()],
+                served_by,
+                guidance,
+            })
         }
         (None, Some(domain), subject) => {
             let repo = resolve_repo_root(repo);
             let candidates = derive_candidates(&repo, role, domain, subject)?;
             let store = open_strategy_store(&repo);
             let (guidance, serving) = retrieve_first_nonempty(&store, role, &candidates, k);
-            let served_by = serving.map(|s| candidates.iter().position(|c| c == s).expect("serving is one of candidates"));
-            Ok(ScopedRetrieval { candidates, served_by, guidance })
+            let served_by = serving.map(|s| {
+                candidates
+                    .iter()
+                    .position(|c| c == s)
+                    .expect("serving is one of candidates")
+            });
+            Ok(ScopedRetrieval {
+                candidates,
+                served_by,
+                guidance,
+            })
         }
         (None, None, Some(_)) => Err(RetrieveCliError::SubjectWithoutDomain),
         (None, None, None) => Err(RetrieveCliError::NoScope),
@@ -300,9 +333,15 @@ pub fn run_scoped(
 /// Each item then renders as `- [id] title` with its content indented.
 pub fn format_human_scoped(role: &RoleId, outcome: &ScopedRetrieval) -> String {
     let serving = outcome.serving_regime();
-    let mut out = format!("canon retrieve: {} guidance item(s) for role {role} regime {serving}\n", outcome.guidance.len());
+    let mut out = format!(
+        "canon retrieve: {} guidance item(s) for role {role} regime {serving}\n",
+        outcome.guidance.len()
+    );
     if outcome.fell_back() {
-        out.push_str(&format!("  (fell back from {} to {serving})\n", outcome.candidates[0]));
+        out.push_str(&format!(
+            "  (fell back from {} to {serving})\n",
+            outcome.candidates[0]
+        ));
     }
     for item in &outcome.guidance {
         out.push_str(&format!("- [{}] {}\n", item.strategy_id, item.title));
@@ -322,9 +361,13 @@ pub fn format_human_scoped(role: &RoleId, outcome: &ScopedRetrieval) -> String {
 /// when no fallback happened (the first/only candidate served, or an
 /// all-empty result), so a normal run stays silent on stderr.
 pub fn serving_note(outcome: &ScopedRetrieval) -> Option<String> {
-    outcome
-        .fell_back()
-        .then(|| format!("canon retrieve: fell back from {} to {}", outcome.candidates[0], outcome.serving_regime()))
+    outcome.fell_back().then(|| {
+        format!(
+            "canon retrieve: fell back from {} to {}",
+            outcome.candidates[0],
+            outcome.serving_regime()
+        )
+    })
 }
 
 /// Default human table: a header line naming the role/regime queried
@@ -334,7 +377,10 @@ pub fn serving_note(outcome: &ScopedRetrieval) -> Option<String> {
 /// stdout for `canon retrieve` not having run at all — then one
 /// `- [id] title` line per item with its content indented beneath.
 pub fn format_human(role: &RoleId, regime_key: &RegimeKey, guidance: &[StrategyRef]) -> String {
-    let mut out = format!("canon retrieve: {} guidance item(s) for role {role} regime {regime_key}\n", guidance.len());
+    let mut out = format!(
+        "canon retrieve: {} guidance item(s) for role {role} regime {regime_key}\n",
+        guidance.len()
+    );
     for item in guidance {
         out.push_str(&format!("- [{}] {}\n", item.strategy_id, item.title));
         for line in item.content.lines() {
@@ -393,7 +439,16 @@ mod tests {
     fn seed_strategy(repo_dir: &Path, regime_key: &RegimeKey, role: &RoleId, title: &str) {
         let learn_config = LearnConfig::default();
         let store = ParquetStrategyStore::open(repo_dir.join(learn_config.root).join("strategies"));
-        let item = canon_learn::StrategyItem::new(canon_learn::StrategyItemFields { id: canon_learn::StrategyId::new(), regime_key: regime_key.clone(), role: role.clone(), title: title.into(), description: "description".into(), content: "content".into(), source_trajectory_ids: vec![canon_learn::TrajectoryId::new()], recorded_at: Utc::now() });
+        let item = canon_learn::StrategyItem::new(canon_learn::StrategyItemFields {
+            id: canon_learn::StrategyId::new(),
+            regime_key: regime_key.clone(),
+            role: role.clone(),
+            title: title.into(),
+            description: "description".into(),
+            content: "content".into(),
+            source_trajectory_ids: vec![canon_learn::TrajectoryId::new()],
+            recorded_at: Utc::now(),
+        });
         store.append(&item).unwrap();
     }
 
@@ -428,7 +483,11 @@ mod tests {
         let r = role("dev");
         let rk = regime("dev", "canon", "join-spine", "9c93d024b1a2");
         let guidance = vec![StrategyRef::new("sid-1", "a title", "line one\nline two")];
-        let outcome = ScopedRetrieval { candidates: vec![rk], served_by: Some(0), guidance };
+        let outcome = ScopedRetrieval {
+            candidates: vec![rk],
+            served_by: Some(0),
+            guidance,
+        };
         let text = format_human_scoped(&r, &outcome);
         assert!(text.contains("- [sid-1] a title"));
         assert!(text.contains("    line one"));
@@ -439,7 +498,9 @@ mod tests {
     fn the_json_report_is_the_array_itself() {
         assert_eq!(serde_json::to_string(&RetrieveReport(&[])).unwrap(), "[]");
         let guidance = vec![StrategyRef::new("sid-1", "t", "c")];
-        let round_tripped: Vec<StrategyRef> = serde_json::from_str(&serde_json::to_string(&RetrieveReport(&guidance)).unwrap()).unwrap();
+        let round_tripped: Vec<StrategyRef> =
+            serde_json::from_str(&serde_json::to_string(&RetrieveReport(&guidance)).unwrap())
+                .unwrap();
         assert_eq!(round_tripped, guidance);
     }
 
@@ -463,12 +524,20 @@ mod tests {
         seed_strategy(dir.path(), &candidates[0], &r, "subject-scoped");
         seed_strategy(dir.path(), &candidates[1], &r, "domain-scoped");
 
-        let outcome = run_scoped(dir.path(), &r, None, Some("planning"), Some(&subj), None).unwrap();
+        let outcome =
+            run_scoped(dir.path(), &r, None, Some("planning"), Some(&subj), None).unwrap();
 
         assert_eq!(outcome.served_by, Some(0));
         assert!(!outcome.fell_back());
         assert_eq!(outcome.serving_regime(), &candidates[0]);
-        assert_eq!(outcome.guidance.iter().map(|g| g.title.as_str()).collect::<Vec<_>>(), vec!["subject-scoped"]);
+        assert_eq!(
+            outcome
+                .guidance
+                .iter()
+                .map(|g| g.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["subject-scoped"]
+        );
     }
 
     /// Derived-candidates fallback (s36): an EMPTY subject namespace
@@ -483,15 +552,26 @@ mod tests {
         // Only the DOMAIN rung is populated.
         seed_strategy(dir.path(), &candidates[1], &r, "domain-scoped");
 
-        let outcome = run_scoped(dir.path(), &r, None, Some("planning"), Some(&subj), None).unwrap();
+        let outcome =
+            run_scoped(dir.path(), &r, None, Some("planning"), Some(&subj), None).unwrap();
 
         assert_eq!(outcome.served_by, Some(1));
         assert!(outcome.fell_back());
         assert_eq!(outcome.serving_regime(), &candidates[1]);
-        assert_eq!(outcome.guidance.iter().map(|g| g.title.as_str()).collect::<Vec<_>>(), vec!["domain-scoped"]);
+        assert_eq!(
+            outcome
+                .guidance
+                .iter()
+                .map(|g| g.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["domain-scoped"]
+        );
         // The stderr advisory names both the requested and serving regimes.
         let note = serving_note(&outcome).expect("a fallback must produce a serving note");
-        assert!(note.contains(candidates[0].as_str()) && note.contains(candidates[1].as_str()), "note names both regimes, got: {note}");
+        assert!(
+            note.contains(candidates[0].as_str()) && note.contains(candidates[1].as_str()),
+            "note names both regimes, got: {note}"
+        );
     }
 
     /// A bare `--domain` (no subject) derives the single `<domain>`
@@ -507,7 +587,10 @@ mod tests {
         assert!(outcome.guidance.is_empty());
         assert_eq!(outcome.served_by, None);
         assert!(!outcome.fell_back());
-        assert!(serving_note(&outcome).is_none(), "no fallback ⇒ no stderr note");
+        assert!(
+            serving_note(&outcome).is_none(),
+            "no fallback ⇒ no stderr note"
+        );
     }
 
     /// The explicit `--regime` path still works through `run_scoped`
@@ -522,7 +605,14 @@ mod tests {
         let outcome = run_scoped(dir.path(), &r, Some(&rk), None, None, None).unwrap();
         assert_eq!(outcome.candidates, vec![rk]);
         assert_eq!(outcome.served_by, Some(0));
-        assert_eq!(outcome.guidance.iter().map(|g| g.title.as_str()).collect::<Vec<_>>(), vec!["explicit"]);
+        assert_eq!(
+            outcome
+                .guidance
+                .iter()
+                .map(|g| g.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["explicit"]
+        );
     }
 
     #[test]
@@ -569,7 +659,11 @@ mod tests {
         // sha256sum | cut -c1-12` a shell hook would compute.
         let expected: String = {
             use sha2::{Digest, Sha256};
-            Sha256::digest(b"planning").iter().take(6).map(|b| format!("{b:02x}")).collect()
+            Sha256::digest(b"planning")
+                .iter()
+                .take(6)
+                .map(|b| format!("{b:02x}"))
+                .collect()
         };
         assert_eq!(area_hash("planning"), expected);
         assert_eq!(area_hash("planning").len(), 12);

@@ -69,7 +69,11 @@ pub fn lint_strategy(item: &StrategyItem) -> Vec<String> {
             item.content.chars().count()
         ));
     }
-    if let Some(line) = item.content.lines().find(|l| l.contains("/Users/") || l.contains("/home/")) {
+    if let Some(line) = item
+        .content
+        .lines()
+        .find(|l| l.contains("/Users/") || l.contains("/home/"))
+    {
         warnings.push(format!(
             "content carries a literal machine-specific absolute path ({:?}) — a promoted strategy should be operator-agnostic",
             line.trim()
@@ -116,12 +120,17 @@ fn render_strategy_file(
         role: item.role.as_str().to_string(),
         title: item.title.clone(),
         description: item.description.clone(),
-        source_trajectory_ids: item.source_trajectory_ids.iter().map(ToString::to_string).collect(),
+        source_trajectory_ids: item
+            .source_trajectory_ids
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
         recorded_at: item.recorded_at.to_rfc3339(),
         evaluation_digest,
         approval_digest,
     };
-    let yaml = serde_yaml::to_string(&front).map_err(|e| LearnError::MalformedRow(e.to_string()))?;
+    let yaml =
+        serde_yaml::to_string(&front).map_err(|e| LearnError::MalformedRow(e.to_string()))?;
     Ok(format!("---\n{yaml}---\n{}\n", item.content))
 }
 
@@ -130,11 +139,21 @@ fn render_strategy_file(
 /// real write). Fails loud with [`LearnError::UnknownStrategyId`] when
 /// nothing matches (never a silent no-op, the same discipline
 /// [`demote::demote_strategy`] holds).
-pub fn plan_promotion(strategy_store: &dyn StrategyStore, strategy_id: &StrategyId, git_tier_root: &Path) -> Result<Promotion, LearnError> {
-    let item = strategy_store.find_by_id(strategy_id)?.ok_or_else(|| LearnError::UnknownStrategyId(strategy_id.to_string()))?;
+pub fn plan_promotion(
+    strategy_store: &dyn StrategyStore,
+    strategy_id: &StrategyId,
+    git_tier_root: &Path,
+) -> Result<Promotion, LearnError> {
+    let item = strategy_store
+        .find_by_id(strategy_id)?
+        .ok_or_else(|| LearnError::UnknownStrategyId(strategy_id.to_string()))?;
     let path = git_tier_path(git_tier_root, item.role.as_str(), item.id);
     let rendered = render_strategy_file(&item, None, None)?;
-    Ok(Promotion { path, warnings: lint_strategy(&item), rendered })
+    Ok(Promotion {
+        path,
+        warnings: lint_strategy(&item),
+        rendered,
+    })
 }
 
 /// Promotes a distilled strategy into the git tier: writes
@@ -142,7 +161,11 @@ pub fn plan_promotion(strategy_store: &dyn StrategyStore, strategy_id: &Strategy
 /// directory), returning the [`Promotion`] (path + advisory warnings +
 /// rendered content). Idempotent by content — re-promoting an
 /// unchanged strategy rewrites the byte-identical file.
-pub fn promote_strategy(strategy_store: &dyn StrategyStore, strategy_id: &StrategyId, git_tier_root: &Path) -> Result<Promotion, LearnError> {
+pub fn promote_strategy(
+    strategy_store: &dyn StrategyStore,
+    strategy_id: &StrategyId,
+    git_tier_root: &Path,
+) -> Result<Promotion, LearnError> {
     let Some(item) = strategy_store.find_by_id(strategy_id)? else {
         return Err(LearnError::UnknownStrategyId(strategy_id.to_string()));
     };
@@ -160,7 +183,6 @@ pub fn promote_strategy(strategy_store: &dyn StrategyStore, strategy_id: &Strate
     Ok(promotion)
 }
 
-
 /// Validated activation boundary for quarantined candidates.
 pub fn promote_strategy_approved(
     strategy_store: &dyn StrategyStore,
@@ -169,12 +191,17 @@ pub fn promote_strategy_approved(
     evaluation: &PromotionEvaluation,
     approval: &PromotionApproval,
 ) -> Result<Promotion, LearnError> {
-    let item = strategy_store.find_by_id(strategy_id)?.ok_or_else(|| LearnError::UnknownStrategyId(strategy_id.to_string()))?;
+    let item = strategy_store
+        .find_by_id(strategy_id)?
+        .ok_or_else(|| LearnError::UnknownStrategyId(strategy_id.to_string()))?;
     if item.lifecycle != Some(StrategyLifecycle::Quarantined) || item.demotion.is_some() {
         return Err(LearnError::PromotionApprovalRequired);
     }
     evaluation.validate_for(&item)?;
-    let repo_root = git_tier_root.parent().and_then(Path::parent).unwrap_or(git_tier_root);
+    let repo_root = git_tier_root
+        .parent()
+        .and_then(Path::parent)
+        .unwrap_or(git_tier_root);
     let allowed_signers = canon_gate::policy::allowed_signers_path(repo_root)
         .map_err(PromotionEvidenceError::AllowedSigners)?
         .ok_or(PromotionEvidenceError::NoVerifierConfigured)?;
@@ -186,13 +213,21 @@ pub fn promote_strategy_approved(
     }
     // Write the target atomically before changing the durable lifecycle.  A
     // failed write leaves the candidate quarantined and unreachable.
-    let rendered = render_strategy_file(&item, Some(evaluation.digest()), Some(approval.integrity_digest.clone()))?;
+    let rendered = render_strategy_file(
+        &item,
+        Some(evaluation.digest()),
+        Some(approval.integrity_digest.clone()),
+    )?;
     canon_store::write_atomic(&path, rendered.as_bytes())?;
     if let Err(error) = strategy_store.set_lifecycle(strategy_id, StrategyLifecycle::Active) {
         let _ = fs::remove_file(&path);
         return Err(error);
     }
-    Ok(Promotion { path, warnings: lint_strategy(&item), rendered })
+    Ok(Promotion {
+        path,
+        warnings: lint_strategy(&item),
+        rendered,
+    })
 }
 
 #[cfg(test)]
@@ -202,35 +237,57 @@ mod tests {
 
     use super::*;
     use crate::ids::TrajectoryId;
-    use crate::strategy::StrategyItemFields;
     use crate::promotion::{demote_strategy, DemotionPolicy};
     use crate::store::ParquetStrategyStore;
+    use crate::strategy::StrategyItemFields;
     use canon_model::ids::{regime_key, RegimeKey, RoleId};
 
     fn seed(store: &ParquetStrategyStore, content: &str) -> StrategyId {
         let id = StrategyId::new();
-        let rk = RegimeKey::parse(regime_key("dev", "canon", "join-spine", "9c93d024b1a2")).unwrap();
-        let item = StrategyItem::new(StrategyItemFields { id, regime_key: rk, role: RoleId::parse("dev").unwrap(), title: "title".into(), description: "description".into(), content: content.into(), source_trajectory_ids: vec![TrajectoryId::new()], recorded_at: Utc::now() })
-            .with_lifecycle(StrategyLifecycle::Active);
+        let rk =
+            RegimeKey::parse(regime_key("dev", "canon", "join-spine", "9c93d024b1a2")).unwrap();
+        let item = StrategyItem::new(StrategyItemFields {
+            id,
+            regime_key: rk,
+            role: RoleId::parse("dev").unwrap(),
+            title: "title".into(),
+            description: "description".into(),
+            content: content.into(),
+            source_trajectory_ids: vec![TrajectoryId::new()],
+            recorded_at: Utc::now(),
+        })
+        .with_lifecycle(StrategyLifecycle::Active);
         store.append(&item).unwrap();
         id
     }
 
     #[test]
-    fn promote_writes_a_role_scoped_git_tier_file_with_active_front_matter() {
+    fn learn_promotion_02_promote_writes_a_role_scoped_git_tier_file_with_active_front_matter() {
         let learn = tempdir().unwrap();
         let git = tempdir().unwrap();
         let store = ParquetStrategyStore::open(learn.path().join("strategies"));
         let id = seed(&store, "always check Option before unwrap");
 
         let promotion = promote_strategy(&store, &id, git.path()).unwrap();
-        assert_eq!(promotion.path, git.path().join("dev").join(format!("{id}.md")));
-        assert!(promotion.path.exists(), "promote must write the git-tier file");
+        assert_eq!(
+            promotion.path,
+            git.path().join("dev").join(format!("{id}.md"))
+        );
+        assert!(
+            promotion.path.exists(),
+            "promote must write the git-tier file"
+        );
         let written = std::fs::read_to_string(&promotion.path).unwrap();
         assert!(written.starts_with("---\n"), "front-matter opener");
         assert!(written.contains("status: active"), "opens active");
-        assert!(written.contains("always check Option before unwrap"), "body carries content");
-        assert!(promotion.warnings.is_empty(), "a small clean strategy trips no advisory lint");
+        assert!(
+            written.contains("always check Option before unwrap"),
+            "body carries content"
+        );
+        assert!(
+            promotion.warnings.is_empty(),
+            "a small clean strategy trips no advisory lint"
+        );
     }
 
     #[test]
@@ -243,11 +300,24 @@ mod tests {
         let id = seed(&store, "prefer the boring option");
 
         let promotion = promote_strategy(&store, &id, git.path()).unwrap();
-        demote_strategy(&store, id, TrajectoryId::new(), git.path(), DemotionPolicy::SOFT_FLAG).unwrap();
+        demote_strategy(
+            &store,
+            id,
+            TrajectoryId::new(),
+            git.path(),
+            DemotionPolicy::SOFT_FLAG,
+        )
+        .unwrap();
 
         let flagged = std::fs::read_to_string(&promotion.path).unwrap();
-        assert!(flagged.contains("status: demoted"), "demote soft-flags the file promote wrote: {flagged}");
-        assert!(flagged.contains("prefer the boring option"), "body survives the soft-flag");
+        assert!(
+            flagged.contains("status: demoted"),
+            "demote soft-flags the file promote wrote: {flagged}"
+        );
+        assert!(
+            flagged.contains("prefer the boring option"),
+            "body survives the soft-flag"
+        );
     }
 
     #[test]
@@ -260,8 +330,15 @@ mod tests {
         let id = seed(&store, &content);
 
         let promotion = promote_strategy(&store, &id, git.path()).unwrap();
-        assert!(promotion.path.exists(), "lint is advisory — the file is still written");
-        assert!(!promotion.warnings.is_empty(), "flags the literal path and the oversized content: {:?}", promotion.warnings);
+        assert!(
+            promotion.path.exists(),
+            "lint is advisory — the file is still written"
+        );
+        assert!(
+            !promotion.warnings.is_empty(),
+            "flags the literal path and the oversized content: {:?}",
+            promotion.warnings
+        );
     }
 
     #[test]
@@ -270,6 +347,9 @@ mod tests {
         let git = tempdir().unwrap();
         let store = ParquetStrategyStore::open(learn.path().join("strategies"));
         let err = promote_strategy(&store, &StrategyId::new(), git.path()).unwrap_err();
-        assert!(matches!(err, LearnError::UnknownStrategyId(_)), "unknown id must fail loud, got {err:?}");
+        assert!(
+            matches!(err, LearnError::UnknownStrategyId(_)),
+            "unknown id must fail loud, got {err:?}"
+        );
     }
 }

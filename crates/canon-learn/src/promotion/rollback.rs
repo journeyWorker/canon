@@ -52,16 +52,34 @@ pub struct AuthenticatedRollback<'a> {
 
 impl std::fmt::Debug for AuthenticatedRollback<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AuthenticatedRollback").field("strategy_id", &self.strategy_id).field("actor", &self.actor).field("approved_at", &self.approved_at).finish_non_exhaustive()
+        f.debug_struct("AuthenticatedRollback")
+            .field("strategy_id", &self.strategy_id)
+            .field("actor", &self.actor)
+            .field("approved_at", &self.approved_at)
+            .finish_non_exhaustive()
     }
 }
 
-pub fn rollback_strategy_authenticated(rollback: AuthenticatedRollback<'_>) -> Result<RollbackRecord, LearnError> {
-    let AuthenticatedRollback { strategy_store, strategy_id, reason, actor, contradicting_trajectory_id, git_tier_root, signature, approved_at } = rollback;
+pub fn rollback_strategy_authenticated(
+    rollback: AuthenticatedRollback<'_>,
+) -> Result<RollbackRecord, LearnError> {
+    let AuthenticatedRollback {
+        strategy_store,
+        strategy_id,
+        reason,
+        actor,
+        contradicting_trajectory_id,
+        git_tier_root,
+        signature,
+        approved_at,
+    } = rollback;
     if reason.trim().is_empty() || actor.trim().is_empty() {
         return Err(PromotionEvidenceError::RollbackReasonAndActor.into());
     }
-    let repo_root = git_tier_root.parent().and_then(Path::parent).unwrap_or(git_tier_root);
+    let repo_root = git_tier_root
+        .parent()
+        .and_then(Path::parent)
+        .unwrap_or(git_tier_root);
     let allowed_signers = canon_gate::policy::allowed_signers_path(repo_root)
         .map_err(PromotionEvidenceError::AllowedSigners)?
         .ok_or(PromotionEvidenceError::NoVerifierConfigured)?;
@@ -89,7 +107,14 @@ pub fn rollback_strategy_authenticated(rollback: AuthenticatedRollback<'_>) -> R
         actor,
         timestamp: &approved_at,
     });
-    canon_gate::verify_ssh_signature("canon-learning-approval-v1", &payload, signature.as_bytes(), actor, &allowed_signers).map_err(PromotionEvidenceError::Signature)?;
+    canon_gate::verify_ssh_signature(
+        "canon-learning-approval-v1",
+        &payload,
+        signature.as_bytes(),
+        actor,
+        &allowed_signers,
+    )
+    .map_err(PromotionEvidenceError::Signature)?;
     let Some(item) = strategy_store.find_by_id(&strategy_id)? else {
         return Err(LearnError::UnknownStrategyId(strategy_id.to_string()));
     };
@@ -98,7 +123,10 @@ pub fn rollback_strategy_authenticated(rollback: AuthenticatedRollback<'_>) -> R
             strategy_id,
             actor: actor.to_string(),
             reason: reason.to_string(),
-            rolled_back_at: item.demotion.as_ref().map_or_else(Utc::now, DemotionEvidence::demoted_at),
+            rolled_back_at: item
+                .demotion
+                .as_ref()
+                .map_or_else(Utc::now, DemotionEvidence::demoted_at),
             evaluation_digest: None,
             approval_digest: None,
             contradicting_trajectory_id,
@@ -119,7 +147,12 @@ pub fn rollback_strategy_authenticated(rollback: AuthenticatedRollback<'_>) -> R
     };
     if let Some(contradicting_trajectory_id) = contradicting_trajectory_id {
         let evidence = DemotionEvidence {
-            envelope: canon_model::envelope::Envelope::new(1, canon_model::envelope::RecordKind::Evidence, now, canon_model::envelope::Actor::new_unattributed(actor)),
+            envelope: canon_model::envelope::Envelope::new(
+                1,
+                canon_model::envelope::RecordKind::Evidence,
+                now,
+                canon_model::envelope::Actor::new_unattributed(actor),
+            ),
             contradicting_trajectory_id,
             reason: reason.to_string(),
             evaluation_digest: record.evaluation_digest.clone(),
@@ -134,7 +167,11 @@ pub fn rollback_strategy_authenticated(rollback: AuthenticatedRollback<'_>) -> R
         let mut content = fs::read_to_string(&path)?;
         if content.starts_with("---\n") {
             content = content.replacen("status: active", "status: rolled_back", 1);
-            content = content.replacen("---\n", &format!("---\nrollback_reason: {reason:?}\nrollback_actor: {actor:?}\n"), 1);
+            content = content.replacen(
+                "---\n",
+                &format!("---\nrollback_reason: {reason:?}\nrollback_actor: {actor:?}\n"),
+                1,
+            );
             fs::write(path, content)?;
         }
     }

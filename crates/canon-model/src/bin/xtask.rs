@@ -25,14 +25,19 @@ fn main() {
 fn check_generated() {
     let report = canon_model::gen::check();
     if report.is_clean() {
-        println!("canon-model generated output is up to date (JOIN_SPINE.md + schemas/*.schema.json).");
+        println!(
+            "canon-model generated output is up to date (JOIN_SPINE.md + schemas/*.schema.json)."
+        );
         return;
     }
     for path in &report.missing_or_stale {
         eprintln!("DRIFT (missing or stale): {}", path.display());
     }
     for path in &report.unexpected {
-        eprintln!("DRIFT (unexpected committed file, no longer generated): {}", path.display());
+        eprintln!(
+            "DRIFT (unexpected committed file, no longer generated): {}",
+            path.display()
+        );
     }
     eprintln!("Run `cargo xtask write` to regenerate, then commit the diff.");
     std::process::exit(1);

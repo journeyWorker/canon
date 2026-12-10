@@ -80,22 +80,43 @@ pub fn demote_strategy(
     git_tier_root: &Path,
     policy: DemotionPolicy,
 ) -> Result<DemotionRecord, LearnError> {
-    let item = strategy_store.find_by_id(&strategy_id)?.ok_or_else(|| LearnError::UnknownStrategyId(strategy_id.to_string()))?;
+    let item = strategy_store
+        .find_by_id(&strategy_id)?
+        .ok_or_else(|| LearnError::UnknownStrategyId(strategy_id.to_string()))?;
     let demoted_at = Utc::now();
-    let reason = format!("contradicting trajectory {contradicting_trajectory_id} arrived for regime {}", item.regime_key.as_str());
+    let reason = format!(
+        "contradicting trajectory {contradicting_trajectory_id} arrived for regime {}",
+        item.regime_key.as_str()
+    );
 
     let evidence = DemotionEvidence::new(contradicting_trajectory_id, reason.clone(), demoted_at);
     strategy_store.mark_demoted(&strategy_id, evidence)?;
 
-    apply_git_tier_policy(git_tier_root, item.role.as_str(), strategy_id, &reason, policy)?;
+    apply_git_tier_policy(
+        git_tier_root,
+        item.role.as_str(),
+        strategy_id,
+        &reason,
+        policy,
+    )?;
 
-    Ok(DemotionRecord { strategy_id, contradicting_trajectory_id, demoted_at })
+    Ok(DemotionRecord {
+        strategy_id,
+        contradicting_trajectory_id,
+        demoted_at,
+    })
 }
 
 /// Applies `policy` to the git-tier file at `<git_tier_root>/<role>/
 /// <strategy_id>.md`, IF it exists — "for git-tier-promoted
 /// strategies" is design D4's own scoping (see module doc).
-fn apply_git_tier_policy(git_tier_root: &Path, role: &str, strategy_id: StrategyId, reason: &str, policy: DemotionPolicy) -> Result<(), LearnError> {
+fn apply_git_tier_policy(
+    git_tier_root: &Path,
+    role: &str,
+    strategy_id: StrategyId,
+    reason: &str,
+    policy: DemotionPolicy,
+) -> Result<(), LearnError> {
     let path = git_tier_path(git_tier_root, role, strategy_id);
     if !path.exists() {
         return Ok(());
@@ -114,10 +135,16 @@ fn apply_git_tier_policy(git_tier_root: &Path, role: &str, strategy_id: Strategy
 /// "malformed evidence is no evidence" posture the rest of this crate
 /// holds.
 fn split_front_matter(content: &str) -> Result<(&str, &str), LearnError> {
-    let rest = content
-        .strip_prefix("---\n")
-        .ok_or_else(|| LearnError::MalformedRow("git-tier strategy file missing `---` front-matter opener".to_string()))?;
-    rest.split_once("\n---\n").ok_or_else(|| LearnError::MalformedRow("git-tier strategy file missing `---` front-matter closer".to_string()))
+    let rest = content.strip_prefix("---\n").ok_or_else(|| {
+        LearnError::MalformedRow(
+            "git-tier strategy file missing `---` front-matter opener".to_string(),
+        )
+    })?;
+    rest.split_once("\n---\n").ok_or_else(|| {
+        LearnError::MalformedRow(
+            "git-tier strategy file missing `---` front-matter closer".to_string(),
+        )
+    })
 }
 
 /// Rewrites the git-tier file's front matter with `status: demoted` +
@@ -130,20 +157,30 @@ fn split_front_matter(content: &str) -> Result<(&str, &str), LearnError> {
 fn soft_flag_front_matter(path: &Path, reason: &str) -> Result<(), LearnError> {
     let content = fs::read_to_string(path)?;
     let (front_matter, body) = split_front_matter(&content)?;
-    let mut doc: Value = serde_yaml::from_str(front_matter).map_err(|e| LearnError::MalformedRow(e.to_string()))?;
+    let mut doc: Value =
+        serde_yaml::from_str(front_matter).map_err(|e| LearnError::MalformedRow(e.to_string()))?;
     let Value::Mapping(map) = &mut doc else {
-        return Err(LearnError::MalformedRow("git-tier strategy file front-matter is not a YAML mapping".to_string()));
+        return Err(LearnError::MalformedRow(
+            "git-tier strategy file front-matter is not a YAML mapping".to_string(),
+        ));
     };
-    map.insert(Value::String("status".to_string()), Value::String("demoted".to_string()));
-    map.insert(Value::String("reason".to_string()), Value::String(reason.to_string()));
-    let new_front = serde_yaml::to_string(&doc).map_err(|e| LearnError::MalformedRow(e.to_string()))?;
+    map.insert(
+        Value::String("status".to_string()),
+        Value::String("demoted".to_string()),
+    );
+    map.insert(
+        Value::String("reason".to_string()),
+        Value::String(reason.to_string()),
+    );
+    let new_front =
+        serde_yaml::to_string(&doc).map_err(|e| LearnError::MalformedRow(e.to_string()))?;
     fs::write(path, format!("---\n{new_front}---\n{body}"))?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use canon_model::ids::{RegimeKey, RoleId, regime_key};
+    use canon_model::ids::{regime_key, RegimeKey, RoleId};
 
     use super::*;
     use crate::store::ParquetStrategyStore;
@@ -154,7 +191,16 @@ mod tests {
     }
 
     fn strategy_item() -> StrategyItem {
-        StrategyItem::new(StrategyItemFields { id: StrategyId::new(), regime_key: regime(), role: RoleId::parse("dev").unwrap(), title: "title".into(), description: "description".into(), content: "content".into(), source_trajectory_ids: vec![TrajectoryId::new()], recorded_at: Utc::now() })
+        StrategyItem::new(StrategyItemFields {
+            id: StrategyId::new(),
+            regime_key: regime(),
+            role: RoleId::parse("dev").unwrap(),
+            title: "title".into(),
+            description: "description".into(),
+            content: "content".into(),
+            source_trajectory_ids: vec![TrajectoryId::new()],
+            recorded_at: Utc::now(),
+        })
     }
 
     #[test]
@@ -165,7 +211,14 @@ mod tests {
         store.append(&item).unwrap();
         let trajectory_id = TrajectoryId::new();
 
-        let record = demote_strategy(&store, item.id, trajectory_id, dir.path(), DemotionPolicy::default()).unwrap();
+        let record = demote_strategy(
+            &store,
+            item.id,
+            trajectory_id,
+            dir.path(),
+            DemotionPolicy::default(),
+        )
+        .unwrap();
         assert_eq!(record.strategy_id, item.id);
         assert_eq!(record.contradicting_trajectory_id, trajectory_id);
     }
@@ -178,7 +231,14 @@ mod tests {
         store.append(&item).unwrap();
         let trajectory_id = TrajectoryId::new();
 
-        demote_strategy(&store, item.id, trajectory_id, dir.path(), DemotionPolicy::default()).unwrap();
+        demote_strategy(
+            &store,
+            item.id,
+            trajectory_id,
+            dir.path(),
+            DemotionPolicy::default(),
+        )
+        .unwrap();
 
         let reloaded = store.find_by_id(&item.id).unwrap().unwrap();
         let evidence = reloaded.demotion.unwrap();
@@ -189,7 +249,14 @@ mod tests {
     fn demote_strategy_on_an_unknown_id_is_an_error_not_a_silent_no_op() {
         let dir = tempfile::tempdir().unwrap();
         let store = ParquetStrategyStore::open(dir.path().join("strategies"));
-        let err = demote_strategy(&store, StrategyId::new(), TrajectoryId::new(), dir.path(), DemotionPolicy::default()).unwrap_err();
+        let err = demote_strategy(
+            &store,
+            StrategyId::new(),
+            TrajectoryId::new(),
+            dir.path(),
+            DemotionPolicy::default(),
+        )
+        .unwrap_err();
         assert!(matches!(err, LearnError::UnknownStrategyId(_)));
     }
 
@@ -202,13 +269,20 @@ mod tests {
         let item = strategy_item();
         store.append(&item).unwrap();
 
-        let record =
-            demote_strategy(&store, item.id, TrajectoryId::new(), &dir.path().join("strategies-git-tier"), DemotionPolicy::default()).unwrap();
+        let record = demote_strategy(
+            &store,
+            item.id,
+            TrajectoryId::new(),
+            &dir.path().join("strategies-git-tier"),
+            DemotionPolicy::default(),
+        )
+        .unwrap();
         assert_eq!(record.strategy_id, item.id);
     }
 
     #[test]
-    fn default_policy_soft_flags_an_existing_git_tier_file_leaving_other_front_matter_intact() {
+    fn learn_promotion_09_default_policy_soft_flags_an_existing_git_tier_file_leaving_other_front_matter_intact(
+    ) {
         let dir = tempfile::tempdir().unwrap();
         let store = ParquetStrategyStore::open(dir.path().join("strategies"));
         let item = strategy_item();
@@ -218,9 +292,20 @@ mod tests {
         let role_dir = git_tier_root.join("dev");
         fs::create_dir_all(&role_dir).unwrap();
         let file_path = role_dir.join(format!("{}.md", item.id));
-        fs::write(&file_path, "---\ntitle: title\ndescription: description\n---\ncontent body\n").unwrap();
+        fs::write(
+            &file_path,
+            "---\ntitle: title\ndescription: description\n---\ncontent body\n",
+        )
+        .unwrap();
 
-        demote_strategy(&store, item.id, TrajectoryId::new(), &git_tier_root, DemotionPolicy::default()).unwrap();
+        demote_strategy(
+            &store,
+            item.id,
+            TrajectoryId::new(),
+            &git_tier_root,
+            DemotionPolicy::default(),
+        )
+        .unwrap();
 
         let updated = fs::read_to_string(&file_path).unwrap();
         assert!(updated.contains("status: demoted"));
@@ -241,7 +326,14 @@ mod tests {
         let file_path = role_dir.join(format!("{}.md", item.id));
         fs::write(&file_path, "---\ntitle: title\n---\ncontent\n").unwrap();
 
-        demote_strategy(&store, item.id, TrajectoryId::new(), &git_tier_root, DemotionPolicy::HARD_DELETE).unwrap();
+        demote_strategy(
+            &store,
+            item.id,
+            TrajectoryId::new(),
+            &git_tier_root,
+            DemotionPolicy::HARD_DELETE,
+        )
+        .unwrap();
 
         assert!(!file_path.exists());
     }

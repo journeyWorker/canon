@@ -55,14 +55,36 @@ pub struct Access {
 
 /// The product's default branch as the product repository knows it, when it does.
 pub fn product_default(root: &Path) -> Option<String> {
-    GitCall::new(root).args(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).run().ok().and_then(|output| output.stdout_trimmed().strip_prefix("origin/").map(str::to_string))
+    GitCall::new(root)
+        .args([
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ])
+        .run()
+        .ok()
+        .and_then(|output| {
+            output
+                .stdout_trimmed()
+                .strip_prefix("origin/")
+                .map(str::to_string)
+        })
 }
 
 /// The default branch the product's `origin` names (`git ls-remote --symref origin HEAD`): asked of the product's git host,
 /// never the canon server, for a clone that has no `origin/HEAD`.
 fn origin_default(root: &Path) -> Option<String> {
-    let output = GitCall::new(root).args(["ls-remote", "--symref", "origin", "HEAD"]).run().ok()?.stdout_trimmed();
-    output.lines().find_map(|line| line.strip_prefix("ref: refs/heads/")?.strip_suffix("\tHEAD").map(str::to_string))
+    let output = GitCall::new(root)
+        .args(["ls-remote", "--symref", "origin", "HEAD"])
+        .run()
+        .ok()?
+        .stdout_trimmed();
+    output.lines().find_map(|line| {
+        line.strip_prefix("ref: refs/heads/")?
+            .strip_suffix("\tHEAD")
+            .map(str::to_string)
+    })
 }
 
 /// The git URL of the records repository, as the server names it; canon.yaml's `remote.git` (with the owner and name)
@@ -70,13 +92,31 @@ fn origin_default(root: &Path) -> Option<String> {
 ///
 /// # Errors
 /// The server's refusal, `REMOTE_UNAVAILABLE`, `CONFIG_INVALID` (`STORAGE`) for a `remote.git` the server does not name.
-pub fn git_url(settings: &RemoteConfig, product: &Product, credential: &Entry) -> Result<String, CliError> {
+pub fn git_url(
+    settings: &RemoteConfig,
+    product: &Product,
+    credential: &Entry,
+) -> Result<String, CliError> {
     let server = Server::new(&settings.url, std::time::Duration::from_secs(30));
     let repository = server.repository(&product.id(), &credential.token)?;
-    let url = repository["gitUrl"].as_str().filter(|url| !url.is_empty()).map(str::to_string).ok_or_else(|| refused("REMOTE_SERVER_UNSUPPORTED", "the canon server named no git URL for the records repository"))?;
+    let url = repository["gitUrl"]
+        .as_str()
+        .filter(|url| !url.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| {
+            refused(
+                "REMOTE_SERVER_UNSUPPORTED",
+                "the canon server named no git URL for the records repository",
+            )
+        })?;
     // canon.yaml's `remote.git` names the same host the server does, or the credential would go where the server did not say
     if let Some(git) = &settings.git {
-        let named = format!("{}/{}/{}.git", git.trim_end_matches('/'), product.owner, product.name);
+        let named = format!(
+            "{}/{}/{}.git",
+            git.trim_end_matches('/'),
+            product.owner,
+            product.name
+        );
         if !url.eq_ignore_ascii_case(&named) {
             let fix = "remove `remote.git` from canon.yaml (canon then uses the server's URL), or set it to the host of the URL the server gives for the records repository".to_string();
             crate::json_out::prepend_next(crate::status::NextStep {
@@ -97,15 +137,33 @@ pub fn git_url(settings: &RemoteConfig, product: &Product, credential: &Entry) -
 /// The newest commit of the records default branch's first-parent history that is a land or enable commit for a product
 /// commit at or before `base` (a commit of the product repository at `root`): where a new records branch starts.
 pub fn start_point(copy: &Copy, root: &Path, default: &str, base: &str) -> Option<String> {
-    let log = copy.git().args(["log", "--first-parent", "--format=%H%x00%B%x1e", &format!("refs/remotes/origin/{default}")]).tree_listing().run().ok()?;
+    let log = copy
+        .git()
+        .args([
+            "log",
+            "--first-parent",
+            "--format=%H%x00%B%x1e",
+            &format!("refs/remotes/origin/{default}"),
+        ])
+        .tree_listing()
+        .run()
+        .ok()?;
     let text = String::from_utf8_lossy(&log.stdout).into_owned();
     for entry in text.split('\x1e') {
-        let Some((sha, message)) = entry.trim_start_matches('\n').split_once('\0') else { continue };
-        let Some(trailers) = Trailers::parse(message) else { continue };
+        let Some((sha, message)) = entry.trim_start_matches('\n').split_once('\0') else {
+            continue;
+        };
+        let Some(trailers) = Trailers::parse(message) else {
+            continue;
+        };
         if !matches!(trailers.op, Op::Land | Op::Enable) {
             continue;
         }
-        if GitCall::new(root).args(["merge-base", "--is-ancestor", &trailers.product_rev, base]).run().is_ok() {
+        if GitCall::new(root)
+            .args(["merge-base", "--is-ancestor", &trailers.product_rev, base])
+            .run()
+            .is_ok()
+        {
             return Some(sha.to_string());
         }
     }
@@ -114,8 +172,14 @@ pub fn start_point(copy: &Copy, root: &Path, default: &str, base: &str) -> Optio
 
 /// Where the product branch at `root` left the default branch.
 pub fn branch_base(root: &Path, default: &str) -> Option<String> {
-    for target in [format!("refs/remotes/origin/{default}"), format!("refs/heads/{default}")] {
-        if let Ok(output) = GitCall::new(root).args(["merge-base", "HEAD", &target]).run() {
+    for target in [
+        format!("refs/remotes/origin/{default}"),
+        format!("refs/heads/{default}"),
+    ] {
+        if let Ok(output) = GitCall::new(root)
+            .args(["merge-base", "HEAD", &target])
+            .run()
+        {
             return Some(output.stdout_trimmed());
         }
     }
@@ -127,19 +191,38 @@ impl Access {
     ///
     /// # Errors
     /// Every refusal of the brief's F3 before a command starts.
-    pub fn open(root: &Path, settings: RemoteConfig, need: Need, branching: &Branching<'_>) -> Result<Access, CliError> {
+    pub fn open(
+        root: &Path,
+        settings: RemoteConfig,
+        need: Need,
+        branching: &Branching<'_>,
+    ) -> Result<Access, CliError> {
         if let Some(refusal) = super::progress_db_refusal(root) {
             return Err(refusal);
         }
         let branch = match need {
-            Need::Write => Some(super::product_branch(root, branching.explicit, branching.from_ci)?),
-            Need::Read | Need::Gate => super::product_branch(root, branching.explicit, branching.from_ci).ok(),
+            Need::Write => Some(super::product_branch(
+                root,
+                branching.explicit,
+                branching.from_ci,
+            )?),
+            Need::Read | Need::Gate => {
+                super::product_branch(root, branching.explicit, branching.from_ci).ok()
+            }
         };
         // a write on the default branch is refused before any request to the canon server: from the product's own refs,
         // else the copy, else (a write without either) what the product's `origin` names as its HEAD
         let known_default = product_default(root)
-            .or_else(|| Copy::exists(root).then(|| Copy::new(root, None).default_branch()).flatten())
-            .or_else(|| (need == Need::Write).then(|| origin_default(root)).flatten());
+            .or_else(|| {
+                Copy::exists(root)
+                    .then(|| Copy::new(root, None).default_branch())
+                    .flatten()
+            })
+            .or_else(|| {
+                (need == Need::Write)
+                    .then(|| origin_default(root))
+                    .flatten()
+            });
         if let (Need::Write, Some(branch), Some(default)) = (need, &branch, &known_default) {
             if let Some(refusal) = super::branch_refusal(branch, default) {
                 return Err(refusal);
@@ -166,10 +249,13 @@ impl Access {
                 Err(Fetch::Denied(_)) if branching.from_ci => {
                     credential = super::ops::exchange_from_ci(&settings, &product)?;
                     let copy = Copy::new(root, Some(&credential));
-                    copy.fetch(None).map_err(|failure| failure.error(&settings.url))?;
+                    copy.fetch(None)
+                        .map_err(|failure| failure.error(&settings.url))?;
                     copy
                 }
-                Err(failure) => return Err(failure.error(copy.origin().as_deref().unwrap_or(&settings.url))),
+                Err(failure) => {
+                    return Err(failure.error(copy.origin().as_deref().unwrap_or(&settings.url)))
+                }
             }
         } else {
             let url = git_url(&settings, &product, &credential)?;
@@ -181,7 +267,15 @@ impl Access {
                 return Err(refusal);
             }
         }
-        let access = Access { root: root.to_path_buf(), settings, product, credential, copy, default, branch };
+        let access = Access {
+            root: root.to_path_buf(),
+            settings,
+            product,
+            credential,
+            copy,
+            default,
+            branch,
+        };
         access.place(need)?;
         Ok(access)
     }
@@ -190,20 +284,35 @@ impl Access {
     /// else the default branch.
     pub fn records_branch(&self) -> &str {
         match &self.branch {
-            Some(branch) if *branch != self.default && (self.copy.remote_tip(branch).is_some() || self.copy.branch().as_deref() == Some(branch.as_str())) => branch,
+            Some(branch)
+                if *branch != self.default
+                    && (self.copy.remote_tip(branch).is_some()
+                        || self.copy.branch().as_deref() == Some(branch.as_str())) =>
+            {
+                branch
+            }
             _ => &self.default,
         }
     }
 
     /// Put the copy on the records branch: its tip on the server; for a write on a branch the server lacks, its start point.
     fn place(&self, need: Need) -> Result<(), CliError> {
-        let default_tip = self.copy.remote_tip(&self.default).ok_or_else(|| refused("REMOTE_LAYOUT_UNSUPPORTED", format!("the records repository has no branch {}", self.default)))?;
+        let default_tip = self.copy.remote_tip(&self.default).ok_or_else(|| {
+            refused(
+                "REMOTE_LAYOUT_UNSUPPORTED",
+                format!("the records repository has no branch {}", self.default),
+            )
+        })?;
         let (branch, target) = match &self.branch {
             Some(branch) if *branch != self.default => match self.copy.remote_tip(branch) {
                 Some(tip) => (branch.clone(), tip),
                 None if need == Need::Write => {
                     let base = branch_base(&self.root, &self.default).unwrap_or_default();
-                    (branch.clone(), start_point(&self.copy, &self.root, &self.default, &base).unwrap_or(default_tip))
+                    (
+                        branch.clone(),
+                        start_point(&self.copy, &self.root, &self.default, &base)
+                            .unwrap_or(default_tip),
+                    )
                 }
                 None => (self.default.clone(), default_tip),
             },

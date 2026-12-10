@@ -80,7 +80,12 @@ fn check_reports_drift_when_new_evidence_lands_after_the_committed_write() {
     use canon_store::tier::Tier;
     let tier = GitTier::new(in_.roots.git_root.clone());
     tier.write(&EvidenceRecord::new(
-        Envelope::new(1, RecordKind::Evidence, chrono::Utc::now(), Actor::new("late-agent", RoleId::parse("dev").unwrap())),
+        Envelope::new(
+            1,
+            RecordKind::Evidence,
+            chrono::Utc::now(),
+            Actor::new("late-agent", RoleId::parse("dev").unwrap()),
+        ),
         Some(TaskId::parse("s9-fixture#3").unwrap()),
         None,
         None,
@@ -110,7 +115,11 @@ fn check_reports_no_drift_after_the_commit_that_adds_the_report_itself_moves_hea
     // permanently drifting every subsequent `--check` at unchanged
     // inputs.
     let git = |args: &[&str]| {
-        let status = std::process::Command::new("git").args(args).current_dir(dir.path()).status().unwrap();
+        let status = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir.path())
+            .status()
+            .unwrap();
         assert!(status.success(), "git {args:?} failed");
     };
     git(&["init", "-q"]);

@@ -136,8 +136,18 @@ mod tests {
         let d = DirectiveDecl {
             name: "task".into(),
             attrs: vec![
-                AttrDecl { name: "desc".into(), required: true, ty: Type::Str, default: None },
-                AttrDecl { name: "desc".into(), required: false, ty: Type::Str, default: None },
+                AttrDecl {
+                    name: "desc".into(),
+                    required: true,
+                    ty: Type::Str,
+                    default: None,
+                },
+                AttrDecl {
+                    name: "desc".into(),
+                    required: false,
+                    ty: Type::Str,
+                    default: None,
+                },
             ],
         };
         assert_eq!(duplicate_attr_names(&d), vec!["desc".to_string()]);
@@ -167,13 +177,20 @@ directives:
         let yaml = "id: canon.core\nversion: \"0.1.0\"\nkind: core\nexports:\n  directives: directives/\n  enums: enums.yaml\n";
         let m: PluginManifest = serde_yaml::from_str(yaml).expect("valid kind/exports parse");
         assert_eq!(m.kind, PluginKind::Core);
-        assert_eq!(m.exports.get(&ExportKind::Directives), Some(&"directives/".to_string()));
-        assert_eq!(m.exports.get(&ExportKind::Enums), Some(&"enums.yaml".to_string()));
+        assert_eq!(
+            m.exports.get(&ExportKind::Directives),
+            Some(&"directives/".to_string())
+        );
+        assert_eq!(
+            m.exports.get(&ExportKind::Enums),
+            Some(&"enums.yaml".to_string())
+        );
 
         // Round-trip through serde back to YAML and re-parse — the closed
         // enums must survive a full serialize/deserialize cycle unchanged.
         let rendered = serde_yaml::to_string(&m).expect("serializes");
-        let reparsed: PluginManifest = serde_yaml::from_str(&rendered).expect("re-parses its own output");
+        let reparsed: PluginManifest =
+            serde_yaml::from_str(&rendered).expect("re-parses its own output");
         assert_eq!(reparsed.kind, PluginKind::Core);
         assert_eq!(reparsed.exports, m.exports);
     }
@@ -186,7 +203,8 @@ directives:
 
     #[test]
     fn plugin_manifest_rejects_an_unknown_export_key() {
-        let yaml = "id: consumer.extra\nversion: \"0.1.0\"\nkind: project\nexports:\n  docs: docs/\n";
+        let yaml =
+            "id: consumer.extra\nversion: \"0.1.0\"\nkind: project\nexports:\n  docs: docs/\n";
         serde_yaml::from_str::<PluginManifest>(yaml).unwrap_err();
     }
 }

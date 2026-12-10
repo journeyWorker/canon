@@ -21,18 +21,28 @@
 use std::path::{Path, PathBuf};
 
 fn canon_gate_src_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().expect("crates/ parent").join("canon-gate").join("src")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("crates/ parent")
+        .join("canon-gate")
+        .join("src")
 }
 
 fn canon_gate_cargo_toml() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().expect("crates/ parent").join("canon-gate").join("Cargo.toml")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("crates/ parent")
+        .join("canon-gate")
+        .join("Cargo.toml")
 }
 
 fn rust_files_under(dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
-        for entry in std::fs::read_dir(&d).unwrap_or_else(|e| panic!("read_dir {}: {e}", d.display())) {
+        for entry in
+            std::fs::read_dir(&d).unwrap_or_else(|e| panic!("read_dir {}: {e}", d.display()))
+        {
             let entry = entry.unwrap();
             let path = entry.path();
             if path.is_dir() {
@@ -47,8 +57,12 @@ fn rust_files_under(dir: &Path) -> Vec<PathBuf> {
 
 #[test]
 fn canon_gate_cargo_toml_never_depends_on_canon_report() {
-    let text = std::fs::read_to_string(canon_gate_cargo_toml()).expect("read canon-gate/Cargo.toml");
-    assert!(!text.contains("canon-report"), "canon-gate/Cargo.toml must never depend on canon-report:\n{text}");
+    let text =
+        std::fs::read_to_string(canon_gate_cargo_toml()).expect("read canon-gate/Cargo.toml");
+    assert!(
+        !text.contains("canon-report"),
+        "canon-gate/Cargo.toml must never depend on canon-report:\n{text}"
+    );
 }
 
 #[test]
@@ -67,9 +81,14 @@ fn no_canon_gate_source_file_references_canon_report_or_its_marts() {
         "mart_review_totals",
     ];
     for path in rust_files_under(&gate_src) {
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
         for needle in forbidden {
-            assert!(!text.contains(needle), "canon-gate must never read a canon-report mart/output — found `{needle}` in {}", path.display());
+            assert!(
+                !text.contains(needle),
+                "canon-gate must never read a canon-report mart/output — found `{needle}` in {}",
+                path.display()
+            );
         }
     }
 }

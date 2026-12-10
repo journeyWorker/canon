@@ -18,12 +18,23 @@ fn write(dir: &Path, rel: &str, content: &str) {
 fn scan_cost_and_violation_count_are_unchanged_by_the_stub_rewording() {
     let dir = tempfile::tempdir().unwrap();
     let stub = format!("Feature: Checkout flow\n{PROV}\n");
-    write(dir.path(), "kind=feature/area=world/checkout.feature", &stub);
+    write(
+        dir.path(),
+        "kind=feature/area=world/checkout.feature",
+        &stub,
+    );
     let wellformed = format!("Feature: world hotdeal\n{PROV}\n\n  @world.hotdeal.01\n  Scenario: Apply a hotdeal coupon\n{PROV}\n    Given a step\n");
-    write(dir.path(), "kind=feature/area=world/hotdeal.feature", &wellformed);
+    write(
+        dir.path(),
+        "kind=feature/area=world/hotdeal.feature",
+        &wellformed,
+    );
 
     let report = check(dir.path());
-    assert_eq!(report.files_checked, 2, "exactly the two files under kind=feature/ were scanned, no second pass: {report:#?}");
+    assert_eq!(
+        report.files_checked, 2,
+        "exactly the two files under kind=feature/ were scanned, no second pass: {report:#?}"
+    );
     assert_eq!(
         report.violations.iter().filter(|v| v.class == FmtFailureClass::LayoutGrammar).count(),
         1,

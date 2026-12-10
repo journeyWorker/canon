@@ -31,11 +31,20 @@ const BASE: &str = r#"Feature: cart add
 "#;
 
 fn canon(repo: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).env("CANON_ACTOR", "canon").current_dir(repo).output().expect("spawn canon")
+    hermetic::canon()
+        .args(args)
+        .env("CANON_ACTOR", "canon")
+        .current_dir(repo)
+        .output()
+        .expect("spawn canon")
 }
 
 fn text(output: &Output) -> String {
-    format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
 }
 
 fn ok(repo: &Path, args: &[&str]) -> String {
@@ -63,23 +72,64 @@ fn gate(repo: &Path, exit: i32) -> String {
 fn reviewed_repo() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
-    assert!(Command::new("git").args(["init", "-q"]).current_dir(repo).status().unwrap().success());
+    assert!(Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(repo)
+        .status()
+        .unwrap()
+        .success());
     ok(repo, &["init", "--repo", ".", "--no-policy"]);
     commit_all(repo);
     std::fs::create_dir_all(repo.join(".canon")).unwrap();
-    std::fs::write(repo.join(".canon/policy.yaml"), "spec_coverage:\n  require_review:\n    scope: []\n").unwrap();
+    std::fs::write(
+        repo.join(".canon/policy.yaml"),
+        "spec_coverage:\n  require_review:\n    scope: []\n",
+    )
+    .unwrap();
     write_feature(repo, BASE);
-    for id in ["cart.add.01", "cart.add.02"] {
-        ok(repo, &["evidence", "add", "--scenario", id, "--project", "root", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "impl-agent"]);
-    }
-    ok(repo, &["gate", "promote"]);
-    assert!(gate(repo, 1).contains("unreviewed-promotion cart.add.01"), "require_review covers these scenarios");
     for id in ["cart.add.01", "cart.add.02"] {
         ok(
             repo,
             &[
-                "reviews", "scenario", id, "--project", "root", "--original-spec-ref", FEATURE, "--actor",
-                "reviewer-2", "--role", "reviewer", "--session", "sess-review",
+                "evidence",
+                "add",
+                "--scenario",
+                id,
+                "--project",
+                "root",
+                "--class",
+                "test-run",
+                "--ref",
+                "npm test",
+                "--role",
+                "implementer",
+                "--actor",
+                "impl-agent",
+            ],
+        );
+    }
+    ok(repo, &["gate", "promote"]);
+    assert!(
+        gate(repo, 1).contains("unreviewed-promotion cart.add.01"),
+        "require_review covers these scenarios"
+    );
+    for id in ["cart.add.01", "cart.add.02"] {
+        ok(
+            repo,
+            &[
+                "reviews",
+                "scenario",
+                id,
+                "--project",
+                "root",
+                "--original-spec-ref",
+                FEATURE,
+                "--actor",
+                "reviewer-2",
+                "--role",
+                "reviewer",
+                "--session",
+                "sess-review",
             ],
         );
     }
@@ -101,14 +151,23 @@ fn appending_a_scenario_leaves_its_siblings_reviews_current() {
     );
     let out = gate(repo, 1);
     assert!(out.contains("unreviewed-promotion cart.add.03"), "{out}");
-    assert!(!out.contains("cart.add.01") && !out.contains("cart.add.02"), "the siblings' reviews stay current: {out}");
+    assert!(
+        !out.contains("cart.add.01") && !out.contains("cart.add.02"),
+        "the siblings' reviews stay current: {out}"
+    );
 }
 
 #[test]
 fn editing_a_scenarios_steps_stales_only_that_scenario() {
     let dir = reviewed_repo();
     let repo = dir.path();
-    write_feature(repo, &BASE.replace("Then the cart holds two of that item", "Then the cart holds one of that item with quantity two"));
+    write_feature(
+        repo,
+        &BASE.replace(
+            "Then the cart holds two of that item",
+            "Then the cart holds one of that item with quantity two",
+        ),
+    );
     let out = gate(repo, 1);
     assert!(out.contains(&stale_line("cart.add.02")), "{out}");
     assert!(!out.contains("cart.add.01"), "{out}");
@@ -118,9 +177,15 @@ fn editing_a_scenarios_steps_stales_only_that_scenario() {
 fn editing_the_background_stales_every_scenario_that_inherits_it() {
     let dir = reviewed_repo();
     let repo = dir.path();
-    write_feature(repo, &BASE.replace("Given an empty cart", "Given a cart holding one item"));
+    write_feature(
+        repo,
+        &BASE.replace("Given an empty cart", "Given a cart holding one item"),
+    );
     let out = gate(repo, 1);
-    assert!(out.contains(&stale_line("cart.add.01")) && out.contains(&stale_line("cart.add.02")), "{out}");
+    assert!(
+        out.contains(&stale_line("cart.add.01")) && out.contains(&stale_line("cart.add.02")),
+        "{out}"
+    );
 }
 
 // ── 0.23 D5: a review pins what the evidence says, not which record it is ──
@@ -133,8 +198,20 @@ fn record_suite(repo: &Path, report: &str) {
     ok(
         repo,
         &[
-            "evidence", "add-all", "--project", "root", "--report", "junit:reports/junit.xml", "--class", "test-run", "--ref", "npm test", "--role", "implementer",
-            "--actor", "impl-agent",
+            "evidence",
+            "add-all",
+            "--project",
+            "root",
+            "--report",
+            "junit:reports/junit.xml",
+            "--class",
+            "test-run",
+            "--ref",
+            "npm test",
+            "--role",
+            "implementer",
+            "--actor",
+            "impl-agent",
         ],
     );
     ok(repo, &["gate", "promote"]);
@@ -143,10 +220,13 @@ fn record_suite(repo: &Path, report: &str) {
 /// Every evidence record ever written: the ledger holds the latest per key
 /// and the archive the ones it superseded (0.23 D2).
 fn evidence_records(repo: &Path) -> usize {
-    [".canon/ledger/kind=evidence", ".canon/archive/kind=evidence"]
-        .iter()
-        .map(|dir| std::fs::read_dir(repo.join(dir)).map_or(0, std::iter::Iterator::count))
-        .sum()
+    [
+        ".canon/ledger/kind=evidence",
+        ".canon/archive/kind=evidence",
+    ]
+    .iter()
+    .map(|dir| std::fs::read_dir(repo.join(dir)).map_or(0, std::iter::Iterator::count))
+    .sum()
 }
 
 /// A repo whose evidence is the suite's report and whose scenarios are both
@@ -154,19 +234,39 @@ fn evidence_records(repo: &Path) -> usize {
 fn reviewed_against_a_report() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
-    assert!(Command::new("git").args(["init", "-q"]).current_dir(repo).status().unwrap().success());
+    assert!(Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(repo)
+        .status()
+        .unwrap()
+        .success());
     ok(repo, &["init", "--repo", ".", "--no-policy"]);
     commit_all(repo);
     std::fs::create_dir_all(repo.join(".canon")).unwrap();
-    std::fs::write(repo.join(".canon/policy.yaml"), "spec_coverage:\n  require_review:\n    scope: []\n").unwrap();
+    std::fs::write(
+        repo.join(".canon/policy.yaml"),
+        "spec_coverage:\n  require_review:\n    scope: []\n",
+    )
+    .unwrap();
     write_feature(repo, BASE);
     record_suite(repo, REPORT);
     for id in ["cart.add.01", "cart.add.02"] {
         ok(
             repo,
             &[
-                "reviews", "scenario", id, "--project", "root", "--original-spec-ref", FEATURE, "--actor", "reviewer-2",
-                "--role", "reviewer", "--session", "sess-review",
+                "reviews",
+                "scenario",
+                id,
+                "--project",
+                "root",
+                "--original-spec-ref",
+                FEATURE,
+                "--actor",
+                "reviewer-2",
+                "--role",
+                "reviewer",
+                "--session",
+                "sess-review",
             ],
         );
     }
@@ -183,7 +283,10 @@ fn review_add_30_re_recording_the_suite_with_the_same_verdicts_keeps_every_revie
     let repo = dir.path();
     let before = evidence_records(repo);
     record_suite(repo, REPORT);
-    assert!(evidence_records(repo) > before, "the suite was recorded again");
+    assert!(
+        evidence_records(repo) > before,
+        "the suite was recorded again"
+    );
     let out = gate(repo, 0);
     assert!(!out.contains("unreviewed-promotion"), "{out}");
 }
@@ -195,7 +298,10 @@ fn review_add_30_re_recording_the_suite_with_the_same_verdicts_keeps_every_revie
 fn review_add_31_a_changed_case_set_stales_only_that_scenarios_review() {
     let dir = reviewed_against_a_report();
     let repo = dir.path();
-    record_suite(repo, r#"<testsuite><testcase name="cart.add.01 adds"/><testcase name="cart.add.01 adds twice"/><testcase name="cart.add.02 counts"/></testsuite>"#);
+    record_suite(
+        repo,
+        r#"<testsuite><testcase name="cart.add.01 adds"/><testcase name="cart.add.01 adds twice"/><testcase name="cart.add.02 counts"/></testsuite>"#,
+    );
     let out = gate(repo, 1);
     assert!(out.contains("unreviewed-promotion cart.add.01"), "{out}");
     assert!(!out.contains("cart.add.02"), "{out}");
@@ -209,8 +315,24 @@ fn review_add_32_a_changed_verdict_stales_the_review() {
     ok(
         repo,
         &[
-            "evidence", "add", "--project", "root", "--scenario", "cart.add.02", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "impl-agent",
-            "--verdict", "divergent", "--summary", "the count is off by one",
+            "evidence",
+            "add",
+            "--project",
+            "root",
+            "--scenario",
+            "cart.add.02",
+            "--class",
+            "test-run",
+            "--ref",
+            "npm test",
+            "--role",
+            "implementer",
+            "--actor",
+            "impl-agent",
+            "--verdict",
+            "divergent",
+            "--summary",
+            "the count is off by one",
         ],
     );
     ok(repo, &["gate", "promote"]);
@@ -221,7 +343,17 @@ fn review_add_32_a_changed_verdict_stales_the_review() {
 
 /// Commit the fixture so revision-taking commands have a commit to bind.
 fn commit_all(repo: &std::path::Path) {
-    for args in [&["config", "user.name", "t"][..], &["config", "user.email", "t@example.com"], &["add", "-A"], &["commit", "-q", "-m", "x"]] {
-        assert!(std::process::Command::new("git").args(args).current_dir(repo).status().unwrap().success());
+    for args in [
+        &["config", "user.name", "t"][..],
+        &["config", "user.email", "t@example.com"],
+        &["add", "-A"],
+        &["commit", "-q", "-m", "x"],
+    ] {
+        assert!(std::process::Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .status()
+            .unwrap()
+            .success());
     }
 }

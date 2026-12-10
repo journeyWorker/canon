@@ -107,7 +107,11 @@ impl SetAside {
                 )
             })
             .collect();
-        Self { closed, scenarios: BTreeMap::new(), ignored: Vec::new() }
+        Self {
+            closed,
+            scenarios: BTreeMap::new(),
+            ignored: Vec::new(),
+        }
     }
 
     /// Whether `change` is deferred or dropped now.
@@ -117,7 +121,10 @@ impl SetAside {
 
     /// Whether scenario `(project, scenario)` is set aside.
     pub fn is_set_aside(&self, project: &ProjectId, scenario: &ScenarioId) -> bool {
-        !self.scenarios.is_empty() && self.scenarios.contains_key(&(project.clone(), scenario.clone()))
+        !self.scenarios.is_empty()
+            && self
+                .scenarios
+                .contains_key(&(project.clone(), scenario.clone()))
     }
 
     /// Whether nothing is closed: every read is as it was before `change_state`.
@@ -127,7 +134,9 @@ impl SetAside {
 
     /// Whether any closed change's window could not be read, so scenarios were left required for want of history.
     pub fn history_unavailable(&self) -> bool {
-        self.ignored.iter().any(|tag| tag.reason == IgnoredReason::HistoryUnavailable)
+        self.ignored
+            .iter()
+            .any(|tag| tag.reason == IgnoredReason::HistoryUnavailable)
     }
 }
 
@@ -143,8 +152,19 @@ mod tests {
 
     fn state(change: &str, state: ChangeDecision, offset: i64) -> ChangeState {
         let at = DateTime::UNIX_EPOCH + chrono::Duration::seconds(1_800_000_000 + offset);
-        let envelope = Envelope::current(RecordKind::ChangeState, at, Actor::new("someone", RoleId::parse("planner").unwrap()));
-        ChangeState::new(envelope, ChangeId::parse(change).unwrap(), state, "why", vec!["ref".to_string()], "journey")
+        let envelope = Envelope::current(
+            RecordKind::ChangeState,
+            at,
+            Actor::new("someone", RoleId::parse("planner").unwrap()),
+        );
+        ChangeState::new(
+            envelope,
+            ChangeId::parse(change).unwrap(),
+            state,
+            "why",
+            vec!["ref".to_string()],
+            "journey",
+        )
     }
 
     #[test]
@@ -157,8 +177,16 @@ mod tests {
             state("c", ChangeDecision::Reopened, 0),
         ];
         let set = SetAside::from_states(&states);
-        assert!(!set.is_closed(&ChangeId::parse("a").unwrap()), "a reopened change is open");
-        assert_eq!(set.closed.get(&ChangeId::parse("b").unwrap()).map(|c| c.state), Some(ChangeDecision::Dropped));
+        assert!(
+            !set.is_closed(&ChangeId::parse("a").unwrap()),
+            "a reopened change is open"
+        );
+        assert_eq!(
+            set.closed
+                .get(&ChangeId::parse("b").unwrap())
+                .map(|c| c.state),
+            Some(ChangeDecision::Dropped)
+        );
         assert!(!set.is_closed(&ChangeId::parse("c").unwrap()));
         assert!(!set.is_closed(&ChangeId::parse("never-decided").unwrap()));
         assert_eq!(set.closed.len(), 1);
@@ -167,7 +195,10 @@ mod tests {
     #[test]
     fn nothing_is_set_aside_until_a_scenario_is_listed() {
         let set = SetAside::from_states(&[state("a", ChangeDecision::Deferred, 0)]);
-        let (project, scenario) = (ProjectId::parse("root").unwrap(), ScenarioId::parse("x.y.01").unwrap());
+        let (project, scenario) = (
+            ProjectId::parse("root").unwrap(),
+            ScenarioId::parse("x.y.01").unwrap(),
+        );
         assert!(!set.is_set_aside(&project, &scenario));
     }
 }

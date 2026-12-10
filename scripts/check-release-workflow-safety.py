@@ -2355,6 +2355,8 @@ def main(argv: list[str] | None = None) -> int:
         # Repository agent instructions (root entry point).
         "AGENTS.md",
         ".gitignore",
+        # Commits `git blame` skips (mechanical reformats); GitHub reads it from the root.
+        ".git-blame-ignore-revs",
         # Agent pack configuration and the pack-docs and pack-writing baselines.
         ".agent-packs.yaml",
         ".docs-baseline.json",

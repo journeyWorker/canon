@@ -8,7 +8,11 @@
 
 /// `arg` as one shell word: itself when it has only safe characters, else single-quoted.
 pub fn quote(arg: &str) -> String {
-    if !arg.is_empty() && arg.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_./:=@,+".contains(&b)) {
+    if !arg.is_empty()
+        && arg
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_./:=@,+".contains(&b))
+    {
         arg.to_string()
     } else {
         format!("'{}'", arg.replace('\'', "'\\''"))
@@ -17,7 +21,10 @@ pub fn quote(arg: &str) -> String {
 
 /// Whether `command` still holds a `<placeholder>`: a `<` opening a word and a later `>`.
 pub fn has_placeholder(command: &str) -> bool {
-    command.match_indices('<').any(|(at, _)| command[at + 1..].starts_with(|c: char| c.is_ascii_alphabetic()) && command[at..].contains('>'))
+    command.match_indices('<').any(|(at, _)| {
+        command[at + 1..].starts_with(|c: char| c.is_ascii_alphabetic())
+            && command[at..].contains('>')
+    })
 }
 
 /// `command` split into words the way a POSIX shell would, without expansion: whitespace separates; outside quotes a
@@ -94,7 +101,18 @@ mod tests {
 
     #[test]
     fn a_quoted_word_splits_back_to_itself() {
-        for word in ["plain", "", "a b", "it's", "a\"b", "$(x);y", "tab\there", "back\\slash", "line\nbreak", "<id>"] {
+        for word in [
+            "plain",
+            "",
+            "a b",
+            "it's",
+            "a\"b",
+            "$(x);y",
+            "tab\there",
+            "back\\slash",
+            "line\nbreak",
+            "<id>",
+        ] {
             assert_eq!(split_argv(&quote(word)), [word], "{word:?}");
         }
     }
@@ -102,7 +120,10 @@ mod tests {
     #[test]
     fn split_argv_reads_shell_words() {
         assert_eq!(split_argv("  canon   status  "), ["canon", "status"]);
-        assert_eq!(split_argv("canon x 'a b' \"c d\" e'f'\"g\""), ["canon", "x", "a b", "c d", "efg"]);
+        assert_eq!(
+            split_argv("canon x 'a b' \"c d\" e'f'\"g\""),
+            ["canon", "x", "a b", "c d", "efg"]
+        );
         assert_eq!(split_argv(r#"x "a \" \\ \n""#), ["x", r#"a " \ \n"#]);
         assert_eq!(split_argv("x '' y"), ["x", "", "y"]);
         assert_eq!(split_argv("a \\\n b"), ["a", "b"]);
@@ -110,7 +131,9 @@ mod tests {
 
     #[test]
     fn a_placeholder_is_an_angle_word_with_a_closer() {
-        assert!(has_placeholder("canon evidence add --scenario <SCENARIO_ID>"));
+        assert!(has_placeholder(
+            "canon evidence add --scenario <SCENARIO_ID>"
+        ));
         assert!(!has_placeholder("canon gate check"));
         assert!(!has_placeholder("canon x < input"));
         assert!(!has_placeholder("canon x <a"));

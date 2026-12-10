@@ -23,7 +23,7 @@
 use std::path::{Path, PathBuf};
 
 use canon_model::envelope::RecordKind;
-use canon_store::storage::{placement, Placement, PROGRESS_DB, LEDGER_ROOT};
+use canon_store::storage::{placement, Placement, LEDGER_ROOT, PROGRESS_DB};
 
 use crate::cli_error::{CliError, CliErrorExt as _};
 
@@ -115,7 +115,8 @@ pub fn configured_promote_mode(canon_yaml: &Path) -> Result<PromoteMode, WriteMo
     let Some(section) = doc.get("write") else {
         return Ok(PromoteMode::Manual);
     };
-    let section: RawWriteSection = serde_yaml::from_value(section.clone()).map_err(WriteModeError::Section)?;
+    let section: RawWriteSection =
+        serde_yaml::from_value(section.clone()).map_err(WriteModeError::Section)?;
     Ok(section.promote.unwrap_or(PromoteMode::Manual))
 }
 
@@ -138,14 +139,30 @@ pub fn should_promote(repo: &Path, flag: PromoteFlag) -> Result<bool, WriteModeE
 /// where the real write would.
 pub fn check_creatable(path: &Path, create_parents: bool) -> std::io::Result<()> {
     if path.is_dir() {
-        return Err(std::io::Error::new(std::io::ErrorKind::IsADirectory, format!("`{}` is a directory", path.display())));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::IsADirectory,
+            format!("`{}` is a directory", path.display()),
+        ));
     }
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let nearest = if create_parents { parent.ancestors().find(|ancestor| ancestor.exists()) } else { Some(parent) };
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let nearest = if create_parents {
+        parent.ancestors().find(|ancestor| ancestor.exists())
+    } else {
+        Some(parent)
+    };
     match nearest {
         Some(dir) if dir.is_dir() => Ok(()),
-        Some(dir) if dir.exists() => Err(std::io::Error::new(std::io::ErrorKind::NotADirectory, format!("`{}` is not a directory", dir.display()))),
-        Some(dir) => Err(std::io::Error::new(std::io::ErrorKind::NotFound, format!("`{}` does not exist", dir.display()))),
+        Some(dir) if dir.exists() => Err(std::io::Error::new(
+            std::io::ErrorKind::NotADirectory,
+            format!("`{}` is not a directory", dir.display()),
+        )),
+        Some(dir) => Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("`{}` does not exist", dir.display()),
+        )),
         None => Ok(()),
     }
 }
@@ -157,12 +174,24 @@ pub fn check_creatable(path: &Path, create_parents: bool) -> std::io::Result<()>
 /// asks before it changes anything, so a target that cannot be written is
 /// refused up front ([`unwritable`]) instead of failing after the first write.
 pub fn check_writable(path: &Path) -> std::io::Result<()> {
-    let permission_denied = |what: &Path| std::io::Error::new(std::io::ErrorKind::PermissionDenied, format!("`{}` is read-only", what.display()));
+    let permission_denied = |what: &Path| {
+        std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            format!("`{}` is read-only", what.display()),
+        )
+    };
     if path.exists() {
         let meta = std::fs::metadata(path)?;
-        return if meta.permissions().readonly() { Err(permission_denied(path)) } else { Ok(()) };
+        return if meta.permissions().readonly() {
+            Err(permission_denied(path))
+        } else {
+            Ok(())
+        };
     }
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     match parent.ancestors().find(|ancestor| ancestor.exists()) {
         Some(dir) if dir.is_dir() => {
             if std::fs::metadata(dir)?.permissions().readonly() {
@@ -171,7 +200,10 @@ pub fn check_writable(path: &Path) -> std::io::Result<()> {
                 Ok(())
             }
         }
-        Some(dir) => Err(std::io::Error::new(std::io::ErrorKind::NotADirectory, format!("`{}` is not a directory", dir.display()))),
+        Some(dir) => Err(std::io::Error::new(
+            std::io::ErrorKind::NotADirectory,
+            format!("`{}` is not a directory", dir.display()),
+        )),
         None => Ok(()),
     }
 }
@@ -191,7 +223,11 @@ pub fn unwritable(path: &Path, cause: &std::io::Error) -> CliError {
 /// [`check_writable`] over every target a command writes, refused as
 /// [`unwritable`] under `command`. `None` when all can be written.
 pub fn refuse_unwritable(targets: &[&Path], command: &str, json: bool) -> Option<u8> {
-    targets.iter().find_map(|target| check_writable(target).err().map(|cause| unwritable(target, &cause).emit(command, json)))
+    targets.iter().find_map(|target| {
+        check_writable(target)
+            .err()
+            .map(|cause| unwritable(target, &cause).emit(command, json))
+    })
 }
 
 /// The local paths a write of records of `kinds` lands in: a ledger kind's
@@ -234,7 +270,10 @@ fn add_store_targets(targets: &mut Vec<PathBuf>, base: &Path, store: Placement, 
 /// [`check_writable`] over [`routed_targets`]: the first target a write of
 /// `kinds` could not land in, as the [`unwritable`] refusal.
 pub fn check_kinds_writable(canon_yaml: &Path, kinds: &[RecordKind]) -> Result<(), CliError> {
-    if kinds.iter().any(|kind| placement(*kind) == Placement::Progress) {
+    if kinds
+        .iter()
+        .any(|kind| placement(*kind) == Placement::Progress)
+    {
         crate::progress_db::require_current(crate::stores::project_dir(canon_yaml))?;
     }
     for target in routed_targets(canon_yaml, kinds) {
@@ -245,8 +284,15 @@ pub fn check_kinds_writable(canon_yaml: &Path, kinds: &[RecordKind]) -> Result<(
 
 /// [`check_kinds_writable`], refused under `command`. `None` when every
 /// target can be written.
-pub fn refuse_unwritable_kinds(canon_yaml: &Path, kinds: &[RecordKind], command: &str, json: bool) -> Option<u8> {
-    check_kinds_writable(canon_yaml, kinds).err().map(|error| error.emit(command, json))
+pub fn refuse_unwritable_kinds(
+    canon_yaml: &Path,
+    kinds: &[RecordKind],
+    command: &str,
+    json: bool,
+) -> Option<u8> {
+    check_kinds_writable(canon_yaml, kinds)
+        .err()
+        .map(|error| error.emit(command, json))
 }
 
 #[cfg(test)]
@@ -295,8 +341,14 @@ mod tests {
     fn an_explicit_flag_wins_without_reading_the_config() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("canon.yaml"), "write: { promote: bogus }\n").unwrap();
-        assert!(matches!(should_promote(dir.path(), PromoteFlag::Promote), Ok(true)));
-        assert!(matches!(should_promote(dir.path(), PromoteFlag::NoPromote), Ok(false)));
+        assert!(matches!(
+            should_promote(dir.path(), PromoteFlag::Promote),
+            Ok(true)
+        ));
+        assert!(matches!(
+            should_promote(dir.path(), PromoteFlag::NoPromote),
+            Ok(false)
+        ));
         should_promote(dir.path(), PromoteFlag::Config).unwrap_err();
     }
 

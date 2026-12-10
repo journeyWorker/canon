@@ -340,7 +340,11 @@ ids); the human step comes after it. A policy that no longer matches its approva
      saying in the chat that they approve. A question, a condition ("yes, if
      …") or an approval of part of it is a revision request: change the brief,
      `briefs check` until clean, show it again and ask again. No answer means
-     nothing is recorded: wait.
+     nothing is recorded: wait. A go-ahead from anyone other than the
+     approver (a secretary, a proxy, a provisional approval) lets the work
+     start but is no approval: record only the approver's own answer to that
+     request, or `--delegated` under a `delegation:` entry of the approved
+     policy.
    A subagent has no question tool and no human in front of it: the
    orchestrator (the session talking to the human) shows, asks and records.
    They may also approve on `canon dashboard` (the briefs page,
@@ -382,6 +386,14 @@ brief does not wait for a human: an independent reviewer records a plan review (
 --disposition fixed`, or `rejected --reason "<why>"` for a finding you do not accept), and a new independent reviewer records the
 next round. The earlier round no longer counts once the brief changes. After round 3 with P0 or P1 findings still open, stop and
 report to the owner. The orchestrator then approves with `canon briefs approve <slug> --as orchestrator --actor <id> --delegated`.
+
+Write the brief's frontmatter `touches` (0.53) from what the brief says: a list of `deletion` (it deletes or retires data, or a
+feature, command, option or record kind users used; a chore that removes an internal source file is not that), `contact` (it
+sends a message, mail, public issue or post to a person), `hands` (a step only the owner can do: run on a device, log in, click an
+approval) and `money` (a paid service, a purchased limit, a payment setting). `touches: []` says none of the four; no key says
+nothing was declared, and a `delegation:` entry with `untouched` refuses such a brief (`SCOPE_UNDECLARED`) until you add the key, which
+changes the brief and needs a new plan review. `canon changes create` never writes `touches` for you: read the brief, then write it.
+A brief outside the entry's scope (`SCOPE_KINDS`, `SCOPE_UNTOUCHED`, `SCOPE_WHEN`) waits for the human.
 
 When no human can answer one of the brief's questions, write the question
 into Questions and assumptions, state the assumption you will build on, and

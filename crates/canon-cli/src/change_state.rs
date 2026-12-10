@@ -38,7 +38,10 @@ use std::path::Path;
 use canon_gate::set_aside::latest_states;
 use canon_gate::{GateContext, GateCtx};
 use canon_ingest::markdown::field;
-use canon_model::{Actor, ApprovalRelay, Change, ChangeDecision, ChangeId, ChangeState, Envelope, ProjectId, RecordKind, RoleId, ScenarioId, Subject, SubjectId, SubjectStatus};
+use canon_model::{
+    Actor, ApprovalRelay, Change, ChangeDecision, ChangeId, ChangeState, Envelope, ProjectId,
+    RecordKind, RoleId, ScenarioId, Subject, SubjectId, SubjectStatus,
+};
 use canon_policy::SchemaRegistry;
 use canon_store::git::GitCall;
 use canon_store::git_tier::GitTier;
@@ -161,19 +164,32 @@ impl crate::reports::Report for ChangeStateReport {}
 /// that call this treat "no decision" as the answer, as the gate does for a kind it cannot read.
 pub(crate) fn local_states(repo: &Path) -> Vec<ChangeState> {
     let ctx = GateCtx::from_repo(repo);
-    let Ok(read) = canon_store::tier::Tier::read(&GitTier::new(&ctx.ledger_root), &TierQuery::kind(RecordKind::ChangeState)) else { return Vec::new() };
-    read.records.into_iter().filter_map(|raw| serde_json::from_value::<ChangeState>(raw.0).ok()).collect()
+    let Ok(read) = canon_store::tier::Tier::read(
+        &GitTier::new(&ctx.ledger_root),
+        &TierQuery::kind(RecordKind::ChangeState),
+    ) else {
+        return Vec::new();
+    };
+    read.records
+        .into_iter()
+        .filter_map(|raw| serde_json::from_value::<ChangeState>(raw.0).ok())
+        .collect()
 }
 
 /// The current state of `change` in the local ledger: its latest `change_state` record.
 pub(crate) fn current_state(repo: &Path, change: &ChangeId) -> Option<ChangeState> {
     let states = local_states(repo);
-    latest_states(&states).into_iter().find(|state| &state.change_id == change).cloned()
+    latest_states(&states)
+        .into_iter()
+        .find(|state| &state.change_id == change)
+        .cloned()
 }
 
 /// When `change` was reopened, when its current state is `reopened`.
 pub fn reopened_at(repo: &Path, change: &ChangeId) -> Option<DateTime<Utc>> {
-    current_state(repo, change).filter(|state| state.state == ChangeDecision::Reopened).map(|state| state.envelope.at)
+    current_state(repo, change)
+        .filter(|state| state.state == ChangeDecision::Reopened)
+        .map(|state| state.envelope.at)
 }
 
 /// Whether an `Approved:` line written at `line_at` (whole seconds; `None` when it carries no readable time)
@@ -209,7 +225,19 @@ pub(crate) fn closed_refusal(repo: &Path, change: &ChangeId) -> Option<CliError>
     } else {
         format!("a dropped change is final: write a new change (`canon changes create --id <slug> --subject <id> --title <title>`) and name `{id}` in its `Source:` line")
     };
-    Some(crate::cli_error::refused("CHANGE_CONFLICT", format!("change `{id}` is {} (decided by {}: {}), so nothing is written for it", state.state.as_str(), state.approver, state.reason)).reason("CLOSED").hint(atip::Hint::text(hint)))
+    Some(
+        crate::cli_error::refused(
+            "CHANGE_CONFLICT",
+            format!(
+                "change `{id}` is {} (decided by {}: {}), so nothing is written for it",
+                state.state.as_str(),
+                state.approver,
+                state.reason
+            ),
+        )
+        .reason("CLOSED")
+        .hint(atip::Hint::text(hint)),
+    )
 }
 
 // ------------------------------------------------------------------------------------------------ the verdict
@@ -235,7 +263,9 @@ fn same_values(state: &ChangeState, call: &Call<'_>) -> bool {
     fn refs(list: &[String]) -> BTreeSet<&str> {
         list.iter().map(String::as_str).collect()
     }
-    state.reason == call.reason && state.approver == call.approver && refs(&state.refs) == refs(call.refs)
+    state.reason == call.reason
+        && state.approver == call.approver
+        && refs(&state.refs) == refs(call.refs)
 }
 
 /// The table of the module doc.
@@ -286,7 +316,12 @@ pub struct Version {
 
 impl Version {
     pub fn of(subject: &Subject) -> Self {
-        Self { subject: subject.subject_id.clone(), at: subject.envelope.at, status: subject.status, changes: subject.change_ids.clone() }
+        Self {
+            subject: subject.subject_id.clone(),
+            at: subject.envelope.at,
+            status: subject.status,
+            changes: subject.change_ids.clone(),
+        }
     }
 }
 
@@ -308,7 +343,10 @@ pub enum FirstApproval {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Shipped {
     No,
-    Yes { subject: SubjectId, at: DateTime<Utc> },
+    Yes {
+        subject: SubjectId,
+        at: DateTime<Utc>,
+    },
     /// The move or approval history cannot rule it out: refused as if it had shipped (fail closed).
     Unknown(String),
 }
@@ -319,14 +357,20 @@ pub enum Shipped {
 pub fn ship_moves(versions: &[Version], change: &ChangeId) -> Vec<(SubjectId, DateTime<Utc>)> {
     let mut by_subject: BTreeMap<&SubjectId, Vec<&Version>> = BTreeMap::new();
     for version in versions {
-        by_subject.entry(&version.subject).or_default().push(version);
+        by_subject
+            .entry(&version.subject)
+            .or_default()
+            .push(version);
     }
     let mut moves = Vec::new();
     for (subject, mut list) in by_subject {
         list.sort_by_key(|version| version.at);
         let mut previous: Option<SubjectStatus> = None;
         for version in list {
-            if version.status == SubjectStatus::Shipped && previous != Some(SubjectStatus::Shipped) && version.changes.contains(change) {
+            if version.status == SubjectStatus::Shipped
+                && previous != Some(SubjectStatus::Shipped)
+                && version.changes.contains(change)
+            {
                 moves.push((subject.clone(), version.at));
             }
             previous = Some(version.status);
@@ -341,7 +385,11 @@ pub type Decisions = Vec<(DateTime<Utc>, ChangeDecision)>;
 
 /// Whether the change was closed (its latest decision no later than `at` is `deferred` or `dropped`) at `at`.
 fn closed_at(decisions: &[(DateTime<Utc>, ChangeDecision)], at: DateTime<Utc>) -> bool {
-    decisions.iter().filter(|(decided, _)| *decided <= at).max_by_key(|(decided, _)| *decided).is_some_and(|(_, state)| state.is_closed())
+    decisions
+        .iter()
+        .filter(|(decided, _)| *decided <= at)
+        .max_by_key(|(decided, _)| *decided)
+        .is_some_and(|(_, state)| state.is_closed())
 }
 
 /// Whether `change` shipped: a subject moved to `shipped` with the change on its list while the change was not closed,
@@ -351,7 +399,12 @@ fn closed_at(decisions: &[(DateTime<Utc>, ChangeDecision)], at: DateTime<Utc>) -
 /// reopening the subject afterwards changes nothing: the first approval is what counts, which is why
 /// `first_approval` reads the brief's history and not the current `Approved:` line. `decisions` (the change's own
 /// `change_state` history) and `first_approval` are asked only when a move names the change.
-pub fn shipped(versions: &[Version], change: &ChangeId, decisions: impl FnOnce() -> Result<Decisions, String>, first_approval: impl FnOnce() -> FirstApproval) -> Shipped {
+pub fn shipped(
+    versions: &[Version],
+    change: &ChangeId,
+    decisions: impl FnOnce() -> Result<Decisions, String>,
+    first_approval: impl FnOnce() -> FirstApproval,
+) -> Shipped {
     let moves = ship_moves(versions, change);
     if moves.is_empty() {
         return Shipped::No;
@@ -360,7 +413,10 @@ pub fn shipped(versions: &[Version], change: &ChangeId, decisions: impl FnOnce()
         Ok(decisions) => decisions,
         Err(why) => return Shipped::Unknown(why),
     };
-    let moves: Vec<_> = moves.into_iter().filter(|(_, at)| !closed_at(&decisions, *at)).collect();
+    let moves: Vec<_> = moves
+        .into_iter()
+        .filter(|(_, at)| !closed_at(&decisions, *at))
+        .collect();
     if moves.is_empty() {
         return Shipped::No;
     }
@@ -371,7 +427,9 @@ pub fn shipped(versions: &[Version], change: &ChangeId, decisions: impl FnOnce()
             FirstApproval::Never => {}
             FirstApproval::At(approved) if *approved <= at => return Shipped::Yes { subject, at },
             FirstApproval::At(_) => {}
-            FirstApproval::AtMost(approved) if *approved <= at => return Shipped::Yes { subject, at },
+            FirstApproval::AtMost(approved) if *approved <= at => {
+                return Shipped::Yes { subject, at }
+            }
             FirstApproval::AtMost(approved) => {
                 unknown = Some(format!("the history that would say whether the brief was approved before subject `{}` shipped (at {}) is not here: the oldest approval it holds is at {}", subject.as_str(), at.to_rfc3339_opts(SecondsFormat::Secs, true), approved.to_rfc3339_opts(SecondsFormat::Secs, true)));
             }
@@ -384,23 +442,50 @@ pub fn shipped(versions: &[Version], change: &ChangeId, decisions: impl FnOnce()
 /// The commit time, or the time its own `Approved:` line carries, of the first commit that added an `Approved:` line
 /// to the brief at `path`; `Ok(None)` when no commit did. Every git call goes through [`canon_store::git`].
 fn committed_first_approval(repo: &Path, path: &str) -> Result<Option<DateTime<Utc>>, String> {
-    let out = match GitCall::new(repo).args(["log", "--reverse", "--format=%H", "-G^Approved:", "--", path]).run() {
+    let out = match GitCall::new(repo)
+        .args([
+            "log",
+            "--reverse",
+            "--format=%H",
+            "-G^Approved:",
+            "--",
+            path,
+        ])
+        .run()
+    {
         Ok(out) => out,
         // A repository with no commit yet has no history to read.
-        Err(error) if error.is_exit() && error.stderr_text().contains("does not have any commits") => return Ok(None),
-        Err(error) => return Err(format!("the git history of `{path}` cannot be read: {error}")),
+        Err(error)
+            if error.is_exit() && error.stderr_text().contains("does not have any commits") =>
+        {
+            return Ok(None)
+        }
+        Err(error) => {
+            return Err(format!(
+                "the git history of `{path}` cannot be read: {error}"
+            ))
+        }
     };
     let listed = out.stdout_trimmed();
-    let Some(sha) = listed.lines().map(str::trim).find(|line| !line.is_empty()) else { return Ok(None) };
+    let Some(sha) = listed.lines().map(str::trim).find(|line| !line.is_empty()) else {
+        return Ok(None);
+    };
     let blob = format!("{sha}:{path}");
-    let line_at = GitCall::new(repo).args(["show", blob.as_str()]).run().ok().and_then(|shown| {
-        let text = String::from_utf8_lossy(&shown.stdout).into_owned();
-        field(&text, "Approved:").and_then(crate::brief::approved_at)
-    });
+    let line_at = GitCall::new(repo)
+        .args(["show", blob.as_str()])
+        .run()
+        .ok()
+        .and_then(|shown| {
+            let text = String::from_utf8_lossy(&shown.stdout).into_owned();
+            field(&text, "Approved:").and_then(crate::brief::approved_at)
+        });
     if line_at.is_some() {
         return Ok(line_at);
     }
-    let committed = GitCall::new(repo).args(["show", "-s", "--format=%ct", sha]).run().map_err(|error| format!("the commit time of `{sha}` cannot be read: {error}"))?;
+    let committed = GitCall::new(repo)
+        .args(["show", "-s", "--format=%ct", sha])
+        .run()
+        .map_err(|error| format!("the commit time of `{sha}` cannot be read: {error}"))?;
     committed
         .stdout_trimmed()
         .parse::<i64>()
@@ -415,7 +500,10 @@ fn committed_first_approval(repo: &Path, path: &str) -> Result<Option<DateTime<U
 fn first_approval(repo: &Path, change: &ChangeId) -> FirstApproval {
     let slug = change.as_str();
     let live = format!("{}/{slug}/brief.md", canon_model::paths::CHANGES_DIR);
-    let archived = format!("{}/archive/{slug}/brief.md", canon_model::paths::CHANGES_DIR);
+    let archived = format!(
+        "{}/archive/{slug}/brief.md",
+        canon_model::paths::CHANGES_DIR
+    );
     let mut committed: Option<DateTime<Utc>> = None;
     for path in [live.as_str(), archived.as_str()] {
         match committed_first_approval(repo, path) {
@@ -424,12 +512,23 @@ fn first_approval(repo: &Path, change: &ChangeId) -> FirstApproval {
             Err(why) => return FirstApproval::Unknown(why),
         }
     }
-    let shallow = match GitCall::new(repo).args(["rev-parse", "--is-shallow-repository"]).run() {
+    let shallow = match GitCall::new(repo)
+        .args(["rev-parse", "--is-shallow-repository"])
+        .run()
+    {
         Ok(out) => out.stdout_trimmed() == "true",
-        Err(error) if error.is_exit() && error.stderr_text().contains("not a git repository") => return FirstApproval::Unknown("the repository has no git history to read".to_string()),
-        Err(error) => return FirstApproval::Unknown(format!("git cannot say whether the history is complete: {error}")),
+        Err(error) if error.is_exit() && error.stderr_text().contains("not a git repository") => {
+            return FirstApproval::Unknown("the repository has no git history to read".to_string())
+        }
+        Err(error) => {
+            return FirstApproval::Unknown(format!(
+                "git cannot say whether the history is complete: {error}"
+            ))
+        }
     };
-    let working = crate::brief::canon_brief(repo, change).and_then(|path| std::fs::read_to_string(path).ok()).map(|text| field(&text, "Approved:").map(crate::brief::approved_at));
+    let working = crate::brief::canon_brief(repo, change)
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .map(|text| field(&text, "Approved:").map(crate::brief::approved_at));
     match (committed, working.flatten()) {
         (Some(at), _) if shallow => FirstApproval::AtMost(at),
         (Some(at), _) => FirstApproval::At(at),
@@ -446,25 +545,36 @@ fn refuse_shipped(repo: &Path, ctx: &GateContext, change: &ChangeId) -> Result<(
         crate::cli_error::refused("CHANGE_CONFLICT", format!("cannot tell whether change `{id}` shipped, so it is treated as shipped: {why}"))
             .reason("SHIPPED").hint(atip::Hint::text("a shipped change is not closed; if the history is only short (a shallow clone), run `git fetch --unshallow` and call again, otherwise write a new change that removes the behavior (`canon changes create --id <slug> --subject <id> --title <title>`, naming this change in its `Source:`)"))
     };
-    let read = GitTier::new(&ctx.ctx.ledger_root).read_history(RecordKind::Subject).map_err(|e| unreadable(format!("the subjects' move history cannot be read: {e}")))?;
+    let read = GitTier::new(&ctx.ctx.ledger_root)
+        .read_history(RecordKind::Subject)
+        .map_err(|e| unreadable(format!("the subjects' move history cannot be read: {e}")))?;
     if !read.violations.is_empty() {
-        return Err(unreadable("a stored subject version does not read".to_string()));
+        return Err(unreadable(
+            "a stored subject version does not read".to_string(),
+        ));
     }
     let mut versions = Vec::new();
     for raw in read.records {
         match serde_json::from_value::<Subject>(raw.0) {
             Ok(subject) => versions.push(Version::of(&subject)),
-            Err(e) => return Err(unreadable(format!("a stored subject version does not read: {e}"))),
+            Err(e) => {
+                return Err(unreadable(format!(
+                    "a stored subject version does not read: {e}"
+                )))
+            }
         }
     }
     let decisions = || -> Result<Decisions, String> {
-        let read = GitTier::new(&ctx.ctx.ledger_root).read_history(RecordKind::ChangeState).map_err(|e| format!("the change's decision history cannot be read: {e}"))?;
+        let read = GitTier::new(&ctx.ctx.ledger_root)
+            .read_history(RecordKind::ChangeState)
+            .map_err(|e| format!("the change's decision history cannot be read: {e}"))?;
         if !read.violations.is_empty() {
             return Err("a stored change_state record does not read".to_string());
         }
         let mut decisions = Decisions::new();
         for raw in read.records {
-            let state = serde_json::from_value::<ChangeState>(raw.0).map_err(|e| format!("a stored change_state record does not read: {e}"))?;
+            let state = serde_json::from_value::<ChangeState>(raw.0)
+                .map_err(|e| format!("a stored change_state record does not read: {e}"))?;
             if &state.change_id == change {
                 decisions.push((state.envelope.at, state.state));
             }
@@ -491,10 +601,24 @@ fn check_call(leaf: Leaf, call: &Call<'_>) -> Result<(), CliError> {
     let one_line = |text: &str| !text.trim().is_empty() && !text.contains(['\n', '\r']);
     let command = leaf.command();
     if !one_line(call.approver) {
-        return Err(crate::cli_error::refused("APPROVAL_INVALID", "--approver must name the human who decided, one non-empty line").field("--approver").hint(atip::Hint::text(format!("pass the human's own name and run `{command}` again"))));
+        return Err(crate::cli_error::refused(
+            "APPROVAL_INVALID",
+            "--approver must name the human who decided, one non-empty line",
+        )
+        .field("--approver")
+        .hint(atip::Hint::text(format!(
+            "pass the human's own name and run `{command}` again"
+        ))));
     }
     if !one_line(call.reason) {
-        return Err(crate::cli_error::refused("CHANGE_ARGUMENT_INVALID", "--reason must be the human's words, one non-empty line").field("--reason").hint(atip::Hint::text(format!("pass the reason the human gave and run `{command}` again"))));
+        return Err(crate::cli_error::refused(
+            "CHANGE_ARGUMENT_INVALID",
+            "--reason must be the human's words, one non-empty line",
+        )
+        .field("--reason")
+        .hint(atip::Hint::text(format!(
+            "pass the reason the human gave and run `{command}` again"
+        ))));
     }
     if leaf != Leaf::Reopen && call.refs.is_empty() {
         return Err(crate::cli_error::refused("CHANGE_ARGUMENT_INVALID", format!("`{command}` needs at least one --ref: what a reader can open to see why")).field("--ref").hint(atip::Hint::text("give a link, a commit, a file or the date of a conversation with --ref, once per reference")));
@@ -507,34 +631,80 @@ fn check_call(leaf: Leaf, call: &Call<'_>) -> Result<(), CliError> {
 
 fn authorize(root: &Path, leaf: Leaf, call: &Call<'_>) -> Result<Option<ApprovalRelay>, CliError> {
     let id = call.change.as_str();
-    let refs = if leaf == Leaf::Reopen { " [--ref <link>]" } else { " --ref <link>" };
-    let human_call = format!("canon changes {} {id} --reason \"<their words>\"{refs} --approver <their name>", leaf.word());
-    let relay_call = format!("{human_call} --relayed-via <the question tool> --actor <your actor id>");
-    let call_args = crate::relay::Call { via: call.relayed_via, actor: call.actor, approver: Some(call.approver), note: Some(call.reason) };
-    crate::relay::authorize(leaf.command(), &human_call, &relay_call, root, call_args)
-        .map(|relay| relay.map(|relay| ApprovalRelay { approver: Some(call.approver.to_string()), answer: Some(call.reason.to_string()), ..relay }))
+    let refs = if leaf == Leaf::Reopen {
+        " [--ref <link>]"
+    } else {
+        " --ref <link>"
+    };
+    let human_call = format!(
+        "canon changes {} {id} --reason \"<their words>\"{refs} --approver <their name>",
+        leaf.word()
+    );
+    let relay_call =
+        format!("{human_call} --relayed-via <the question tool> --actor <your actor id>");
+    let call_args = crate::relay::Call {
+        via: call.relayed_via,
+        actor: call.actor,
+        approver: Some(call.approver),
+        note: Some(call.reason),
+    };
+    crate::relay::authorize(leaf.command(), &human_call, &relay_call, root, call_args).map(
+        |relay| {
+            relay.map(|relay| ApprovalRelay {
+                approver: Some(call.approver.to_string()),
+                answer: Some(call.reason.to_string()),
+                ..relay
+            })
+        },
+    )
 }
 
 fn read_states(registry: &Store) -> Result<Vec<ChangeState>, CliError> {
-    let raws = crate::subject::latest_records(registry, RecordKind::ChangeState).map_err(|e| crate::read_cause::repo_error(e.to_string()))?;
+    let raws = crate::subject::latest_records(registry, RecordKind::ChangeState)
+        .map_err(|e| crate::read_cause::repo_error(e.to_string()))?;
     raws.into_iter()
-        .map(|raw| serde_json::from_value::<ChangeState>(raw.0).map_err(|e| crate::read_cause::repo_error(format!("a stored change_state record is malformed: {e}")).hint(atip::Hint::text("fix or remove the record the message names, then run the command again"))))
+        .map(|raw| {
+            serde_json::from_value::<ChangeState>(raw.0).map_err(|e| {
+                crate::read_cause::repo_error(format!(
+                    "a stored change_state record is malformed: {e}"
+                ))
+                .hint(atip::Hint::text(
+                    "fix or remove the record the message names, then run the command again",
+                ))
+            })
+        })
         .collect()
 }
 
 fn read_change(registry: &Store, id: &ChangeId) -> Result<Option<Change>, CliError> {
-    let raws = crate::subject::latest_records(registry, RecordKind::Change).map_err(|e| crate::read_cause::repo_error(e.to_string()))?;
+    let raws = crate::subject::latest_records(registry, RecordKind::Change)
+        .map_err(|e| crate::read_cause::repo_error(e.to_string()))?;
     for raw in raws {
         if raw.0.get("change_id").and_then(serde_json::Value::as_str) == Some(id.as_str()) {
-            return serde_json::from_value::<Change>(raw.0).map(Some).map_err(|e| crate::read_cause::repo_error(format!("stored change `{}` is malformed: {e}", id.as_str())));
+            return serde_json::from_value::<Change>(raw.0)
+                .map(Some)
+                .map_err(|e| {
+                    crate::read_cause::repo_error(format!(
+                        "stored change `{}` is malformed: {e}",
+                        id.as_str()
+                    ))
+                });
         }
     }
     Ok(None)
 }
 
 fn load_context(root: &Path) -> Result<GateContext, CliError> {
-    GateContext::load(GateCtx::from_repo(root), &SchemaRegistry::load(), Utc::now())
-        .map_err(|e| crate::read_cause::config_error(e.to_string()).hint(atip::Hint::text("fix canon.yaml (`canon init-check` names the problem), then run the command again")))
+    GateContext::load(
+        GateCtx::from_repo(root),
+        &SchemaRegistry::load(),
+        Utc::now(),
+    )
+    .map_err(|e| {
+        crate::read_cause::config_error(e.to_string()).hint(atip::Hint::text(
+            "fix canon.yaml (`canon init-check` names the problem), then run the command again",
+        ))
+    })
 }
 
 /// `canon changes defer | drop | reopen` (module doc). Exit `0` written (or `unchanged`, or a `--dry-run` that would
@@ -554,20 +724,36 @@ pub fn run(repo: &Path, leaf: Leaf, call: &Call<'_>) -> u8 {
     }
 }
 
-fn execute(root: &Path, leaf: Leaf, call: &Call<'_>, relay: Option<ApprovalRelay>) -> Result<(), CliError> {
+fn execute(
+    root: &Path,
+    leaf: Leaf,
+    call: &Call<'_>,
+    relay: Option<ApprovalRelay>,
+) -> Result<(), CliError> {
     let change = call.change;
     let id = change.as_str();
     let canon_yaml = resolve_canon_yaml(root);
-    let registry = crate::stores::open_store(&canon_yaml).map_err(|e| crate::read_cause::store_cli_error(&e))?;
+    let registry = crate::stores::open_store(&canon_yaml)
+        .map_err(|e| crate::read_cause::store_cli_error(&e))?;
     let states = read_states(&registry)?;
     let Some(record) = read_change(&registry, change)? else {
         return Err(crate::cli_error::refused("CHANGE_NOT_FOUND", format!("change `{id}` does not exist (it has no change record, so there is nothing to {})", leaf.word())).hint(atip::Hint::text(format!("import the change first: `canon ingest-plans` reads `.canon/changes/{id}/brief.md` into a change record and `canon subjects adopt <subject> --change {id}` links it to its subject; check the id against the changes `canon status` lists"))));
     };
-    let current = latest_states(&states).into_iter().find(|state| &state.change_id == change);
+    let current = latest_states(&states)
+        .into_iter()
+        .find(|state| &state.change_id == change);
     let verdict = judge(leaf, current, call);
     let unchanged = verdict == Verdict::Unchanged;
     match verdict {
-        Verdict::Conflict(Conflict { reason, message, hint }) => return Err(crate::cli_error::refused("CHANGE_CONFLICT", message).reason(reason).hint(atip::Hint::text(hint))),
+        Verdict::Conflict(Conflict {
+            reason,
+            message,
+            hint,
+        }) => {
+            return Err(crate::cli_error::refused("CHANGE_CONFLICT", message)
+                .reason(reason)
+                .hint(atip::Hint::text(hint)))
+        }
         Verdict::Proceed | Verdict::Unchanged => {}
     }
     let mut ctx = load_context(root)?;
@@ -578,16 +764,30 @@ fn execute(root: &Path, leaf: Leaf, call: &Call<'_>, relay: Option<ApprovalRelay
         crate::write_mode::check_kinds_writable(&canon_yaml, &[RecordKind::ChangeState])?;
     }
 
-    let owners: Vec<String> = crate::subject::change_owners(root, &record).unwrap_or_else(|_| record.subject_ids.clone()).iter().map(|subject| subject.as_str().to_string()).collect();
+    let owners: Vec<String> = crate::subject::change_owners(root, &record)
+        .unwrap_or_else(|_| record.subject_ids.clone())
+        .iter()
+        .map(|subject| subject.as_str().to_string())
+        .collect();
     let (stored, at) = match (unchanged, current) {
         (true, Some(current)) => (current.clone(), current.envelope.at),
         _ => {
             let now = Utc::now();
             let actor = match &relay {
-                Some(relay) => RoleId::parse(relay.role.clone()).map_or_else(|_| Actor::new_unattributed(&relay.actor), |role| Actor::new(&relay.actor, role)),
+                Some(relay) => RoleId::parse(relay.role.clone()).map_or_else(
+                    |_| Actor::new_unattributed(&relay.actor),
+                    |role| Actor::new(&relay.actor, role),
+                ),
                 None => Actor::new_unattributed(call.approver),
             };
-            let mut stored = ChangeState::new(Envelope::current(RecordKind::ChangeState, now, actor), change.clone(), leaf.decision(), call.reason, call.refs.to_vec(), call.approver);
+            let mut stored = ChangeState::new(
+                Envelope::current(RecordKind::ChangeState, now, actor),
+                change.clone(),
+                leaf.decision(),
+                call.reason,
+                call.refs.to_vec(),
+                call.approver,
+            );
             stored.relay = relay;
             (stored, now)
         }
@@ -596,15 +796,36 @@ fn execute(root: &Path, leaf: Leaf, call: &Call<'_>, relay: Option<ApprovalRelay
     let (set_aside, returned, kept) = match leaf {
         Leaf::Reopen => {
             crate::set_aside::attach(&mut ctx);
-            let before: BTreeSet<(ProjectId, ScenarioId)> = ctx.set_aside.scenarios.iter().filter(|(_, by)| by.contains(change)).map(|(key, _)| key.clone()).collect();
-            let still_closed: BTreeMap<ChangeId, DateTime<Utc>> = ctx.set_aside.closed.iter().filter(|(other, _)| **other != *change).map(|(other, closed)| (other.clone(), closed.at)).collect();
+            let before: BTreeSet<(ProjectId, ScenarioId)> = ctx
+                .set_aside
+                .scenarios
+                .iter()
+                .filter(|(_, by)| by.contains(change))
+                .map(|(key, _)| key.clone())
+                .collect();
+            let still_closed: BTreeMap<ChangeId, DateTime<Utc>> = ctx
+                .set_aside
+                .closed
+                .iter()
+                .filter(|(other, _)| **other != *change)
+                .map(|(other, closed)| (other.clone(), closed.at))
+                .collect();
             let (after, _) = crate::set_aside::compute(root, &still_closed);
-            let returned: Vec<(ProjectId, ScenarioId)> = before.into_iter().filter(|key| !after.contains_key(key)).collect();
+            let returned: Vec<(ProjectId, ScenarioId)> = before
+                .into_iter()
+                .filter(|key| !after.contains_key(key))
+                .collect();
             (Vec::new(), returned, RecordsKept::default())
         }
         _ if unchanged => {
             crate::set_aside::attach(&mut ctx);
-            let set_aside: Vec<(ProjectId, ScenarioId)> = ctx.set_aside.scenarios.iter().filter(|(_, by)| by.contains(change)).map(|(key, _)| key.clone()).collect();
+            let set_aside: Vec<(ProjectId, ScenarioId)> = ctx
+                .set_aside
+                .scenarios
+                .iter()
+                .filter(|(_, by)| by.contains(change))
+                .map(|(key, _)| key.clone())
+                .collect();
             let kept = records_kept(&ctx, change, &set_aside);
             (set_aside, Vec::new(), kept)
         }
@@ -616,15 +837,26 @@ fn execute(root: &Path, leaf: Leaf, call: &Call<'_>, relay: Option<ApprovalRelay
     };
 
     if !unchanged {
-        let persisted = if call.dry_run { registry.check_persist::<ChangeState>() } else { registry.persist(&stored).map(drop) };
+        let persisted = if call.dry_run {
+            registry.check_persist::<ChangeState>()
+        } else {
+            registry.persist(&stored).map(drop)
+        };
         persisted.map_err(|e| {
             let message = format!("failed to record the decision: {e}; nothing was written");
-            crate::cli_error::refused(crate::read_cause::write_code_of_text(&message), message).hint(atip::Hint::text(format!("check that the ledger directory is writable, then run `{}` again", leaf.command())))
+            crate::cli_error::refused(crate::read_cause::write_code_of_text(&message), message)
+                .hint(atip::Hint::text(format!(
+                    "check that the ledger directory is writable, then run `{}` again",
+                    leaf.command()
+                )))
         })?;
     }
 
     let ids = |keys: &[(ProjectId, ScenarioId)]| -> Vec<String> {
-        let mut ids: Vec<String> = keys.iter().map(|(_, scenario)| scenario.as_str().to_string()).collect();
+        let mut ids: Vec<String> = keys
+            .iter()
+            .map(|(_, scenario)| scenario.as_str().to_string())
+            .collect();
         ids.sort();
         ids.dedup();
         ids
@@ -646,7 +878,11 @@ fn execute(root: &Path, leaf: Leaf, call: &Call<'_>, relay: Option<ApprovalRelay
 
     if kept.total() > 0 && !unchanged {
         let mut parts = Vec::new();
-        for (count, kind) in [(kept.evidence, "evidence"), (kept.reviews, "review"), (kept.findings, "finding")] {
+        for (count, kind) in [
+            (kept.evidence, "evidence"),
+            (kept.reviews, "review"),
+            (kept.findings, "finding"),
+        ] {
             if count > 0 {
                 parts.push(format!("{count} {kind}"));
             }
@@ -665,18 +901,43 @@ fn execute(root: &Path, leaf: Leaf, call: &Call<'_>, relay: Option<ApprovalRelay
 }
 
 /// The evidence, review and finding records that belong to `change` or to the scenarios `made` by it alone.
-fn records_kept(ctx: &GateContext, change: &ChangeId, made: &[(ProjectId, ScenarioId)]) -> RecordsKept {
+fn records_kept(
+    ctx: &GateContext,
+    change: &ChangeId,
+    made: &[(ProjectId, ScenarioId)],
+) -> RecordsKept {
     let made: BTreeSet<&(ProjectId, ScenarioId)> = made.iter().collect();
     let of_scenario = |project: Option<&ProjectId>, scenario: Option<&ScenarioId>| matches!((project, scenario), (Some(project), Some(scenario)) if made.contains(&(project.clone(), scenario.clone())));
     let evidence = ctx
         .evidence
         .iter()
         .chain(ctx.audits.iter())
-        .filter(|record| record.task_id.as_ref().is_some_and(|task| &task.change_id() == change) || of_scenario(record.project_id.as_ref(), record.scenario_id.as_ref()))
+        .filter(|record| {
+            record
+                .task_id
+                .as_ref()
+                .is_some_and(|task| &task.change_id() == change)
+                || of_scenario(record.project_id.as_ref(), record.scenario_id.as_ref())
+        })
         .count();
-    let reviews = ctx.reviews.iter().filter(|review| review.change_id.as_ref() == Some(change) || of_scenario(Some(&review.project_id), review.scenario_id.as_ref())).count();
-    let findings = ctx.findings.iter().filter(|finding| &finding.change_id == change).count();
-    RecordsKept { evidence, reviews, findings }
+    let reviews = ctx
+        .reviews
+        .iter()
+        .filter(|review| {
+            review.change_id.as_ref() == Some(change)
+                || of_scenario(Some(&review.project_id), review.scenario_id.as_ref())
+        })
+        .count();
+    let findings = ctx
+        .findings
+        .iter()
+        .filter(|finding| &finding.change_id == change)
+        .count();
+    RecordsKept {
+        evidence,
+        reviews,
+        findings,
+    }
 }
 
 /// The human lines of a success.
@@ -685,26 +946,64 @@ fn say(leaf: Leaf, call: &Call<'_>, report: &ChangeStateReport, unchanged: bool)
     let json = call.json;
     let id = &report.change_id;
     if unchanged {
-        crate::say!(json, "{command}: change `{id}` is already {} with these values; nothing written", report.state);
+        crate::say!(
+            json,
+            "{command}: change `{id}` is already {} with these values; nothing written",
+            report.state
+        );
     } else if call.dry_run {
         crate::say!(json, "{command}: would record change `{id}` as {} (decided by {}: {}) — dry run, nothing written", report.state, report.approver, report.reason);
     } else {
-        crate::say!(json, "{command}: recorded change `{id}` as {} (decided by {}: {}) — {}", report.state, report.approver, report.reason, crate::write_mode::DIRECT);
+        crate::say!(
+            json,
+            "{command}: recorded change `{id}` as {} (decided by {}: {}) — {}",
+            report.state,
+            report.approver,
+            report.reason,
+            crate::write_mode::DIRECT
+        );
     }
-    let list = |ids: &[String]| ids.iter().map(|id| format!("`{id}`")).collect::<Vec<_>>().join(", ");
+    let list = |ids: &[String]| {
+        ids.iter()
+            .map(|id| format!("`{id}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     if !report.subjects.is_empty() {
-        let effect = if leaf == Leaf::Reopen { "requires it again" } else { "no longer requires it" };
-        crate::say!(json, "  subjects it is on ({effect}): {}", list(&report.subjects));
+        let effect = if leaf == Leaf::Reopen {
+            "requires it again"
+        } else {
+            "no longer requires it"
+        };
+        crate::say!(
+            json,
+            "  subjects it is on ({effect}): {}",
+            list(&report.subjects)
+        );
     }
     if !report.set_aside_scenarios.is_empty() {
-        crate::say!(json, "  scenarios set aside: {}", list(&report.set_aside_scenarios));
+        crate::say!(
+            json,
+            "  scenarios set aside: {}",
+            list(&report.set_aside_scenarios)
+        );
     }
     if !report.returned_scenarios.is_empty() {
-        crate::say!(json, "  scenarios required again: {}", list(&report.returned_scenarios));
+        crate::say!(
+            json,
+            "  scenarios required again: {}",
+            list(&report.returned_scenarios)
+        );
     }
     let kept = report.records_kept;
     if kept.total() > 0 {
-        crate::say!(json, "  records kept: {} evidence, {} review, {} finding", kept.evidence, kept.reviews, kept.findings);
+        crate::say!(
+            json,
+            "  records kept: {} evidence, {} review, {} finding",
+            kept.evidence,
+            kept.reviews,
+            kept.findings
+        );
     }
     if leaf == Leaf::Reopen && !call.dry_run {
         crate::say!(json, "  the old approval no longer counts: have the human approve the brief again (`canon briefs approve {id} ...`)");
@@ -719,14 +1018,36 @@ fn say(leaf: Leaf, call: &Call<'_>, report: &ChangeStateReport, unchanged: bool)
 fn finish(leaf: Leaf, json: bool, report: &ChangeStateReport) {
     use crate::status::{NextStep, StepActor};
     let role = crate::role::Role::current(None).unwrap_or(crate::role::Role::Orchestrator);
-    let effect = if leaf == Leaf::Reopen { "it is a requirement again" } else { "it is no longer a requirement" };
+    let effect = if leaf == Leaf::Reopen {
+        "it is a requirement again"
+    } else {
+        "it is no longer a requirement"
+    };
     let steps = vec![
-        NextStep { command: "canon status".into(), why: format!("see where the repo stands now that change `{}` is {}: {effect}", report.change_id, report.state), actor: StepActor::Agent, role: Some(role) },
-        NextStep { command: "canon gate check".into(), why: "run the gate: it asks for what the repo still requires".into(), actor: StepActor::Agent, role: Some(role) },
+        NextStep {
+            command: "canon status".into(),
+            why: format!(
+                "see where the repo stands now that change `{}` is {}: {effect}",
+                report.change_id, report.state
+            ),
+            actor: StepActor::Agent,
+            role: Some(role),
+        },
+        NextStep {
+            command: "canon gate check".into(),
+            why: "run the gate: it asks for what the repo still requires".into(),
+            actor: StepActor::Agent,
+            role: Some(role),
+        },
     ];
     let after = crate::next::After::fixed(steps);
     if json {
-        crate::json_out::data_with_next_and_meta(leaf.id(), report, &after, serde_json::Value::Null);
+        crate::json_out::data_with_next_and_meta(
+            leaf.id(),
+            report,
+            &after,
+            serde_json::Value::Null,
+        );
     } else {
         for line in after.lines() {
             println!("{line}");
@@ -751,7 +1072,12 @@ mod tests {
     }
 
     fn version(subject_id: &str, secs: i64, status: SubjectStatus, changes: &[&str]) -> Version {
-        Version { subject: subject(subject_id), at: at(secs), status, changes: changes.iter().map(|c| change(c)).collect() }
+        Version {
+            subject: subject(subject_id),
+            at: at(secs),
+            status,
+            changes: changes.iter().map(|c| change(c)).collect(),
+        }
     }
 
     fn never() -> FirstApproval {
@@ -774,8 +1100,16 @@ mod tests {
     #[test]
     fn a_change_shipped_then_reopened_and_re_approved_is_shipped() {
         // The current `Approved:` line is of 250, after the first ship; the first approval (git history) is of 50.
-        let result = shipped(&shipped_reopened(), &change("c"), open, || FirstApproval::At(at(50)));
-        assert_eq!(result, Shipped::Yes { subject: subject("auth"), at: at(100) });
+        let result = shipped(&shipped_reopened(), &change("c"), open, || {
+            FirstApproval::At(at(50))
+        });
+        assert_eq!(
+            result,
+            Shipped::Yes {
+                subject: subject("auth"),
+                at: at(100)
+            }
+        );
     }
 
     /// change.drop.06: `subjects adopt` onto an already shipped subject is no ship, so the change can be closed.
@@ -795,24 +1129,45 @@ mod tests {
     #[test]
     fn a_change_that_was_an_unapproved_draft_when_the_subject_shipped_is_not_shipped() {
         // Approved at 150, shipped at 100: the draft rode along on the list but nothing approved shipped.
-        assert_eq!(shipped(&shipped_reopened()[..4], &change("c"), open, || FirstApproval::At(at(150))), Shipped::No);
+        assert_eq!(
+            shipped(&shipped_reopened()[..4], &change("c"), open, || {
+                FirstApproval::At(at(150))
+            }),
+            Shipped::No
+        );
         // Never approved at all.
-        assert_eq!(shipped(&shipped_reopened(), &change("c"), open, || FirstApproval::Never), Shipped::No);
+        assert_eq!(
+            shipped(&shipped_reopened(), &change("c"), open, || {
+                FirstApproval::Never
+            }),
+            Shipped::No
+        );
     }
 
     /// change.drop.06: a change shipped again after a later approval is shipped by the second move.
     #[test]
     fn a_change_approved_after_the_reopening_and_shipped_again_is_shipped_by_the_second_move() {
-        let result = shipped(&shipped_reopened()[3..], &change("c"), open, || FirstApproval::At(at(250)));
+        let result = shipped(&shipped_reopened()[3..], &change("c"), open, || {
+            FirstApproval::At(at(250))
+        });
         // The first version of the slice is already shipped with no earlier one: counted as a move at 100, before the
         // approval; the move at 300 comes after it.
-        assert_eq!(result, Shipped::Yes { subject: subject("auth"), at: at(300) });
+        assert_eq!(
+            result,
+            Shipped::Yes {
+                subject: subject("auth"),
+                at: at(300)
+            }
+        );
     }
 
     /// change.drop.06: a subject that never moved to shipped with the change on its list asks nothing of git.
     #[test]
     fn a_change_no_ship_names_is_not_shipped_and_the_history_is_not_read() {
-        let versions = vec![version("auth", 10, SubjectStatus::Proposed, &["c"]), version("auth", 20, SubjectStatus::Shipped, &["other"])];
+        let versions = vec![
+            version("auth", 10, SubjectStatus::Proposed, &["c"]),
+            version("auth", 20, SubjectStatus::Shipped, &["other"]),
+        ];
         assert_eq!(shipped(&versions, &change("c"), open, never), Shipped::No);
         assert_eq!(shipped(&[], &change("c"), open, never), Shipped::No);
     }
@@ -821,11 +1176,29 @@ mod tests {
     #[test]
     fn a_history_that_cannot_be_read_is_unknown_and_a_short_one_only_when_it_cannot_say() {
         let versions = shipped_reopened();
-        assert!(matches!(shipped(&versions, &change("c"), open, || FirstApproval::Unknown("no git".to_string())), Shipped::Unknown(why) if why == "no git"));
+        assert!(
+            matches!(shipped(&versions, &change("c"), open, || FirstApproval::Unknown("no git".to_string())), Shipped::Unknown(why) if why == "no git")
+        );
         // The oldest approval the clone holds is already before the ship: the first one is no later.
-        assert_eq!(shipped(&versions, &change("c"), open, || FirstApproval::AtMost(at(80))), Shipped::Yes { subject: subject("auth"), at: at(100) });
+        assert_eq!(
+            shipped(&versions, &change("c"), open, || FirstApproval::AtMost(at(
+                80
+            ))),
+            Shipped::Yes {
+                subject: subject("auth"),
+                at: at(100)
+            }
+        );
         // The oldest approval it holds is after every ship: the earlier history that would say is missing.
-        assert!(matches!(shipped(&versions[..4], &change("c"), open, || FirstApproval::AtMost(at(500))), Shipped::Unknown(_)));
+        assert!(matches!(
+            shipped(
+                &versions[..4],
+                &change("c"),
+                open,
+                || FirstApproval::AtMost(at(500))
+            ),
+            Shipped::Unknown(_)
+        ));
     }
 
     /// A change with no decision in its history.
@@ -839,12 +1212,30 @@ mod tests {
         let versions = shipped_reopened()[..4].to_vec();
         // Deferred at 95, before the move at 100.
         let deferred = || Ok(vec![(at(95), ChangeDecision::Deferred)]);
-        assert_eq!(shipped(&versions, &change("c"), deferred, never), Shipped::No, "the approval history is not even read");
-        let dropped = || Ok(vec![(at(40), ChangeDecision::Deferred), (at(95), ChangeDecision::Dropped)]);
-        assert_eq!(shipped(&versions, &change("c"), dropped, never), Shipped::No);
+        assert_eq!(
+            shipped(&versions, &change("c"), deferred, never),
+            Shipped::No,
+            "the approval history is not even read"
+        );
+        let dropped = || {
+            Ok(vec![
+                (at(40), ChangeDecision::Deferred),
+                (at(95), ChangeDecision::Dropped),
+            ])
+        };
+        assert_eq!(
+            shipped(&versions, &change("c"), dropped, never),
+            Shipped::No
+        );
         // Deferred after the move: the subject had shipped with it.
         let later = || Ok(vec![(at(150), ChangeDecision::Deferred)]);
-        assert_eq!(shipped(&versions, &change("c"), later, || FirstApproval::At(at(50))), Shipped::Yes { subject: subject("auth"), at: at(100) });
+        assert_eq!(
+            shipped(&versions, &change("c"), later, || FirstApproval::At(at(50))),
+            Shipped::Yes {
+                subject: subject("auth"),
+                at: at(100)
+            }
+        );
     }
 
     /// change.drop.06: the change reopened before the second move: that move is a ship; one still deferred is not.
@@ -852,21 +1243,55 @@ mod tests {
     fn a_move_after_the_reopening_is_a_ship_and_the_closed_one_before_it_is_not() {
         let versions = shipped_reopened();
         // Deferred at 95 (the move at 100 is skipped), reopened at 250 (the move at 300 counts).
-        let reopened = || Ok(vec![(at(95), ChangeDecision::Deferred), (at(250), ChangeDecision::Reopened)]);
-        assert_eq!(shipped(&versions, &change("c"), reopened, || FirstApproval::At(at(50))), Shipped::Yes { subject: subject("auth"), at: at(300) });
+        let reopened = || {
+            Ok(vec![
+                (at(95), ChangeDecision::Deferred),
+                (at(250), ChangeDecision::Reopened),
+            ])
+        };
+        assert_eq!(
+            shipped(&versions, &change("c"), reopened, || FirstApproval::At(at(
+                50
+            ))),
+            Shipped::Yes {
+                subject: subject("auth"),
+                at: at(300)
+            }
+        );
         // Deferred again at 260: the move at 300 was made while the change was closed again.
-        let again = || Ok(vec![(at(95), ChangeDecision::Deferred), (at(250), ChangeDecision::Reopened), (at(260), ChangeDecision::Deferred)]);
+        let again = || {
+            Ok(vec![
+                (at(95), ChangeDecision::Deferred),
+                (at(250), ChangeDecision::Reopened),
+                (at(260), ChangeDecision::Deferred),
+            ])
+        };
         assert_eq!(shipped(&versions, &change("c"), again, never), Shipped::No);
         // The order of the history does not matter, only the times.
-        let shuffled = || Ok(vec![(at(250), ChangeDecision::Reopened), (at(95), ChangeDecision::Deferred)]);
-        assert_eq!(shipped(&versions, &change("c"), shuffled, || FirstApproval::At(at(50))), Shipped::Yes { subject: subject("auth"), at: at(300) });
+        let shuffled = || {
+            Ok(vec![
+                (at(250), ChangeDecision::Reopened),
+                (at(95), ChangeDecision::Deferred),
+            ])
+        };
+        assert_eq!(
+            shipped(&versions, &change("c"), shuffled, || FirstApproval::At(at(
+                50
+            ))),
+            Shipped::Yes {
+                subject: subject("auth"),
+                at: at(300)
+            }
+        );
     }
 
     /// change.drop.06: a decision history that cannot be read refuses (fails closed), and only when a move names the change.
     #[test]
     fn a_decision_history_that_cannot_be_read_is_unknown() {
         let unreadable = || Err("no ledger".to_string());
-        assert!(matches!(shipped(&shipped_reopened(), &change("c"), unreadable, never), Shipped::Unknown(why) if why == "no ledger"));
+        assert!(
+            matches!(shipped(&shipped_reopened(), &change("c"), unreadable, never), Shipped::Unknown(why) if why == "no ledger")
+        );
         assert_eq!(shipped(&[], &change("c"), unreadable, never), Shipped::No);
     }
 
@@ -879,16 +1304,44 @@ mod tests {
             version("auth", 30, SubjectStatus::Shipped, &["c"]),
         ];
         let moves = ship_moves(&versions, &change("c"));
-        assert_eq!(moves, vec![(subject("billing"), at(20)), (subject("auth"), at(30))]);
+        assert_eq!(
+            moves,
+            vec![(subject("billing"), at(20)), (subject("auth"), at(30))]
+        );
     }
 
     fn state(decision: ChangeDecision, reason: &str, refs: &[&str], approver: &str) -> ChangeState {
-        let envelope = Envelope::current(RecordKind::ChangeState, at(1000), Actor::new_unattributed(approver));
-        ChangeState::new(envelope, change("c"), decision, reason, refs.iter().map(ToString::to_string).collect(), approver)
+        let envelope = Envelope::current(
+            RecordKind::ChangeState,
+            at(1000),
+            Actor::new_unattributed(approver),
+        );
+        ChangeState::new(
+            envelope,
+            change("c"),
+            decision,
+            reason,
+            refs.iter().map(ToString::to_string).collect(),
+            approver,
+        )
     }
 
-    fn call<'a>(id: &'a ChangeId, reason: &'a str, refs: &'a [String], approver: &'a str) -> Call<'a> {
-        Call { change: id, reason, refs, approver, relayed_via: None, actor: None, dry_run: false, json: false }
+    fn call<'a>(
+        id: &'a ChangeId,
+        reason: &'a str,
+        refs: &'a [String],
+        approver: &'a str,
+    ) -> Call<'a> {
+        Call {
+            change: id,
+            reason,
+            refs,
+            approver,
+            relayed_via: None,
+            actor: None,
+            dry_run: false,
+            json: false,
+        }
     }
 
     /// change.drop.01, 02, 07, 08, 19: the table of the module doc.
@@ -905,16 +1358,52 @@ mod tests {
         for current in [None, Some(&reopened)] {
             assert_eq!(judge(Leaf::Defer, current, &same), Verdict::Proceed);
             assert_eq!(judge(Leaf::Drop, current, &same), Verdict::Proceed);
-            assert!(matches!(judge(Leaf::Reopen, current, &same), Verdict::Conflict(Conflict { reason: "NOT_DEFERRED", .. })));
+            assert!(matches!(
+                judge(Leaf::Reopen, current, &same),
+                Verdict::Conflict(Conflict {
+                    reason: "NOT_DEFERRED",
+                    ..
+                })
+            ));
         }
-        assert_eq!(judge(Leaf::Defer, Some(&deferred), &same), Verdict::Unchanged);
-        assert!(matches!(judge(Leaf::Defer, Some(&deferred), &other), Verdict::Conflict(Conflict { reason: "CLOSED", .. })));
+        assert_eq!(
+            judge(Leaf::Defer, Some(&deferred), &same),
+            Verdict::Unchanged
+        );
+        assert!(matches!(
+            judge(Leaf::Defer, Some(&deferred), &other),
+            Verdict::Conflict(Conflict {
+                reason: "CLOSED",
+                ..
+            })
+        ));
         assert_eq!(judge(Leaf::Drop, Some(&deferred), &other), Verdict::Proceed);
-        assert_eq!(judge(Leaf::Reopen, Some(&deferred), &other), Verdict::Proceed);
+        assert_eq!(
+            judge(Leaf::Reopen, Some(&deferred), &other),
+            Verdict::Proceed
+        );
         assert_eq!(judge(Leaf::Drop, Some(&dropped), &same), Verdict::Unchanged);
-        assert!(matches!(judge(Leaf::Drop, Some(&dropped), &other), Verdict::Conflict(Conflict { reason: "CLOSED", .. })));
-        assert!(matches!(judge(Leaf::Defer, Some(&dropped), &same), Verdict::Conflict(Conflict { reason: "CLOSED", .. })));
-        assert!(matches!(judge(Leaf::Reopen, Some(&dropped), &same), Verdict::Conflict(Conflict { reason: "DROPPED", .. })));
+        assert!(matches!(
+            judge(Leaf::Drop, Some(&dropped), &other),
+            Verdict::Conflict(Conflict {
+                reason: "CLOSED",
+                ..
+            })
+        ));
+        assert!(matches!(
+            judge(Leaf::Defer, Some(&dropped), &same),
+            Verdict::Conflict(Conflict {
+                reason: "CLOSED",
+                ..
+            })
+        ));
+        assert!(matches!(
+            judge(Leaf::Reopen, Some(&dropped), &same),
+            Verdict::Conflict(Conflict {
+                reason: "DROPPED",
+                ..
+            })
+        ));
     }
 
     /// A repeat is the same call whatever order its references come in.
@@ -923,10 +1412,27 @@ mod tests {
         let id = change("c");
         let refs = vec!["r2".to_string(), "r1".to_string()];
         let deferred = state(ChangeDecision::Deferred, "why", &["r1", "r2"], "Ana");
-        assert_eq!(judge(Leaf::Defer, Some(&deferred), &call(&id, "why", &refs, "Ana")), Verdict::Unchanged);
+        assert_eq!(
+            judge(
+                Leaf::Defer,
+                Some(&deferred),
+                &call(&id, "why", &refs, "Ana")
+            ),
+            Verdict::Unchanged
+        );
         let fewer = vec!["r1".to_string()];
-        assert!(matches!(judge(Leaf::Defer, Some(&deferred), &call(&id, "why", &fewer, "Ana")), Verdict::Conflict(_)));
-        assert!(matches!(judge(Leaf::Defer, Some(&deferred), &call(&id, "why", &refs, "Bo")), Verdict::Conflict(_)));
+        assert!(matches!(
+            judge(
+                Leaf::Defer,
+                Some(&deferred),
+                &call(&id, "why", &fewer, "Ana")
+            ),
+            Verdict::Conflict(_)
+        ));
+        assert!(matches!(
+            judge(Leaf::Defer, Some(&deferred), &call(&id, "why", &refs, "Bo")),
+            Verdict::Conflict(_)
+        ));
     }
 
     /// change.drop.18: an approval of the reopening's second or earlier is void; a later one stands.
@@ -934,8 +1440,14 @@ mod tests {
     fn an_approval_no_later_than_the_reopening_second_predates_it() {
         let reopened = DateTime::from_timestamp(1000, 700_000_000).expect("a time");
         assert!(approval_predates(Some(at(999)), reopened));
-        assert!(approval_predates(Some(at(1000)), reopened), "the same second cannot be told apart, so it predates");
+        assert!(
+            approval_predates(Some(at(1000)), reopened),
+            "the same second cannot be told apart, so it predates"
+        );
         assert!(!approval_predates(Some(at(1001)), reopened));
-        assert!(approval_predates(None, reopened), "a line with no readable time cannot be shown to come after");
+        assert!(
+            approval_predates(None, reopened),
+            "a line with no readable time cannot be shown to come after"
+        );
     }
 }

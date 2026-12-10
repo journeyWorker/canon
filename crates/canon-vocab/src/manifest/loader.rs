@@ -16,7 +16,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::manifest::schema::{DirectiveDecl, DirectivesFile, EnumsFile, ExportKind, PluginManifest};
+use crate::manifest::schema::{
+    DirectiveDecl, DirectivesFile, EnumsFile, ExportKind, PluginManifest,
+};
 
 #[derive(Clone, Debug)]
 pub struct LoadedPlugin {
@@ -63,18 +65,35 @@ pub fn load_plugin_dir(dir: &Path) -> Result<LoadedPlugin, Vec<LoadError>> {
     let manifest: PluginManifest = match std::fs::read_to_string(&manifest_path) {
         Ok(s) => match serde_yaml::from_str(&s) {
             Ok(m) => m,
-            Err(e) => return Err(vec![LoadError::Manifest { dir: dir.display().to_string(), msg: e.to_string() }]),
+            Err(e) => {
+                return Err(vec![LoadError::Manifest {
+                    dir: dir.display().to_string(),
+                    msg: e.to_string(),
+                }])
+            }
         },
-        Err(e) => return Err(vec![LoadError::Manifest { dir: dir.display().to_string(), msg: e.to_string() }]),
+        Err(e) => {
+            return Err(vec![LoadError::Manifest {
+                dir: dir.display().to_string(),
+                msg: e.to_string(),
+            }])
+        }
     };
 
     let mut errs = Vec::new();
-    let mut out = LoadedPlugin { manifest: manifest.clone(), directives: Vec::new(), enums: BTreeMap::new() };
+    let mut out = LoadedPlugin {
+        manifest: manifest.clone(),
+        directives: Vec::new(),
+        enums: BTreeMap::new(),
+    };
 
     for (export, rel) in &manifest.exports {
         let path = dir.join(rel);
         if !path.exists() {
-            errs.push(LoadError::MissingExportDir { export: export.as_str().to_string(), path: path.display().to_string() });
+            errs.push(LoadError::MissingExportDir {
+                export: export.as_str().to_string(),
+                path: path.display().to_string(),
+            });
             continue;
         }
         match export {
@@ -94,12 +113,17 @@ pub fn load_plugin_dir(dir: &Path) -> Result<LoadedPlugin, Vec<LoadError>> {
 /// `plugin.yaml`), in sorted order, indexed by manifest id. A duplicate id
 /// across packages drops the later package (`LoadError::DuplicateId`). A
 /// missing `dir` yields an empty registry — never a panic.
-pub fn load_plugins_dir(dir: &Path) -> (crate::manifest::resolve::InstalledPlugins, Vec<LoadError>) {
+pub fn load_plugins_dir(
+    dir: &Path,
+) -> (crate::manifest::resolve::InstalledPlugins, Vec<LoadError>) {
     use crate::manifest::resolve::{InstalledPlugin, InstalledPlugins};
     let mut reg = InstalledPlugins::default();
     let mut errs = Vec::new();
     let mut subs: Vec<_> = match std::fs::read_dir(dir) {
-        Ok(rd) => rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_dir()).collect(),
+        Ok(rd) => rd
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.is_dir())
+            .collect(),
         Err(_) => return (reg, errs),
     };
     subs.sort();
@@ -112,7 +136,10 @@ pub fn load_plugins_dir(dir: &Path) -> (crate::manifest::resolve::InstalledPlugi
                 let id = loaded.manifest.id.clone();
                 match reg.by_id.entry(id) {
                     std::collections::btree_map::Entry::Occupied(e) => {
-                        errs.push(LoadError::DuplicateId { kind: "plugin".into(), id: e.key().clone() });
+                        errs.push(LoadError::DuplicateId {
+                            kind: "plugin".into(),
+                            id: e.key().clone(),
+                        });
                     }
                     std::collections::btree_map::Entry::Vacant(e) => {
                         e.insert(InstalledPlugin { loaded });
@@ -130,23 +157,35 @@ fn read_directives(path: &Path, dst: &mut Vec<DirectiveDecl>, errs: &mut Vec<Loa
         let s = match std::fs::read_to_string(&file) {
             Ok(s) => s,
             Err(e) => {
-                errs.push(LoadError::Io { path: file.display().to_string(), msg: e.to_string() });
+                errs.push(LoadError::Io {
+                    path: file.display().to_string(),
+                    msg: e.to_string(),
+                });
                 continue;
             }
         };
         let parsed: DirectivesFile = match serde_yaml::from_str(&s) {
             Ok(f) => f,
             Err(e) => {
-                errs.push(LoadError::Parse { file: file.display().to_string(), msg: e.to_string() });
+                errs.push(LoadError::Parse {
+                    file: file.display().to_string(),
+                    msg: e.to_string(),
+                });
                 continue;
             }
         };
         for d in parsed.directives {
             for attr in crate::manifest::schema::duplicate_attr_names(&d) {
-                errs.push(LoadError::DuplicateAttr { directive: d.name.clone(), attr });
+                errs.push(LoadError::DuplicateAttr {
+                    directive: d.name.clone(),
+                    attr,
+                });
             }
             if dst.iter().any(|existing| existing.name == d.name) {
-                errs.push(LoadError::DuplicateId { kind: "directive".into(), id: d.name.clone() });
+                errs.push(LoadError::DuplicateId {
+                    kind: "directive".into(),
+                    id: d.name.clone(),
+                });
                 continue;
             }
             dst.push(d);
@@ -159,20 +198,29 @@ fn read_enums(path: &Path, dst: &mut BTreeMap<String, Vec<String>>, errs: &mut V
         let s = match std::fs::read_to_string(&file) {
             Ok(s) => s,
             Err(e) => {
-                errs.push(LoadError::Io { path: file.display().to_string(), msg: e.to_string() });
+                errs.push(LoadError::Io {
+                    path: file.display().to_string(),
+                    msg: e.to_string(),
+                });
                 continue;
             }
         };
         let parsed: EnumsFile = match serde_yaml::from_str(&s) {
             Ok(f) => f,
             Err(e) => {
-                errs.push(LoadError::Parse { file: file.display().to_string(), msg: e.to_string() });
+                errs.push(LoadError::Parse {
+                    file: file.display().to_string(),
+                    msg: e.to_string(),
+                });
                 continue;
             }
         };
         for (name, members) in parsed.enums {
             if dst.contains_key(&name) {
-                errs.push(LoadError::DuplicateId { kind: "enum".into(), id: name });
+                errs.push(LoadError::DuplicateId {
+                    kind: "enum".into(),
+                    id: name,
+                });
                 continue;
             }
             dst.insert(name, members);
@@ -192,7 +240,9 @@ fn yaml_files(path: &Path) -> Vec<std::path::PathBuf> {
     };
     let mut files: Vec<_> = rd
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.is_file() && matches!(p.extension().and_then(|e| e.to_str()), Some("yaml" | "yml")))
+        .filter(|p| {
+            p.is_file() && matches!(p.extension().and_then(|e| e.to_str()), Some("yaml" | "yml"))
+        })
         .collect();
     files.sort();
     files
@@ -211,12 +261,48 @@ mod tests {
     #[test]
     fn load_error_display_names_every_variant() {
         let cases = [
-            (LoadError::Manifest { dir: "d".into(), msg: "m".into() }, "failed to load plugin.yaml in d: m"),
-            (LoadError::Parse { file: "f.yaml".into(), msg: "m".into() }, "failed to parse f.yaml: m"),
-            (LoadError::DuplicateId { kind: "plugin".into(), id: "x".into() }, "duplicate plugin id `x`"),
-            (LoadError::MissingExportDir { export: "directives".into(), path: "p".into() }, "export `directives` points at a missing directory: p"),
-            (LoadError::Io { path: "p".into(), msg: "m".into() }, "failed to read p: m"),
-            (LoadError::DuplicateAttr { directive: "task".into(), attr: "desc".into() }, "directive `task` declares attribute `desc` more than once"),
+            (
+                LoadError::Manifest {
+                    dir: "d".into(),
+                    msg: "m".into(),
+                },
+                "failed to load plugin.yaml in d: m",
+            ),
+            (
+                LoadError::Parse {
+                    file: "f.yaml".into(),
+                    msg: "m".into(),
+                },
+                "failed to parse f.yaml: m",
+            ),
+            (
+                LoadError::DuplicateId {
+                    kind: "plugin".into(),
+                    id: "x".into(),
+                },
+                "duplicate plugin id `x`",
+            ),
+            (
+                LoadError::MissingExportDir {
+                    export: "directives".into(),
+                    path: "p".into(),
+                },
+                "export `directives` points at a missing directory: p",
+            ),
+            (
+                LoadError::Io {
+                    path: "p".into(),
+                    msg: "m".into(),
+                },
+                "failed to read p: m",
+            ),
+            (
+                LoadError::DuplicateAttr {
+                    directive: "task".into(),
+                    attr: "desc".into(),
+                },
+                "directive `task` declares attribute `desc` more than once",
+            ),
         ];
         for (err, expected) in cases {
             assert_eq!(err.to_string(), expected);
@@ -238,12 +324,19 @@ mod tests {
             "directives/task.yaml",
             "directives:\n  - name: task\n    attrs:\n      - name: desc\n        type: string\n        required: true\n",
         );
-        write(tmp.path(), "enums.yaml", "enums:\n  task-status: [open, done]\n");
+        write(
+            tmp.path(),
+            "enums.yaml",
+            "enums:\n  task-status: [open, done]\n",
+        );
 
         let loaded = load_plugin_dir(tmp.path()).expect("loads cleanly");
         assert_eq!(loaded.manifest.id, "canon.core");
         assert_eq!(loaded.directives.len(), 1);
-        assert_eq!(loaded.enums.get("task-status"), Some(&vec!["open".to_string(), "done".to_string()]));
+        assert_eq!(
+            loaded.enums.get("task-status"),
+            Some(&vec!["open".to_string(), "done".to_string()])
+        );
     }
 
     #[test]
@@ -257,7 +350,11 @@ mod tests {
     #[test]
     fn an_unknown_export_key_is_rejected_at_manifest_parse_time() {
         let tmp = tempfile::TempDir::new().unwrap();
-        write(tmp.path(), "plugin.yaml", "id: consumer.extra\nversion: \"0.1.0\"\nkind: project\nexports:\n  docs: docs/\n");
+        write(
+            tmp.path(),
+            "plugin.yaml",
+            "id: consumer.extra\nversion: \"0.1.0\"\nkind: project\nexports:\n  docs: docs/\n",
+        );
         let errs = load_plugin_dir(tmp.path()).unwrap_err();
         assert_eq!(errs.len(), 1);
         assert_eq!(errs[0].code(), "E-PLUGIN-MANIFEST");

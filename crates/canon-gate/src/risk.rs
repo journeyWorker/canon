@@ -12,7 +12,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use canon_model::{approval_payload_bytes, ApprovalPayload, EvidenceApproval, EvidenceRecord, EvidenceVerdict};
+use canon_model::{
+    approval_payload_bytes, ApprovalPayload, EvidenceApproval, EvidenceRecord, EvidenceVerdict,
+};
 use canon_store::git::{GitCall, GitError};
 use canon_store::partition::content_digest;
 
@@ -33,12 +35,24 @@ impl GateCheck for RiskApprovalCheck {
     }
 
     fn run(&self, ctx: &GateContext) -> Vec<Violation> {
-        if let Some(detail) = ctx.policy.diagnostics.iter().find_map(|diagnostic| match diagnostic {
-            PolicyDiagnostic::InvalidSection { section: "risk_tiers", detail } => Some(detail.as_str()),
-            PolicyDiagnostic::Malformed { detail, .. } => Some(detail.as_str()),
-            _ => None,
-        }) {
-            return vec![Violation::new(FailureClass::UncoveredCell, "risk_tiers", format!("risk policy-invalid: {detail}"))];
+        if let Some(detail) =
+            ctx.policy
+                .diagnostics
+                .iter()
+                .find_map(|diagnostic| match diagnostic {
+                    PolicyDiagnostic::InvalidSection {
+                        section: "risk_tiers",
+                        detail,
+                    } => Some(detail.as_str()),
+                    PolicyDiagnostic::Malformed { detail, .. } => Some(detail.as_str()),
+                    _ => None,
+                })
+        {
+            return vec![Violation::new(
+                FailureClass::UncoveredCell,
+                "risk_tiers",
+                format!("risk policy-invalid: {detail}"),
+            )];
         }
         if ctx.policy.risk_tiers.is_empty() {
             return Vec::new();
@@ -46,7 +60,11 @@ impl GateCheck for RiskApprovalCheck {
         let allowed_signers = match allowed_signers_path(&ctx.ctx.repo) {
             Ok(path) => path,
             Err(detail) => {
-                return vec![Violation::new(FailureClass::UncoveredCell, "risk_tiers", format!("approval verifier policy-invalid: {detail}"))];
+                return vec![Violation::new(
+                    FailureClass::UncoveredCell,
+                    "risk_tiers",
+                    format!("approval verifier policy-invalid: {detail}"),
+                )];
             }
         };
 
@@ -56,10 +74,14 @@ impl GateCheck for RiskApprovalCheck {
             .filter(|violation| violation.class == FailureClass::StaleEvidence)
             .map(|violation| violation.subject.clone())
             .collect();
-        let mut groups: BTreeMap<(CellSubject, Option<String>), Vec<&EvidenceRecord>> = BTreeMap::new();
+        let mut groups: BTreeMap<(CellSubject, Option<String>), Vec<&EvidenceRecord>> =
+            BTreeMap::new();
         for record in &ctx.evidence {
             for subject in CellSubject::all_of(record) {
-                groups.entry((subject, record.project_id.as_ref().map(ToString::to_string))).or_default().push(record);
+                groups
+                    .entry((subject, record.project_id.as_ref().map(ToString::to_string)))
+                    .or_default()
+                    .push(record);
             }
         }
         let mut changed_paths: BTreeMap<String, Option<Vec<String>>> = BTreeMap::new();
@@ -183,20 +205,43 @@ impl ArtifactPathsError {
 
 /// The paths `sha` changed, sorted and unique. Names are read NUL-terminated (`-z`), so a name with a non-ASCII
 /// character, a quote or a space is the string the surface declares; a name that is not UTF-8 is [`ArtifactPathsError::NotUtf8`].
-pub fn artifact_changed_paths(repo: &Path, sha: &canon_model::Sha) -> Result<Vec<String>, ArtifactPathsError> {
+pub fn artifact_changed_paths(
+    repo: &Path,
+    sha: &canon_model::Sha,
+) -> Result<Vec<String>, ArtifactPathsError> {
     let sha = sha.to_string();
-    match GitCall::new(repo).args(["rev-parse", "--verify", &format!("{sha}^{{commit}}")]).run() {
+    match GitCall::new(repo)
+        .args(["rev-parse", "--verify", &format!("{sha}^{{commit}}")])
+        .run()
+    {
         Ok(_) => {}
         Err(error) if error.is_exit() => return Err(ArtifactPathsError::NotACommit(sha)),
         Err(error) => return Err(ArtifactPathsError::Resolve(error)),
     }
-    let output = match GitCall::new(repo).args(["diff-tree", "--root", "--no-commit-id", "-r", "-m", "--no-renames", "--name-only", "-z", &sha]).run() {
+    let output = match GitCall::new(repo)
+        .args([
+            "diff-tree",
+            "--root",
+            "--no-commit-id",
+            "-r",
+            "-m",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            &sha,
+        ])
+        .run()
+    {
         Ok(output) => output,
         Err(error) if error.is_exit() => return Err(ArtifactPathsError::Underivable(sha)),
         Err(error) => return Err(ArtifactPathsError::Derive(error)),
     };
     let text = String::from_utf8(output.stdout)?;
-    let mut paths: Vec<String> = text.split('\0').filter(|path| !path.is_empty()).map(str::to_string).collect();
+    let mut paths: Vec<String> = text
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_string)
+        .collect();
     paths.sort_unstable();
     paths.dedup();
     Ok(paths)
@@ -236,7 +281,13 @@ fn approval_is_authenticated(
         actor: &approval.approver,
         timestamp: &approval.at,
     });
-    verify_risk_approval(&payload, approval.signature.as_deref().unwrap_or_default().as_bytes(), &approval.approver, allowed_signers).is_ok()
+    verify_risk_approval(
+        &payload,
+        approval.signature.as_deref().unwrap_or_default().as_bytes(),
+        &approval.approver,
+        allowed_signers,
+    )
+    .is_ok()
 }
 
 fn normalized(values: &[String]) -> Vec<&str> {
@@ -247,7 +298,10 @@ fn normalized(values: &[String]) -> Vec<&str> {
 }
 
 fn effects_for(surface: &[String]) -> Vec<String> {
-    let mut effects: Vec<String> = surface.iter().filter_map(|surface| surface.strip_prefix("effect:").map(str::to_string)).collect();
+    let mut effects: Vec<String> = surface
+        .iter()
+        .filter_map(|surface| surface.strip_prefix("effect:").map(str::to_string))
+        .collect();
     effects.sort_unstable();
     effects.dedup();
     effects
@@ -261,16 +315,21 @@ fn latest_record<'a>(records: &[&'a EvidenceRecord]) -> Option<&'a EvidenceRecor
     records.iter().copied().max_by(|left, right| {
         let left_digest = content_digest(&serde_json::to_value(left).unwrap_or_default());
         let right_digest = content_digest(&serde_json::to_value(right).unwrap_or_default());
-        (left.envelope.at, left.envelope.schema, left_digest).cmp(&(right.envelope.at, right.envelope.schema, right_digest))
+        (left.envelope.at, left.envelope.schema, left_digest).cmp(&(
+            right.envelope.at,
+            right.envelope.schema,
+            right_digest,
+        ))
     })
 }
-
 
 fn surface_matches(surface: &str, rule: &RiskTierRule) -> bool {
     if let Some(effect) = surface.strip_prefix("effect:") {
         return rule.effects.iter().any(|candidate| candidate == effect);
     }
-    rule.paths.iter().any(|pattern| wildcard_matches(pattern, surface))
+    rule.paths
+        .iter()
+        .any(|pattern| wildcard_matches(pattern, surface))
 }
 
 /// Deterministic glob matching where `*` matches any sequence, including `/`.
@@ -307,14 +366,18 @@ fn wildcard_matches(pattern: &str, value: &str) -> bool {
 #[cfg(test)]
 mod tests {
 
-    use canon_model::{Actor, Envelope, RecordKind, RoleId, ScenarioId, Sha, TaskId};
-    use chrono::{DateTime, Utc};
+    use super::*;
     use crate::context::GateCtx;
     use crate::policy::{PolicyField, PolicyResolution, StalenessPolicy};
-    use super::*;
+    use canon_model::{Actor, Envelope, RecordKind, RoleId, ScenarioId, Sha, TaskId};
+    use chrono::{DateTime, Utc};
 
     fn git(dir: &Path, args: &[&str]) -> String {
-        GitCall::new(dir).args(args).run().unwrap_or_else(|error| panic!("{error}")).stdout_trimmed()
+        GitCall::new(dir)
+            .args(args)
+            .run()
+            .unwrap_or_else(|error| panic!("{error}"))
+            .stdout_trimmed()
     }
 
     fn repo_with_files(names: &[&str]) -> (tempfile::TempDir, Sha) {
@@ -340,18 +403,37 @@ mod tests {
         git(dir.path(), &["init", "-q"]);
         git(dir.path(), &["config", "user.email", "t@example.com"]);
         git(dir.path(), &["config", "user.name", "t"]);
-        let blob = GitCall::new(dir.path()).args(["hash-object", "-w", "--stdin"]).stdin(b"x").run().unwrap().stdout_trimmed();
+        let blob = GitCall::new(dir.path())
+            .args(["hash-object", "-w", "--stdin"])
+            .stdin(b"x")
+            .run()
+            .unwrap()
+            .stdout_trimmed();
         let mut entry = format!("100644 {blob}\tsrc/auth/").into_bytes();
         entry.extend_from_slice(b"\xff.rs\n");
-        GitCall::new(dir.path()).args(["update-index", "--add", "--index-info"]).stdin(&entry).run().unwrap();
-        git(dir.path(), &["commit", "-q", "-m", "a name that is not UTF-8"]);
+        GitCall::new(dir.path())
+            .args(["update-index", "--add", "--index-info"])
+            .stdin(&entry)
+            .run()
+            .unwrap();
+        git(
+            dir.path(),
+            &["commit", "-q", "-m", "a name that is not UTF-8"],
+        );
         let head = Sha::parse(git(dir.path(), &["rev-parse", "HEAD"])).unwrap();
         (dir, head)
     }
 
     #[test]
     fn changed_paths_are_the_names_the_surface_declares_whatever_their_characters() {
-        let names = ["é.rs", "a\"b.rs", "with space.rs", " lead.rs", "dir/ü ñ.rs", "plain.rs"];
+        let names = [
+            "é.rs",
+            "a\"b.rs",
+            "with space.rs",
+            " lead.rs",
+            "dir/ü ñ.rs",
+            "plain.rs",
+        ];
         let (dir, head) = repo_with_files(&names);
         let mut expected: Vec<String> = names.iter().map(ToString::to_string).collect();
         expected.sort_unstable();
@@ -363,7 +445,10 @@ mod tests {
         let (dir, head) = repo_with_a_name_that_is_not_utf8();
         let err = artifact_changed_paths(dir.path(), &head).unwrap_err();
         assert!(matches!(err, ArtifactPathsError::NotUtf8(_)), "{err}");
-        assert!(!err.is_stopped(), "an unreadable name is not a deadline: asking the next commit is fine");
+        assert!(
+            !err.is_stopped(),
+            "an unreadable name is not a deadline: asking the next commit is fine"
+        );
     }
 
     #[test]
@@ -378,11 +463,21 @@ mod tests {
 
     #[test]
     fn only_a_stopped_git_makes_the_risk_check_skip_the_commits_after_it() {
-        let spawn = GitError::Spawn { subcommand: "diff-tree".to_string(), source: std::io::Error::other("boom") };
+        let spawn = GitError::Spawn {
+            subcommand: "diff-tree".to_string(),
+            source: std::io::Error::other("boom"),
+        };
         assert!(!ArtifactPathsError::Derive(spawn).is_stopped());
-        let deadline = GitError::Deadline { subcommand: "diff-tree".to_string(), deadline: "300s".to_string() };
+        let deadline = GitError::Deadline {
+            subcommand: "diff-tree".to_string(),
+            deadline: "300s".to_string(),
+        };
         assert!(ArtifactPathsError::Derive(deadline).is_stopped());
-        let limit = GitError::OutputLimit { subcommand: "diff-tree".to_string(), stream: "stdout", limit: "8 MiB".to_string() };
+        let limit = GitError::OutputLimit {
+            subcommand: "diff-tree".to_string(),
+            stream: "stdout",
+            limit: "8 MiB".to_string(),
+        };
         assert!(ArtifactPathsError::Resolve(limit).is_stopped());
     }
 
@@ -392,10 +487,19 @@ mod tests {
 
     fn record(surface: &str, approver: Option<(&str, &str)>) -> EvidenceRecord {
         let mut record = EvidenceRecord::new(
-            Envelope::new(1, RecordKind::Evidence, now(), Actor::new("agent", RoleId::parse("implementer").unwrap())),
-            Some(TaskId::parse("change#1.1").unwrap()), None, None, EvidenceVerdict::Faithful,
-        ).with_surface_ref(vec![surface.to_string()])
-         .with_evidence_sha(Sha::parse("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap());
+            Envelope::new(
+                1,
+                RecordKind::Evidence,
+                now(),
+                Actor::new("agent", RoleId::parse("implementer").unwrap()),
+            ),
+            Some(TaskId::parse("change#1.1").unwrap()),
+            None,
+            None,
+            EvidenceVerdict::Faithful,
+        )
+        .with_surface_ref(vec![surface.to_string()])
+        .with_evidence_sha(Sha::parse("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap());
         if let Some((approver, role)) = approver {
             record = record.with_approval(EvidenceApproval {
                 approver: approver.to_string(),
@@ -416,18 +520,61 @@ mod tests {
 
     fn context(evidence: Vec<EvidenceRecord>) -> GateContext {
         let risk_tiers = [
-            ("high".to_string(), RiskTierRule { rank: 3, paths: vec!["src/auth/**".to_string()], effects: vec!["secret-access".to_string()], min_human_approvals: 1 }),
-            ("very-high".to_string(), RiskTierRule { rank: 4, paths: vec!["deploy/**".to_string()], effects: vec!["production-deploy".to_string()], min_human_approvals: 2 }),
-        ].into_iter().collect();
+            (
+                "high".to_string(),
+                RiskTierRule {
+                    rank: 3,
+                    paths: vec!["src/auth/**".to_string()],
+                    effects: vec!["secret-access".to_string()],
+                    min_human_approvals: 1,
+                },
+            ),
+            (
+                "very-high".to_string(),
+                RiskTierRule {
+                    rank: 4,
+                    paths: vec!["deploy/**".to_string()],
+                    effects: vec!["production-deploy".to_string()],
+                    min_human_approvals: 2,
+                },
+            ),
+        ]
+        .into_iter()
+        .collect();
         GateContext {
-            ctx: GateCtx { repo: "/tmp/repo".into(), ledger_root: "/tmp/repo/.canon/ledger".into() },
-            policy: PolicyResolution {
-                trust_required: BTreeMap::new(), trust_sample: BTreeMap::new(),
-                staleness: StalenessPolicy { max_commits_behind: PolicyField::Flat(50), surface_scoped: PolicyField::Flat(true) },
-                risk_routing: BTreeMap::new(), risk_tiers, spec_coverage: None, evidence_binding: None, diagnostics: Vec::new(),
+            ctx: GateCtx {
+                repo: "/tmp/repo".into(),
+                ledger_root: "/tmp/repo/.canon/ledger".into(),
             },
-            evidence, audits: Vec::new(), scenarios: Vec::new(), divergences: Vec::new(), subjects: Vec::new(), changes: Vec::new(), reviews: Vec::new(), findings: Vec::new(),
-            violations: Vec::new(), corpus_violations: Vec::new(), tombstoned_scenarios: Default::default(), change_states: Vec::new(), set_aside: Default::default(), code_tree: None, derived: Default::default(), now: now(),
+            policy: PolicyResolution {
+                trust_required: BTreeMap::new(),
+                trust_sample: BTreeMap::new(),
+                staleness: StalenessPolicy {
+                    max_commits_behind: PolicyField::Flat(50),
+                    surface_scoped: PolicyField::Flat(true),
+                },
+                risk_routing: BTreeMap::new(),
+                risk_tiers,
+                spec_coverage: None,
+                evidence_binding: None,
+                diagnostics: Vec::new(),
+            },
+            evidence,
+            audits: Vec::new(),
+            scenarios: Vec::new(),
+            divergences: Vec::new(),
+            subjects: Vec::new(),
+            changes: Vec::new(),
+            reviews: Vec::new(),
+            findings: Vec::new(),
+            violations: Vec::new(),
+            corpus_violations: Vec::new(),
+            tombstoned_scenarios: Default::default(),
+            change_states: Vec::new(),
+            set_aside: Default::default(),
+            code_tree: None,
+            derived: Default::default(),
+            now: now(),
         }
     }
 
@@ -442,10 +589,12 @@ mod tests {
     #[test]
     fn malformed_risk_policy_is_a_gate_violation_not_an_empty_map() {
         let mut ctx = context(Vec::new());
-        ctx.policy.diagnostics.push(PolicyDiagnostic::InvalidSection {
-            section: "risk_tiers",
-            detail: "tier `high` is invalid".to_string(),
-        });
+        ctx.policy
+            .diagnostics
+            .push(PolicyDiagnostic::InvalidSection {
+                section: "risk_tiers",
+                detail: "tier `high` is invalid".to_string(),
+            });
         let violations = RiskApprovalCheck.run(&ctx);
         assert_eq!(violations.len(), 1);
         assert_eq!(violations[0].class, FailureClass::UncoveredCell);
@@ -454,7 +603,10 @@ mod tests {
 
     #[test]
     fn unsigned_and_legacy_verified_approvals_never_count() {
-        let violations = RiskApprovalCheck.run(&context(vec![record("src/auth/login.rs", Some(("alice", "human")))]));
+        let violations = RiskApprovalCheck.run(&context(vec![record(
+            "src/auth/login.rs",
+            Some(("alice", "human")),
+        )]));
         assert_eq!(violations.len(), 1);
     }
 
@@ -463,8 +615,18 @@ mod tests {
         let mut scenario = record("effect:production-deploy", None);
         scenario.task_id = None;
         scenario.scenario_id = Some(ScenarioId::parse("auth.login.01").unwrap());
-        let violations = RiskApprovalCheck.run(&context(vec![scenario, record("docs/plain.txt", Some(("alice", "human")))]));
-        assert!(violations.iter().any(|violation| violation.subject == "auth.login.01") || violations.iter().any(|violation| violation.subject == "change#1.1"));
+        let violations = RiskApprovalCheck.run(&context(vec![
+            scenario,
+            record("docs/plain.txt", Some(("alice", "human"))),
+        ]));
+        assert!(
+            violations
+                .iter()
+                .any(|violation| violation.subject == "auth.login.01")
+                || violations
+                    .iter()
+                    .any(|violation| violation.subject == "change#1.1")
+        );
     }
 
     #[test]
@@ -473,10 +635,18 @@ mod tests {
             ("src/auth/**", "src/auth/deep/login.rs", true),
             ("deploy/*", "deploy/prod/app.yaml", true),
             ("src/auth/**", "src/api/login.rs", false),
-            ("*", "", true), ("a*b*c", "axybzc", true), ("a*b", "ac", false),
-            ("a?b", "axb", false), ("a?b", "a?b", true), ("x*", "x", true),
+            ("*", "", true),
+            ("a*b*c", "axybzc", true),
+            ("a*b", "ac", false),
+            ("a?b", "axb", false),
+            ("a?b", "a?b", true),
+            ("x*", "x", true),
         ] {
-            assert_eq!(wildcard_matches(pattern, value), expected, "{pattern} {value}");
+            assert_eq!(
+                wildcard_matches(pattern, value),
+                expected,
+                "{pattern} {value}"
+            );
         }
     }
 }

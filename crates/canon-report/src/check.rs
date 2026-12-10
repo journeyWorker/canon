@@ -39,7 +39,9 @@ impl CheckOutcome {
                 format!("canon report check: {path} MISSING — run `canon report build` first, then `canon report check` verifies freshness at the same inputs")
             }
             CheckOutcome::NoDrift => "canon report check: no drift".to_string(),
-            CheckOutcome::Drift => format!("canon report check: DRIFT — {path} is stale; regenerate with `canon report build`"),
+            CheckOutcome::Drift => format!(
+                "canon report check: DRIFT — {path} is stale; regenerate with `canon report build`"
+            ),
         }
     }
 }
@@ -54,7 +56,11 @@ pub fn check(report_path: &Path, generated: &str) -> Result<CheckOutcome, Report
         return Ok(CheckOutcome::Missing);
     }
     let existing = std::fs::read_to_string(report_path)?;
-    Ok(if existing == generated { CheckOutcome::NoDrift } else { CheckOutcome::Drift })
+    Ok(if existing == generated {
+        CheckOutcome::NoDrift
+    } else {
+        CheckOutcome::Drift
+    })
 }
 
 #[cfg(test)]

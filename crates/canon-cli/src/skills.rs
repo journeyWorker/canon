@@ -220,7 +220,11 @@ pub fn provider_names(providers: &[Provider]) -> String {
     if providers.is_empty() {
         return "none".into();
     }
-    providers.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(",")
+    providers
+        .iter()
+        .map(|p| p.as_str())
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// The options that choose `providers`: `--harness claude --harness omp`, or `--no-harness` for an empty list.
@@ -228,7 +232,11 @@ pub fn harness_flags_text(providers: &[Provider]) -> String {
     if providers.is_empty() {
         return "--no-harness".into();
     }
-    providers.iter().map(|p| format!("--harness {}", p.as_str())).collect::<Vec<_>>().join(" ")
+    providers
+        .iter()
+        .map(|p| format!("--harness {}", p.as_str()))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// A projected file the install lock lists and the bundle no longer ships
@@ -256,7 +264,10 @@ impl Orphan {
 
     /// What to do about it by hand.
     pub fn by_hand(&self) -> String {
-        format!("remove it by hand with `rm {}` if you do not need it", self.path.display())
+        format!(
+            "remove it by hand with `rm {}` if you do not need it",
+            self.path.display()
+        )
     }
 
     /// What to do about it, as `check` and `doctor` say it.
@@ -346,7 +357,10 @@ impl OutdatedLock {
             Some(version) => format!("canon {version}"),
             None => "an unknown canon version (the lock predates 0.16)".to_string(),
         };
-        format!("installed by {by}, this canon is {CANON_VERSION} — run `{}`", install_command(providers))
+        format!(
+            "installed by {by}, this canon is {CANON_VERSION} — run `{}`",
+            install_command(providers)
+        )
     }
 }
 
@@ -398,7 +412,10 @@ pub enum SkillsError {
     Unavailable(crate::cli_error::CliError),
     /// A link on the way to a projection canon does not accept (0.52 #181): `SKILLS_TARGET_INVALID` with `reason`.
     #[error("{message}")]
-    TargetInvalid { reason: &'static str, message: String },
+    TargetInvalid {
+        reason: &'static str,
+        message: String,
+    },
 }
 
 fn read_bytes(path: &Path) -> Result<Vec<u8>, SkillsError> {
@@ -425,9 +442,12 @@ fn reject_symlink_path(path: &Path) -> Result<(), SkillsError> {
 }
 
 fn reject_symlink_path_under(target_dir: &Path, path: &Path) -> Result<(), SkillsError> {
-    let relative = path
-        .strip_prefix(target_dir)
-        .map_err(|source| SkillsError::PathOutsideTarget { path: path.to_path_buf(), source })?;
+    let relative =
+        path.strip_prefix(target_dir)
+            .map_err(|source| SkillsError::PathOutsideTarget {
+                path: path.to_path_buf(),
+                source,
+            })?;
     let mut current = target_dir.to_path_buf();
     if let Ok(metadata) = fs::symlink_metadata(&current) {
         if metadata.file_type().is_symlink() {
@@ -539,7 +559,11 @@ fn write_lock(source_dir: &Path, lock: &Lock) -> Result<(), SkillsError> {
     write_file(&source_dir.join(".install-lock.json"), &json)
 }
 
-fn install_legacy(source_dir: &Path, target_dir: &Path, dry_run: bool) -> Result<InstallReport, SkillsError> {
+fn install_legacy(
+    source_dir: &Path,
+    target_dir: &Path,
+    dry_run: bool,
+) -> Result<InstallReport, SkillsError> {
     let discovered = discover_skills(source_dir)?;
     let previous_lock = load_lock(source_dir)?;
     let mut new_skills = BTreeMap::new();
@@ -558,7 +582,10 @@ fn install_legacy(source_dir: &Path, target_dir: &Path, dry_run: bool) -> Result
                 version,
             },
         );
-        for provider in [Provider::Claude, Provider::Codex].into_iter().filter(|_| !dry_run) {
+        for provider in [Provider::Claude, Provider::Codex]
+            .into_iter()
+            .filter(|_| !dry_run)
+        {
             write_file_under(
                 target_dir,
                 &provider_skill_root(target_dir, provider)
@@ -632,16 +659,27 @@ fn canonical_bundle(source: Option<&Path>) -> Result<Vec<BundleFile>, SkillsErro
     let mut files = Vec::new();
     match source {
         None => {
-            files.push(BundleFile { relative: PathBuf::from("SKILL.src.md"), bytes: crate::guide::stub(crate::guide::core(), CANON_VERSION).into_bytes() });
-            files.extend(crate::guide::scripts().map(|(path, text)| BundleFile { relative: PathBuf::from(path), bytes: text.as_bytes().to_vec() }));
+            files.push(BundleFile {
+                relative: PathBuf::from("SKILL.src.md"),
+                bytes: crate::guide::stub(crate::guide::core(), CANON_VERSION).into_bytes(),
+            });
+            files.extend(crate::guide::scripts().map(|(path, text)| BundleFile {
+                relative: PathBuf::from(path),
+                bytes: text.as_bytes().to_vec(),
+            }));
         }
         Some(source_dir) => {
             let root = source_dir.join("SKILL.src.md");
             if !root.is_file() {
-                return Err(SkillsError::CanonicalSourceMissing(source_dir.to_path_buf()));
+                return Err(SkillsError::CanonicalSourceMissing(
+                    source_dir.to_path_buf(),
+                ));
             }
             let text = read_to_string(&root)?;
-            files.push(BundleFile { relative: PathBuf::from("SKILL.src.md"), bytes: crate::guide::stub(&text, CANON_VERSION).into_bytes() });
+            files.push(BundleFile {
+                relative: PathBuf::from("SKILL.src.md"),
+                bytes: crate::guide::stub(&text, CANON_VERSION).into_bytes(),
+            });
             collect_bundle_files(source_dir, Path::new("scripts"), &mut files)?;
         }
     }
@@ -719,7 +757,10 @@ impl Layout {
 
     /// The provider directory `provider`'s projection lands in.
     fn owner(&self, provider: Provider) -> Provider {
-        self.reach.iter().find(|(selected, _)| *selected == provider).map_or(provider, |(_, owner)| *owner)
+        self.reach
+            .iter()
+            .find(|(selected, _)| *selected == provider)
+            .map_or(provider, |(_, owner)| *owner)
     }
 
     /// Whether a selected provider's projection lands in `provider`'s directory.
@@ -741,7 +782,11 @@ fn is_symlink(path: &Path) -> bool {
 /// path, resolved once), and the link when it is one. The one layout canon accepts: the provider root (`.claude`) is a
 /// directory, its `skills` is a link whose real path is, inside the repository, the `skills` directory of another of the
 /// four providers, and that path's components are directories (one link, one step). Anything else on the way is refused.
-fn resolve_provider(target_dir: &Path, real_repo: &mut Option<PathBuf>, provider: Provider) -> Result<(Provider, Option<SkillsLink>), SkillsError> {
+fn resolve_provider(
+    target_dir: &Path,
+    real_repo: &mut Option<PathBuf>,
+    provider: Provider,
+) -> Result<(Provider, Option<SkillsLink>), SkillsError> {
     let root = provider.descriptor().root;
     if is_symlink(&target_dir.join(root)) {
         return Err(target_invalid("SYMLINK_UNMANAGED", format!("{root} is a symlink; canon accepts a link only at `{root}/skills`, to the skills directory of another provider")));
@@ -753,11 +798,27 @@ fn resolve_provider(target_dir: &Path, real_repo: &mut Option<PathBuf>, provider
     let link = format!("{root}/skills");
     let real_repo = match real_repo {
         Some(real) => real,
-        None => real_repo.insert(fs::canonicalize(target_dir).map_err(|e| target_invalid("SYMLINK_OUTSIDE", format!("{link} is a symlink and the repository's real path cannot be read: {e}")))?),
+        None => real_repo.insert(fs::canonicalize(target_dir).map_err(|e| {
+            target_invalid(
+                "SYMLINK_OUTSIDE",
+                format!("{link} is a symlink and the repository's real path cannot be read: {e}"),
+            )
+        })?),
     };
-    let real = fs::canonicalize(&skills).map_err(|e| target_invalid("SYMLINK_OUTSIDE", format!("{link} is a symlink that does not resolve (broken, or a loop): {e}")))?;
+    let real = fs::canonicalize(&skills).map_err(|e| {
+        target_invalid(
+            "SYMLINK_OUTSIDE",
+            format!("{link} is a symlink that does not resolve (broken, or a loop): {e}"),
+        )
+    })?;
     if !real.starts_with(&*real_repo) {
-        return Err(target_invalid("SYMLINK_OUTSIDE", format!("{link} is a symlink to {}, outside the repository", real.display())));
+        return Err(target_invalid(
+            "SYMLINK_OUTSIDE",
+            format!(
+                "{link} is a symlink to {}, outside the repository",
+                real.display()
+            ),
+        ));
     }
     let owner = ALL_PROVIDERS
         .into_iter()
@@ -765,17 +826,29 @@ fn resolve_provider(target_dir: &Path, real_repo: &mut Option<PathBuf>, provider
         .find(|other| real == real_repo.join(other.descriptor().root).join("skills"))
         .ok_or_else(|| target_invalid("SYMLINK_UNMANAGED", format!("{link} is a symlink to {}, which is not the skills directory of another provider", real.strip_prefix(&*real_repo).unwrap_or(&real).display())))?;
     let target_root = owner.descriptor().root;
-    if is_symlink(&target_dir.join(target_root)) || is_symlink(&target_dir.join(target_root).join("skills")) {
+    if is_symlink(&target_dir.join(target_root))
+        || is_symlink(&target_dir.join(target_root).join("skills"))
+    {
         return Err(target_invalid("SYMLINK_UNMANAGED", format!("{link} links to {target_root}/skills through another symlink; canon follows one link, one step")));
     }
-    Ok((owner, Some(SkillsLink { provider: provider.as_str().to_string(), path: link, target: format!("{target_root}/skills") })))
+    Ok((
+        owner,
+        Some(SkillsLink {
+            provider: provider.as_str().to_string(),
+            path: link,
+            target: format!("{target_root}/skills"),
+        }),
+    ))
 }
 
 /// The [`Layout`] of `selected` in `target_dir`, refusing (`SKILLS_TARGET_INVALID`) a repository directory that is a
 /// symlink and every link [`resolve_provider`] does not accept. What an install writes through.
 pub fn resolve_layout(target_dir: &Path, selected: &[Provider]) -> Result<Layout, SkillsError> {
     if is_symlink(target_dir) {
-        return Err(target_invalid("SYMLINK_UNMANAGED", "the repository directory is a symlink; canon writes into a real directory".to_string()));
+        return Err(target_invalid(
+            "SYMLINK_UNMANAGED",
+            "the repository directory is a symlink; canon writes into a real directory".to_string(),
+        ));
     }
     let mut real_repo = None;
     let mut layout = Layout::default();
@@ -793,7 +866,8 @@ fn read_layout(target_dir: &Path, selected: &[Provider]) -> Layout {
     let mut real_repo = None;
     let mut layout = Layout::default();
     for &provider in selected {
-        let (owner, link) = resolve_provider(target_dir, &mut real_repo, provider).unwrap_or((provider, None));
+        let (owner, link) =
+            resolve_provider(target_dir, &mut real_repo, provider).unwrap_or((provider, None));
         layout.reach.push((provider, owner));
         layout.links.extend(link);
     }
@@ -817,7 +891,12 @@ pub fn harness_flags(names: &[String], none: bool) -> Result<Option<Vec<Provider
     }
     let mut providers = Vec::new();
     for name in names {
-        providers.push(ALL_PROVIDERS.into_iter().find(|provider| provider.descriptor().name == name).ok_or_else(|| SkillsError::InvalidProvider(name.clone()))?);
+        providers.push(
+            ALL_PROVIDERS
+                .into_iter()
+                .find(|provider| provider.descriptor().name == name)
+                .ok_or_else(|| SkillsError::InvalidProvider(name.clone()))?,
+        );
     }
     providers.sort();
     providers.dedup();
@@ -830,7 +909,13 @@ pub fn harness_flags(names: &[String], none: bool) -> Result<Option<Vec<Provider
 pub fn detected_providers(target_dir: &Path) -> Vec<Provider> {
     ALL_PROVIDERS
         .into_iter()
-        .filter(|provider| provider.descriptor().markers.iter().any(|marker| target_dir.join(marker).is_dir()))
+        .filter(|provider| {
+            provider
+                .descriptor()
+                .markers
+                .iter()
+                .any(|marker| target_dir.join(marker).is_dir())
+        })
         .collect()
 }
 
@@ -842,7 +927,8 @@ struct RawSkillsSection {
 }
 
 /// The shape a `skills:` section must have, for diagnostics.
-const SKILLS_SECTION_SHAPE: &str = "`skills: { providers: [claude, codex, omp, pi] }`, any subset, `[]` for none";
+const SKILLS_SECTION_SHAPE: &str =
+    "`skills: { providers: [claude, codex, omp, pi] }`, any subset, `[]` for none";
 
 /// Why `canon.yaml`'s `skills:` section cannot be read or rewritten.
 #[derive(Debug, thiserror::Error)]
@@ -869,7 +955,8 @@ fn configured_providers_in(text: &str) -> Result<Option<Vec<Provider>>, SkillsCo
     let Some(section) = doc.get("skills") else {
         return Ok(None);
     };
-    let raw: RawSkillsSection = serde_yaml::from_value(section.clone()).map_err(SkillsConfigError::Section)?;
+    let raw: RawSkillsSection =
+        serde_yaml::from_value(section.clone()).map_err(SkillsConfigError::Section)?;
     let mut providers = Vec::new();
     for name in &raw.providers {
         let provider = ALL_PROVIDERS
@@ -897,15 +984,19 @@ pub fn configured_providers(canon_yaml: &Path) -> Result<Option<Vec<Provider>>, 
 /// `skills:` section.
 pub const SKILLS_CONFIG_COMMENT: &str = "\
 # Harnesses the canon skill is installed for: any of claude, codex, omp, pi
-# (`[]` for none). `canon skills-install|check|doctor` follow this list;
-# `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it.
+# (`[]` for none). `canon skills-install`, `canon skills-check` and `canon skills-doctor`
+# follow this list; `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it.
 ";
 
 /// `skills:\n  providers: [claude, omp]\n`.
 pub fn skills_config_block(providers: &[Provider]) -> String {
     format!(
         "skills:\n  providers: [{}]\n",
-        providers.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", ")
+        providers
+            .iter()
+            .map(|p| p.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
     )
 }
 
@@ -917,7 +1008,10 @@ pub fn skills_config_block(providers: &[Provider]) -> String {
 /// line belongs to it only when an indented line follows. The result is
 /// refused unless it parses to exactly `providers` with every other key
 /// unchanged.
-pub(crate) fn rewrite_skills_section(text: &str, providers: &[Provider]) -> Result<String, SkillsConfigError> {
+pub(crate) fn rewrite_skills_section(
+    text: &str,
+    providers: &[Provider],
+) -> Result<String, SkillsConfigError> {
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let block = skills_config_block(providers).replace('\n', newline);
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
@@ -935,7 +1029,11 @@ pub(crate) fn rewrite_skills_section(text: &str, providers: &[Provider]) -> Resu
                     break;
                 }
             }
-            format!("{}{block}{}", lines[..start].concat(), lines[end..].concat())
+            format!(
+                "{}{block}{}",
+                lines[..start].concat(),
+                lines[end..].concat()
+            )
         }
         None => {
             let mut out = text.to_string();
@@ -950,7 +1048,13 @@ pub(crate) fn rewrite_skills_section(text: &str, providers: &[Provider]) -> Resu
             out
         }
     };
-    let refuse = || SkillsConfigError::Unrewritable { providers: providers.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", ") };
+    let refuse = || SkillsConfigError::Unrewritable {
+        providers: providers
+            .iter()
+            .map(|p| p.as_str())
+            .collect::<Vec<_>>()
+            .join(", "),
+    };
     let without_skills = |text: &str| -> Option<serde_yaml::Value> {
         let mut doc: serde_yaml::Value = serde_yaml::from_str(text).ok()?;
         if let Some(map) = doc.as_mapping_mut() {
@@ -959,7 +1063,13 @@ pub(crate) fn rewrite_skills_section(text: &str, providers: &[Provider]) -> Resu
         Some(doc)
     };
     let rest_kept = matches!((without_skills(text), without_skills(&rewritten)), (Some(before), Some(after)) if before == after);
-    if !rest_kept || configured_providers_in(&rewritten).ok().flatten().as_deref() != Some(providers) {
+    if !rest_kept
+        || configured_providers_in(&rewritten)
+            .ok()
+            .flatten()
+            .as_deref()
+            != Some(providers)
+    {
         return Err(refuse());
     }
     Ok(rewritten)
@@ -968,7 +1078,10 @@ pub(crate) fn rewrite_skills_section(text: &str, providers: &[Provider]) -> Resu
 /// The `canon.yaml` in `target_dir` and its text with `skills.providers`
 /// set to `providers`; `None` when there is no `canon.yaml` or it already
 /// holds exactly that list.
-fn planned_config(target_dir: &Path, providers: &[Provider]) -> Result<Option<(PathBuf, String)>, SkillsError> {
+fn planned_config(
+    target_dir: &Path,
+    providers: &[Provider],
+) -> Result<Option<(PathBuf, String)>, SkillsError> {
     let path = target_dir.join("canon.yaml");
     if !path.is_file() {
         return Ok(None);
@@ -986,12 +1099,21 @@ fn planned_config(target_dir: &Path, providers: &[Provider]) -> Result<Option<(P
 /// providers the install lock records (a repo set up before 0.17); the
 /// marker directories present. Nothing undetected is ever added, so the
 /// result may be empty.
-pub fn select_providers(target_dir: &Path, flag: Option<&[Provider]>) -> Result<ProviderSelection, SkillsError> {
+pub fn select_providers(
+    target_dir: &Path,
+    flag: Option<&[Provider]>,
+) -> Result<ProviderSelection, SkillsError> {
     if let Some(providers) = flag {
-        return Ok(ProviderSelection { providers: providers.to_vec(), origin: ProviderOrigin::Flag });
+        return Ok(ProviderSelection {
+            providers: providers.to_vec(),
+            origin: ProviderOrigin::Flag,
+        });
     }
     if let Some(providers) = configured_providers(&target_dir.join("canon.yaml"))? {
-        return Ok(ProviderSelection { providers, origin: ProviderOrigin::Config });
+        return Ok(ProviderSelection {
+            providers,
+            origin: ProviderOrigin::Config,
+        });
     }
     // A lock canon cannot parse leaves the choice to detection; `check`
     // and `doctor` still report the lock itself.
@@ -1002,9 +1124,15 @@ pub fn select_providers(target_dir: &Path, flag: Option<&[Provider]>) -> Result<
         }
         providers.sort();
         providers.dedup();
-        return Ok(ProviderSelection { providers, origin: ProviderOrigin::Lock });
+        return Ok(ProviderSelection {
+            providers,
+            origin: ProviderOrigin::Lock,
+        });
     }
-    Ok(ProviderSelection { providers: detected_providers(target_dir), origin: ProviderOrigin::Detected })
+    Ok(ProviderSelection {
+        providers: detected_providers(target_dir),
+        origin: ProviderOrigin::Detected,
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -1039,7 +1167,11 @@ impl CanonicalManifest {
     /// Whether both record the same projection: the same bundle, providers,
     /// links and file hashes, whichever canon wrote them.
     fn same_projection(&self, other: &Self) -> bool {
-        self.version == other.version && self.source_hash == other.source_hash && self.providers == other.providers && self.links == other.links && self.files == other.files
+        self.version == other.version
+            && self.source_hash == other.source_hash
+            && self.providers == other.providers
+            && self.links == other.links
+            && self.files == other.files
     }
 }
 
@@ -1047,7 +1179,10 @@ impl CanonicalManifest {
 /// `None` for the embedded text.
 fn source_commit(source: Option<&Path>) -> Option<String> {
     let source_dir = source?;
-    let output = GitCall::new(source_dir).args(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).run().ok()?;
+    let output = GitCall::new(source_dir)
+        .args(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
+        .run()
+        .ok()?;
     let commit = String::from_utf8(output.stdout).ok()?;
     let commit = commit.trim();
     (!commit.is_empty()).then(|| commit.to_string())
@@ -1080,8 +1215,14 @@ pub fn projection_glob(provider: Provider) -> String {
 /// write by hand are left out so linters still see them:
 /// `.canon/specs/`, `.canon/policy.yaml` and `.canon/changes/`.
 pub fn owned_path_globs(providers: &[Provider]) -> Vec<String> {
-    let artifacts_dir = Path::new(paths::ARTIFACTS_SHA256_DIR).parent().and_then(Path::to_str).unwrap_or(paths::ARTIFACTS_SHA256_DIR);
-    let lock_dir = Path::new(INSTALL_LOCK_FILE).parent().and_then(Path::to_str).unwrap_or(INSTALL_LOCK_FILE);
+    let artifacts_dir = Path::new(paths::ARTIFACTS_SHA256_DIR)
+        .parent()
+        .and_then(Path::to_str)
+        .unwrap_or(paths::ARTIFACTS_SHA256_DIR);
+    let lock_dir = Path::new(INSTALL_LOCK_FILE)
+        .parent()
+        .and_then(Path::to_str)
+        .unwrap_or(INSTALL_LOCK_FILE);
     let dirs = [
         paths::LEDGER_DIR,
         artifacts_dir,
@@ -1104,17 +1245,31 @@ pub fn owned_path_globs(providers: &[Provider]) -> Vec<String> {
         paths::ARTIFACT_STORE_LOCK_FILE,
         paths::REPO_WRITE_LOCK_FILE,
     ];
-    let mut canon: Vec<String> = dirs.into_iter().map(dir_glob).chain(files.into_iter().map(str::to_string)).collect();
+    let mut canon: Vec<String> = dirs
+        .into_iter()
+        .map(dir_glob)
+        .chain(files.into_iter().map(str::to_string))
+        .collect();
     canon.sort();
     canon.dedup();
-    providers.iter().map(|provider| projection_glob(*provider)).chain(canon).collect()
+    providers
+        .iter()
+        .map(|provider| projection_glob(*provider))
+        .chain(canon)
+        .collect()
 }
 
 /// The lines `canon skills-install` and `canon skills-doctor` print for
 /// [`owned_path_globs`]: one header, then one indented glob per line.
 pub fn owned_paths_lines(providers: &[Provider]) -> Vec<String> {
-    let mut lines = vec!["owned-paths: canon writes these; exclude them from formatters and linters:".to_string()];
-    lines.extend(owned_path_globs(providers).into_iter().map(|glob| format!("  {glob}")));
+    let mut lines = vec![
+        "owned-paths: canon writes these; exclude them from formatters and linters:".to_string(),
+    ];
+    lines.extend(
+        owned_path_globs(providers)
+            .into_iter()
+            .map(|glob| format!("  {glob}")),
+    );
     lines
 }
 
@@ -1128,7 +1283,10 @@ fn formatter_rewrote(relative: &Path, actual: &[u8], expected: &[u8]) -> bool {
         return false;
     }
     if relative.extension().is_some_and(|ext| ext == "json") {
-        return match (serde_json::from_slice::<serde_json::Value>(actual), serde_json::from_slice::<serde_json::Value>(expected)) {
+        return match (
+            serde_json::from_slice::<serde_json::Value>(actual),
+            serde_json::from_slice::<serde_json::Value>(expected),
+        ) {
             (Ok(a), Ok(e)) => a == e,
             _ => false,
         };
@@ -1151,7 +1309,9 @@ fn format_insensitive(text: &str, markdown: bool) -> String {
     let mut lines: Vec<String> = Vec::new();
     let mut fence: Option<&str> = None;
     for raw in text.lines() {
-        let opener = ["```", "~~~"].into_iter().find(|mark| raw.trim_start().starts_with(mark));
+        let opener = ["```", "~~~"]
+            .into_iter()
+            .find(|mark| raw.trim_start().starts_with(mark));
         if markdown {
             if let Some(mark) = fence {
                 lines.push(raw.to_string());
@@ -1173,7 +1333,11 @@ fn format_insensitive(text: &str, markdown: bool) -> String {
             }
             continue;
         }
-        lines.push(if markdown { markdown_line(line) } else { line.to_string() });
+        lines.push(if markdown {
+            markdown_line(line)
+        } else {
+            line.to_string()
+        });
     }
     while lines.last().is_some_and(String::is_empty) {
         lines.pop();
@@ -1193,7 +1357,11 @@ fn markdown_line(line: &str) -> String {
                 let cell = cell.trim();
                 let rule = cell.trim_matches(':');
                 if !rule.is_empty() && rule.chars().all(|ch| ch == '-') {
-                    format!("{}---{}", if cell.starts_with(':') { ":" } else { "" }, if cell.ends_with(':') { ":" } else { "" })
+                    format!(
+                        "{}---{}",
+                        if cell.starts_with(':') { ":" } else { "" },
+                        if cell.ends_with(':') { ":" } else { "" }
+                    )
                 } else {
                     emphasis_as_asterisks(cell)
                 }
@@ -1220,7 +1388,11 @@ fn emphasis_as_asterisks(text: &str) -> String {
         }
         let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric());
         let intraword = word(i.checked_sub(1).and_then(|j| chars.get(j))) && word(chars.get(i + 1));
-        out.push(if ch == '_' && !in_code && !intraword { '*' } else { ch });
+        out.push(if ch == '_' && !in_code && !intraword {
+            '*'
+        } else {
+            ch
+        });
     }
     out
 }
@@ -1328,7 +1500,11 @@ fn legacy_codex_removals<'m>(
 /// directory and every file canon cannot prove it wrote stay. Each file's
 /// hash is checked again at removal time; one that changed since it was
 /// selected is kept. Returns the keys actually removed.
-fn remove_proven<'k>(target_dir: &Path, removals: &[(&'k str, &str)], stop_below: &str) -> Result<Vec<&'k str>, SkillsError> {
+fn remove_proven<'k>(
+    target_dir: &Path,
+    removals: &[(&'k str, &str)],
+    stop_below: &str,
+) -> Result<Vec<&'k str>, SkillsError> {
     let mut dirs: Vec<&str> = Vec::new();
     let mut removed = Vec::new();
     for (key, hash) in removals {
@@ -1369,9 +1545,14 @@ fn projection_key_root(provider: Provider) -> String {
 /// projection `root`. Keys come from a file in the target repository, so
 /// anything but plain path components is refused.
 fn is_projection_key(root: &str, key: &str) -> bool {
-    key.strip_prefix(root).is_some_and(|rest| rest.starts_with('/'))
-        && key.split('/').all(|segment| !segment.is_empty() && segment != "." && segment != "..")
-        && Path::new(key).components().all(|component| matches!(component, std::path::Component::Normal(_)))
+    key.strip_prefix(root)
+        .is_some_and(|rest| rest.starts_with('/'))
+        && key
+            .split('/')
+            .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+        && Path::new(key)
+            .components()
+            .all(|component| matches!(component, std::path::Component::Normal(_)))
 }
 
 /// Lock keys inside a provider's canon projection directory that are not
@@ -1386,7 +1567,12 @@ fn invalid_projection_keys(previous: Option<&CanonicalManifest>) -> Vec<String> 
         .files
         .keys()
         .chain(previous.retained_files.keys())
-        .filter(|key| roots.iter().any(|root| key.strip_prefix(root.as_str()).is_some_and(|rest| rest.starts_with('/'))))
+        .filter(|key| {
+            roots.iter().any(|root| {
+                key.strip_prefix(root.as_str())
+                    .is_some_and(|rest| rest.starts_with('/'))
+            })
+        })
         .filter(|key| !roots.iter().any(|root| is_projection_key(root, key)))
         .cloned()
         .collect()
@@ -1425,8 +1611,17 @@ fn find_orphans<'m>(
             if fs::symlink_metadata(&path).is_err() {
                 continue;
             }
-            let modified = legacy_fs::read(target_dir, key).is_none_or(|bytes| content_hash(&bytes) != *hash);
-            found.push(FoundOrphan { orphan: Orphan { provider, path, modified }, key, hash });
+            let modified =
+                legacy_fs::read(target_dir, key).is_none_or(|bytes| content_hash(&bytes) != *hash);
+            found.push(FoundOrphan {
+                orphan: Orphan {
+                    provider,
+                    path,
+                    modified,
+                },
+                key,
+                hash,
+            });
         }
     }
     found
@@ -1435,18 +1630,29 @@ fn find_orphans<'m>(
 /// Removes the unmodified orphans, then the directories that leaves empty
 /// inside each canon projection. Returns `(pruned, kept)`; a file that
 /// changed between detection and removal moves to `kept`.
-fn prune_orphans(target_dir: &Path, found: Vec<FoundOrphan<'_>>, layout: &Layout) -> Result<(Vec<Orphan>, Vec<Orphan>), SkillsError> {
+fn prune_orphans(
+    target_dir: &Path,
+    found: Vec<FoundOrphan<'_>>,
+    layout: &Layout,
+) -> Result<(Vec<Orphan>, Vec<Orphan>), SkillsError> {
     let mut pruned = Vec::new();
     let mut kept = Vec::new();
     for (provider, owner) in layout.pairs() {
         let (mine, _): (Vec<_>, Vec<_>) = found.iter().partition(|f| f.orphan.provider == provider);
-        let removals: Vec<(&str, &str)> = mine.iter().filter(|f| !f.orphan.modified).map(|f| (f.key, f.hash)).collect();
+        let removals: Vec<(&str, &str)> = mine
+            .iter()
+            .filter(|f| !f.orphan.modified)
+            .map(|f| (f.key, f.hash))
+            .collect();
         let removed = remove_proven(target_dir, &removals, &projection_key_root(owner))?;
         for found in mine {
             if removed.contains(&found.key) {
                 pruned.push(found.orphan.clone());
             } else {
-                kept.push(Orphan { modified: true, ..found.orphan.clone() });
+                kept.push(Orphan {
+                    modified: true,
+                    ..found.orphan.clone()
+                });
             }
         }
     }
@@ -1456,7 +1662,10 @@ fn prune_orphans(target_dir: &Path, found: Vec<FoundOrphan<'_>>, layout: &Layout
 /// What [`prune_orphans`] would return, without removing anything: the
 /// unmodified orphans prune, the modified ones are kept.
 fn preview_prune(found: Vec<FoundOrphan<'_>>) -> (Vec<Orphan>, Vec<Orphan>) {
-    found.into_iter().map(|f| f.orphan).partition(|orphan| !orphan.modified)
+    found
+        .into_iter()
+        .map(|f| f.orphan)
+        .partition(|orphan| !orphan.modified)
 }
 
 /// Filesystem access for the legacy Codex migration. Keys are
@@ -1518,7 +1727,11 @@ mod legacy_fs {
 
     /// Whether it unlinked the file: `false` when the file is gone, is not a
     /// regular file, or no longer holds the bytes `hash` names.
-    pub(crate) fn remove_file_if_hash(target_dir: &Path, key: &str, hash: &str) -> Result<bool, SkillsError> {
+    pub(crate) fn remove_file_if_hash(
+        target_dir: &Path,
+        key: &str,
+        hash: &str,
+    ) -> Result<bool, SkillsError> {
         let Some((dir, name)) = open_parent(target_dir, key) else {
             return Ok(false);
         };
@@ -1541,7 +1754,8 @@ mod legacy_fs {
         match unlinkat(&dir, name, AtFlags::REMOVEDIR) {
             Ok(()) => Ok(()),
             Err(errno)
-                if [Errno::NOENT, Errno::NOTEMPTY, Errno::EXIST, Errno::NOTDIR].contains(&errno) =>
+                if [Errno::NOENT, Errno::NOTEMPTY, Errno::EXIST, Errno::NOTDIR]
+                    .contains(&errno) =>
             {
                 Ok(())
             }
@@ -1569,12 +1783,18 @@ mod legacy_fs {
         fs::read(&path).ok()
     }
 
-    pub(crate) fn remove_file_if_hash(target_dir: &Path, key: &str, hash: &str) -> Result<bool, SkillsError> {
+    pub(crate) fn remove_file_if_hash(
+        target_dir: &Path,
+        key: &str,
+        hash: &str,
+    ) -> Result<bool, SkillsError> {
         if read(target_dir, key).is_none_or(|bytes| content_hash(&bytes) != hash) {
             return Ok(false);
         }
         let path = target_dir.join(key);
-        fs::remove_file(&path).map(|()| true).map_err(|source| SkillsError::Io { path, source })
+        fs::remove_file(&path)
+            .map(|()| true)
+            .map_err(|source| SkillsError::Io { path, source })
     }
 
     pub(crate) fn remove_dir_if_empty(target_dir: &Path, key: &str) -> Result<(), SkillsError> {
@@ -1615,39 +1835,82 @@ pub fn install_command(providers: &[Provider]) -> String {
 
 /// Build verbs, in every form [`build_claims`] matches.
 pub const BUILD_VERBS: [&str; 28] = [
-    "build", "builds", "building", "built",
-    "implement", "implements", "implementing", "implemented",
-    "create", "creates", "creating", "created",
-    "make", "makes", "making", "made",
-    "scaffold", "scaffolds", "scaffolding", "scaffolded",
-    "develop", "develops", "developing", "developed",
-    "code", "codes", "coding", "coded",
+    "build",
+    "builds",
+    "building",
+    "built",
+    "implement",
+    "implements",
+    "implementing",
+    "implemented",
+    "create",
+    "creates",
+    "creating",
+    "created",
+    "make",
+    "makes",
+    "making",
+    "made",
+    "scaffold",
+    "scaffolds",
+    "scaffolding",
+    "scaffolded",
+    "develop",
+    "develops",
+    "developing",
+    "developed",
+    "code",
+    "codes",
+    "coding",
+    "coded",
 ];
 
 /// Build objects, singular and plural, [`build_claims`] matches.
 pub const BUILD_OBJECTS: [&str; 44] = [
-    "site", "sites",
-    "website", "websites",
-    "app", "apps",
-    "application", "applications",
-    "game", "games",
-    "feature", "features",
-    "frontend", "frontends",
-    "ui", "uis",
-    "page", "pages",
-    "component", "components",
-    "tool", "tools",
-    "library", "libraries",
-    "service", "services",
-    "api", "apis",
-    "cli", "clis",
-    "server", "servers",
-    "backend", "backends",
-    "project", "projects",
-    "prototype", "prototypes",
-    "product", "products",
-    "program", "programs",
-    "script", "scripts",
+    "site",
+    "sites",
+    "website",
+    "websites",
+    "app",
+    "apps",
+    "application",
+    "applications",
+    "game",
+    "games",
+    "feature",
+    "features",
+    "frontend",
+    "frontends",
+    "ui",
+    "uis",
+    "page",
+    "pages",
+    "component",
+    "components",
+    "tool",
+    "tools",
+    "library",
+    "libraries",
+    "service",
+    "services",
+    "api",
+    "apis",
+    "cli",
+    "clis",
+    "server",
+    "servers",
+    "backend",
+    "backends",
+    "project",
+    "projects",
+    "prototype",
+    "prototypes",
+    "product",
+    "products",
+    "program",
+    "programs",
+    "script",
+    "scripts",
 ];
 
 /// A skill beside canon's in a provider skill root whose description
@@ -1691,16 +1954,33 @@ fn build_claims(description: &str) -> Vec<&'static str> {
     let mut verbs = Vec::new();
     let mut objects = Vec::new();
     for sentence in description.split(['.', '!', '?', ';', '\n']) {
-        let words: Vec<String> = sentence.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_lowercase).collect();
-        let held = |table: &[&'static str]| -> Vec<&'static str> { table.iter().copied().filter(|keyword| words.iter().any(|word| word == keyword)).collect() };
+        let words: Vec<String> = sentence
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_lowercase)
+            .collect();
+        let held = |table: &[&'static str]| -> Vec<&'static str> {
+            table
+                .iter()
+                .copied()
+                .filter(|keyword| words.iter().any(|word| word == keyword))
+                .collect()
+        };
         let (sentence_verbs, sentence_objects) = (held(&BUILD_VERBS), held(&BUILD_OBJECTS));
         if !sentence_verbs.is_empty() && !sentence_objects.is_empty() {
             verbs.extend(sentence_verbs);
             objects.extend(sentence_objects);
         }
     }
-    let mut claims: Vec<&'static str> = BUILD_VERBS.into_iter().filter(|verb| verbs.contains(verb)).collect();
-    claims.extend(BUILD_OBJECTS.into_iter().filter(|object| objects.contains(object)));
+    let mut claims: Vec<&'static str> = BUILD_VERBS
+        .into_iter()
+        .filter(|verb| verbs.contains(verb))
+        .collect();
+    claims.extend(
+        BUILD_OBJECTS
+            .into_iter()
+            .filter(|object| objects.contains(object)),
+    );
     claims
 }
 
@@ -1717,7 +1997,12 @@ pub fn competing_skills(target_dir: &Path) -> Vec<CompetingSkill> {
         };
         let mut dirs: Vec<(String, PathBuf)> = entries
             .flatten()
-            .map(|entry| (entry.file_name().to_string_lossy().into_owned(), entry.path()))
+            .map(|entry| {
+                (
+                    entry.file_name().to_string_lossy().into_owned(),
+                    entry.path(),
+                )
+            })
             .filter(|(name, _)| name != "canon" && !name.starts_with("canon-"))
             .collect();
         dirs.sort();
@@ -1728,14 +2013,20 @@ pub fn competing_skills(target_dir: &Path) -> Vec<CompetingSkill> {
             let Some(frontmatter) = skill_frontmatter(&content) else {
                 continue;
             };
-            let Some(description) = frontmatter.get("description").and_then(serde_yaml::Value::as_str) else {
+            let Some(description) = frontmatter
+                .get("description")
+                .and_then(serde_yaml::Value::as_str)
+            else {
                 continue;
             };
             let claims = build_claims(description);
             if claims.is_empty() {
                 continue;
             }
-            let name = frontmatter.get("name").and_then(serde_yaml::Value::as_str).map_or(dir_name, str::to_string);
+            let name = frontmatter
+                .get("name")
+                .and_then(serde_yaml::Value::as_str)
+                .map_or(dir_name, str::to_string);
             found.push(CompetingSkill { path, name, claims });
         }
     }
@@ -1774,13 +2065,20 @@ pub fn install_canonical(
     let previous = load_manifest(target_dir)?;
     if let Some(previous) = &previous {
         // A directory a selected provider reaches through a link holds `files`, whichever provider it belongs to.
-        let unselected_roots: Vec<String> =
-            ALL_PROVIDERS.into_iter().filter(|p| !layout.reached(*p)).map(projection_key_root).collect();
+        let unselected_roots: Vec<String> = ALL_PROVIDERS
+            .into_iter()
+            .filter(|p| !layout.reached(*p))
+            .map(projection_key_root)
+            .collect();
         manifest.retained_files = previous
             .files
             .iter()
             .chain(&previous.retained_files)
-            .filter(|(key, _)| unselected_roots.iter().any(|root| is_projection_key(root, key)))
+            .filter(|(key, _)| {
+                unselected_roots
+                    .iter()
+                    .any(|root| is_projection_key(root, key))
+            })
             .map(|(key, hash)| (key.clone(), hash.clone()))
             .collect();
     }
@@ -1799,11 +2097,19 @@ pub fn install_canonical(
     let removals = legacy_codex_removals(target_dir, previous.as_ref());
     let orphans = find_orphans(target_dir, previous.as_ref(), &manifest, &layout);
     let lock_current = match &previous {
-        Some(previous) => previous.same_projection(&manifest) && previous.retained_files == manifest.retained_files && previous.canon_version == manifest.canon_version,
+        Some(previous) => {
+            previous.same_projection(&manifest)
+                && previous.retained_files == manifest.retained_files
+                && previous.canon_version == manifest.canon_version
+        }
         // Nothing selected and nothing recorded: there is nothing to lock.
         None => selected.is_empty(),
     };
-    let rewritten: Vec<PathBuf> = writes.iter().filter(|(path, bytes)| fs::read(path).ok().as_deref() != Some(bytes.as_slice())).map(|(path, _)| path.clone()).collect();
+    let rewritten: Vec<PathBuf> = writes
+        .iter()
+        .filter(|(path, bytes)| fs::read(path).ok().as_deref() != Some(bytes.as_slice()))
+        .map(|(path, _)| path.clone())
+        .collect();
     let changed = !lock_current || !removals.is_empty() || !rewritten.is_empty();
     let (mut pruned, mut kept) = (Vec::new(), Vec::new());
     if changed && dry_run {
@@ -1814,9 +2120,14 @@ pub fn install_canonical(
         targets.extend(rewritten.iter().cloned());
         targets.extend(config.iter().map(|(path, _)| path.clone()));
         for target in targets {
-            let directory = target.parent().filter(|parent| !parent.as_os_str().is_empty()).map(Path::to_path_buf);
+            let directory = target
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .map(Path::to_path_buf);
             for path in std::iter::once(target).chain(directory) {
-                crate::write_mode::check_writable(&path).map_err(|cause| SkillsError::Unavailable(crate::write_mode::unwritable(&path, &cause)))?;
+                crate::write_mode::check_writable(&path).map_err(|cause| {
+                    SkillsError::Unavailable(crate::write_mode::unwritable(&path, &cause))
+                })?;
             }
         }
         for (path, bytes) in writes {
@@ -1854,7 +2165,11 @@ pub fn install_canonical(
     })
 }
 
-pub fn install(source_dir: &Path, target_dir: &Path, dry_run: bool) -> Result<InstallReport, SkillsError> {
+pub fn install(
+    source_dir: &Path,
+    target_dir: &Path,
+    dry_run: bool,
+) -> Result<InstallReport, SkillsError> {
     if source_dir.join("SKILL.src.md").is_file() {
         let report = install_canonical(Some(source_dir), target_dir, None, dry_run)?;
         let mut lock = Lock::default();
@@ -1893,12 +2208,24 @@ fn major_minor(version: &str) -> Option<(u64, u64)> {
 pub fn has_full_projection(target_dir: &Path) -> bool {
     match load_manifest(target_dir) {
         Ok(Some(lock)) => {
-            let lists_reference = lock.files.keys().chain(lock.retained_files.keys()).any(|key| key.contains("/skills/canon/reference/"));
-            let older = lock.canon_version.as_deref() != Some(CANON_VERSION) && lock.canon_version.as_deref().is_none_or(|version| major_minor(version).is_some_and(|v| v < STUB_SINCE));
+            let lists_reference = lock
+                .files
+                .keys()
+                .chain(lock.retained_files.keys())
+                .any(|key| key.contains("/skills/canon/reference/"));
+            let older = lock.canon_version.as_deref() != Some(CANON_VERSION)
+                && lock
+                    .canon_version
+                    .as_deref()
+                    .is_none_or(|version| major_minor(version).is_some_and(|v| v < STUB_SINCE));
             // A lock that lists no file has no projection to replace.
             !lock.files.is_empty() && (lists_reference || older)
         }
-        Ok(None) => ALL_PROVIDERS.into_iter().any(|provider| provider_bundle_root(target_dir, provider).join("reference").is_dir()),
+        Ok(None) => ALL_PROVIDERS.into_iter().any(|provider| {
+            provider_bundle_root(target_dir, provider)
+                .join("reference")
+                .is_dir()
+        }),
         Err(_) => false,
     }
 }
@@ -1915,7 +2242,13 @@ const ATIP2_SINCE: (u64, u64) = (0, 49);
 /// that must know whether the install would change anything asks the install's preview.
 pub fn stub_outdated(target_dir: &Path) -> bool {
     match load_manifest(target_dir) {
-        Ok(Some(lock)) => !lock.files.is_empty() && lock.canon_version.as_deref().is_none_or(|version| major_minor(version).is_some_and(|v| v < ATIP2_SINCE)),
+        Ok(Some(lock)) => {
+            !lock.files.is_empty()
+                && lock
+                    .canon_version
+                    .as_deref()
+                    .is_none_or(|version| major_minor(version).is_some_and(|v| v < ATIP2_SINCE))
+        }
         _ => false,
     }
 }
@@ -1947,7 +2280,9 @@ pub fn check(
             let state = match fs::read(&path) {
                 _ if !path.is_file() => "missing",
                 Ok(actual) if actual == expected_bytes => "ok",
-                Ok(actual) if formatter_rewrote(&file.relative, &actual, expected_bytes) => FORMATTER_REWRITTEN,
+                Ok(actual) if formatter_rewrote(&file.relative, &actual, expected_bytes) => {
+                    FORMATTER_REWRITTEN
+                }
                 _ => "stale",
             };
             statuses.push(SkillStatus {
@@ -1962,11 +2297,17 @@ pub fn check(
         // Nothing selected needs no lock.
         None => selected.is_empty(),
     };
-    let orphans = find_orphans(target_dir, actual.as_ref(), &expected, &layout).into_iter().map(|found| found.orphan).collect();
+    let orphans = find_orphans(target_dir, actual.as_ref(), &expected, &layout)
+        .into_iter()
+        .map(|found| found.orphan)
+        .collect();
     let invalid_entries = invalid_projection_keys(actual.as_ref());
     let outdated = actual
         .filter(|actual| actual.canon_version != expected.canon_version)
-        .map(|actual| OutdatedLock { path: manifest_path(target_dir), installed_by: actual.canon_version });
+        .map(|actual| OutdatedLock {
+            path: manifest_path(target_dir),
+            installed_by: actual.canon_version,
+        });
     Ok(SkillsCheckOutcome {
         roots: layout.roots(),
         links: expected.links,
@@ -2004,10 +2345,16 @@ pub fn doctor(
     let selection = select_providers(target_dir, providers)?;
     let mut lines = vec![match selection.origin {
         ProviderOrigin::Flag => format!("providers: {}", selection.names()),
-        _ => format!("providers: {} ({})", selection.names(), selection.describe()),
+        _ => format!(
+            "providers: {} ({})",
+            selection.names(),
+            selection.describe()
+        ),
     }];
     if selection.providers.is_empty() && selection.origin == ProviderOrigin::Detected {
-        lines.push(format!("no-providers: no canon skill is installed; {CHOOSE_PROVIDERS}"));
+        lines.push(format!(
+            "no-providers: no canon skill is installed; {CHOOSE_PROVIDERS}"
+        ));
     }
     let selected = selection.providers.clone();
     let mut advisories: Vec<String> = stray_projections(target_dir, &selected)
@@ -2082,7 +2429,11 @@ pub fn doctor(
         ));
     }
     if let Some(outdated) = &report.outdated {
-        lines.push(format!("outdated: {} {}", outdated.path.display(), outdated.describe(&report.providers)));
+        lines.push(format!(
+            "outdated: {} {}",
+            outdated.path.display(),
+            outdated.describe(&report.providers)
+        ));
     }
     for remnant in &report.remnants {
         lines.push(format!(
@@ -2110,7 +2461,9 @@ pub fn doctor(
             lines.push(format!("gitignore: {gap}"));
         }
     }
-    if lines.len() == lines_before_report && !lines.iter().any(|line| line.starts_with("no-providers:")) {
+    if lines.len() == lines_before_report
+        && !lines.iter().any(|line| line.starts_with("no-providers:"))
+    {
         lines.push("status: healthy".into());
     }
     lines.extend(advisories);
@@ -2121,7 +2474,11 @@ pub fn doctor(
 /// The developer override directory: `--skills-source`, else `CANON_SKILLS_SOURCE`
 /// when set and not empty; `None` means the text embedded in the binary (0.28 O15).
 pub fn resolve_source(explicit: Option<&Path>) -> Option<PathBuf> {
-    explicit.map(Path::to_path_buf).or_else(|| std::env::var_os(CANONICAL_SOURCE_ENV).filter(|value| !value.is_empty()).map(PathBuf::from))
+    explicit.map(Path::to_path_buf).or_else(|| {
+        std::env::var_os(CANONICAL_SOURCE_ENV)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    })
 }
 
 /// One skill the legacy (pre-bundle) install wrote.
@@ -2312,7 +2669,8 @@ mod tests {
 
     #[test]
     fn a_path_outside_the_target_is_refused_as_a_symlink_and_keeps_its_cause() {
-        let error = reject_symlink_path_under(Path::new("/target"), Path::new("/elsewhere/file")).unwrap_err();
+        let error = reject_symlink_path_under(Path::new("/target"), Path::new("/elsewhere/file"))
+            .unwrap_err();
         assert!(std::error::Error::source(&error).is_some());
     }
 
@@ -2321,17 +2679,24 @@ mod tests {
         configured_providers_in("skills:\n  providers: [vim]\n").unwrap_err();
         configured_providers_in("skills: 3\n").unwrap_err();
         configured_providers_in("skills: [\n").unwrap_err();
-        assert!(std::error::Error::source(&configured_providers_in("skills: 3\n").unwrap_err()).is_some());
+        assert!(
+            std::error::Error::source(&configured_providers_in("skills: 3\n").unwrap_err())
+                .is_some()
+        );
     }
 
     #[test]
     fn legacy_codex_keys_are_confined_to_the_legacy_projection() {
         assert!(is_legacy_codex_key(".codex/skills/canon.md"));
-        assert!(is_legacy_codex_key(".codex/skills/canon/reference/topic.md"));
+        assert!(is_legacy_codex_key(
+            ".codex/skills/canon/reference/topic.md"
+        ));
         assert!(!is_legacy_codex_key(".codex/skills/canonical.md"));
         assert!(!is_legacy_codex_key(".codex/skills/canon-old.md"));
         assert!(!is_legacy_codex_key(".codex/skills/user.md"));
-        assert!(!is_legacy_codex_key(".codex/skills/canon/../../../etc/passwd"));
+        assert!(!is_legacy_codex_key(
+            ".codex/skills/canon/../../../etc/passwd"
+        ));
         assert!(!is_legacy_codex_key(".claude/skills/canon/SKILL.md"));
     }
 
@@ -2359,7 +2724,11 @@ mod tests {
                 retained_files: BTreeMap::new(),
             };
             let removals = legacy_codex_removals(&target, Some(&manifest));
-            assert_eq!(removals, vec![(key, manifest.files[key].as_str())], "{swapped}");
+            assert_eq!(
+                removals,
+                vec![(key, manifest.files[key].as_str())],
+                "{swapped}"
+            );
 
             fs::create_dir_all(&outside).unwrap();
             let moved = outside.join("moved");
@@ -2367,9 +2736,16 @@ mod tests {
             std::os::unix::fs::symlink(&moved, target.join(swapped)).unwrap();
             remove_proven(&target, &removals, ".codex").unwrap();
 
-            let outside_file = moved.join(key.strip_prefix(swapped).unwrap().trim_start_matches('/'));
-            assert!(outside_file.is_file(), "swapping {swapped} let the unlink follow it");
-            assert!(fs::symlink_metadata(target.join(swapped)).unwrap().file_type().is_symlink());
+            let outside_file =
+                moved.join(key.strip_prefix(swapped).unwrap().trim_start_matches('/'));
+            assert!(
+                outside_file.is_file(),
+                "swapping {swapped} let the unlink follow it"
+            );
+            assert!(fs::symlink_metadata(target.join(swapped))
+                .unwrap()
+                .file_type()
+                .is_symlink());
         }
     }
 
@@ -2383,29 +2759,80 @@ mod tests {
 
     #[test]
     fn build_claims_need_a_build_verb_and_a_build_object_in_one_sentence() {
-        assert_eq!(build_claims("Build websites and apps"), vec!["build", "websites", "apps"]);
-        assert_eq!(build_claims("Builds Sites, web-apps and GAMES."), vec!["builds", "sites", "apps", "games"]);
-        assert_eq!(build_claims("Use to implement a feature"), vec!["implement", "feature"]);
-        assert_eq!(build_claims("Notes.\nScaffold UI components"), vec!["scaffold", "ui", "components"]);
-        assert!(build_claims("Manage feature branches").is_empty(), "an object without a verb is no claim");
-        assert!(build_claims("Review pages, apps and game assets").is_empty(), "objects alone are no claim");
-        assert!(build_claims("Build release notes").is_empty(), "a verb alone is no claim");
-        assert!(build_claims("Build release notes. Track feature flags").is_empty(), "verb and object must share a sentence");
-        assert!(build_claims("Rebuilds the index; reviews websites").is_empty(), "substrings never match");
-        assert_eq!(build_claims("Build tools for the team"), vec!["build", "tools"]);
-        assert_eq!(build_claims("Scaffold a CLI and a backend service"), vec!["scaffold", "service", "cli", "backend"]);
-        assert!(build_claims("Write release notes for the project").is_empty(), "an object without a build verb is no claim");
+        assert_eq!(
+            build_claims("Build websites and apps"),
+            vec!["build", "websites", "apps"]
+        );
+        assert_eq!(
+            build_claims("Builds Sites, web-apps and GAMES."),
+            vec!["builds", "sites", "apps", "games"]
+        );
+        assert_eq!(
+            build_claims("Use to implement a feature"),
+            vec!["implement", "feature"]
+        );
+        assert_eq!(
+            build_claims("Notes.\nScaffold UI components"),
+            vec!["scaffold", "ui", "components"]
+        );
+        assert!(
+            build_claims("Manage feature branches").is_empty(),
+            "an object without a verb is no claim"
+        );
+        assert!(
+            build_claims("Review pages, apps and game assets").is_empty(),
+            "objects alone are no claim"
+        );
+        assert!(
+            build_claims("Build release notes").is_empty(),
+            "a verb alone is no claim"
+        );
+        assert!(
+            build_claims("Build release notes. Track feature flags").is_empty(),
+            "verb and object must share a sentence"
+        );
+        assert!(
+            build_claims("Rebuilds the index; reviews websites").is_empty(),
+            "substrings never match"
+        );
+        assert_eq!(
+            build_claims("Build tools for the team"),
+            vec!["build", "tools"]
+        );
+        assert_eq!(
+            build_claims("Scaffold a CLI and a backend service"),
+            vec!["scaffold", "service", "cli", "backend"]
+        );
+        assert!(
+            build_claims("Write release notes for the project").is_empty(),
+            "an object without a build verb is no claim"
+        );
     }
 
     #[test]
     fn skill_frontmatter_reads_plain_quoted_and_folded_descriptions() {
         for (content, expected) in [
-            ("---\nname: sites\ndescription: Build sites\n---\n# Sites\n", "Build sites"),
-            ("---\r\nname: x\r\ndescription: \"Build: games\"\r\n---\r\n", "Build: games"),
-            ("---\ndescription: >\n  Build apps\n  and games\n---\n", "Build apps and games\n"),
+            (
+                "---\nname: sites\ndescription: Build sites\n---\n# Sites\n",
+                "Build sites",
+            ),
+            (
+                "---\r\nname: x\r\ndescription: \"Build: games\"\r\n---\r\n",
+                "Build: games",
+            ),
+            (
+                "---\ndescription: >\n  Build apps\n  and games\n---\n",
+                "Build apps and games\n",
+            ),
         ] {
             let frontmatter = skill_frontmatter(content).unwrap_or_else(|| panic!("{content:?}"));
-            assert_eq!(frontmatter.get("description").and_then(serde_yaml::Value::as_str), Some(expected), "{content:?}");
+            assert_eq!(
+                frontmatter
+                    .get("description")
+                    .and_then(serde_yaml::Value::as_str),
+                Some(expected),
+                "{content:?}"
+            );
         }
         assert!(skill_frontmatter("# no frontmatter\n").is_none());
         assert!(skill_frontmatter("---\ndescription: never closed\n").is_none());
@@ -2418,34 +2845,113 @@ mod tests {
         let md = Path::new("reference/topic.md");
         let source = "# Topic\n\nA *role* is a rung of `snake_case`.\n\n* one\n* two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```sh\nrm -rf a b\n```\n";
         let formatted = "# Topic  \r\n\r\n\r\nA _role_ is a rung of `snake_case`.\r\n\r\n- one\r\n- two\r\n\r\n| a   | b   |\r\n| --- | --- |\r\n| 1   | 2   |\r\n\r\n```sh\r\nrm -rf a b\r\n```\r\n\r\n";
-        assert!(formatter_rewrote(md, formatted.as_bytes(), source.as_bytes()));
-        assert!(!formatter_rewrote(md, source.as_bytes(), source.as_bytes()), "identical bytes are no rewrite");
-        assert!(!formatter_rewrote(md, source.replace("rung", "tier").as_bytes(), source.as_bytes()));
-        assert!(!formatter_rewrote(md, source.replace("* two\n", "").as_bytes(), source.as_bytes()));
-        assert!(!formatter_rewrote(md, source.replace("a rung", "arung").as_bytes(), source.as_bytes()), "inner whitespace is a token boundary");
-        assert!(!formatter_rewrote(md, source.replace("snake_case", "snake*case").as_bytes(), source.as_bytes()), "an intraword _ is not emphasis");
-        assert!(!formatter_rewrote(md, source.replace("rm -rf a b", "rm -rf  a b").as_bytes(), source.as_bytes()), "a code fence is verbatim");
-        assert!(!formatter_rewrote(md, &[0xff, 0xfe], source.as_bytes()), "non-UTF-8 is never a rewrite");
+        assert!(formatter_rewrote(
+            md,
+            formatted.as_bytes(),
+            source.as_bytes()
+        ));
+        assert!(
+            !formatter_rewrote(md, source.as_bytes(), source.as_bytes()),
+            "identical bytes are no rewrite"
+        );
+        assert!(!formatter_rewrote(
+            md,
+            source.replace("rung", "tier").as_bytes(),
+            source.as_bytes()
+        ));
+        assert!(!formatter_rewrote(
+            md,
+            source.replace("* two\n", "").as_bytes(),
+            source.as_bytes()
+        ));
+        assert!(
+            !formatter_rewrote(
+                md,
+                source.replace("a rung", "arung").as_bytes(),
+                source.as_bytes()
+            ),
+            "inner whitespace is a token boundary"
+        );
+        assert!(
+            !formatter_rewrote(
+                md,
+                source.replace("snake_case", "snake*case").as_bytes(),
+                source.as_bytes()
+            ),
+            "an intraword _ is not emphasis"
+        );
+        assert!(
+            !formatter_rewrote(
+                md,
+                source.replace("rm -rf a b", "rm -rf  a b").as_bytes(),
+                source.as_bytes()
+            ),
+            "a code fence is verbatim"
+        );
+        assert!(
+            !formatter_rewrote(md, &[0xff, 0xfe], source.as_bytes()),
+            "non-UTF-8 is never a rewrite"
+        );
 
         let sh = Path::new("scripts/hook.sh");
         let script = "#!/bin/sh\nrm -rf a b\nexec canon \\\n  status\n";
-        assert!(formatter_rewrote(sh, b"#!/bin/sh  \r\nrm -rf a b\r\nexec canon \\\r\n  status\r\n\r\n", script.as_bytes()));
-        assert!(!formatter_rewrote(sh, script.replace("a b", "ab").as_bytes(), script.as_bytes()));
-        assert!(!formatter_rewrote(sh, script.replace("\\\n  status", "status").as_bytes(), script.as_bytes()), "a joined continuation is drift");
+        assert!(formatter_rewrote(
+            sh,
+            b"#!/bin/sh  \r\nrm -rf a b\r\nexec canon \\\r\n  status\r\n\r\n",
+            script.as_bytes()
+        ));
+        assert!(!formatter_rewrote(
+            sh,
+            script.replace("a b", "ab").as_bytes(),
+            script.as_bytes()
+        ));
+        assert!(
+            !formatter_rewrote(
+                sh,
+                script.replace("\\\n  status", "status").as_bytes(),
+                script.as_bytes()
+            ),
+            "a joined continuation is drift"
+        );
 
         let json = Path::new("reference/data.json");
-        assert!(formatter_rewrote(json, b"{\n  \"b\": 1,\n  \"a\": [1, 2]\n}\n", br#"{"a":[1,2],"b":1}"#));
-        assert!(!formatter_rewrote(json, br#"{"a":[2,1],"b":1}"#, br#"{"a":[1,2],"b":1}"#));
+        assert!(formatter_rewrote(
+            json,
+            b"{\n  \"b\": 1,\n  \"a\": [1, 2]\n}\n",
+            br#"{"a":[1,2],"b":1}"#
+        ));
+        assert!(!formatter_rewrote(
+            json,
+            br#"{"a":[2,1],"b":1}"#,
+            br#"{"a":[1,2],"b":1}"#
+        ));
     }
 
     #[test]
     fn owned_path_globs_lead_with_the_selected_projections() {
         let globs = owned_path_globs(&[Provider::Claude, Provider::Pi]);
-        assert_eq!(&globs[..2], [".claude/skills/canon/**".to_string(), ".pi/skills/canon/**".to_string()]);
-        for expected in [".canon/ledger/**", ".canon/artifacts/**", ".canon/skills/**", ".canon/progress.db*"] {
-            assert!(globs.iter().any(|glob| glob == expected), "{expected} missing from {globs:?}");
+        assert_eq!(
+            &globs[..2],
+            [
+                ".claude/skills/canon/**".to_string(),
+                ".pi/skills/canon/**".to_string()
+            ]
+        );
+        for expected in [
+            ".canon/ledger/**",
+            ".canon/artifacts/**",
+            ".canon/skills/**",
+            ".canon/progress.db*",
+        ] {
+            assert!(
+                globs.iter().any(|glob| glob == expected),
+                "{expected} missing from {globs:?}"
+            );
         }
         let canon = &globs[2..];
-        assert!(canon.windows(2).all(|pair| pair[0] < pair[1]), "sorted, without duplicates: {canon:?}");
+        assert!(
+            canon.windows(2).all(|pair| pair[0] < pair[1]),
+            "sorted, without duplicates: {canon:?}"
+        );
     }
 }

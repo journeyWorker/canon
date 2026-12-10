@@ -47,19 +47,29 @@ fn write_and_read_fixture_corpus() -> Vec<canon_model::evidence::RawRecord> {
             continue;
         }
         let bytes = std::fs::read(&path).unwrap();
-        let handoff: Handoff = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        tier.write(&handoff).unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
+        let handoff: Handoff =
+            serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        tier.write(&handoff)
+            .unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
     }
 
     let result = tier.read(&TierQuery::kind(RecordKind::Handoff)).unwrap();
-    assert!(result.violations.is_empty(), "fixture corpus must round-trip cleanly: {:?}", result.violations);
+    assert!(
+        result.violations.is_empty(),
+        "fixture corpus must round-trip cleanly: {:?}",
+        result.violations
+    );
     result.records
 }
 
 #[test]
 fn frozen_fixture_corpus_has_exactly_the_four_checked_in_handoffs() {
     let records = write_and_read_fixture_corpus();
-    assert_eq!(records.len(), 4, "expected one record per tests/fixtures/handoffs/*.json file");
+    assert_eq!(
+        records.len(),
+        4,
+        "expected one record per tests/fixtures/handoffs/*.json file"
+    );
 }
 
 #[test]
@@ -76,19 +86,29 @@ fn every_state_transition_the_fixture_corpus_implies_is_emitted_and_no_verdict_i
 
     for event in &outcome.events {
         // A handoff transition alone is never a verdict (design D3).
-        assert_eq!(canon_ingest::derive_verdict(event.kind, event.authoring_role.as_ref()), None);
+        assert_eq!(
+            canon_ingest::derive_verdict(event.kind, event.authoring_role.as_ref()),
+            None
+        );
     }
 
     // handoff_id carried verbatim (design D3, task 3.2): every event's
     // join key round-trips through the exact id its source fixture
     // named, never a re-derived identity.
     let done_id = HandoffId::parse("20260701-0910-s4-done-d1a3").unwrap();
-    let done_events: Vec<_> = outcome.events.iter().filter(|e| e.join_key == ArtifactJoinKey::Handoff(done_id.clone())).collect();
+    let done_events: Vec<_> = outcome
+        .events
+        .iter()
+        .filter(|e| e.join_key == ArtifactJoinKey::Handoff(done_id.clone()))
+        .collect();
     assert_eq!(done_events.len(), 3);
     for event in &done_events {
         assert_eq!(event.detail["handoff_id"], "20260701-0910-s4-done-d1a3");
     }
-    let transitions: Vec<_> = done_events.iter().map(|e| e.detail["transition"].as_str().unwrap()).collect();
+    let transitions: Vec<_> = done_events
+        .iter()
+        .map(|e| e.detail["transition"].as_str().unwrap())
+        .collect();
     assert_eq!(transitions, vec!["created", "claimed", "done"]);
 
     // openspec_change_slug carried into detail.change_id when present
@@ -98,7 +118,10 @@ fn every_state_transition_the_fixture_corpus_implies_is_emitted_and_no_verdict_i
     let claimed_created = outcome
         .events
         .iter()
-        .find(|e| e.join_key == ArtifactJoinKey::Handoff(claimed_id.clone()) && e.detail["transition"] == "created")
+        .find(|e| {
+            e.join_key == ArtifactJoinKey::Handoff(claimed_id.clone())
+                && e.detail["transition"] == "created"
+        })
         .unwrap();
     assert_eq!(claimed_created.detail["change_id"], "s4-artifact-ingest");
 
@@ -106,9 +129,15 @@ fn every_state_transition_the_fixture_corpus_implies_is_emitted_and_no_verdict_i
     let abandoned_created = outcome
         .events
         .iter()
-        .find(|e| e.join_key == ArtifactJoinKey::Handoff(abandoned_id.clone()) && e.detail["transition"] == "created")
+        .find(|e| {
+            e.join_key == ArtifactJoinKey::Handoff(abandoned_id.clone())
+                && e.detail["transition"] == "created"
+        })
         .unwrap();
-    assert!(abandoned_created.detail.get("change_id").is_none(), "abandoned.json carries no openspec_change_slug");
+    assert!(
+        abandoned_created.detail.get("change_id").is_none(),
+        "abandoned.json carries no openspec_change_slug"
+    );
 }
 
 #[test]
@@ -124,5 +153,8 @@ fn reingesting_the_unchanged_fixture_corpus_twice_is_idempotent() {
     let second_records = write_and_read_fixture_corpus();
     let second = HandoffAdapter.parse(&ArtifactSourceHandle::Records(second_records));
 
-    assert_eq!(first, second, "re-ingesting an unchanged fixture corpus must never emit a new/duplicate/reordered event");
+    assert_eq!(
+        first, second,
+        "re-ingesting an unchanged fixture corpus must never emit a new/duplicate/reordered event"
+    );
 }

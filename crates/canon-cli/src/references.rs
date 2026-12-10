@@ -82,7 +82,10 @@ pub struct Unresolved {
 
 /// Whether `canon query --kind <kind>` and `canon status` check this kind's references.
 pub fn is_checked(kind: RecordKind) -> bool {
-    matches!(kind, RecordKind::Finding | RecordKind::Evidence | RecordKind::Subject | RecordKind::ChangeState)
+    matches!(
+        kind,
+        RecordKind::Finding | RecordKind::Evidence | RecordKind::Subject | RecordKind::ChangeState
+    )
 }
 
 /// What is committed, as the module doc defines it, read once.
@@ -103,12 +106,22 @@ impl Sources {
         let (mut changes, tasks) = crate::plans::declared_ids(repo)?;
         let mut scenarios = BTreeSet::new();
         for root in sync.spec_roots(None)? {
-            scenarios.extend(crate::inventory::scan_feature_corpus(&root.root).into_iter().map(|(id, _, _)| id.to_string()));
+            scenarios.extend(
+                crate::inventory::scan_feature_corpus(&root.root)
+                    .into_iter()
+                    .map(|(id, _, _)| id.to_string()),
+            );
         }
         let ledger = CommittedLedger::of(repo, &sync.ledger_root);
         changes.extend(ledger.field(RecordKind::Change, "change_id"));
         scenarios.extend(ledger.field(RecordKind::Scenario, "scenario_id"));
-        Ok(Self { changes, tasks, scenarios, reviews: OnceCell::new(), ledger })
+        Ok(Self {
+            changes,
+            tasks,
+            scenarios,
+            reviews: OnceCell::new(),
+            ledger,
+        })
     }
 
     fn resolves(&self, target: Target, id: &str) -> bool {
@@ -116,7 +129,10 @@ impl Sources {
             Target::Change => self.changes.contains(id),
             Target::Task => self.tasks.contains(id),
             Target::Scenario => self.scenarios.contains(id),
-            Target::Review => self.reviews.get_or_init(|| self.ledger.field(RecordKind::Review, "review_id")).contains(id),
+            Target::Review => self
+                .reviews
+                .get_or_init(|| self.ledger.field(RecordKind::Review, "review_id"))
+                .contains(id),
         }
     }
 
@@ -125,10 +141,18 @@ impl Sources {
         let mut found = Vec::new();
         let mut check = |field: &'static str, target: Target, id: &str| {
             if !self.resolves(target, id) {
-                found.push(Unresolved { field, target: target.as_str(), id: id.to_string() });
+                found.push(Unresolved {
+                    field,
+                    target: target.as_str(),
+                    id: id.to_string(),
+                });
             }
         };
-        let text = |field: &str| body.get(field).and_then(Value::as_str).filter(|id| !id.is_empty());
+        let text = |field: &str| {
+            body.get(field)
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+        };
         match kind {
             RecordKind::Finding => {
                 if let Some(id) = text("change_id") {
@@ -152,7 +176,13 @@ impl Sources {
                 }
             }
             RecordKind::Subject => {
-                for id in body.get("change_ids").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+                for id in body
+                    .get("change_ids")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                {
                     check("change_ids", Target::Change, id);
                 }
             }
@@ -178,7 +208,11 @@ impl CommittedLedger {
         let mut roots = vec![ledger_root.to_path_buf()];
         roots.extend(canon_store::archive::archive_root_of(ledger_root));
         let visible = visible_files(repo, &roots);
-        Self { repo: repo.to_path_buf(), roots, visible }
+        Self {
+            repo: repo.to_path_buf(),
+            roots,
+            visible,
+        }
     }
 
     /// The values of `field` in every committed record of `kind`.
@@ -189,11 +223,19 @@ impl CommittedLedger {
             json_files(&root.join(format!("kind={}", kind.as_str())), &mut files);
             for file in files {
                 let relative = file.strip_prefix(&self.repo).unwrap_or(&file);
-                if self.visible.as_ref().is_some_and(|visible| !visible.contains(relative)) {
+                if self
+                    .visible
+                    .as_ref()
+                    .is_some_and(|visible| !visible.contains(relative))
+                {
                     continue;
                 }
-                let Ok(bytes) = std::fs::read(&file) else { continue };
-                let Ok(body) = serde_json::from_slice::<Value>(&bytes) else { continue };
+                let Ok(bytes) = std::fs::read(&file) else {
+                    continue;
+                };
+                let Ok(body) = serde_json::from_slice::<Value>(&bytes) else {
+                    continue;
+                };
                 if let Some(value) = body.get(field).and_then(Value::as_str) {
                     values.insert(value.to_string());
                 }
@@ -205,12 +247,16 @@ impl CommittedLedger {
 
 /// Every `*.json` file under `dir`, any depth.
 fn json_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         match entry.file_type() {
             Ok(kind) if kind.is_dir() => json_files(&path, out),
-            Ok(kind) if kind.is_file() && path.extension().is_some_and(|e| e == "json") => out.push(path),
+            Ok(kind) if kind.is_file() && path.extension().is_some_and(|e| e == "json") => {
+                out.push(path);
+            }
             _ => {}
         }
     }
@@ -221,9 +267,31 @@ fn json_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// not in the set. `None` when `repo` is not a git work tree, git cannot run,
 /// or a root lies outside the repo.
 fn visible_files(repo: &Path, roots: &[PathBuf]) -> Option<BTreeSet<PathBuf>> {
-    let specs: Vec<&Path> = roots.iter().map(|root| root.strip_prefix(repo).ok()).collect::<Option<_>>()?;
-    let output = GitCall::new(repo).args(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"]).args(specs).tree_listing().run().ok()?;
-    Some(output.stdout.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(|path| PathBuf::from(String::from_utf8_lossy(path).into_owned())).collect())
+    let specs: Vec<&Path> = roots
+        .iter()
+        .map(|root| root.strip_prefix(repo).ok())
+        .collect::<Option<_>>()?;
+    let output = GitCall::new(repo)
+        .args([
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+        ])
+        .args(specs)
+        .tree_listing()
+        .run()
+        .ok()?;
+    Some(
+        output
+            .stdout
+            .split(|byte| *byte == 0)
+            .filter(|path| !path.is_empty())
+            .map(|path| PathBuf::from(String::from_utf8_lossy(path).into_owned()))
+            .collect(),
+    )
 }
 
 /// How many references are unresolved, in all and per kind of reference
@@ -238,14 +306,23 @@ pub struct DanglingSummary {
 impl DanglingSummary {
     fn add(&mut self, kind: RecordKind, unresolved: &[Unresolved]) {
         for reference in unresolved {
-            *self.by_reference.entry(format!("{}.{}", kind.as_str(), reference.field)).or_insert(0) += 1;
+            *self
+                .by_reference
+                .entry(format!("{}.{}", kind.as_str(), reference.field))
+                .or_insert(0) += 1;
         }
         self.count += unresolved.len();
     }
 
     /// `finding.change_id 3, evidence.task_id 1`, or `None` when nothing dangles.
     pub fn describe(&self) -> Option<String> {
-        (self.count > 0).then(|| self.by_reference.iter().map(|(reference, count)| format!("{reference} {count}")).collect::<Vec<_>>().join(", "))
+        (self.count > 0).then(|| {
+            self.by_reference
+                .iter()
+                .map(|(reference, count)| format!("{reference} {count}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
     }
 }
 
@@ -259,7 +336,12 @@ pub struct QueryScan {
 
 impl QueryScan {
     /// Check `records` (all of kind `kind`), keyed by `key_of`.
-    pub fn of(sources: &Sources, kind: RecordKind, records: &[RawRecord], key_of: impl Fn(&RawRecord) -> String) -> Self {
+    pub fn of(
+        sources: &Sources,
+        kind: RecordKind,
+        records: &[RawRecord],
+        key_of: impl Fn(&RawRecord) -> String,
+    ) -> Self {
         let mut scan = Self::default();
         for raw in records {
             let unresolved = sources.unresolved(kind, &raw.0);
@@ -275,8 +357,16 @@ impl QueryScan {
 
 /// The summary over records already read (`canon status` reads them typed): `records` are of `kind`.
 /// A record that does not serialize holds no reference to check.
-pub fn summarize<'a, T: Serialize + 'a>(sources: &Sources, kind: RecordKind, records: impl IntoIterator<Item = &'a T>, into: &mut DanglingSummary) {
-    for body in records.into_iter().filter_map(|record| serde_json::to_value(record).ok()) {
+pub fn summarize<'a, T: Serialize + 'a>(
+    sources: &Sources,
+    kind: RecordKind,
+    records: impl IntoIterator<Item = &'a T>,
+    into: &mut DanglingSummary,
+) {
+    for body in records
+        .into_iter()
+        .filter_map(|record| serde_json::to_value(record).ok())
+    {
         into.add(kind, &sources.unresolved(kind, &body));
     }
 }
@@ -286,7 +376,10 @@ mod tests {
     use super::*;
 
     fn git(dir: &Path, args: &[&str]) {
-        GitCall::new(dir).args(args).run().unwrap_or_else(|error| panic!("{error}"));
+        GitCall::new(dir)
+            .args(args)
+            .run()
+            .unwrap_or_else(|error| panic!("{error}"));
     }
 
     fn write(dir: &Path, relative: &str, text: &str) {
@@ -299,16 +392,36 @@ mod tests {
     /// ignored derived change record.
     fn repo() -> tempfile::TempDir {
         let dir = tempfile::TempDir::new().unwrap();
-        write(dir.path(), "canon.yaml", "specs:\n  roots:\n    - id: root\n      root: .canon/specs\n");
-        write(dir.path(), ".canon/changes/kept-change/brief.md", "# Kept\n");
+        write(
+            dir.path(),
+            "canon.yaml",
+            "specs:\n  roots:\n    - id: root\n      root: .canon/specs\n",
+        );
+        write(
+            dir.path(),
+            ".canon/changes/kept-change/brief.md",
+            "# Kept\n",
+        );
         write(
             dir.path(),
             ".canon/specs/kind=feature/area=cart/add.feature",
             "Feature: cart add\n  # canon: {\"schema\":1,\"at\":\"2026-07-10T00:00:00Z\",\"actor\":{\"agent_id\":\"canon-fmt\"}}\n\n  @cart.add.01\n  Scenario: Add one\n  # canon: {\"schema\":1,\"at\":\"2026-07-10T00:00:00Z\",\"actor\":{\"agent_id\":\"canon-fmt\"}}\n    Given an empty cart\n",
         );
-        write(dir.path(), ".canon/ledger/kind=review/root_scenario_cart.add.01_00000000.json", "{\"kind\":\"review\",\"review_id\":\"01J9ZXQ4M2K7V8R3T5W6Y0N1PA\"}");
-        write(dir.path(), ".canon/ledger/kind=change/derived-only_00000000.json", "{\"kind\":\"change\",\"change_id\":\"derived-only\"}");
-        write(dir.path(), ".gitignore", ".canon/ledger/*\n!.canon/ledger/kind=review/\n");
+        write(
+            dir.path(),
+            ".canon/ledger/kind=review/root_scenario_cart.add.01_00000000.json",
+            "{\"kind\":\"review\",\"review_id\":\"01J9ZXQ4M2K7V8R3T5W6Y0N1PA\"}",
+        );
+        write(
+            dir.path(),
+            ".canon/ledger/kind=change/derived-only_00000000.json",
+            "{\"kind\":\"change\",\"change_id\":\"derived-only\"}",
+        );
+        write(
+            dir.path(),
+            ".gitignore",
+            ".canon/ledger/*\n!.canon/ledger/kind=review/\n",
+        );
         git(dir.path(), &["init", "-q", "-b", "main"]);
         git(dir.path(), &["add", "-A"]);
         dir
@@ -325,27 +438,75 @@ mod tests {
             }
             sources.unresolved(RecordKind::Finding, &body)
         };
-        assert!(finding("kept-change", Some("01J9ZXQ4M2K7V8R3T5W6Y0N1PA")).is_empty(), "a change directory and a committed review resolve");
+        assert!(
+            finding("kept-change", Some("01J9ZXQ4M2K7V8R3T5W6Y0N1PA")).is_empty(),
+            "a change directory and a committed review resolve"
+        );
         assert_eq!(
             finding("derived-only", Some("01J9ZXQ4M2K7V8R3T5W6Y0N1PB")),
             vec![
-                Unresolved { field: "change_id", target: "change", id: "derived-only".into() },
-                Unresolved { field: "review_id", target: "review", id: "01J9ZXQ4M2K7V8R3T5W6Y0N1PB".into() },
+                Unresolved {
+                    field: "change_id",
+                    target: "change",
+                    id: "derived-only".into()
+                },
+                Unresolved {
+                    field: "review_id",
+                    target: "review",
+                    id: "01J9ZXQ4M2K7V8R3T5W6Y0N1PB".into()
+                },
             ],
             "a gitignored derived change record is no source, and an unknown review id dangles"
         );
-        let evidence = sources.unresolved(RecordKind::Evidence, &serde_json::json!({ "task_id": "kept-change#1", "scenario_id": "cart.add.01" }));
-        assert_eq!(evidence, vec![Unresolved { field: "task_id", target: "task", id: "kept-change#1".into() }], "the scenario is in the corpus; the task has no tasks.md");
-        let subject = sources.unresolved(RecordKind::Subject, &serde_json::json!({ "change_ids": ["kept-change", "gone"] }));
-        assert_eq!(subject, vec![Unresolved { field: "change_ids", target: "change", id: "gone".into() }]);
-        assert!(sources.unresolved(RecordKind::Review, &serde_json::json!({ "change_id": "gone" })).is_empty(), "a review's own pins are not checked");
+        let evidence = sources.unresolved(
+            RecordKind::Evidence,
+            &serde_json::json!({ "task_id": "kept-change#1", "scenario_id": "cart.add.01" }),
+        );
+        assert_eq!(
+            evidence,
+            vec![Unresolved {
+                field: "task_id",
+                target: "task",
+                id: "kept-change#1".into()
+            }],
+            "the scenario is in the corpus; the task has no tasks.md"
+        );
+        let subject = sources.unresolved(
+            RecordKind::Subject,
+            &serde_json::json!({ "change_ids": ["kept-change", "gone"] }),
+        );
+        assert_eq!(
+            subject,
+            vec![Unresolved {
+                field: "change_ids",
+                target: "change",
+                id: "gone".into()
+            }]
+        );
+        assert!(
+            sources
+                .unresolved(
+                    RecordKind::Review,
+                    &serde_json::json!({ "change_id": "gone" })
+                )
+                .is_empty(),
+            "a review's own pins are not checked"
+        );
     }
 
     #[test]
     fn an_untracked_review_that_git_would_add_counts_and_an_ignored_one_does_not() {
         let dir = repo();
-        write(dir.path(), ".canon/ledger/kind=review/root_scenario_cart.add.01_11111111.json", "{\"kind\":\"review\",\"review_id\":\"01J9ZXQ4M2K7V8R3T5W6Y0N1PC\"}");
-        write(dir.path(), ".canon/ledger/kind=evidence/ignored.json", "{\"kind\":\"evidence\"}");
+        write(
+            dir.path(),
+            ".canon/ledger/kind=review/root_scenario_cart.add.01_11111111.json",
+            "{\"kind\":\"review\",\"review_id\":\"01J9ZXQ4M2K7V8R3T5W6Y0N1PC\"}",
+        );
+        write(
+            dir.path(),
+            ".canon/ledger/kind=evidence/ignored.json",
+            "{\"kind\":\"evidence\"}",
+        );
         let sources = Sources::load(dir.path()).unwrap();
         assert!(sources.unresolved(RecordKind::Finding, &serde_json::json!({ "change_id": "kept-change", "review_id": "01J9ZXQ4M2K7V8R3T5W6Y0N1PC" })).is_empty());
     }
@@ -355,11 +516,34 @@ mod tests {
         let dir = repo();
         let sources = Sources::load(dir.path()).unwrap();
         let mut summary = DanglingSummary::default();
-        summarize(&sources, RecordKind::Finding, &[serde_json::json!({ "change_id": "a" }), serde_json::json!({ "change_id": "b" }), serde_json::json!({ "change_id": "kept-change" })], &mut summary);
-        summarize(&sources, RecordKind::Evidence, &[serde_json::json!({ "task_id": "a#1" })], &mut summary);
+        summarize(
+            &sources,
+            RecordKind::Finding,
+            &[
+                serde_json::json!({ "change_id": "a" }),
+                serde_json::json!({ "change_id": "b" }),
+                serde_json::json!({ "change_id": "kept-change" }),
+            ],
+            &mut summary,
+        );
+        summarize(
+            &sources,
+            RecordKind::Evidence,
+            &[serde_json::json!({ "task_id": "a#1" })],
+            &mut summary,
+        );
         assert_eq!(summary.count, 3);
-        assert_eq!(summary.by_reference, BTreeMap::from([("evidence.task_id".to_string(), 1), ("finding.change_id".to_string(), 2)]));
-        assert_eq!(summary.describe().as_deref(), Some("evidence.task_id 1, finding.change_id 2"));
+        assert_eq!(
+            summary.by_reference,
+            BTreeMap::from([
+                ("evidence.task_id".to_string(), 1),
+                ("finding.change_id".to_string(), 2)
+            ])
+        );
+        assert_eq!(
+            summary.describe().as_deref(),
+            Some("evidence.task_id 1, finding.change_id 2")
+        );
         assert_eq!(DanglingSummary::default().describe(), None);
     }
 }

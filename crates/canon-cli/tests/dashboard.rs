@@ -29,7 +29,11 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 fn run_canon(args: &[&str], cwd: &Path) -> std::process::Output {
-    hermetic::canon().args(args).current_dir(cwd).output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .current_dir(cwd)
+        .output()
+        .expect("spawn canon binary")
 }
 
 fn stdout(output: &std::process::Output) -> String {
@@ -45,7 +49,12 @@ fn stderr(output: &std::process::Output) -> String {
 /// `packages/dashboard/dist` and committed `packages/dashboard/
 /// fixtures/snapshot` this file serves read-only.
 fn canon_repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap().to_path_buf()
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf()
 }
 
 /// A live `canon dashboard` child process plus the port it actually
@@ -71,7 +80,15 @@ impl Drop for LiveDashboard {
 /// loop starts).
 fn spawn_dashboard(repo: &Path, snapshot: &Path) -> LiveDashboard {
     let mut child = hermetic::canon()
-        .args(["dashboard", "--repo", repo.to_str().unwrap(), "--snapshot", snapshot.to_str().unwrap(), "--port", "0"])
+        .args([
+            "dashboard",
+            "--repo",
+            repo.to_str().unwrap(),
+            "--snapshot",
+            snapshot.to_str().unwrap(),
+            "--port",
+            "0",
+        ])
         .current_dir(repo)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -90,7 +107,13 @@ fn spawn_dashboard(repo: &Path, snapshot: &Path) -> LiveDashboard {
                     return;
                 }
                 Ok(_) => {
-                    if let Some(port) = line.trim_end().rsplit(':').next().and_then(|tail| tail.split('/').next()).and_then(|p| p.parse::<u16>().ok()) {
+                    if let Some(port) = line
+                        .trim_end()
+                        .rsplit(':')
+                        .next()
+                        .and_then(|tail| tail.split('/').next())
+                        .and_then(|p| p.parse::<u16>().ok())
+                    {
                         if line.contains("serving http://") {
                             let _ = tx.send(Some(port));
                             return;
@@ -120,16 +143,30 @@ fn spawn_dashboard(repo: &Path, snapshot: &Path) -> LiveDashboard {
 /// Returns `(status_code, body_bytes)`.
 fn http_get(port: u16, path: &str) -> (u16, Vec<u8>) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect to canon dashboard");
-    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    write!(stream, "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    write!(
+        stream,
+        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw).expect("read response");
 
-    let split_at = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("response has a header/body separator");
+    let split_at = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("response has a header/body separator");
     let head = String::from_utf8_lossy(&raw[..split_at]).into_owned();
     let body = raw[split_at + 4..].to_vec();
     let status_line = head.lines().next().expect("status line");
-    let code: u16 = status_line.split_whitespace().nth(1).expect("status code").parse().expect("numeric status code");
+    let code: u16 = status_line
+        .split_whitespace()
+        .nth(1)
+        .expect("status code")
+        .parse()
+        .expect("numeric status code");
     (code, body)
 }
 
@@ -147,10 +184,29 @@ fn dashboard_help_smoke() {
 fn dashboard_errors_clearly_when_the_app_is_not_built() {
     let repo = tempfile::tempdir().unwrap();
     let snapshot = canon_repo_root().join("packages/dashboard/fixtures/snapshot");
-    let output = run_canon(&["dashboard", "--repo", ".", "--snapshot", snapshot.to_str().unwrap(), "--port", "0"], repo.path());
+    let output = run_canon(
+        &[
+            "dashboard",
+            "--repo",
+            ".",
+            "--snapshot",
+            snapshot.to_str().unwrap(),
+            "--port",
+            "0",
+        ],
+        repo.path(),
+    );
     assert!(!output.status.success());
-    assert!(stderr(&output).contains("DASHBOARD_UNSUPPORTED"), "{}", stderr(&output));
-    assert!(stderr(&output).contains("packages/dashboard/dist"), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("DASHBOARD_UNSUPPORTED"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        stderr(&output).contains("packages/dashboard/dist"),
+        "{}",
+        stderr(&output)
+    );
 }
 
 #[test]
@@ -159,16 +215,34 @@ fn dashboard_errors_clearly_when_repo_is_missing_packages_dashboard_entirely() {
     let snapshot = repo.path().join("some-snapshot");
     std::fs::create_dir_all(&snapshot).unwrap();
     std::fs::write(snapshot.join("manifest.json"), "{}").unwrap();
-    let output = run_canon(&["dashboard", "--repo", ".", "--snapshot", snapshot.to_str().unwrap(), "--port", "0"], repo.path());
+    let output = run_canon(
+        &[
+            "dashboard",
+            "--repo",
+            ".",
+            "--snapshot",
+            snapshot.to_str().unwrap(),
+            "--port",
+            "0",
+        ],
+        repo.path(),
+    );
     assert!(!output.status.success());
-    assert!(stderr(&output).contains("DASHBOARD_UNSUPPORTED"), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("DASHBOARD_UNSUPPORTED"),
+        "{}",
+        stderr(&output)
+    );
 }
 
 #[test]
 fn dashboard_serves_the_built_app_at_root_and_the_live_snapshot_route() {
     let repo = canon_repo_root();
     let snapshot_dir = repo.join("packages/dashboard/fixtures/snapshot");
-    assert!(snapshot_dir.join("manifest.json").is_file(), "the committed dashboard fixture must exist for this test to be meaningful");
+    assert!(
+        snapshot_dir.join("manifest.json").is_file(),
+        "the committed dashboard fixture must exist for this test to be meaningful"
+    );
     let dist_dir = repo.join("packages/dashboard/dist");
     if !dist_dir.join("index.html").is_file() {
         eprintln!("skipping: packages/dashboard is not built (no dist/index.html) — run `bun run build` in packages/dashboard first");

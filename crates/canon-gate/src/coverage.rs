@@ -88,7 +88,10 @@ impl CellSubject {
         if let Some(task_id) = &record.task_id {
             Some(CellSubject::Task(task_id.to_string()))
         } else {
-            record.scenario_id.as_ref().map(|scenario_id| CellSubject::Scenario(scenario_id.to_string()))
+            record
+                .scenario_id
+                .as_ref()
+                .map(|scenario_id| CellSubject::Scenario(scenario_id.to_string()))
         }
     }
 
@@ -106,7 +109,12 @@ impl CellSubject {
             .task_id
             .iter()
             .map(|task_id| CellSubject::Task(task_id.to_string()))
-            .chain(record.scenario_id.iter().map(|scenario_id| CellSubject::Scenario(scenario_id.to_string())))
+            .chain(
+                record
+                    .scenario_id
+                    .iter()
+                    .map(|scenario_id| CellSubject::Scenario(scenario_id.to_string())),
+            )
     }
 
     /// The `Violation::subject` this cell's violations cite.
@@ -156,7 +164,10 @@ impl GateCheck for CoverageCheck {
         let mut violations = Vec::new();
         for (subject, records) in &groups {
             // Each record's JSON, converted once and read by every role.
-            let bodies: Vec<(&EvidenceRecord, serde_json::Value)> = records.iter().filter_map(|record| Some((*record, serde_json::to_value(record).ok()?))).collect();
+            let bodies: Vec<(&EvidenceRecord, serde_json::Value)> = records
+                .iter()
+                .filter_map(|record| Some((*record, serde_json::to_value(record).ok()?)))
+                .collect();
             for role in ctx.policy.risk_routing.keys() {
                 if !rule_applies_to_any(role, &bodies, ctx) {
                     // Policy declares this cell irrelevant to this
@@ -169,7 +180,9 @@ impl GateCheck for CoverageCheck {
                     violations.push(Violation::new(
                         FailureClass::UncoveredCell,
                         subject.as_str(),
-                        format!("policy-required cell '{role}' has no matching-role evidence record"),
+                        format!(
+                            "policy-required cell '{role}' has no matching-role evidence record"
+                        ),
                     ));
                 }
             }
@@ -187,15 +200,31 @@ impl GateCheck for CoverageCheck {
 /// itself errors, is treated as "does not prove the rule applies" —
 /// never a check-crashing `Err` (design §7, the same fail-soft-per-record
 /// discipline [`crate::context::GateCheck::run`]'s own doc mandates).
-fn rule_applies_to_any(role: &str, bodies: &[(&EvidenceRecord, serde_json::Value)], ctx: &GateContext) -> bool {
-    bodies.iter().any(|(record, json)| matches!(ctx.policy.risk_routing_for(role, json, record.envelope.at), Ok(Some(true))))
+fn rule_applies_to_any(
+    role: &str,
+    bodies: &[(&EvidenceRecord, serde_json::Value)],
+    ctx: &GateContext,
+) -> bool {
+    bodies.iter().any(|(record, json)| {
+        matches!(
+            ctx.policy.risk_routing_for(role, json, record.envelope.at),
+            Ok(Some(true))
+        )
+    })
 }
 
 /// Whether any of this artifact's records was authored by an actor
 /// whose `role` string matches `role` exactly (`policy.yaml`'s
 /// `risk_routing` key IS the required role name — module doc).
 fn has_matching_role_record(role: &str, records: &[&EvidenceRecord]) -> bool {
-    records.iter().any(|record| record.envelope.actor.role.as_ref().is_some_and(|actor_role| actor_role.as_str() == role))
+    records.iter().any(|record| {
+        record
+            .envelope
+            .actor
+            .role
+            .as_ref()
+            .is_some_and(|actor_role| actor_role.as_str() == role)
+    })
 }
 
 #[cfg(test)]
@@ -208,16 +237,33 @@ mod tests {
     use crate::policy::{PolicyField, PolicyResolution, StalenessPolicy};
 
     fn record(task: &str, role: &str, verdict: EvidenceVerdict) -> EvidenceRecord {
-        let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("agent", RoleId::parse(role).unwrap()));
-        EvidenceRecord::new(envelope, Some(TaskId::parse(task).unwrap()), None, None, verdict)
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            Utc::now(),
+            Actor::new("agent", RoleId::parse(role).unwrap()),
+        );
+        EvidenceRecord::new(
+            envelope,
+            Some(TaskId::parse(task).unwrap()),
+            None,
+            None,
+            verdict,
+        )
     }
 
     fn policy_with_required_roles(roles: &[&str]) -> PolicyResolution {
-        let risk_routing = roles.iter().map(|r| (r.to_string(), PolicyField::Flat(true))).collect();
+        let risk_routing = roles
+            .iter()
+            .map(|r| (r.to_string(), PolicyField::Flat(true)))
+            .collect();
         PolicyResolution {
             trust_required: BTreeMap::new(),
             trust_sample: BTreeMap::new(),
-            staleness: StalenessPolicy { max_commits_behind: PolicyField::Flat(50), surface_scoped: PolicyField::Flat(true) },
+            staleness: StalenessPolicy {
+                max_commits_behind: PolicyField::Flat(50),
+                surface_scoped: PolicyField::Flat(true),
+            },
             risk_routing,
             risk_tiers: BTreeMap::new(),
             spec_coverage: None,
@@ -232,7 +278,10 @@ mod tests {
     /// behavior instead of its own.
     fn ctx_with(policy: PolicyResolution, evidence: Vec<EvidenceRecord>) -> GateContext {
         GateContext {
-            ctx: GateCtx { repo: "/tmp/repo".into(), ledger_root: "/tmp/repo/.canon/ledger".into() },
+            ctx: GateCtx {
+                repo: "/tmp/repo".into(),
+                ledger_root: "/tmp/repo/.canon/ledger".into(),
+            },
             policy,
             evidence,
             audits: Vec::new(),
@@ -258,7 +307,11 @@ mod tests {
         let policy = policy_with_required_roles(&["reviewer"]);
         // implementer evidence exists, but policy also requires a
         // "reviewer"-role record for the same task — none exists.
-        let evidence = vec![record("s5-trust-spine-gate#1.2", "implementer", EvidenceVerdict::Faithful)];
+        let evidence = vec![record(
+            "s5-trust-spine-gate#1.2",
+            "implementer",
+            EvidenceVerdict::Faithful,
+        )];
         let ctx = ctx_with(policy, evidence);
 
         let violations = CoverageCheck.run(&ctx);
@@ -274,7 +327,11 @@ mod tests {
         // Divergent (a FAILING verdict) still satisfies COVERAGE —
         // coverage is "a test exists", never "a test passed" (module
         // doc; design decision 1).
-        let evidence = vec![record("s5-trust-spine-gate#1.2", "implementer", EvidenceVerdict::Divergent)];
+        let evidence = vec![record(
+            "s5-trust-spine-gate#1.2",
+            "implementer",
+            EvidenceVerdict::Divergent,
+        )];
         let ctx = ctx_with(policy, evidence);
 
         assert!(CoverageCheck.run(&ctx).is_empty());
@@ -283,7 +340,11 @@ mod tests {
     #[test]
     fn no_risk_routing_rules_means_zero_required_cells_fail_soft_default() {
         let policy = policy_with_required_roles(&[]);
-        let evidence = vec![record("s5-trust-spine-gate#1.2", "implementer", EvidenceVerdict::Faithful)];
+        let evidence = vec![record(
+            "s5-trust-spine-gate#1.2",
+            "implementer",
+            EvidenceVerdict::Faithful,
+        )];
         let ctx = ctx_with(policy, evidence);
 
         assert!(CoverageCheck.run(&ctx).is_empty());
@@ -293,12 +354,25 @@ mod tests {
     fn a_policy_diff_alone_tightens_coverage_with_no_artifact_edits() {
         // spec.md "Policy change alone tightens coverage": the SAME
         // evidence corpus, only the policy's risk_routing set grows.
-        let evidence = vec![record("s5-trust-spine-gate#1.2", "implementer", EvidenceVerdict::Faithful)];
+        let evidence = vec![record(
+            "s5-trust-spine-gate#1.2",
+            "implementer",
+            EvidenceVerdict::Faithful,
+        )];
 
-        let before = ctx_with(policy_with_required_roles(&["implementer"]), evidence.clone());
-        assert!(CoverageCheck.run(&before).is_empty(), "implementer-only requirement is already satisfied");
+        let before = ctx_with(
+            policy_with_required_roles(&["implementer"]),
+            evidence.clone(),
+        );
+        assert!(
+            CoverageCheck.run(&before).is_empty(),
+            "implementer-only requirement is already satisfied"
+        );
 
-        let after = ctx_with(policy_with_required_roles(&["implementer", "reviewer"]), evidence);
+        let after = ctx_with(
+            policy_with_required_roles(&["implementer", "reviewer"]),
+            evidence,
+        );
         let violations = CoverageCheck.run(&after);
         assert_eq!(violations.len(), 1);
         assert_eq!(violations[0].subject, "s5-trust-spine-gate#1.2");
@@ -308,8 +382,16 @@ mod tests {
     fn distinct_task_ids_are_checked_independently() {
         let policy = policy_with_required_roles(&["reviewer"]);
         let evidence = vec![
-            record("s5-trust-spine-gate#1.2", "implementer", EvidenceVerdict::Faithful),
-            record("s5-trust-spine-gate#1.3", "reviewer", EvidenceVerdict::Faithful),
+            record(
+                "s5-trust-spine-gate#1.2",
+                "implementer",
+                EvidenceVerdict::Faithful,
+            ),
+            record(
+                "s5-trust-spine-gate#1.3",
+                "reviewer",
+                EvidenceVerdict::Faithful,
+            ),
         ];
         let ctx = ctx_with(policy, evidence);
 
@@ -321,11 +403,25 @@ mod tests {
     #[test]
     fn a_record_with_no_join_key_is_excluded_from_coverage_entirely() {
         let policy = policy_with_required_roles(&["reviewer"]);
-        let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("agent", RoleId::parse("implementer").unwrap()));
-        let evidence = vec![EvidenceRecord::new(envelope, None, None, None, EvidenceVerdict::Faithful)];
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            Utc::now(),
+            Actor::new("agent", RoleId::parse("implementer").unwrap()),
+        );
+        let evidence = vec![EvidenceRecord::new(
+            envelope,
+            None,
+            None,
+            None,
+            EvidenceVerdict::Faithful,
+        )];
         let ctx = ctx_with(policy, evidence);
 
-        assert!(CoverageCheck.run(&ctx).is_empty(), "a record with neither task_id nor scenario_id has no coverage subject to check");
+        assert!(
+            CoverageCheck.run(&ctx).is_empty(),
+            "a record with neither task_id nor scenario_id has no coverage subject to check"
+        );
     }
 
     /// 0.14 review: a task+scenario record answers both cells, so a
@@ -336,7 +432,14 @@ mod tests {
         let mut both = record("cats#1", "implementer", EvidenceVerdict::Faithful);
         both.scenario_id = Some(canon_model::ScenarioId::parse("game.run.01").unwrap());
         let ctx = ctx_with(policy_with_required_roles(&["reviewer"]), vec![both]);
-        let subjects: Vec<String> = CoverageCheck.run(&ctx).into_iter().map(|v| v.subject).collect();
-        assert_eq!(subjects, vec!["cats#1".to_string(), "game.run.01".to_string()]);
+        let subjects: Vec<String> = CoverageCheck
+            .run(&ctx)
+            .into_iter()
+            .map(|v| v.subject)
+            .collect();
+        assert_eq!(
+            subjects,
+            vec!["cats#1".to_string(), "game.run.01".to_string()]
+        );
     }
 }
