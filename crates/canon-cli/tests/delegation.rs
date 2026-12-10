@@ -511,6 +511,34 @@ fn f6_the_denied_hint_names_the_delegated_call_only_for_briefs_inside_the_scope_
     assert!(text(&denied).contains("--delegated"));
 }
 
+/// A scoped entry reads the ledger before it reads a brief (`denied_call`), and a ledger that cannot be read is the refusal of the call with
+/// its own code: the hint of the delegated call is never the fallback, since without the ledger nobody has checked that the brief is inside
+/// the scope. The same refusal as before names the call again once the ledger is back.
+#[test]
+fn f6_a_ledger_the_scope_cannot_read_refuses_the_denied_hint_instead_of_naming_the_call() {
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    let named = denied_as_orchestrator(r, &["b"]);
+    assert_eq!(code(&named), "ACTOR_DENIED", "{}", text(&named));
+    assert!(text(&named).contains("--delegated"), "{}", text(&named));
+
+    // A file where the ledger directory belongs: reading it fails with an I/O error, not with a violation of a record.
+    let ledger = r.join(".canon/ledger");
+    let aside = r.join(".canon/ledger.aside");
+    std::fs::rename(&ledger, &aside).unwrap();
+    std::fs::write(&ledger, "not a directory").unwrap();
+    let refused = denied_as_orchestrator(r, &["b"]);
+    assert_eq!((refused.status.code(), code(&refused)), (Some(2), "CONFIG_INVALID".to_string()), "{}", text(&refused));
+    assert!(!text(&refused).contains("--delegated"), "{}", text(&refused));
+    std::fs::remove_file(&ledger).unwrap();
+    std::fs::rename(&aside, &ledger).unwrap();
+
+    let back = denied_as_orchestrator(r, &["b"]);
+    assert_eq!(code(&back), "ACTOR_DENIED", "{}", text(&back));
+    assert!(text(&back).contains("--delegated"), "{}", text(&back));
+}
+
 // ── F7: reading it later ──
 
 #[test]

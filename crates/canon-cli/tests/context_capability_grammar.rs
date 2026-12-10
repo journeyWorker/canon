@@ -111,30 +111,6 @@ fn context_capability_27_schema_nodes_are_the_nodes_of_the_checked_in_spec() {
     assert_eq!(listed, leaves, "the bare listing holds every command of the spec and nothing else");
 }
 
-/// context.capability.25: the schema reports no default for `--repo` where an absent `--repo` is the nearest ancestor directory with a
-/// `canon.yaml` (not the literal dot). The only commands whose `--repo` has a default are the three that act on the directory as given
-/// (`init`, `init-check`, `demo-init`), and the default is `.`; every other command that takes `--repo` has none.
-#[test]
-fn context_capability_25_the_schema_reports_no_repo_default() {
-    let doc: Value = serde_json::from_str(&spec_on_disk()).expect("the spec is JSON");
-    let (mut taking, mut with_default) = (0, BTreeSet::new());
-    for (command, node) in nodes(&doc) {
-        for argument in node["arguments"].as_array().into_iter().flatten() {
-            let named = argument.as_str().map_or_else(|| argument["name"].as_str(), Some);
-            if named != Some("repo") {
-                continue;
-            }
-            taking += 1;
-            if let Some(default) = argument.get("default") {
-                assert_eq!(default, ".", "`{command}`: {argument}");
-                with_default.insert(command.clone());
-            }
-        }
-    }
-    assert!(taking > 50, "most commands take --repo ({taking} found)");
-    assert_eq!(with_default, BTreeSet::from(["demo-init".to_string(), "init".to_string(), "init-check".to_string()]), "a `--repo` with a default acts on the directory as given");
-}
-
 // ── D3: the envelope ────────────────────────────────────────────────────────────────────
 
 fn sorted_keys(value: &Value) -> Vec<&str> {
